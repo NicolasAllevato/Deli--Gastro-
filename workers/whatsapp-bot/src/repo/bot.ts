@@ -11,8 +11,8 @@ export function sqlBotRepo(sql: postgres.Sql, log: (message: string, detail?: un
     async getConversation(phone) {
       // Mismos 10 dígitos que entrantes y eco; con varias filas manda la de actividad más reciente y, si alguna
       // está silenciada, el bot calla (fail-closed).
-      const rows = await sql<{ id: string; client_phone: string; client_id: string | null; name: string | null; silenced: boolean }[]>`
-        select c.id, c.client_phone, c.client_id, coalesce(cl.name, c.contact_name) as name,
+      const rows = await sql<{ id: string; client_phone: string; client_id: string | null; name: string | null; client_name: string | null; contact_name: string | null; silenced: boolean }[]>`
+        select c.id, c.client_phone, c.client_id, coalesce(cl.name, c.contact_name) as name, cl.name as client_name, c.contact_name,
           (c.human_takeover or coalesce(c.bot_paused_until > now(), false)) as silenced
         from public.wa_conversations c
         left join public.clients cl on cl.id = c.client_id
@@ -22,7 +22,7 @@ export function sqlBotRepo(sql: postgres.Sql, log: (message: string, detail?: un
       if (!found) return null;
       if (found.duplicates > 0) log("[whatsapp-bot] varias conversaciones comparten el teléfono (últimos 10 dígitos)", { duplicates: found.duplicates });
       const { primary } = found;
-      return { id: primary.id, phone: primary.client_phone, clientId: primary.client_id, displayName: primary.name, humanTakeover: found.silenced };
+      return { id: primary.id, phone: primary.client_phone, clientId: primary.client_id, displayName: primary.name, clientName: primary.client_name, contactName: primary.contact_name, humanTakeover: found.silenced };
     },
 
     async history(conversationId, limit, since) {

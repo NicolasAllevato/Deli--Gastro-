@@ -15,7 +15,8 @@ import { decideInboundLimit } from "../../../../src/lib/agent/limits.ts";
 import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
 import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
 import { deniesExistingProduct, hoursMismatch, zoneMismatch } from "./draft-checks.ts";
-import { isPureGreeting, promosForToday, renderGreeting, shouldGreetNow } from "./greeting.ts";
+import { greetingName, isPureGreeting, promosForToday, renderGreeting, shouldGreetNow } from "./greeting.ts";
+import { cleanCustomerName } from "./customer-name.ts";
 import { asksFullMenu, completePizzaReply, namesProducts } from "./menu.ts";
 import { toolsFor } from "./tools.ts";
 import { sessionStart } from "./session.ts";
@@ -399,7 +400,7 @@ async function answer(
       : {}),
   };
   const numberHint = bareNumberHint(turnText, lastBot);
-  const system = buildResponderPrompt(settings, intent, conversation.displayName ?? profile?.name ?? null, suspicious, vocabulary, lessons, profile) + [numberHint, savedAddressAcceptedHint(turnText, lastBot, profile?.lastAddress), empanadaHint(turnText), flavorHint(turnText)].filter(Boolean).map((h) => `
+  const system = buildResponderPrompt(settings, intent, cleanCustomerName(conversation.displayName) ?? cleanCustomerName(profile?.name) ?? null, suspicious, vocabulary, lessons, profile) + [numberHint, savedAddressAcceptedHint(turnText, lastBot, profile?.lastAddress), empanadaHint(turnText), flavorHint(turnText)].filter(Boolean).map((h) => `
 
 ${h}`).join("");
   const tools = suspicious ? [] : toolsFor(intent, toolRepo, conversation, settings, Date.now, order, guard, deps.log);
@@ -646,7 +647,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
   const orderWithSubstance = (intent === "pedido_nuevo" || intent === "pedido_datos") && confidence >= MIN_CONFIDENCE && (/\d/.test(text) || text.trim().includes("\n") || QUANTITY_WORDS.test(text));
   if (!orderWithSubstance && (await shouldGreet(deps, conversation.id, text, outNewestFirst))) {
     const promos = promosForToday(await deps.repo.menu().catch(() => []), new Date());
-    await reply(deps, conversation, renderGreeting(settings, conversation.displayName, promos));
+    await reply(deps, conversation, renderGreeting(settings, greetingName(conversation), promos));
     // Saludo + contenido: si el mensaje trae una pregunta o un pedido, también se responde en este turno.
     const credit = asksCredit(text);
     if (!credit && !openingHasContent(text) && (confidence < MIN_CONFIDENCE || GREETING_ONLY.includes(intent))) return "greeted";

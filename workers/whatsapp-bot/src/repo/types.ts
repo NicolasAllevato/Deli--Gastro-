@@ -47,6 +47,10 @@ export interface BotConversation {
   clientId: string | null;
   /** Nombre del cliente registrado o, si no hay, el del perfil de WhatsApp. */
   displayName: string | null;
+  /** Nombre del cliente vinculado (`clients.name`); null si el número no es de un cliente registrado. */
+  clientName?: string | null;
+  /** Nombre del perfil de WhatsApp (`wa_conversations.contact_name`). */
+  contactName?: string | null;
   humanTakeover: boolean;
 }
 

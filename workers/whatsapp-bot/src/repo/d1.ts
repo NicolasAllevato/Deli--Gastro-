@@ -229,19 +229,19 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
     async getConversation(phone) {
       const { results } = await db
         .prepare(
-          `SELECT c.id, c.client_phone, c.client_id, coalesce(cl.name, c.contact_name) AS name,
+          `SELECT c.id, c.client_phone, c.client_id, coalesce(cl.name, c.contact_name) AS name, cl.name AS client_name, c.contact_name,
              (c.human_takeover = 1 OR coalesce(c.bot_paused_until > ?, 0)) AS silenced
            FROM wa_conversations c LEFT JOIN clients cl ON cl.id = c.client_id
            WHERE substr(c.client_phone, -10) = ?
            ORDER BY coalesce(c.last_inbound_at, c.created_at) DESC, c.created_at DESC`,
         )
         .bind(now(), phoneTail(phone))
-        .all<{ id: string; client_phone: string; client_id: string | null; name: string | null; silenced: number }>();
+        .all<{ id: string; client_phone: string; client_id: string | null; name: string | null; client_name: string | null; contact_name: string | null; silenced: number }>();
       const found = resolveMatches(results.map((r) => ({ ...r, silenced: Boolean(r.silenced) })));
       if (!found) return null;
       if (found.duplicates > 0) log("[whatsapp-bot] varias conversaciones comparten el teléfono (últimos 10 dígitos)", { duplicates: found.duplicates });
       const { primary } = found;
-      return { id: primary.id, phone: primary.client_phone, clientId: primary.client_id, displayName: primary.name, humanTakeover: found.silenced };
+      return { id: primary.id, phone: primary.client_phone, clientId: primary.client_id, displayName: primary.name, clientName: primary.client_name, contactName: primary.contact_name, humanTakeover: found.silenced };
     },
 
     async history(conversationId, limit, since) {
