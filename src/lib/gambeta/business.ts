@@ -71,12 +71,19 @@ export function whatsappDigits(display: string | null | undefined): string | nul
   return /^549\d{10}$/.test(normalized) ? normalized : null;
 }
 
-/** Lo que la app quiere publicar: solo campos con valor. Sin número del bot, no hay `whatsapp_number`. */
+/**
+ * Clave de global_config que habilita publicar el número del bot como WhatsApp del sitio. Apagada por defecto
+ * (decisión 2026-11-29): el sitio conserva el número del local hasta que ese número esté conectado al bot por coexistencia.
+ */
+export const SITE_WHATSAPP_FROM_BOT_KEY = "sitio_whatsapp_del_bot";
+
+/** Lo que la app quiere publicar: solo campos con valor. `whatsapp_number` solo con la clave encendida y número del bot válido. */
 export function businessPatchFrom(config: Record<string, unknown>, whatsappNumber?: string | null): BusinessPatch {
   const patch: BusinessPatch = { address: localAddressFrom(config) };
   const phone = str(config.local_telefono);
   if (phone) patch.phone = phone;
-  const wa = whatsappDigits(whatsappNumber);
+  const flag = config[SITE_WHATSAPP_FROM_BOT_KEY];
+  const wa = flag === true || flag === "true" ? whatsappDigits(whatsappNumber) : null;
   if (wa) patch.whatsapp_number = wa;
   patch.opening_hours = openingHoursFrom(config);
   const lat = finiteNumber(config.local_lat);

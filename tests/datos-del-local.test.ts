@@ -95,7 +95,7 @@ describe("avisos de WhatsApp (notify)", () => {
 });
 
 describe("datos del local para el sitio", () => {
-  const config = { local_direccion: NEW_ADDRESS, local_telefono: "011 4444-5555", horario_apertura: "12:00", horario_cierre: "23:30", local_lat: -34.6, local_lng: -58.4, google_maps_url: "https://maps.google.com/?q=x" };
+  const config = { local_direccion: NEW_ADDRESS, local_telefono: "011 4444-5555", horario_apertura: "12:00", horario_cierre: "23:30", local_lat: -34.6, local_lng: -58.4, google_maps_url: "https://maps.google.com/?q=x", sitio_whatsapp_del_bot: true };
 
   it("arma los campos del contrato y omite los vacíos", () => {
     const patch = businessPatchFrom(config, "+54 9 11 3084-8283");
@@ -106,6 +106,12 @@ describe("datos del local para el sitio", () => {
     });
     const minimal = businessPatchFrom({}, null);
     assert.deepEqual(Object.keys(minimal).sort(), ["address", "opening_hours"]);
+  });
+
+  it("con la clave apagada (por defecto) no publica el número del bot", () => {
+    const { sitio_whatsapp_del_bot: _off, ...sinClave } = config;
+    assert.ok(!("whatsapp_number" in businessPatchFrom(sinClave, "+54 9 11 3084-8283")));
+    assert.ok(!("whatsapp_number" in businessPatchFrom({ ...config, sitio_whatsapp_del_bot: "false" }, "+54 9 11 3084-8283")));
   });
 
   it("sin número del bot (o inválido) no manda whatsapp_number", () => {
