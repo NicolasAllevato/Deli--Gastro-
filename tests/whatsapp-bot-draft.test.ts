@@ -309,3 +309,31 @@ describe("draftIssue: carta entera en un pedido (menu_dump)", () => {
     assert.doesNotMatch(SAFE_FALLBACK.menu_dump, /Decime qué querés pedir/);
   });
 });
+
+describe("draftIssue: pedido escrito por el modelo sin cotizar (unquoted_order)", () => {
+  const LISTADO = ["Perfecto, te anoto:", "- 6 x Empanada de carne — $1.800", "- 1 x Muzza — $9.000", "¿Querés agregar algo más?"].join("\n");
+  const sinCotizar = { state: { quoted: false, fixedReply: null } } as unknown as OrderTurn;
+  const cotizado = { state: { quoted: true, fixedReply: null } } as unknown as OrderTurn;
+
+  it("detecta el listado con precios sin quote_order", async () => {
+    const { issue } = setup();
+    assert.equal(await issue(LISTADO, "pedido_nuevo", sinCotizar), "unquoted_order");
+    assert.equal(await issue(LISTADO, "pedido_datos", sinCotizar), "unquoted_order");
+  });
+
+  it("no aplica si ya se cotizó, sin order o con otra intención", async () => {
+    const { issue } = setup();
+    assert.notEqual(await issue(LISTADO, "pedido_nuevo", cotizado), "unquoted_order");
+    assert.notEqual(await issue(LISTADO, "pedido_nuevo"), "unquoted_order");
+    assert.notEqual(await issue(LISTADO, "consulta_menu", sinCotizar), "unquoted_order");
+  });
+
+  it("una línea suelta con precio no alcanza", async () => {
+    const { issue } = setup();
+    assert.notEqual(await issue("- 1 x Muzza — $9.000", "pedido_nuevo", sinCotizar), "unquoted_order");
+  });
+
+  it("tiene respuesta segura sin precios", () => {
+    assert.doesNotMatch(SAFE_FALLBACK.unquoted_order, /\$/);
+  });
+});

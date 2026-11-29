@@ -4,7 +4,7 @@
  * nunca de texto libre del modelo. Las compuertas viven acá, no en el prompt.
  */
 import { trustedPaymentUrl } from "../guardrails.ts";
-import type { BotConversation, BotRepo } from "../repo/types.ts";
+import type { BotConversation, BotRepo, MenuItem } from "../repo/types.ts";
 import type { OrderFailure, OrderResponse, OrdersClient } from "./client.ts";
 import { checkQuoteAgainstText } from "./quote-check.ts";
 
@@ -745,7 +745,87 @@ export function resolvePickup(t: OrderTurn, parsed: QuoteArgs): boolean {
   return !parsed.address && isPickupSummary(t.lastBotMessage);
 }
 
-export async function runQuote(t: OrderTurn, args: unknown): Promise<unknown> {
+/** Ids que no son de la carta (el modelo inventa slugs como «empanada_carne»): se nombran para que los busque. */
+export function inventedProductIds(args: unknown): string[] {
+  const items = (args as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return [];
+  return items
+    .map((item) => (item as { product_id?: unknown } | null)?.product_id)
+    .filter((id): id is string => typeof id === "string" && !UUID.test(id));
+}
+
+const STOPWORDS = new Set(["de", "del", "y", "con", "la", "el", "los", "las", "pizza", "un", "una"]);
+
+/**
+ * Productos de la carta cuyo nombre contiene todas las palabras del id inventado («empanada_de_carne» → «Empanada de carne»).
+ * Se compara por raíz (5 letras) para tolerar plurales y «morron»/«morrones». Hasta 3 candidatos.
+ */
+export function suggestProducts(slug: string, menu: readonly MenuItem[]): { id: string; name: string }[] {
+  const stems = foldText(slug).split(/[^a-z0-9]+/).filter((w) => w.length >= 2 && !STOPWORDS.has(w)).map((w) => w.slice(0, 5));
+  if (stems.length === 0) return [];
+  return menu
+    .filter((p) => {
+      const words = foldText(p.name).split(/[^a-z0-9]+/);
+      return stems.every((s) => words.some((w) => w.startsWith(s)));
+    })
+    .slice(0, 3)
+    .map((p) => ({ id: p.id, name: p.name }));
+}
+
+/**
+ * Reemplaza cada id inventado por el único producto de la carta que coincide con sus palabras. Si alguno no tiene
+ * exactamente una coincidencia, devuelve null (se le pide al modelo que elija). El cliente igual ve el resumen antes de confirmar.
+ */
+/**
+ * Entre varios candidatos, el único cuyas palabras de más (las que no están en el id inventado, ej. «grande», «porción»)
+ * aparecen todas en lo que escribió el cliente. Sin un único ganador, null.
+ */
+export function pickByText(slug: string, candidates: readonly { id: string; name: string }[], text: string): { id: string; name: string } | null {
+  if (candidates.length === 1) return candidates[0]!;
+  const slugStems = foldText(slug).split(/[^a-z0-9]+/).map((w) => w.slice(0, 5));
+  const said = foldText(text).split(/[^a-z0-9]+/).filter(Boolean);
+  const fits = candidates.filter((c) =>
+    foldText(c.name).split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4 && !STOPWORDS.has(w) && !slugStems.some((s) => w.startsWith(s)))
+      .every((w) => said.some((s) => s.startsWith(w.slice(0, 5)))));
+  return fits.length === 1 ? fits[0]! : null;
+}
+
+export function resolveInventedIds(args: unknown, menu: readonly MenuItem[], text = ""): unknown | null {
+  const items = (args as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return null;
+  const resolved: unknown[] = [];
+  for (const item of items) {
+    const id = (item as { product_id?: unknown } | null)?.product_id;
+    if (typeof id !== "string" || UUID.test(id)) {
+      resolved.push(item);
+      continue;
+    }
+    const match = pickByText(id, suggestProducts(id, menu), text);
+    if (!match) return null;
+    resolved.push({ ...(item as object), product_id: match.id });
+  }
+  return { ...(args as object), items: resolved };
+}
+
+export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown> {
+  let args = rawArgs;
+  const invented = inventedProductIds(args);
+  if (invented.length > 0) {
+    const menu = await t.repo.menu().catch(() => [] as MenuItem[]);
+    const fixed = resolveInventedIds(args, menu, t.inboundText);
+    if (fixed) args = fixed;
+  }
+  const stillInvented = inventedProductIds(args);
+  if (stillInvented.length > 0) {
+    const menu = await t.repo.menu().catch(() => [] as MenuItem[]);
+    const suggestions = stillInvented.slice(0, 10).map((slug) => ({ product_id_invalido: slug, usar_alguno_de: suggestProducts(slug, menu) }));
+    return {
+      ok: false,
+      error: "Algunos product_id no existen. Usá el «id» exacto de la carta (formato 00000000-0000-4000-8000-…): en «sugerencias» está el id real de cada producto que nombraste; elegí el que corresponde a lo que pidió el cliente y volvé a llamar a quote_order con todos los productos. Si no hay sugerencia, buscalo con get_categoria. No le menciones esto al cliente.",
+      sugerencias: suggestions,
+    };
+  }
   const parsed = parseQuoteArgs(args);
   if (!parsed) return { ok: false, error: "Argumentos inválidos: usá product_id (de get_menu), qty (entero entre 1 y 500 por línea; es un detalle interno: NUNCA se lo menciones al cliente), options opcional (hasta 30 de {option_id entero de grupos_de_opciones, qty entero 1 a 100}), fulfillment (\"delivery\" o \"pickup\" si retira en el local), address (obligatoria solo en envío) y como mucho 30 líneas. No envíes precios ni totales. Corregí y volvé a llamar; no inventes un motivo para el cliente." };
   const pickup = resolvePickup(t, parsed);

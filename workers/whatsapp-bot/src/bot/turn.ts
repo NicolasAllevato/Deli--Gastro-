@@ -308,7 +308,7 @@ export function historyMessages(items: { direction: "in" | "out"; body: string }
 }
 
 /** Por qué se descartó un borrador del modelo (y qué se le corrige en el reintento). */
-export type DraftIssue = "empty" | "template" | "state" | "price" | "hours" | "zone" | "promise" | "limits" | "menu_dump" | "denied_product" | "blocked";
+export type DraftIssue = "empty" | "template" | "state" | "price" | "hours" | "zone" | "promise" | "limits" | "menu_dump" | "denied_product" | "unquoted_order" | "blocked";
 
 const RETRY_HINT: Record<DraftIssue, string> = {
   empty: "Tu respuesta anterior quedó vacía. Respondé ahora al cliente en 1 a 3 líneas.",
@@ -321,6 +321,7 @@ const RETRY_HINT: Record<DraftIssue, string> = {
   limits: "Nunca menciones límites ni topes internos (máximo por línea, partir o dividir el pedido): no existen para el cliente. Llamá quote_order YA con la cantidad total que pidió.",
   menu_dump: "El cliente nombró productos concretos para pedir: NO le muestres la carta ni sus categorías. Si algún producto es ambiguo (varias variantes), preguntá solo por ese en UNA línea con las opciones más cercanas y decile que el resto ya lo tenés anotado; si todo está claro, llamá quote_order YA.",
   denied_product: "Dijiste que no tenemos un producto que SÍ está en el menú. Antes de negar nada, llamá get_categoria con lo que el cliente pidió (o get_menu), revisá TODAS las categorías (los gustos de empanadas pueden estar como «Empanada Humita») y respondé con lo que devuelve la herramienta: nombre y price_text.",
+  unquoted_order: "No escribas vos el pedido ni sus precios: llamá a quote_order con los productos, cantidades y la dirección/modalidad que dio el cliente; el resumen lo manda el sistema. Si falta un dato imprescindible, preguntá solo ese dato, sin listar precios.",
   blocked: "Tu respuesta anterior tenía datos que no se pueden mandar. Respondé de nuevo sin datos personales ni links.",
 };
 
@@ -349,8 +350,19 @@ export const SAFE_FALLBACK: Record<DraftIssue, string> = {
   limits: ORDER_REPLIES.startOver,
   denied_product: CONSULT_LOCAL_REPLY,
   menu_dump: "Quiero armarte bien el pedido: ¿me confirmás de cada producto cuál querés (sabor, tamaño o presentación)? Lo que ya me dijiste lo tengo anotado.",
+  unquoted_order: "¿Me confirmás qué productos querés y si es para enviar o retirar? Así te paso el total.",
   blocked: REPLIES.failure,
 };
+
+/** Línea de listado de pedido con cantidad y precio («- 6 x Empanada de carne — $1.800»). */
+const PRICED_ITEM_LINE = /^\s*[-•*]?\s*\d+\s*x\s+.+\$\s?\d/i;
+
+/** El modelo escribió él mismo un listado del pedido con precios (2 o más líneas) sin haber cotizado con quote_order. */
+function listsUnquotedOrder(draft: string, intent: Intent, order?: OrderTurn): boolean {
+  if (intent !== "pedido_nuevo" && intent !== "pedido_datos") return false;
+  if (!order?.state || order.state.quoted) return false;
+  return draft.split(/\r?\n/).filter((line) => PRICED_ITEM_LINE.test(line)).length >= 2;
+}
 
 /**
  * Revisa el borrador del modelo antes de enviarlo. Devuelve por qué se descarta (null = se puede enviar):
@@ -364,6 +376,7 @@ export async function draftIssue(
   // Pidió productos concretos y no la carta: volcar la carta le descarta el pedido (el modelo debe preguntar solo lo ambiguo).
   if ((intent === "pedido_nuevo" || intent === "pedido_datos") && turnText && !asksFullMenu(turnText) && dumpsMenu(draft)) return "menu_dump";
   if (order && imitatesTemplate(draft)) return "template";
+  if (listsUnquotedOrder(draft, intent, order)) return "unquoted_order";
   if (intent !== "pedido_estado" && claimsOrderState(draft)) return "state";
   if (draft.includes("$")) {
     const [menu, zones] = await Promise.all([deps.repo.menu(), deps.repo.zones()]);
@@ -478,7 +491,7 @@ ${h}`).join("");
       ? `${RETRY_HINT.promise} Si quiere pedir, llamá quote_order YA con los product_id de get_menu y la dirección "${knownAddress}".${editsLastSummary(lastBot) ? ` Tu último resumen fue:\n${lastBot}\nAplicá el cambio que pide el cliente sobre ese resumen («otra igual» / «una más» = sumar 1 al mismo producto) y cotizá el pedido COMPLETO.` : ""}`
       : RETRY_HINT[issue];
     // Pedido que el modelo contestó con texto (resumen propio o promesa): el reintento lo obliga a usar las herramientas.
-    const retryNeedsTool = issue === "denied_product" || (issue === "template" || issue === "promise" || issue === "limits") && (intent === "pedido_nuevo" || intent === "pedido_datos") && tools.some((x) => x.name === "quote_order");
+    const retryNeedsTool = issue === "denied_product" || issue === "unquoted_order" || (issue === "template" || issue === "promise" || issue === "limits") && (intent === "pedido_nuevo" || intent === "pedido_datos") && tools.some((x) => x.name === "quote_order");
     if (attempt === 0) draft = await ask(hint, retryNeedsTool);
   }
 
