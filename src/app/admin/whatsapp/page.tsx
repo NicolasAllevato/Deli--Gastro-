@@ -34,6 +34,7 @@ interface Diagnosis {
   phone: Check;
   waba: Check;
   subscription: Check;
+  portfolio?: Check;
   ready: boolean;
 }
 
@@ -51,6 +52,7 @@ const CHECK_LABELS: ReadonlyArray<[keyof Omit<Diagnosis, "ready">, string]> = [
   ["phone", "Número"],
   ["waba", "Cuenta de WhatsApp Business"],
   ["subscription", "App suscrita a la cuenta"],
+  ["portfolio", "Portfolio de la cuenta de WhatsApp"],
 ];
 
 const CHECK_TONE: Record<Check["status"], string> = {
@@ -333,6 +335,7 @@ function WhatsAppPageContent() {
           <ul role="status" className="space-y-2" aria-label="Resultado de la revisión">
             {CHECK_LABELS.map(([key, label]) => {
               const check = test[key];
+              if (!check) return null;
               const Icon = check.status === "ok" ? CheckCircle2 : XCircle;
               return (
                 <li key={key} className="flex items-start gap-2 text-xs">

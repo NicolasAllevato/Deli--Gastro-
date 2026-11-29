@@ -2,11 +2,18 @@ import {
   createWhatsAppClient,
   discoverWabaIds,
   exchangeCodeForToken,
+  getWabaOwnerBusinessId,
   listWabaPhoneNumbers,
   WhatsAppApiError,
   type WhatsAppClient,
 } from "./client.ts";
-import { signupBodySchema, type SignupBody } from "./embedded-signup.ts";
+import {
+  getAllowedBusinessId,
+  signupBodySchema,
+  UNKNOWN_PORTFOLIO_MESSAGE,
+  WRONG_PORTFOLIO_MESSAGE,
+  type SignupBody,
+} from "./embedded-signup.ts";
 
 const ALREADY_REGISTERED = /already|registrad/i;
 const DEMO_PHONE_NUMBER_ID = "100000000000001";
@@ -33,6 +40,8 @@ export interface SignupDeps {
   fetchImpl?: typeof fetch;
   /** Modo demo (ver `isDemoSafe`): no canjea el código ni consulta a Meta. */
   demo?: boolean;
+  /** Portfolio permitido; por defecto `getAllowedBusinessId()` (OPSYN). */
+  allowedBusinessId?: string;
   /** Cliente a usar; por defecto el real de la Cloud API con las credenciales temporales. */
   buildClient?: (creds: SignupCredentials) => Promise<SignupClient> | SignupClient;
 }
@@ -177,6 +186,18 @@ async function discoverStandardBody(
   return { mode: "standard", code: input.code, pin: input.pin, phoneNumberId: only.id, wabaId };
 }
 
+/** La WABA tiene que pertenecer al portfolio permitido (OPSYN); si no, el alta se rechaza sin guardar nada. */
+async function assertAllowedPortfolio(
+  wabaId: string,
+  accessToken: string,
+  deps: SignupDeps,
+  fetchImpl: typeof fetch,
+): Promise<void> {
+  const owner = await getWabaOwnerBusinessId({ accessToken, wabaId }, fetchImpl);
+  if (!owner) throw new SignupValidationError(UNKNOWN_PORTFOLIO_MESSAGE);
+  if (owner !== (deps.allowedBusinessId ?? getAllowedBusinessId())) throw new SignupValidationError(WRONG_PORTFOLIO_MESSAGE);
+}
+
 /**
  * Cierra el alta: canjea el código por el token del negocio, verifica que el número sea de esa cuenta,
  * registra (solo modo estándar, con PIN) y suscribe la app con un cliente temporal, y recién entonces persiste.
@@ -188,6 +209,8 @@ export async function completeSignup(input: SignupBody, deps: SignupDeps): Promi
     ? "demo-token"
     : await exchangeCodeForToken({ appId: deps.appId, appSecret: deps.appSecret, code: input.code }, fetchImpl);
   const body = input.mode === "discover" ? await discoverStandardBody(input, accessToken, deps, fetchImpl) : input;
+
+  if (!deps.demo) await assertAllowedPortfolio(body.wabaId, accessToken, deps, fetchImpl);
 
   const phoneNumberId = deps.demo
     ? (body.phoneNumberId ?? DEMO_PHONE_NUMBER_ID)

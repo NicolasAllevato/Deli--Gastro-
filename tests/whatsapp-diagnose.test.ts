@@ -44,4 +44,13 @@ describe("diagnose", () => {
     assert.deepEqual([d.waba.status, d.waba.detail], ["error", "WABA inexistente"]);
     assert.equal(d.subscription.status, "pending");
   });
+  it("informa el portfolio: ok si es OPSYN, error si es otro, sin romper si falla", async () => {
+    const ok = await diagnose({ ...okClient, getWabaOwnerBusinessId: async () => "1751120339216553" }, true);
+    assert.equal(ok.portfolio?.status, "ok");
+    const other = await diagnose({ ...okClient, getWabaOwnerBusinessId: async () => "999" }, true);
+    assert.equal(other.portfolio?.status, "error");
+    const boom = await diagnose({ ...okClient, getWabaOwnerBusinessId: async () => { throw new Error("sin permiso"); } }, true);
+    assert.deepEqual([boom.portfolio?.status, boom.portfolio?.detail], ["error", "sin permiso"]);
+    assert.equal(boom.ready, true);
+  });
 });

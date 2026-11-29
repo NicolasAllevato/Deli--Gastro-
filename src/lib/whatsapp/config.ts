@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/utils/supabase/admin";
 import { isDemoMode } from "@/lib/demo/mode";
 import { createWhatsAppClient, type TemplateInfo, type WhatsAppClient } from "./client.ts";
-import { isCoexistenceValue } from "./embedded-signup.ts";
+import { getAllowedBusinessId, isCoexistenceValue } from "./embedded-signup.ts";
 import { readAppSettings, usesD1, writeAppSettings, type IntegrationSettingsDb as SqlDatabase } from "@/lib/data";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -139,6 +139,7 @@ function createDemoClient(): WhatsAppClient {
     },
     getPhoneInfo: async () => ({ display_phone_number: "+54 9 11 0000-0000", verified_name: "Deli-Gastro (demo)" }),
     getWabaInfo: async () => ({ id: "demo-waba", name: "Deli-Gastro (demo)" }),
+    getWabaOwnerBusinessId: async () => getAllowedBusinessId(),
     isAppSubscribed: async () => demoSubscribed,
     subscribeApp: async () => {
       demoSubscribed = true;
