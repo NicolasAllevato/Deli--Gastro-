@@ -92,9 +92,12 @@ export function createGambetaClient(opts: GambetaClientOptions): GambetaClient {
         },
         ...(body !== undefined ? { body: isForm ? (body as FormData) : JSON.stringify(body) } : {}),
         signal: AbortSignal.timeout(timeoutMs),
-        redirect: "error",
+        // Workers solo acepta "follow" o "manual" («error» tira TypeError y nunca sale el pedido). Con "manual",
+        // una redirección llega como 3xx (no ok) y se informa como error HTTP: no se sigue a otro host con la clave.
+        redirect: "manual",
       });
     } catch (err) {
+      console.error("[gambeta] fetch", err instanceof Error ? scrub(`${err.name}: ${err.message}`, apiKey) : "error");
       const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
       throw new GambetaError(
         timedOut ? "timeout" : "red",
