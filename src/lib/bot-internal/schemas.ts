@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FULFILLMENTS } from "../fulfillment.ts";
 
 /** Topes del borde. Los precios, totales y el cliente NUNCA vienen del Worker: se derivan en el servidor. */
 export const MAX_LINES = 30;
@@ -32,10 +33,14 @@ export const quoteSchema = z
   .object({
     ...base,
     items: z.array(quoteLine).min(1).max(MAX_LINES),
-    address: z.string().trim().min(5).max(200),
+    /** Obligatoria en envío; en retiro en el local no se manda (y si viene, se ignora). */
+    address: z.string().trim().min(5).max(200).optional(),
+    /** Por defecto envío. */
+    fulfillment: z.enum(FULFILLMENTS).optional(),
     notes: z.string().max(600).transform(cleanNotes).pipe(z.string().max(300)).optional(),
   })
-  .strict();
+  .strict()
+  .refine((q) => q.fulfillment === "pickup" || q.address !== undefined, { message: "Falta la dirección de entrega.", path: ["address"] });
 
 export const confirmSchema = z
   .object({

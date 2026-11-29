@@ -82,6 +82,7 @@ interface OrderForSale {
   status: string;
   total_cents: number;
   delivery_address: string | null;
+  fulfillment?: string | null;
   payment_method: string | null;
   notes: string | null;
   customer_name: string | null;
@@ -139,8 +140,8 @@ export function buildSaleBody(order: OrderForSale, lines: readonly LineRow[]): B
       externalId: order.id,
       lines: lines.map((l) => ({ fudoProductId: l.fudo_product_id, quantity: l.qty, price: l.unit_price_cents / 100, comment: null })),
       customerName: order.customer_name ?? order.client_name,
-      comment: order.notes,
-      delivery: order.delivery_address ? { address: order.delivery_address, phone: order.client_phone } : null,
+      comment: order.fulfillment === "pickup" ? ["RETIRO EN EL LOCAL", order.notes].filter(Boolean).join(" | ") : order.notes,
+      delivery: order.fulfillment !== "pickup" && order.delivery_address ? { address: order.delivery_address, phone: order.client_phone } : null,
     },
   };
 }
@@ -148,7 +149,7 @@ export function buildSaleBody(order: OrderForSale, lines: readonly LineRow[]): B
 async function loadOrder(db: SqlDatabase, orderId: string): Promise<OrderForSale | null> {
   return db
     .prepare(
-      `SELECT o.id, o.status, o.total_cents, o.delivery_address, o.payment_method, o.notes, o.customer_name,
+      `SELECT o.id, o.status, o.total_cents, o.delivery_address, o.fulfillment, o.payment_method, o.notes, o.customer_name,
               c.name AS client_name, c.phone AS client_phone
        FROM orders o LEFT JOIN clients c ON c.id = o.client_id WHERE o.id = ?`,
     )

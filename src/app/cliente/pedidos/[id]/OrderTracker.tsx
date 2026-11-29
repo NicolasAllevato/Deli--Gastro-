@@ -12,6 +12,7 @@ import {
   TRACKING_STEPS, formatMoney, formatOrderId, isActiveStatus, minutesSince, parseItems,
 } from "@/lib/orders";
 import type { OrderStatus } from "@/types/database";
+import { LOCAL_ADDRESS, PICKUP_LABEL, pickupStepCopy, pickupSubtitle, type Fulfillment } from "@/lib/fulfillment";
 import { orderTopic } from "@/lib/live-refresh";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
 
@@ -25,6 +26,8 @@ export interface TrackedOrder {
   payment_method: string | null;
   notes: string | null;
   courier_name: string | null;
+  /** Envío o retiro en el local. */
+  fulfillment?: Fulfillment;
   created_at: string;
 }
 
@@ -113,6 +116,7 @@ export default function OrderTracker(props: Props) {
   const currentIndex = TRACKING_STEPS.findIndex((s) => s.status === order.status);
   const remaining = Math.max(5, etaMinutes - minutesSince(order.created_at, now));
   const lines = parseItems(order.items_desc);
+  const pickup = order.fulfillment === "pickup";
 
   return (
     <div className="px-4 py-6 max-w-2xl mx-auto pb-8 space-y-6">
@@ -123,7 +127,7 @@ export default function OrderTracker(props: Props) {
         <div>
           <h2 className="font-headline text-2xl font-black text-gray-800">Pedido {formatOrderId(order.id)}</h2>
           <p className="text-gray-500 text-xs mt-0.5">
-            {cancelled ? "Cancelado" : isActiveStatus(order.status) ? `Llega en unos ${remaining} min` : "Entregado"}
+            {cancelled ? "Cancelado" : (pickup ? pickupSubtitle(order.status, remaining) : null) ?? (isActiveStatus(order.status) ? `Llega en unos ${remaining} min` : "Entregado")}
           </p>
         </div>
       </div>
@@ -139,6 +143,7 @@ export default function OrderTracker(props: Props) {
             const done = i < currentIndex || order.status === "Finalizados";
             const current = i === currentIndex && order.status !== "Finalizados";
             const Icon = STEP_ICON[step.status] ?? CircleDot;
+            const copy = pickup ? pickupStepCopy(step.status, step) : step;
             return (
               <li key={step.status} aria-current={current ? "step" : undefined} className="flex items-start gap-4">
                 <span
@@ -152,12 +157,12 @@ export default function OrderTracker(props: Props) {
                   <Icon size={18} aria-hidden />
                 </span>
                 <div className="pt-1.5">
-                  <p className={cn("font-bold text-sm", done || current ? "text-gray-800" : "text-gray-400")}>{step.label}</p>
+                  <p className={cn("font-bold text-sm", done || current ? "text-gray-800" : "text-gray-400")}>{copy.label}</p>
                   {(current || (done && i === TRACKING_STEPS.length - 1)) && (
                     <p className="text-xs text-gray-500 mt-0.5">
-                      {step.status === "En Camino" && order.courier_name
+                      {step.status === "En Camino" && order.courier_name && !pickup
                         ? `${order.courier_name} lleva tu pedido`
-                        : step.hint}
+                        : copy.hint}
                     </p>
                   )}
                 </div>
@@ -177,10 +182,13 @@ export default function OrderTracker(props: Props) {
           ))}
         </ul>
         <div className="pt-3 border-t border-gray-200/60 space-y-1.5 text-sm">
-          <div className="flex justify-between text-gray-600"><span>Envío</span><span>{formatMoney(order.delivery_fee)}</span></div>
+          {!pickup && <div className="flex justify-between text-gray-600"><span>Envío</span><span>{formatMoney(order.delivery_fee)}</span></div>}
           <div className="flex justify-between font-black text-gray-800"><span>Total</span><span className="text-brand-orange">{formatMoney(order.total)}</span></div>
         </div>
-        {order.delivery_address && (
+        {pickup && (
+          <p className="flex items-start gap-2 text-xs text-gray-500"><MapPin size={14} className="shrink-0 mt-0.5" aria-hidden />{PICKUP_LABEL} ({LOCAL_ADDRESS})</p>
+        )}
+        {!pickup && order.delivery_address && (
           <p className="flex items-start gap-2 text-xs text-gray-500"><MapPin size={14} className="shrink-0 mt-0.5" aria-hidden />{order.delivery_address}</p>
         )}
         {order.payment_method && (

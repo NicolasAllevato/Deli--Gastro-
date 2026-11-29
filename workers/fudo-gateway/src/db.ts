@@ -44,6 +44,7 @@ interface OrderRow {
   total: number | string;
   delivery_fee: number | string;
   delivery_address: string | null;
+  fulfillment?: "delivery" | "pickup" | null;
   payment_method: string | null;
   notes: string | null;
   fudo_order_id: number | null;
@@ -62,7 +63,7 @@ export interface ClaimedOrder {
  * y todavía no tiene `fudo_order_id`. Así el cron y el pedido directo de la app no lo mandan dos veces.
  */
 export async function claimOrder(env: DbEnv, orderId: string): Promise<ClaimedOrder | null> {
-  const select = "id,total,delivery_fee,delivery_address,payment_method,notes,fudo_order_id,fudo_attempts,clients(name,phone),order_items(product_id,name,qty,unit_price,fudo_options)";
+  const select = "id,total,delivery_fee,delivery_address,fulfillment,payment_method,notes,fudo_order_id,fudo_attempts,clients(name,phone),order_items(product_id,name,qty,unit_price,fudo_options)";
   const [row] = await rest<OrderRow[]>(
     env,
     `orders?id=eq.${encodeURIComponent(orderId)}&fudo_sync_status=in.(pending,failed)&fudo_order_id=is.null&select=${select}`,
@@ -83,6 +84,7 @@ export async function claimOrder(env: DbEnv, orderId: string): Promise<ClaimedOr
       total: Number(row.total),
       delivery_fee: Number(row.delivery_fee),
       delivery_address: row.delivery_address,
+      fulfillment: row.fulfillment === "pickup" ? "pickup" : "delivery",
       payment_method: row.payment_method,
       notes: row.notes,
       client: row.clients,

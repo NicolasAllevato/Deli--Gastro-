@@ -38,6 +38,7 @@ export default async function PedidoSeguimientoPage({ params }: { params: Promis
     payment_method: order.payment_method ?? null,
     notes: order.notes ?? null,
     courier_name: order.courier_name ?? null,
+    fulfillment: order.fulfillment === "pickup" ? "pickup" : "delivery",
     created_at: order.created_at,
   };
 

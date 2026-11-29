@@ -17,6 +17,7 @@ const D1_ONLY = new Set([
   "courier_user_id",
   "payment_intent_id",
   "credit_applied",
+  "fulfillment",
   "fudo_sale_id",
   "fudo_sale_sync",
   "fudo_sale_error",

@@ -56,10 +56,13 @@ export interface AssignableOrder {
   channel: string | null | undefined;
   fudo_sale_type?: string | null;
   delivery_address?: string | null;
+  fulfillment?: string | null;
 }
 
 /** Si un pedido es un delivery (no take away): Fudo lo dice el tipo de venta; web/WhatsApp, la dirección. */
 export function isDeliveryOrder(order: AssignableOrder): boolean {
+  // Retiro en el local: nunca lleva repartidor.
+  if (order.fulfillment === "pickup") return false;
   if (order.channel === "fudo") return order.fudo_sale_type === "DELIVERY";
   return Boolean(order.delivery_address?.trim());
 }

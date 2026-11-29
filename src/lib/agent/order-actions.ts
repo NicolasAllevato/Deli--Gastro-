@@ -12,6 +12,7 @@ import { ensureClientForConversation } from "@/lib/whatsapp/clients";
 import { loadDeliverySettings } from "@/lib/zones-server";
 import { updateConversationState } from "./conversation-state.ts";
 import { mayConfirm, parseDraft, withDraft, type OrderDraft } from "./draft.ts";
+import type { Fulfillment } from "@/lib/fulfillment";
 import { isOpenNow } from "./hours.ts";
 import { splitAddressExtra } from "../address-extra.ts";
 import { loadAgentSettings } from "./settings.ts";
@@ -79,7 +80,10 @@ export interface ActionError {
 export interface QuoteInput {
   /** `options`: sabores de la docena o bebidas de una promo; `qty` por unidad de la línea. */
   items: Array<{ product_id: string; qty: number; options?: Array<{ option_id: number; qty: number }> }>;
-  address: string;
+  /** Obligatoria en envío; en retiro se ignora. */
+  address?: string;
+  /** Por defecto envío. */
+  fulfillment?: Fulfillment;
   /** Indicaciones del cliente (ya limpias, máx. 300): se guardan en el borrador y van a orders.notes. */
   notes?: string;
 }
@@ -94,8 +98,11 @@ export interface QuoteResult {
   /** Lo que paga el cliente: subtotal + envío − saldo a favor. */
   total: number;
   zone: unknown;
+  /** Modalidad cotizada: con `pickup` no hay dirección ni envío. */
+  fulfillment?: Fulfillment;
   /** Hay zona de envío gratis y esta dirección paga recargo: el bot lo avisa en el resumen. */
   free_zone_available?: boolean;
+  /** Vacío en retiro. */
   resolved_address: string;
   /** Indicaciones del cliente tal como quedaron en el borrador; el resumen las muestra. */
   notes?: string;
@@ -113,7 +120,7 @@ export type ConfirmResult =
   | ActionError
   | { ok: true; dry_run: true; note: string }
   | { ok: true; awaiting_payment: true; payment_url: string; total: number; note: string }
-  | { ok: true; order_code: string; total: number; payment_method: OrderPaymentMethod };
+  | { ok: true; order_code: string; total: number; payment_method: OrderPaymentMethod; fulfillment: Fulfillment };
 
 /** `paid`: el pedido cancelado tenía un pago online acreditado (Mercado Pago aprobado); efectivo o sin pago = false. */
 export type CancelResult = ActionError | { ok: true; dry_run?: true; note?: string; paid?: boolean };
@@ -128,6 +135,8 @@ export type OrderStatusResult =
       items: string | null;
       total: number;
       courier: string | null;
+      /** Solo en retiro: el bot no habla de repartidor ni de «en camino». */
+      fulfillment?: Fulfillment;
       minutes_since_order: number;
     };
 
@@ -183,7 +192,7 @@ async function latestOrder(deps: OrderActionDeps, clientId: string | null) {
   if (!clientId) return null;
   const { data } = await deps.db
     .from("orders")
-    .select("id, status, items_desc, total, courier_name, created_at")
+    .select("id, status, items_desc, total, courier_name, fulfillment, created_at")
     .eq("client_id", clientId)
     .order("created_at", { ascending: false })
     .limit(1);
@@ -218,21 +227,27 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
   if (closed) return { error: closed, code: "closed" };
   const conversation = await reloadConversation(deps);
   if (isActionError(conversation)) return conversation;
-  const local = (await loadDeliverySettings(db)).quoteOptions.local;
-  // El geocoder no entiende "piso 3 dto B": se busca solo calle y altura, y el piso/depto se guarda aparte.
-  const { street, extra } = splitAddressExtra(input.address);
-  const found = deps.geocode
-    ? await deps.geocode(street, local).catch(() => [])
-    : isDemoMode()
-      ? demoGeocode(street)
-      : await geocodeAddress(street, local).catch(() => []);
-  const place = found[0];
-  if (!place) return { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?" };
-  // La dirección del pedido lleva el piso/depto para el repartidor.
-  const deliveryAddress = (extra ? `${place.label} — ${extra}` : place.label).slice(0, 200);
+  const pickup = input.fulfillment === "pickup";
+  let place: GeocodeResult | null = null;
+  let deliveryAddress = "";
+  if (!pickup) {
+    if (!input.address?.trim()) return { error: "Falta la dirección de entrega." };
+    const local = (await loadDeliverySettings(db)).quoteOptions.local;
+    // El geocoder no entiende "piso 3 dto B": se busca solo calle y altura, y el piso/depto se guarda aparte.
+    const { street, extra } = splitAddressExtra(input.address);
+    const found = deps.geocode
+      ? await deps.geocode(street, local).catch(() => [])
+      : isDemoMode()
+        ? demoGeocode(street)
+        : await geocodeAddress(street, local).catch(() => []);
+    place = found[0] ?? null;
+    if (!place) return { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?" };
+    // La dirección del pedido lleva el piso/depto para el repartidor.
+    deliveryAddress = (extra ? `${place.label} — ${extra}` : place.label).slice(0, 200);
+  }
 
   const items = input.items.map((i) => ({ productId: i.product_id, qty: i.qty, ...(i.options?.length ? { options: i.options } : {}) }));
-  const priced = await priceOrder(db, items, { address: place.label, lat: place.lat, lng: place.lng });
+  const priced = await priceOrder(db, items, place ? { address: place.label, lat: place.lat, lng: place.lng } : null);
   if (!priced.ok) return failure(priced);
 
   const { lines, subtotal, fee, minOrder, zone, freeZoneAvailable } = priced.value;
@@ -247,9 +262,7 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
       qty: l.qty,
       ...(l.options?.length ? { options: l.options.map((o) => ({ option_id: o.option_id, qty: o.qty })) } : {}),
     })),
-    address: deliveryAddress,
-    lat: place.lat,
-    lng: place.lng,
+    ...(place ? { address: deliveryAddress, lat: place.lat, lng: place.lng } : { fulfillment: "pickup" as const }),
     fee,
     subtotal,
     minOrder,
@@ -274,8 +287,9 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
     credit_applied: creditApplied,
     total: subtotal + fee - creditApplied,
     zone,
+    ...(pickup ? { fulfillment: "pickup" as const } : {}),
     ...(freeZoneAvailable && fee > 0 ? { free_zone_available: true } : {}),
-    resolved_address: place.label,
+    resolved_address: place?.label ?? "",
     ...(draft.notes ? { notes: draft.notes } : {}),
     points: pointsForLines(lines),
     note: "Mostrale el resumen y preguntale si confirma. No crees el pedido hasta su respuesta.",
@@ -336,7 +350,8 @@ async function createFromDraft(
   const order = {
     clientId: await ensureClientForConversation(db, conversation),
     items: draft.items,
-    address: { address: draft.address, lat: draft.lat, lng: draft.lng },
+    fulfillment: draft.fulfillment ?? ("delivery" as const),
+    address: draft.address !== undefined && draft.lat !== undefined && draft.lng !== undefined ? { address: draft.address, lat: draft.lat, lng: draft.lng } : null,
     paymentMethod: input.payment_method,
     notes: input.notes || draft.notes,
     channel: "whatsapp" as const,
@@ -354,7 +369,7 @@ async function createFromDraft(
     if (!started.ok) return failure(started);
     // El saldo a favor cubrió todo: no hay link de pago, el pedido ya está creado.
     if (started.value.order) {
-      return { ok: true, order_code: `#${started.value.order.id.slice(0, 8).toUpperCase()}`, total: 0, payment_method: input.payment_method };
+      return { ok: true, order_code: `#${started.value.order.id.slice(0, 8).toUpperCase()}`, total: 0, payment_method: input.payment_method, fulfillment: order.fulfillment };
     }
     return {
       ok: true,
@@ -374,6 +389,7 @@ async function createFromDraft(
     order_code: `#${created.value.id.slice(0, 8).toUpperCase()}`,
     total: Number(created.value.total),
     payment_method: input.payment_method,
+    fulfillment: order.fulfillment,
   };
 }
 
@@ -395,6 +411,7 @@ export async function orderStatus(deps: OrderActionDeps): Promise<OrderStatusRes
     items: order.items_desc,
     total: Number(order.total),
     courier: order.courier_name,
+    ...(order.fulfillment === "pickup" ? { fulfillment: "pickup" as const } : {}),
     minutes_since_order: minutesSince(order.created_at, clock(deps).getTime()),
   };
 }

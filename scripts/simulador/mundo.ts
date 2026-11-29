@@ -270,6 +270,7 @@ export function fakeOrders(db: { raw: DatabaseSync }): FakeOrders {
   const state = new Map<string, { s: FakeState; at: number }>();
   // Direcciones de prueba (guiones 57 a 59): fuera de todas las zonas, con recargo y con saldo a favor que cubre todo.
   const covered = new Set<string>();
+  const fulfillmentOf = new Map<string, string>();
   const ok = (data: Record<string, unknown>): OrderResponse => ({ ok: true, status: 200, data: { ok: true, ...data } });
   const fail = (status: number, code: string, error: string): OrderResponse => ({ ok: false, kind: "api", status, code, error });
   const set = (id: string, s: FakeState) => state.set(id, { s, at: Date.now() });
@@ -283,8 +284,10 @@ export function fakeOrders(db: { raw: DatabaseSync }): FakeOrders {
       return true;
     },
     async quote(body) {
-      if (!body.address?.trim()) return fail(400, "invalid", "Falta la dirección.");
-      if (/liniers/i.test(body.address)) return fail(422, "out_of_zone", "Por ahora no llegamos a esa dirección: entregamos hasta 10 km del local.");
+      const pickup = body.fulfillment === "pickup";
+      if (!pickup && !body.address?.trim()) return fail(400, "invalid", "Falta la dirección.");
+      const address = body.address ?? "";
+      if (!pickup && /liniers/i.test(address)) return fail(422, "out_of_zone", "Por ahora no llegamos a esa dirección: entregamos hasta 10 km del local.");
       // Igual que el servidor real: las empanadas sueltas se empaquetan en docenas antes de cotizar.
       const items = packEmpanadas(body.items ?? [], packContextFor(db));
       const lines = [];
@@ -303,14 +306,21 @@ export function fakeOrders(db: { raw: DatabaseSync }): FakeOrders {
       const subtotal = lines.reduce((s, l) => s + l.qty * l.price, 0);
       // Una cotización nueva no pisa un pedido ya pagado (en el real, el pagado sigue y esto es un borrador aparte).
       if (state.get(body.conversationId)?.s !== "pagado") set(body.conversationId, "cotizado");
-      const coversAll = /cabildo 3000/i.test(body.address);
+      if (pickup) {
+        set(body.conversationId, "cotizado");
+        covered.delete(body.conversationId);
+        fulfillmentOf.set(body.conversationId, "pickup");
+        return ok({ lines, subtotal, delivery_fee: 0, total: subtotal, resolved_address: "", fulfillment: "pickup", ...(body.notes ? { notes: body.notes } : {}) });
+      }
+      fulfillmentOf.delete(body.conversationId);
+      const coversAll = /cabildo 3000/i.test(address);
       if (coversAll) covered.add(body.conversationId);
       else covered.delete(body.conversationId);
-      const recargo = /moreno/i.test(body.address);
+      const recargo = /moreno/i.test(address);
       return ok({
         lines, subtotal, delivery_fee: coversAll ? 0 : recargo ? 3000 : 1500,
         total: coversAll ? 0 : subtotal + (recargo ? 3000 : 1500), ...(coversAll ? { credit_applied: subtotal } : {}),
-        ...(recargo ? { free_zone_available: true } : {}), resolved_address: body.address.trim(),
+        ...(recargo ? { free_zone_available: true } : {}), resolved_address: address.trim(),
         ...(body.notes ? { notes: body.notes } : {}),
       });
     },
@@ -323,7 +333,7 @@ export function fakeOrders(db: { raw: DatabaseSync }): FakeOrders {
       // Efectivo: el servidor crea el pedido ya (Recibidos) y no hay ningún pago acreditado.
       if (body.payment_method === "Efectivo") {
         set(body.conversationId, "efectivo");
-        return ok({ order_code: "#SIM00058", total: null, payment_method: "Efectivo" });
+        return ok({ order_code: "#SIM00058", total: null, payment_method: "Efectivo", ...(fulfillmentOf.get(body.conversationId) === "pickup" ? { fulfillment: "pickup" } : {}) });
       }
       set(body.conversationId, "esperando_pago");
       return ok({ awaiting_payment: true, payment_url: "https://mpago.la/simulacion", total: null });

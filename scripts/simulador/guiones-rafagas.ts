@@ -7,7 +7,12 @@ import type { Guion } from "./guiones.ts";
 export const GUIONES_RAFAGAS: readonly Guion[] = [
   {
     numero: 80, titulo: "Ráfaga: «hola» + «quiero una muzza» + «para retirar»",
-    pasos: [{ dice: "ráfaga 1", rafaga: ["hola", "quiero una muzza", "para retirar"], esperaAlguna: [/Muzzarella|muzza/i, /retir/i] }],
+    pasos: [{
+      dice: "ráfaga 1", rafaga: ["hola", "quiero una muzza", "para retirar"],
+      // Resumen de retiro (sin dirección ni envío) y pregunta de pago; ya no se deriva a una persona.
+      esperaAlguna: [/Para retirar en el local \(Paraguay 4402\)/i],
+      noDebe: [/Env[ií]o:|Direcci[oó]n:|direcci[oó]n completa/i],
+    }],
   },
   {
     numero: 81, titulo: "Ráfaga: «buenas» + «tienen empanadas?» + «de qué gustos»",

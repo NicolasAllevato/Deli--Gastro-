@@ -74,7 +74,10 @@ export interface CommonFields {
 
 export interface QuoteRequest extends CommonFields {
   items: { product_id: string; qty: number; options?: { option_id: number; qty: number }[] }[];
-  address: string;
+  /** Obligatoria en envío; en retiro en el local no se manda. */
+  address?: string;
+  /** Se manda solo para retirar: sin ella es un envío. */
+  fulfillment?: "pickup";
   notes?: string;
 }
 

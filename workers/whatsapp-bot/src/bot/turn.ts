@@ -905,14 +905,16 @@ export function renderStatusReply(data: Record<string, unknown>, estimatedMinute
   }
   if (typeof data.order_code !== "string" || typeof data.status !== "string") return null;
   const key = data.status.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-  const what = STATUS_TEXT[key] ?? `está en estado «${data.status}»`;
+  const pickup = data.fulfillment === "pickup";
+  // Retiro: «en camino» es «listo para retirar»; no hay repartidor.
+  const what = pickup && key === "en camino" ? "ya está listo para retirar en Paraguay 4402 🙌" : STATUS_TEXT[key] ?? `está en estado «${data.status}»`;
   const lines = [`Tu pedido ${data.order_code} ${what}.`];
   const since = typeof data.minutes_since_order === "number" ? Math.max(0, Math.round(data.minutes_since_order)) : null;
   if ((key === "recibido" || key === "en preparacion") && estimatedMinutes) {
     const left = since !== null ? Math.max(5, estimatedMinutes - since) : estimatedMinutes;
     lines.push(`Demora estimada: unos ${left} minutos más.`);
   }
-  if (key === "en camino" && typeof data.courier === "string" && data.courier.trim()) lines.push(`Lo lleva ${data.courier.trim().split(/\s+/)[0]}.`);
+  if (key === "en camino" && !pickup && typeof data.courier === "string" && data.courier.trim()) lines.push(`Lo lleva ${data.courier.trim().split(/\s+/)[0]}.`);
   return lines.join("\n");
 }
 

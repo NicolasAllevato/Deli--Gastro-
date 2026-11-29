@@ -132,6 +132,8 @@ export async function notifyOrderEvent(db: Db, orderId: string, notice: OrderNot
     if (!order) return;
     if (isFudoOrigin(order)) return; // segundo resguardo: el PATCH ya los corta antes
     if (notice === "created" && skipCreatedNotice(order)) return;
+    // Retiro: la plantilla de «en camino» habla del repartidor. No se manda hasta tener una aprobada que diga «listo para retirar».
+    if (notice === "En Camino" && order.fulfillment === "pickup") return;
 
     const target = await loadTarget(db, order);
     if (!target) return;

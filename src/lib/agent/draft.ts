@@ -17,9 +17,11 @@ const draftSchema = z.object({
     )
     .min(1)
     .max(30),
-  address: z.string().min(1).max(200),
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180),
+  /** Retiro en el local: sin dirección ni coordenadas. Ausente = envío. */
+  fulfillment: z.enum(["delivery", "pickup"]).optional(),
+  address: z.string().min(1).max(200).optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
   fee: z.number().finite().nonnegative(),
   subtotal: z.number().finite().nonnegative(),
   minOrder: z.number().finite().nonnegative(),
@@ -31,6 +33,8 @@ const draftSchema = z.object({
   quotedByMessageId: z.string().min(1),
   /** Cuándo se cotizó (ISO): pasado el vencimiento hay que volver a cotizar. */
   quotedAt: z.string().min(1),
+}).refine((d) => d.fulfillment === "pickup" || (d.address !== undefined && d.lat !== undefined && d.lng !== undefined), {
+  message: "Un envío necesita dirección y coordenadas.",
 });
 
 /** Una cotización más vieja que esto ya no se puede confirmar. */
