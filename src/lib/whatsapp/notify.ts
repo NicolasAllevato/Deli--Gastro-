@@ -1,4 +1,4 @@
-import { customerFirstName } from "@/lib/customer-name";
+import { templateFirstName } from "@/lib/customer-name";
 import { safeError } from "./privacy.ts";
 import { isFudoOrigin } from "@/lib/fudo/origin";
 import { createAdminClient } from "@/utils/supabase/admin";
@@ -16,7 +16,7 @@ type OrderRow = Database["public"]["Tables"]["orders"]["Row"];
 
 export type OrderNotice = "created" | "En Preparación" | "En Camino" | "Finalizados";
 
-const firstName = customerFirstName;
+const firstName = templateFirstName;
 
 /**
  * La conversación de un cliente, si alguna vez le escribió al local. Es la señal de que

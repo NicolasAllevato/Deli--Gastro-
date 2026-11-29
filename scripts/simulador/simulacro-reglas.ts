@@ -6,6 +6,11 @@
 export interface Paso {
   /** Lo que escribe el cliente en este turno. */
   dice: string;
+  /**
+   * Ráfaga: varios mensajes seguidos del cliente que el apilador junta (combineBatch, un wamid cada uno) en UN turno.
+   * Con `rafaga`, `dice` es solo la etiqueta del paso y el bot debe contestar con UN solo mensaje de texto.
+   */
+  rafaga?: readonly string[];
   /** Debe aparecer al menos una de estas expresiones en las respuestas del turno. */
   esperaAlguna?: RegExp[];
   /** Ninguna de estas puede aparecer. */

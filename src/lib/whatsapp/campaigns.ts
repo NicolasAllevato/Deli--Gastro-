@@ -1,4 +1,4 @@
-import { customerFirstName } from "@/lib/customer-name";
+import { templateFirstName } from "@/lib/customer-name";
 import { safeError } from "./privacy.ts";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { clientFor, loadWhatsAppSettings } from "./config.ts";
@@ -13,7 +13,7 @@ export const MAX_RECIPIENTS = 200;
 export const MAX_CAMPAIGNS_PER_DAY = 2;
 const DAY_MS = 86_400_000;
 
-const firstName = customerFirstName;
+const firstName = templateFirstName;
 
 /** Destinatarios actuales de un segmento (clientes con teléfono que aceptaron promociones y no dieron de baja su cuenta). */
 export async function resolveRecipients(db: Db, segment: Segment): Promise<Recipient[]> {

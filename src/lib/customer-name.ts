@@ -13,7 +13,19 @@ export function cleanCustomerName(name: string | null | undefined): string | nul
     text = next.trim();
   }
   if (/^prueba$/i.test(text)) return null;
+  // Nombres sucios («Juan 1122546549», «Ana - +54 9 11…»): se descartan las palabras con números y los signos sueltos.
+  text = text
+    .split(/\s+/)
+    .filter((word) => /\p{L}/u.test(word) && !/\d/.test(word))
+    .join(" ")
+    .replace(/^[^\p{L}\p{M}]+|[^\p{L}\p{M}.]+$/gu, "")
+    .trim();
   return text.length > 0 ? text : null;
+}
+
+/** Nombre para el parámetro {{1}} de una plantilla: Meta rechaza parámetros vacíos, así que sin nombre usable va «cliente». */
+export function templateFirstName(name: string | null | undefined): string {
+  return customerFirstName(name) || "cliente";
 }
 
 /** Primer nombre ya limpio ("PRUEBA · Nicolas Allevato" → "Nicolas"); "" si no hay uno usable. */

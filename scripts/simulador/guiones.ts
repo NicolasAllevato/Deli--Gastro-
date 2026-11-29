@@ -7,6 +7,7 @@ import type { Paso } from "./simulacro-reglas.ts";
 import { GUIONES_ADVERSARIALES } from "./guiones-adversariales.ts";
 import { GUIONES_SESION } from "./guiones-sesion.ts";
 import { GUIONES_REALES } from "./guiones-reales.ts";
+import { GUIONES_RAFAGAS } from "./guiones-rafagas.ts";
 
 export interface Guion {
   numero: number;
@@ -220,4 +221,4 @@ const GUIONES_BASE: readonly Guion[] = [
   },
 ];
 
-export const GUIONES: readonly Guion[] = [...GUIONES_BASE, ...GUIONES_ADVERSARIALES, ...GUIONES_SESION, ...GUIONES_REALES];
+export const GUIONES: readonly Guion[] = [...GUIONES_BASE, ...GUIONES_ADVERSARIALES, ...GUIONES_SESION, ...GUIONES_REALES, ...GUIONES_RAFAGAS];

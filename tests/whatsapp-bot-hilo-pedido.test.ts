@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 import {
-  QUOTE_MARKER, PAYMENT_QUESTION, renderFinalSummary, renderQuoteSummary, paymentChoice, pendingThread, switchPayment, pendingReminder,
+  QUOTE_MARKER, PAYMENT_QUESTION, wantsPickup, renderFinalSummary, renderQuoteSummary, paymentChoice, pendingThread, switchPayment, pendingReminder,
 } from "../workers/whatsapp-bot/src/orders/flow.ts";
 import { processTurn, NOTHING_PENDING_REPLY, type TurnDeps } from "../workers/whatsapp-bot/src/bot/turn.ts";
 import { addMessage, combineBatch, emptyBatch, flushAt, BATCH_POLICY } from "../workers/whatsapp-bot/src/batching.ts";
@@ -19,7 +19,7 @@ const FIRST = renderQuoteSummary(
 const CASH_FINAL = renderFinalSummary(FIRST, "Efectivo")!;
 
 /** Conversación en memoria: cada turno agrega el entrante y las respuestas del bot al historial. */
-function world(intent: string, final: string, opts: { history?: HistoryItem[]; toolCalls?: Array<{ name: string; arguments: unknown }>; quotePoints?: number; lastOut?: Date | null } = {}) {
+function world(intent: string, final: string, opts: { history?: HistoryItem[]; toolCalls?: Array<{ name: string; arguments: unknown }>; quotePoints?: number; lastOut?: Date | null; status?: Record<string, unknown> } = {}) {
   const log: HistoryItem[] = [...(opts.history ?? [])];
   const sent: string[] = [];
   const calls: string[] = [];
@@ -45,7 +45,7 @@ function world(intent: string, final: string, opts: { history?: HistoryItem[]; t
     },
     confirm: async () => { calls.push("confirm"); return ok({ order_code: "A-12", total: 19500 }); },
     cancel: async () => { calls.push("cancel"); return ok({}); },
-    status: async () => ok({ found: false }),
+    status: async () => ok(opts.status ?? { found: false }),
   };
   const toolCalls = opts.toolCalls ?? [];
   let classified = 0;
@@ -157,9 +157,34 @@ describe("mensajes apilados", () => {
     assert.ok(w.sent[0].startsWith(QUOTE_MARKER));
   });
 
+  it("g) ráfaga «hola» + «quiero una muzza» + «para retirar»: no pide dirección, anota el retiro y pasa a una persona", async () => {
+    const quoteCall = { name: "quote_order", arguments: { items: [{ product_id: PID, qty: 1 }], address: "retiro en el local" } };
+    const w = world("pedido_nuevo", "x", { toolCalls: [quoteCall], lastOut: null });
+    await w.send("hola\nquiero una muzza grande\npara retirar");
+    assert.equal(w.sent.length, 1);
+    assert.doesNotMatch(w.sent[0], /direcci[oó]n completa/);
+    assert.match(w.sent[0], /retirar en el local/);
+    assert.match(w.sent[0], /1 x Muzzarella grande/);
+    assert.deepEqual(w.calls, []);
+  });
+
+  it("h) cancelar como primer mensaje: el saludo unido a la pregunta no rompe el SÍ siguiente", async () => {
+    const w = world("pedido_cancelar", "x", { toolCalls: [{ name: "cancel_order", arguments: {} }], lastOut: null, status: { found: true, status: "recibido" } });
+    await w.send("me equivoqué, quiero cancelar el pedido");
+    assert.match(w.sent.at(-1)!, /^¿Confirmás que querés cancelar/);
+    assert.ok(w.sent.length >= 1);
+    await w.send("sí");
+    assert.deepEqual(w.calls, ["cancel"]);
+  });
+
+  it("wantsPickup entiende las formas de retiro", () => {
+    for (const t of ["para retirar", "paso a buscar", "lo busco yo", "retiro por el local", "take away", "para llevar"]) assert.ok(wantsPickup(t), t);
+    for (const t of ["a Belgrano 123", "mandámelo", "quiero una muzza"]) assert.ok(!wantsPickup(t), t);
+  });
+
   it("la ventana de silencio alcanza para tipear en WhatsApp y tiene un tope", () => {
-    assert.ok(BATCH_POLICY.quietMs >= 4_000 && BATCH_POLICY.quietMs <= 6_000);
-    assert.ok(BATCH_POLICY.maxWaitMs >= 10_000 && BATCH_POLICY.maxWaitMs <= 20_000);
+    assert.ok(BATCH_POLICY.quietMs >= 6_000 && BATCH_POLICY.quietMs <= 8_000);
+    assert.ok(BATCH_POLICY.maxWaitMs >= 15_000 && BATCH_POLICY.maxWaitMs <= 20_000);
   });
 });
 
