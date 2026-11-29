@@ -9,6 +9,8 @@ import { verifySignature } from "@/lib/whatsapp/signature";
 
 // Meta llama a este endpoint sin sesión: la autenticidad se prueba con la firma
 // HMAC (POST) y el token de verificación (GET), no con roles.
+// TODO(limpieza): el bot real recibe el webhook en el Worker whatsapp-bot. Esta ruta se puede borrar
+// cuando se confirme que Meta ya no apunta acá (no verificado todavía).
 
 const MAX_BODY_BYTES = 1_000_000;
 

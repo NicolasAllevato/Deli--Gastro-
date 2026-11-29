@@ -616,7 +616,6 @@ export function buildSeed(): Tables {
       ["tiempo_entrega_min", 30],
       ["horario_apertura", "11:00"],
       ["horario_cierre", "23:00"],
-      ["whatsapp_numero", "+541100000000"],
       ["google_maps_url", "https://maps.google.com/?q=Deli+Gastro"],
       ["cancelacion_min", 15],
       ["costo_por_km", 150],
