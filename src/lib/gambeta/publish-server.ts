@@ -1,10 +1,12 @@
 /** Armado de dependencias reales del ejecutor (D1, clave del sitio, bucket público) y disparo en segundo plano. */
-import { dataFor, sitePublishApp, systemActor, type Actor } from "@/lib/data";
+import { dataFor, dualWrite, sitePublishApp, systemActor, type Actor } from "@/lib/data";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
+import type { Json } from "@/types/database";
 import type { BusinessSource } from "./business";
+import type { TextsSource } from "./texts";
 import { createGambetaClient, readGambetaApiKey } from "./client";
-import { runPublish, runPublishBusiness, type PublishDeps, type PublishOutcome, type PublishOptions } from "./publish";
+import { runPublish, runPublishBusiness, runPublishTexts, type PublishDeps, type PublishOutcome, type PublishOptions } from "./publish";
 
 /** Config del local y número conectado del bot (en vivo: el número no se guarda en la app). */
 export function businessSource(actor: Actor): BusinessSource {
@@ -21,9 +23,30 @@ export function businessSource(actor: Actor): BusinessSource {
   };
 }
 
+/** Config de textos/logo (lectura y escritura de claves internas, como PATCH /api/config). */
+export function textsSource(actor: Actor): TextsSource {
+  return {
+    readConfig: async () => Object.fromEntries((await (await dataFor(actor)).catalog.listConfig()).map((r) => [r.key, r.value])),
+    writeConfig: (rows) => writeConfigRows(actor, rows),
+  };
+}
+
+export async function writeConfigRows(actor: Actor, rows: Array<{ key: string; value: unknown }>): Promise<void> {
+  const typed = rows.map((r) => ({ key: r.key, value: r.value as Json }));
+  await dualWrite(
+    "config.upsert",
+    async () => {
+      const { error } = await createAdminClient().from("global_config").upsert(typed, { onConflict: "key" });
+      if (error) throw new Error(error.message);
+    },
+    async () => (await dataFor(actor)).catalog.setConfigMany(typed),
+  );
+}
+
 export async function publishDeps(actor: Actor): Promise<PublishDeps> {
   return {
     business: businessSource(actor),
+    texts: textsSource(actor),
     store: await sitePublishApp.store(actor),
     client: createGambetaClient({ apiKey: readGambetaApiKey() }),
     publicBaseUrl: process.env.R2_PUBLIC_BASE_URL,
@@ -67,5 +90,20 @@ export function publishBusinessChange(): void {
       if (result.status === "error") console.error("[sitio-publish] datos del local", "error" in result ? result.error : "");
     })
     .catch((err: unknown) => console.error("[sitio-publish] datos del local", err instanceof Error ? err.message : err));
+  void inBackground(task);
+}
+
+/**
+ * Los textos o el logo cambiaron en la app: se publican al sitio sin demorar la respuesta.
+ * Nunca lanza: un fallo queda en el log y la próxima corrida automática lo reintenta.
+ */
+export function publishTextsChange(): void {
+  if (!readGambetaApiKey()) return;
+  const task = publishDeps(systemActor("publicación al sitio por cambio de textos y logo"))
+    .then((deps) => runPublishTexts(deps))
+    .then((result) => {
+      if (result.status === "error") console.error("[sitio-publish] textos y logo", "error" in result ? result.error : "");
+    })
+    .catch((err: unknown) => console.error("[sitio-publish] textos y logo", err instanceof Error ? err.message : err));
   void inBackground(task);
 }

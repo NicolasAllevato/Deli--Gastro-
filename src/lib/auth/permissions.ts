@@ -392,6 +392,9 @@ const CONFIG_KEY_SECTIONS: Readonly<Record<string, readonly Section[]>> = {
   horario_apertura: ["comunicacion", "configuracion"],
   horario_cierre: ["comunicacion", "configuracion"],
   dias_abierto: ["comunicacion", "configuracion"],
+  // Textos y logo del sitio web: solo quien edita Configuración (igual que la pantalla /admin/sitio).
+  sitio_textos: ["configuracion"],
+  sitio_logo_url: ["configuracion"],
   // Pedidos por WhatsApp: se editan desde el Agente IA.
   bot_orders_enabled: ["configuracion"],
   bot_orders_allowlist: ["configuracion"],

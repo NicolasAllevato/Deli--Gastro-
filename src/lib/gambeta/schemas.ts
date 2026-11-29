@@ -110,6 +110,17 @@ export const businessPatchSchema = siteBusinessSchema
   .pick({ address: true, phone: true, whatsapp_number: true, opening_hours: true, map_lat: true, map_lng: true, maps_url: true })
   .partial();
 
+/** Marca y textos del sitio (`GET /brand`): logo y textos editables; el resto (colores, tipografías) pasa sin tocarse. */
+export const siteBrandSchema = z
+  .object({
+    logo_url: nullableString,
+    hero_kicker: nullableString,
+    hero_lead: nullableString,
+    promos_note: nullableString,
+    marquee_items: z.array(z.string()).nullish(),
+  })
+  .passthrough();
+
 export type SiteVariant = z.infer<typeof siteVariantSchema>;
 export type SiteProduct = z.infer<typeof siteProductSchema>;
 export type SiteCategory = z.infer<typeof siteCategorySchema>;
