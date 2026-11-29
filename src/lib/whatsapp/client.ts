@@ -30,6 +30,7 @@ export interface PhoneInfo {
 export interface WabaInfo {
   id: string;
   name?: string;
+  owner_business_info?: { id?: string; name?: string };
 }
 
 export interface TemplateInfo {
@@ -147,6 +148,12 @@ export function createWhatsAppClient(creds: WhatsAppCredentials, fetchImpl: type
     /** Datos de la cuenta de WhatsApp Business: confirma que el WABA ID y el token coinciden. */
     getWabaInfo: () => call<WabaInfo>(`${GRAPH_URL}/${requireWaba()}?fields=id,name`),
 
+    /** Id del portfolio (business) dueño de la cuenta de WhatsApp, o null si Meta no lo informa. */
+    async getWabaOwnerBusinessId(): Promise<string | null> {
+      const info = await call<WabaInfo>(`${GRAPH_URL}/${requireWaba()}?fields=id,name,owner_business_info`);
+      return info.owner_business_info?.id ? String(info.owner_business_info.id) : null;
+    },
+
     /** ¿La app recibe los eventos de la cuenta? Sin esto el webhook se verifica pero no llegan mensajes. */
     async isAppSubscribed(): Promise<boolean> {
       const json = await call<{ data?: unknown[] }>(`${GRAPH_URL}/${requireWaba()}/subscribed_apps`);
@@ -244,4 +251,18 @@ export async function discoverWabaIds(
   const found = pick("whatsapp_business_management") ?? pick("whatsapp_business_messaging");
   const ids = (found?.target_ids as unknown[] | undefined) ?? [];
   return [...new Set(ids.map(String).filter((id) => /^\d{5,32}$/.test(id)))];
+}
+
+/** Portfolio (business) dueño de una WABA, consultado con un token suelto (antes de guardar nada). */
+export async function getWabaOwnerBusinessId(
+  { accessToken, wabaId }: { accessToken: string; wabaId: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<string | null> {
+  const res = await fetchImpl(`${GRAPH_URL}/${wabaId}?fields=id,name,owner_business_info`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  const json = (await res.json().catch(() => ({}))) as WabaInfo & GraphError;
+  if (!res.ok) throw new WhatsAppApiError(res.status, json.error?.message ?? `Error ${res.status} de Meta`);
+  return json.owner_business_info?.id ? String(json.owner_business_info.id) : null;
 }

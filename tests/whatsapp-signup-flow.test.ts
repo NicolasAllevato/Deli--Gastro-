@@ -34,8 +34,12 @@ function fakeGraph(routes: Route[]) {
   return { impl, calls };
 }
 
+/** Por defecto toda WABA de prueba es de OPSYN; un test puede anteponer otra ruta. */
+const OPSYN_ID = "1751120339216553";
+const OWNER_OPSYN: Route = [/\/\d+\?fields=id,name,owner_business_info/, { json: { id: "x", owner_business_info: { id: OPSYN_ID } } }];
+
 function setup(routes: Route[], hasWorkingConfig = false) {
-  const graph = fakeGraph(routes);
+  const graph = fakeGraph([...routes, OWNER_OPSYN]);
   const saved: Array<Record<string, string>> = [];
   const deps = {
     appId: "111",
@@ -328,5 +332,71 @@ describe("completeSignup: discover", () => {
   it("parseSignupRequest acepta discover aunque la coexistencia este apagada", () => {
     const r = parseSignupRequest({ mode: "discover", code: "CODE", pin: "123456" }, false);
     assert.equal(r.ok, true);
+  });
+});
+
+describe("completeSignup: portfolio permitido", () => {
+  const OWNER_URL = /\/2220002\?fields=id,name,owner_business_info/;
+  const otherOwner: Route = [OWNER_URL, { json: { id: "2220002", owner_business_info: { id: "999" } } }];
+  const noOwner: Route = [OWNER_URL, { json: { id: "2220002" } }];
+
+  it("WABA de OPSYN: sigue y guarda", async () => {
+    const t = setup([TOKEN, ONE_NUMBER, SUBSCRIBE]);
+    await completeSignup(coexistence(), t.deps);
+    assert.equal(t.saved.length, 1);
+  });
+
+  it("otro portfolio: 400 con el mensaje y sin guardar, registrar ni suscribir", async () => {
+    const t = setup([TOKEN, otherOwner, ONE_NUMBER, SUBSCRIBE]);
+    await assert.rejects(completeSignup(standard, t.deps), (e: unknown) => {
+      assert.ok(e instanceof SignupValidationError);
+      assert.equal(e.message, "Este número quedó en otro portfolio de Meta. Solo se pueden conectar números de OPSYN soluciones inteligentes.");
+      assert.equal(signupErrorResponse(e).status, 400);
+      return true;
+    });
+    assert.deepEqual(t.saved, []);
+    assert.equal(t.calls.some((c) => /\/register|subscribed_apps/.test(c.url)), false);
+  });
+
+  it("Meta no informa el dueño: 400 y no guarda", async () => {
+    const t = setup([TOKEN, noOwner, ONE_NUMBER, SUBSCRIBE]);
+    await assert.rejects(completeSignup(coexistence(), t.deps), (e: unknown) => {
+      assert.ok(e instanceof SignupValidationError);
+      assert.match(e.message, /No se pudo comprobar a qué portfolio pertenece el número/);
+      return true;
+    });
+    assert.deepEqual(t.saved, []);
+  });
+
+  it("discover con WABA ajena: 400 y no guarda", async () => {
+    const t = setup([
+      TOKEN,
+      [/debug_token/, { json: { data: { granular_scopes: [{ scope: "whatsapp_business_management", target_ids: ["2220002"] }] } } }],
+      otherOwner,
+      ONE_NUMBER,
+      SUBSCRIBE,
+    ]);
+    await assert.rejects(
+      completeSignup({ mode: "discover", code: "CODE", pin: "123456" } as SignupBody, t.deps),
+      SignupValidationError,
+    );
+    assert.deepEqual(t.saved, []);
+  });
+
+  it("demo: saltea la verificación", async () => {
+    const t = setup([]);
+    const result = await completeSignup(standard, {
+      ...t.deps,
+      demo: true,
+      buildClient: () => ({
+        registerPhone: async () => undefined,
+        subscribeApp: async () => ({ success: true }),
+        getPhoneInfo: async () => ({ display_phone_number: "x", verified_name: "x" }),
+        getWabaInfo: async () => ({ id: "x" }),
+        isAppSubscribed: async () => true,
+      }),
+    });
+    assert.equal(result.phoneNumberId, "1110001");
+    assert.equal(t.calls.length, 0);
   });
 });

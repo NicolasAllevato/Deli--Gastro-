@@ -1,4 +1,5 @@
 import type { WhatsAppClient } from "./client.ts";
+import { getAllowedBusinessId } from "./embedded-signup.ts";
 
 export type CheckStatus = "ok" | "error" | "pending";
 
@@ -11,11 +12,27 @@ export interface Diagnosis {
   phone: Check;
   waba: Check;
   subscription: Check;
+  /** Informativo: portfolio dueño de la cuenta. No afecta `ready`. */
+  portfolio?: Check;
   /** Todo listo para enviar y recibir. */
   ready: boolean;
 }
 
-type DiagnoseClient = Pick<WhatsAppClient, "getPhoneInfo" | "getWabaInfo" | "isAppSubscribed">;
+type DiagnoseClient = Pick<WhatsAppClient, "getPhoneInfo" | "getWabaInfo" | "isAppSubscribed"> &
+  Partial<Pick<WhatsAppClient, "getWabaOwnerBusinessId">>;
+
+async function checkPortfolio(client: DiagnoseClient): Promise<Check | undefined> {
+  if (!client.getWabaOwnerBusinessId) return undefined;
+  try {
+    const owner = await client.getWabaOwnerBusinessId();
+    if (!owner) return { status: "error", detail: "Meta no informó a qué portfolio pertenece la cuenta." };
+    return owner === getAllowedBusinessId()
+      ? { status: "ok", detail: "OPSYN soluciones inteligentes" }
+      : { status: "error", detail: "La cuenta pertenece a otro portfolio de Meta (no es OPSYN soluciones inteligentes)." };
+  } catch (error: unknown) {
+    return { status: "error", detail: errorText(error, "No se pudo comprobar el portfolio.") };
+  }
+}
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -61,10 +78,12 @@ export async function diagnose(client: DiagnoseClient, hasWaba: boolean): Promis
     }
   }
 
+  const portfolio = await checkPortfolio(client);
   return {
     phone,
     waba,
     subscription,
+    ...(portfolio ? { portfolio } : {}),
     ready: phone.status === "ok" && waba.status === "ok" && subscription.status === "ok",
   };
 }

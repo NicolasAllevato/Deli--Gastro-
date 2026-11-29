@@ -1,5 +1,20 @@
 import { z } from "zod";
 
+/**
+ * Portfolio (business) de Meta dueño de toda WABA que se conecte desde la app: OPSYN soluciones inteligentes.
+ * `WHATSAPP_ALLOWED_BUSINESS_ID` puede sobrescribirlo.
+ */
+export const DEFAULT_ALLOWED_BUSINESS_ID = "1751120339216553";
+
+export function getAllowedBusinessId(env: Record<string, string | undefined> = process.env): string {
+  return env.WHATSAPP_ALLOWED_BUSINESS_ID?.trim() || DEFAULT_ALLOWED_BUSINESS_ID;
+}
+
+export const WRONG_PORTFOLIO_MESSAGE =
+  "Este número quedó en otro portfolio de Meta. Solo se pueden conectar números de OPSYN soluciones inteligentes.";
+export const UNKNOWN_PORTFOLIO_MESSAGE =
+  "No se pudo comprobar a qué portfolio pertenece el número. Solo se pueden conectar números de OPSYN soluciones inteligentes. No se guardó nada.";
+
 export const ID_PATTERN = /^\d{5,32}$/;
 const idField = (message: string) => z.string({ error: message }).regex(ID_PATTERN, message);
 const codeField = z.string({ error: "Falta el código de Meta." }).trim().min(1, "Falta el código de Meta.").max(2048);

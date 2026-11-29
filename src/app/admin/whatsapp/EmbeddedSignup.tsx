@@ -210,6 +210,9 @@ export function EmbeddedSignup({ appId, configId, coexistence, dirty, canConnect
           ? "Modo coexistencia: el número sigue en la app WhatsApp Business del celular y vas a escanear un código con esa app, sin PIN. Si Meta termina el alta como número nuevo, te vamos a pedir el PIN."
           : "Elegí un PIN de 6 dígitos para el número (queda como verificación en dos pasos)."}
       </p>
+      <p className="text-xs font-bold text-gray-700" role="note">
+        En la ventana de Meta, elegí el portfolio OPSYN soluciones inteligentes. Si elegís otro, la conexión se va a rechazar.
+      </p>
       <div className="flex flex-wrap items-end gap-3">
         {showPin && (
           <div className="w-40">
