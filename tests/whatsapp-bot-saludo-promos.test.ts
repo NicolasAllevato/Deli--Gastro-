@@ -2,9 +2,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 import {
-  daysMentioned, firstName, GREETING_GAP_MS, isNewConversation, promosForToday, renderGreeting,
+  daysMentioned, firstName, GREETING_GAP_MS, greetingName, isNewConversation, promosForToday, renderGreeting,
 } from "../workers/whatsapp-bot/src/bot/greeting.ts";
 import { settingsFromConfig } from "../workers/whatsapp-bot/src/bot/settings.ts";
+import { cleanCustomerName, customerFirstName } from "../src/lib/customer-name.ts";
 import { buildResponderPrompt, closedTicketReply, orderReply } from "../workers/whatsapp-bot/src/bot/prompts.ts";
 import { processTurn, type TurnDeps } from "../workers/whatsapp-bot/src/bot/turn.ts";
 import { toolsFor } from "../workers/whatsapp-bot/src/bot/tools.ts";
@@ -272,5 +273,40 @@ describe("repo D1: tickets y último mensaje del bot", () => {
     assert.equal(await setReclamoEstado(db, admin, { id: r.id, estado: "resuelto" }), true);
     assert.equal((await listReclamos(db, admin))[0].estado, "resuelto");
     await assert.rejects(() => listReclamos(db, { kind: "cliente", userId: "x" } as const), /No autorizado/);
+  });
+});
+
+describe("nombre del saludo (cliente registrado, PRUEBA, no registrado)", () => {
+  const settings = settingsFromConfig(OPEN);
+  const hello = (c: Parameters<typeof greetingName>[0]) => renderGreeting(settings, greetingName(c), [], ar(LUNES, 12));
+
+  it("cleanCustomerName quita el prefijo PRUEBA en sus variantes", () => {
+    assert.equal(cleanCustomerName("PRUEBA · Nicolas Allevato"), "Nicolas Allevato");
+    assert.equal(cleanCustomerName("prueba - Ana"), "Ana");
+    assert.equal(cleanCustomerName("  Prueba:Ana Díaz "), "Ana Díaz");
+    assert.equal(cleanCustomerName("Tata Pérez"), "Tata Pérez");
+    assert.equal(cleanCustomerName("PRUEBA ·"), null);
+    assert.equal(cleanCustomerName("PRUEBA"), null);
+    assert.equal(cleanCustomerName(null), null);
+    assert.equal(customerFirstName("PRUEBA · Nicolas Allevato"), "Nicolas");
+  });
+
+  it("cliente registrado: saluda por su primer nombre", () => {
+    assert.match(hello({ clientId: "c1", displayName: "Tata Pérez", clientName: "Tata Pérez", contactName: "Tati" }), /^¡Hola, Tata! 👋/);
+  });
+
+  it("cliente de prueba: no saluda por «PRUEBA»", () => {
+    assert.match(hello({ clientId: "c1", displayName: "PRUEBA · Nicolas Allevato", clientName: "PRUEBA · Nicolas Allevato", contactName: null }), /^¡Hola, Nicolas! 👋/);
+  });
+
+  it("cliente sin nombre usable: cae al perfil de WhatsApp y si no hay, genérico", () => {
+    assert.match(hello({ clientId: "c1", displayName: "PRUEBA", clientName: "PRUEBA", contactName: "Nico" }), /^¡Hola, Nico! 👋/);
+    assert.match(hello({ clientId: "c1", displayName: "PRUEBA", clientName: "PRUEBA", contactName: null }), /^¡Hola! 👋 Soy /);
+  });
+
+  it("no registrado: saludo genérico aunque tenga nombre de perfil", () => {
+    const text = hello({ clientId: null, displayName: "Marcos", clientName: null, contactName: "Marcos" });
+    assert.match(text, /^¡Hola! 👋 Soy el asistente de /);
+    assert.doesNotMatch(text, /Marcos/);
   });
 });

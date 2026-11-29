@@ -11,6 +11,7 @@ import { AnimatedClock } from "./_components/AnimatedClock";
 import { TodayPicks } from "./_components/TodayPicks";
 import { PROMO_CONFIG_KEY, parsePromos, promosForToday } from "@/lib/promos";
 import { AddToCartButton } from "./_components/AddToCartButton";
+import { customerFirstName } from "@/lib/customer-name";
 import { isPortalVisible } from "@/lib/catalog/visibility";
 import { MenuSection, type MenuCategory, type MenuProduct } from "./_components/MenuSection";
 
@@ -60,7 +61,7 @@ export default async function ClienteDashboardPage() {
   )[0];
   const rewardTarget = nextReward?.puntosRequeridos ?? REWARDS[0]!.puntosRequeridos;
   const rewardPct = Math.min(100, Math.round((points / rewardTarget) * 100));
-  const firstName = client?.name.split(" ")[0];
+  const firstName = customerFirstName(client?.name) || undefined;
   const todayPromos = promosForToday(parsePromos(config[PROMO_CONFIG_KEY]));
   const recommendation = redeemRecommendation(points, REWARDS, numberConfig(config, "puntos_por_100", 0.5));
 

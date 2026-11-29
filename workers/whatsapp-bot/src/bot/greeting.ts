@@ -4,6 +4,7 @@
  */
 import type { MenuItem } from "../repo/types.ts";
 import { money } from "../orders/flow.ts";
+import { customerFirstName } from "./customer-name.ts";
 import { openNow, type BotSettings } from "./settings.ts";
 
 /** Si pasó más que esto desde el último mensaje del bot, la charla se considera nueva y se saluda de nuevo. */
@@ -38,8 +39,17 @@ export function shouldGreetNow(lastOutboundAt: Date | null, now: number, text: s
 
 /** Primer nombre del cliente ("Tata Pérez" → "Tata"); null si no hay un nombre usable. */
 export function firstName(name: string | null | undefined): string | null {
-  const first = (name ?? "").trim().split(/\s+/)[0]?.replace(/[^\p{L}\p{M}'-]/gu, "") ?? "";
+  const first = customerFirstName(name);
   return first.length >= 2 ? first.slice(0, 30) : null;
+}
+
+/**
+ * Nombre para saludar: solo si el número es de un cliente registrado (conversación vinculada), por el nombre del
+ * cliente sin el prefijo PRUEBA; si ese no sirve, el del perfil de WhatsApp. Sin cliente registrado: null (saludo genérico).
+ */
+export function greetingName(c: { clientId: string | null; displayName: string | null; clientName?: string | null; contactName?: string | null }): string | null {
+  if (!c.clientId) return null;
+  return [c.clientName ?? c.displayName, c.contactName].find((n) => firstName(n) !== null) ?? null;
 }
 
 /** 0 = domingo ... 6 = sábado, en hora de Argentina. */
