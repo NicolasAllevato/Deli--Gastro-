@@ -4,6 +4,7 @@
  */
 import type { PublishLink, PublishStore, PublishTrigger, PushResult } from "../data/site-publish.ts";
 import { businessLine, previewBusiness, publishBusiness, type BusinessResult, type BusinessSource } from "./business.ts";
+import { categoriesLine, previewCategories, publishCategories, type CategoriesResult, type CategoriesSource } from "./categories.ts";
 import { GambetaError, type GambetaClient } from "./client.ts";
 import { downloadAppPhoto, PhotoError } from "./photos.ts";
 import { planPublish, planLines, unownedPriceWarnings, type PublishOp, type PublishPlan } from "./publish-plan.ts";
@@ -30,6 +31,8 @@ export interface PublishDeps {
   business?: BusinessSource;
   /** Fuente de «Textos y logo»; sin ella no se publican. */
   texts?: TextsSource;
+  /** Fuente de «Categorías y orden de la carta»; sin ella no se publican. */
+  categories?: CategoriesSource;
 }
 
 export interface PublishOptions {
@@ -54,6 +57,8 @@ export interface PublishSummary {
   business?: BusinessResult;
   /** Resultado de los textos y el logo (corridas completas). */
   texts?: TextsResult;
+  /** Resultado de las categorías y el orden de la carta (corridas completas). */
+  categories?: CategoriesResult;
 }
 
 /** Mensaje corto y sin datos sensibles (los errores del cliente ya vienen sin la clave). */
@@ -102,13 +107,18 @@ function buildPlan(
 }
 
 /** Vista previa: el plan sin ejecutarlo. */
-export async function previewPublish(deps: PublishDeps): Promise<PublishPlan & { lines: string[]; business: BusinessResult | null; texts: TextsResult | null }> {
+export async function previewPublish(
+  deps: PublishDeps,
+): Promise<PublishPlan & { lines: string[]; business: BusinessResult | null; texts: TextsResult | null; categories: CategoriesResult | null }> {
   const { plan: basePlan, links, catalog } = await loadState(deps, { trigger: "manual" });
   const plan: PublishPlan = { ...basePlan, warnings: [...basePlan.warnings, ...unownedPriceWarnings({ catalog, links })] };
   const business = deps.business ? await previewBusiness(deps.client, deps.business) : null;
   const texts = deps.texts ? await previewTexts(deps.client, deps.texts, { fetchImpl: deps.fetchImpl, publicBaseUrl: deps.publicBaseUrl }) : null;
-  const extra = [business ? businessLine(business) : null, texts ? textsLine(texts) : null].filter((l): l is string => l !== null);
-  return { ...plan, lines: [...planLines(plan), ...extra], business, texts };
+  const categories = deps.categories ? await previewCategories(deps.client, deps.categories) : null;
+  const extra = [business ? businessLine(business) : null, texts ? textsLine(texts) : null, categories ? categoriesLine(categories) : null].filter(
+    (l): l is string => l !== null,
+  );
+  return { ...plan, lines: [...planLines(plan), ...extra], business, texts, categories };
 }
 
 /** Solo los datos del local (al guardarlos en la app). */
@@ -123,6 +133,13 @@ export async function runPublishTexts(deps: PublishDeps): Promise<TextsResult | 
   if (!deps.client.hasKey) return { status: "sin_clave" };
   if (!deps.texts) return { status: "sin_cambios", fields: [] };
   return publishTexts(deps.client, deps.texts, { fetchImpl: deps.fetchImpl, publicBaseUrl: deps.publicBaseUrl });
+}
+
+/** Solo las categorías y el orden de la carta (al guardarlos en la app). */
+export async function runPublishCategories(deps: PublishDeps): Promise<CategoriesResult | { status: "sin_clave" }> {
+  if (!deps.client.hasKey) return { status: "sin_clave" };
+  if (!deps.categories) return { status: "sin_cambios", fields: [] };
+  return publishCategories(deps.client, deps.categories, deps.now);
 }
 
 interface OpResult {
@@ -217,6 +234,17 @@ export async function runPublish(deps: PublishDeps, opts: PublishOptions): Promi
         summary.errors++;
         if (summary.errorList.length < MAX_ERRORS_IN_SUMMARY) summary.errorList.push({ name: "Textos y logo", message: texts.error ?? "No se pudo publicar." });
       } else if (texts.status === "publicado") {
+        summary.ok++;
+      }
+    }
+    // Categorías y orden de la carta: también en las corridas completas; con las tablas vacías no hace nada.
+    if (!opts.onlyAppProductIds && deps.categories) {
+      const categories = await publishCategories(deps.client, deps.categories, now);
+      summary.categories = categories;
+      if (categories.status === "error") {
+        summary.errors++;
+        if (summary.errorList.length < MAX_ERRORS_IN_SUMMARY) summary.errorList.push({ name: "Categorías y orden", message: categories.error ?? "No se pudo publicar." });
+      } else if (categories.status === "publicado") {
         summary.ok++;
       }
     }

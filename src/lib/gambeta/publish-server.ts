@@ -1,12 +1,13 @@
 /** Armado de dependencias reales del ejecutor (D1, clave del sitio, bucket público) y disparo en segundo plano. */
-import { dataFor, dualWrite, sitePublishApp, systemActor, type Actor } from "@/lib/data";
+import { dataFor, dualWrite, siteCategoriesApp, sitePublishApp, systemActor, type Actor } from "@/lib/data";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
 import type { Json } from "@/types/database";
 import type { BusinessSource } from "./business";
 import type { TextsSource } from "./texts";
 import { createGambetaClient, readGambetaApiKey } from "./client";
-import { runPublish, runPublishBusiness, runPublishTexts, type PublishDeps, type PublishOutcome, type PublishOptions } from "./publish";
+import type { CategoriesSource } from "./categories";
+import { runPublish, runPublishBusiness, runPublishCategories, runPublishTexts, type PublishDeps, type PublishOutcome, type PublishOptions } from "./publish";
 
 /** Config del local y número conectado del bot (en vivo: el número no se guarda en la app). */
 export function businessSource(actor: Actor): BusinessSource {
@@ -31,6 +32,12 @@ export function textsSource(actor: Actor): TextsSource {
   };
 }
 
+/** Categorías y orden de la carta guardados en D1 (migración 0029). */
+export async function categoriesSource(actor: Actor): Promise<CategoriesSource> {
+  const store = await siteCategoriesApp.store(actor);
+  return { read: () => store.read(), markPushed: (ids, at) => store.markPushed(ids, at), rekey: (appId, siteId) => store.rekey(appId, siteId) };
+}
+
 export async function writeConfigRows(actor: Actor, rows: Array<{ key: string; value: unknown }>): Promise<void> {
   const typed = rows.map((r) => ({ key: r.key, value: r.value as Json }));
   await dualWrite(
@@ -47,6 +54,7 @@ export async function publishDeps(actor: Actor): Promise<PublishDeps> {
   return {
     business: businessSource(actor),
     texts: textsSource(actor),
+    categories: await categoriesSource(actor),
     store: await sitePublishApp.store(actor),
     client: createGambetaClient({ apiKey: readGambetaApiKey() }),
     publicBaseUrl: process.env.R2_PUBLIC_BASE_URL,
@@ -105,5 +113,20 @@ export function publishTextsChange(): void {
       if (result.status === "error") console.error("[sitio-publish] textos y logo", "error" in result ? result.error : "");
     })
     .catch((err: unknown) => console.error("[sitio-publish] textos y logo", err instanceof Error ? err.message : err));
+  void inBackground(task);
+}
+
+/**
+ * Las categorías o el orden de la carta cambiaron en la app: se publican al sitio sin demorar la respuesta.
+ * Nunca lanza: un fallo queda en el log y la próxima corrida automática lo reintenta.
+ */
+export function publishCategoriesChange(): void {
+  if (!readGambetaApiKey()) return;
+  const task = publishDeps(systemActor("publicación al sitio por cambio de categorías y orden"))
+    .then((deps) => runPublishCategories(deps))
+    .then((result) => {
+      if (result.status === "error") console.error("[sitio-publish] categorías y orden", "error" in result ? result.error : "");
+    })
+    .catch((err: unknown) => console.error("[sitio-publish] categorías y orden", err instanceof Error ? err.message : err));
   void inBackground(task);
 }
