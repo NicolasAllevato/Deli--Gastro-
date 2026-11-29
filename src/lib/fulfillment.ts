@@ -20,3 +20,24 @@ export function parseFulfillment(raw: unknown): Fulfillment {
 export function isPickupOrder(order: { fulfillment?: string | null | undefined }): boolean {
   return order.fulfillment === "pickup";
 }
+
+/** Textos de un paso del seguimiento del cliente. */
+export interface TrackingStepCopy {
+  label: string;
+  hint: string;
+}
+
+/** Seguimiento de un retiro: «En Camino» es «Listo para retirar» y no menciona repartidor. */
+export function pickupStepCopy(status: string, base: TrackingStepCopy): TrackingStepCopy {
+  if (status === "En Camino") return { label: "Listo para retirar", hint: `Listo para retirar en ${LOCAL_ADDRESS}` };
+  if (status === "Finalizados") return { label: "Retirado", hint: base.hint };
+  return base;
+}
+
+/** Subtítulo del seguimiento de un retiro (null = usar el de envío). */
+export function pickupSubtitle(status: string, remainingMinutes: number): string | null {
+  if (status === "En Camino") return `Listo para retirar en ${LOCAL_ADDRESS}`;
+  if (status === "Finalizados") return "Retirado";
+  if (status === "Recibidos" || status === "En Preparación") return `Estará listo en unos ${remainingMinutes} min`;
+  return null;
+}

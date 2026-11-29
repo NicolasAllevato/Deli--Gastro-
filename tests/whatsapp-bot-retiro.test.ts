@@ -71,7 +71,7 @@ describe("retiro en el local: el bot arma el pedido de punta a punta", () => {
     const w = world("x", { toolCalls: [quote({ fulfillment: "pickup" })] });
     await w.send("hola\nquiero una muzza grande\npara retirar");
     assert.equal(w.sent.length, 1);
-    const summary = w.sent[0]!;
+    const summary = w.sent.at(-1)!;
     assert.ok(summary.includes(QUOTE_MARKER));
     assert.match(summary, /Para retirar en el local \(Paraguay 4402\)/);
     assert.match(summary, /Demora estimada: unos \d+ minutos/);
@@ -96,7 +96,7 @@ describe("retiro en el local: el bot arma el pedido de punta a punta", () => {
     await w.send("quiero una muzza grande, paso a buscar");
     assert.equal(w.quotes[0]!.fulfillment, "pickup");
     assert.equal(w.quotes[0]!.address, undefined);
-    assert.ok(w.sent[0]!.includes(PICKUP_LINE));
+    assert.ok(w.sent.at(-1)!.includes(PICKUP_LINE));
   });
 
   it("cambio de idea: de retiro a envío («mejor mandámelo a…») pide/usa la dirección y el resumen vuelve a ser de envío", async () => {
@@ -104,31 +104,31 @@ describe("retiro en el local: el bot arma el pedido de punta a punta", () => {
     await w.send("mejor mandámelo a Av Rivadavia 5000");
     assert.equal(w.quotes[0]!.fulfillment, undefined);
     assert.equal(w.quotes[0]!.address, "Av Rivadavia 5000");
-    assert.match(w.sent[0]!, /^Envío: \$1\.500$/m);
-    assert.match(w.sent[0]!, /^Dirección: /m);
-    assert.ok(!w.sent[0]!.includes(PICKUP_LINE));
+    assert.match(w.sent.at(-1)!, /^Envío: \$1\.500$/m);
+    assert.match(w.sent.at(-1)!, /^Dirección: /m);
+    assert.ok(!w.sent.at(-1)!.includes(PICKUP_LINE));
   });
 
   it("de retiro a envío sin dirección: pregunta la dirección en vez de cotizar", async () => {
     const w = world("x", { history: [{ direction: "out", body: PICKUP_FIRST }], toolCalls: [quote({ fulfillment: "delivery" })] });
     await w.send("mejor mandámelo");
     assert.deepEqual(w.calls, []);
-    assert.match(w.sent[0]!, /dirección completa/);
+    assert.match(w.sent.at(-1)!, /dirección completa/);
   });
 
   it("cambio de idea: de envío a retiro («mejor lo paso a buscar»)", async () => {
     const w = world("x", { history: [{ direction: "out", body: DELIVERY_FIRST }], toolCalls: [quote({ address: "Av Rivadavia 5000" })] });
     await w.send("mejor lo paso a buscar");
     assert.equal(w.quotes[0]!.fulfillment, "pickup");
-    assert.ok(w.sent[0]!.includes(PICKUP_LINE));
-    assert.doesNotMatch(w.sent[0]!, /Envío:/);
+    assert.ok(w.sent.at(-1)!.includes(PICKUP_LINE));
+    assert.doesNotMatch(w.sent.at(-1)!, /Envío:/);
   });
 
   it("sin dirección ni modalidad: pregunta si retira o se lo mandan", async () => {
     const w = world("x", { toolCalls: [quote({})] });
     await w.send("quiero una muzza grande");
     assert.deepEqual(w.calls, []);
-    assert.match(w.sent[0]!, /retirás en el local \(Paraguay 4402\) o te lo mandamos/);
+    assert.match(w.sent.at(-1)!, /retirás en el local \(Paraguay 4402\) o te lo mandamos/);
   });
 
   it("editar un pedido de retiro («una más») sin repetir la modalidad sigue siendo retiro", () => {

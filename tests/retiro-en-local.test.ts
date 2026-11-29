@@ -119,3 +119,27 @@ describe("retiro en el local: Fudo", () => {
     assert.equal(r.body.order.shippingCost, undefined);
   });
 });
+
+describe("retiro en el local: seguimiento y avisos al cliente", () => {
+  it("«En Camino» se muestra como «Listo para retirar en Paraguay 4402», sin repartidor", async () => {
+    const { pickupStepCopy, pickupSubtitle } = await import("../src/lib/fulfillment.ts");
+    const camino = pickupStepCopy("En Camino", { label: "En camino", hint: "El repartidor salió hacia tu dirección" });
+    assert.equal(camino.label, "Listo para retirar");
+    assert.match(camino.hint, /Paraguay 4402/);
+    assert.doesNotMatch(`${camino.label} ${camino.hint}`, /repartidor|camino/i);
+    assert.equal(pickupStepCopy("Finalizados", { label: "Entregado", hint: "x" }).label, "Retirado");
+    assert.equal(pickupStepCopy("Recibidos", { label: "Pedido recibido", hint: "h" }).label, "Pedido recibido");
+    assert.match(pickupSubtitle("En Camino", 10)!, /Listo para retirar en Paraguay 4402/);
+    assert.match(pickupSubtitle("En Preparación", 12)!, /Estará listo en unos 12 min/);
+    assert.equal(pickupSubtitle("Cancelado", 5), null);
+  });
+
+  it("el bot, al consultar el estado de un retiro «en camino», dice que está listo para retirar", async () => {
+    const { renderStatusReply } = await import("../workers/whatsapp-bot/src/bot/turn.ts");
+    const base = { found: true, order_code: "#A1", status: "En Camino", courier: "Diego", minutes_since_order: 20 };
+    const retiro = renderStatusReply({ ...base, fulfillment: "pickup" }, 30)!;
+    assert.match(retiro, /listo para retirar en Paraguay 4402/);
+    assert.doesNotMatch(retiro, /Diego|camino|🛵/);
+    assert.match(renderStatusReply(base, 30)!, /va en camino/);
+  });
+});
