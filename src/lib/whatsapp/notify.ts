@@ -3,6 +3,7 @@ import { safeError } from "./privacy.ts";
 import { isFudoOrigin } from "@/lib/fudo/origin";
 import { createAdminClient } from "@/utils/supabase/admin";
 import type { Database } from "@/types/database";
+import { LOCAL_ADDRESS, isPickupOrder } from "@/lib/fulfillment";
 import { formatMoney, formatOrderId } from "@/lib/orders";
 import { loadAgentSettings } from "@/lib/agent/settings";
 import { clientFor, loadWhatsAppSettings } from "./config.ts";
@@ -104,11 +105,15 @@ function paramsFor(notice: OrderNotice, target: Target, estimatedMinutes: number
     case "created":
       return ["confirmacion_pedido", [target.name, code, formatMoney(Number(target.order.total)), String(estimatedMinutes)]];
     case "En Preparación":
-      return ["pedido_en_preparacion", [target.name, code]];
+      // Su texto promete avisar «cuando salga hacia tu dirección»: no sirve para un retiro.
+      return isPickupOrder(target.order) ? null : ["pedido_en_preparacion", [target.name, code]];
     case "En Camino":
+      // Retiro: «En Camino» es «listo para retirar» (no hay repartidor).
+      if (isPickupOrder(target.order)) return ["pedido_listo_retiro", [target.name, code, LOCAL_ADDRESS]];
       return ["pedido_en_camino", [target.name, code, target.order.courier_name ?? "nuestro repartidor"]];
     case "Finalizados":
-      return ["pedido_entregado", [target.name, code]];
+      // Su texto dice «fue entregado»: no sirve para un retiro.
+      return isPickupOrder(target.order) ? null : ["pedido_entregado", [target.name, code]];
   }
 }
 
@@ -132,8 +137,6 @@ export async function notifyOrderEvent(db: Db, orderId: string, notice: OrderNot
     if (!order) return;
     if (isFudoOrigin(order)) return; // segundo resguardo: el PATCH ya los corta antes
     if (notice === "created" && skipCreatedNotice(order)) return;
-    // Retiro: la plantilla de «en camino» habla del repartidor. No se manda hasta tener una aprobada que diga «listo para retirar».
-    if (notice === "En Camino" && order.fulfillment === "pickup") return;
 
     const target = await loadTarget(db, order);
     if (!target) return;

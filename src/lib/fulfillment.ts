@@ -41,3 +41,8 @@ export function pickupSubtitle(status: string, remainingMinutes: number): string
   if (status === "Recibidos" || status === "En Preparación") return `Estará listo en unos ${remainingMinutes} min`;
   return null;
 }
+
+/** Estado tal como lo ve el cliente en su lista de pedidos: en un retiro, «Listo para retirar» y «Retirado». */
+export function statusLabelFor(order: { fulfillment?: string | null | undefined }, status: string): string {
+  return isPickupOrder(order) ? pickupStepCopy(status, { label: status, hint: "" }).label : status;
+}

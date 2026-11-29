@@ -43,6 +43,15 @@ export const TEMPLATES: readonly TemplateDef[] = [
     purpose: "Se envía cuando el pedido sale a reparto.",
   },
   {
+    name: "pedido_listo_retiro",
+    label: "Seguimiento: listo para retirar",
+    category: "UTILITY",
+    language: "es_AR",
+    body: "¡Hola {{1}}! Tu pedido {{2}} ya está listo para retirar en {{3}}. Te esperamos.",
+    example: ["Juan", "#A1B2C3D4", "Paraguay 4402"],
+    purpose: "Se envía cuando un pedido para retirar en el local queda listo.",
+  },
+  {
     name: "pedido_entregado",
     label: "Seguimiento: entregado",
     category: "UTILITY",
