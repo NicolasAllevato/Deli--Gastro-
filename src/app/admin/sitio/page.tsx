@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { formatMoney } from "@/lib/orders";
 import { formatDateTimeAR } from "@/lib/time-ar";
 import { EditableArea } from "../_components/AdminAccess";
+import { CategoriesSection } from "./CategoriesSection";
 import { TextsSection } from "./TextsSection";
 
 type Confidence = "alta" | "media" | "baja";
@@ -15,7 +16,7 @@ interface AppProduct { id: string; name: string; categoryName: string | null; pr
 interface SavedLink {
   appProductId: string; kind: "product" | "promotion"; siteId: string; siteVariantId: string | null; lastPushError?: string | null;
 }
-interface RunSummary { ops?: number; ok?: number; errors?: number; pending?: number; failure?: string; business?: { status: string; fields: string[]; error?: string }; texts?: { status: string; fields: string[]; error?: string }; errorList?: Array<{ name: string; message: string }> }
+interface RunSummary { ops?: number; ok?: number; errors?: number; pending?: number; failure?: string; business?: { status: string; fields: string[]; error?: string }; texts?: { status: string; fields: string[]; error?: string }; categories?: { status: string; fields: string[]; error?: string }; errorList?: Array<{ name: string; message: string }> }
 interface LastRun { trigger: string; startedAt: string; finishedAt: string | null; ok: boolean | null; summary: RunSummary | null }
 interface PublishPreview { business?: { status: string; fields: string[] } | null; hasKey: boolean; error?: string; lines: string[]; warnings: string[]; opCount: number; lastRun: LastRun | null }
 interface Suggestion extends SavedLink { siteLabel: string; confidence: Confidence }
@@ -48,12 +49,18 @@ function textsText(t: RunSummary["texts"]): string {
   return t.status === "publicado" ? ` Textos y logo: publicado (${t.fields.join(", ")}).` : " Textos y logo: al día.";
 }
 
+function categoriesText(c: RunSummary["categories"]): string {
+  if (!c) return "";
+  if (c.status === "error") return ` Categorías y orden: error (${c.error ?? "no se pudo publicar"}).`;
+  return c.status === "publicado" ? ` Categorías y orden: publicado (${c.fields.join(", ")}).` : " Categorías y orden: al día.";
+}
+
 function runText(run: LastRun | null): string {
   if (!run) return "Todavía no se publicó nada.";
   const when = formatDateTimeAR(run.startedAt, { dateStyle: "short", timeStyle: "short" });
   const sum = run.summary;
   const detail = run.finishedAt === null ? "en curso" : sum?.failure ? `falló: ${sum.failure}` : `${sum?.ok ?? 0} bien · ${sum?.errors ?? 0} con error`;
-  return `Última publicación (${TRIGGER_LABEL[run.trigger] ?? run.trigger}) ${when}: ${detail}.${businessText(sum?.business)}${textsText(sum?.texts)}`;
+  return `Última publicación (${TRIGGER_LABEL[run.trigger] ?? run.trigger}) ${when}: ${detail}.${businessText(sum?.business)}${textsText(sum?.texts)}${categoriesText(sum?.categories)}`;
 }
 
 const CHANNEL_LABEL: Record<string, string> = { salon: "salón", delivery: "delivery", ambos: "salón y delivery" };
@@ -299,6 +306,8 @@ export default function SitioPage() {
                 </section>
 
                 <TextsSection onChanged={() => void loadPreview()} />
+
+                <CategoriesSection onChanged={() => void loadPreview()} />
 
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="flex items-center gap-2 text-sm text-gray-700">

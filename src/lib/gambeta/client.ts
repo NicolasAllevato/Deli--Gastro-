@@ -66,6 +66,10 @@ export interface GambetaClient {
   /** `PUT /brand`: solo el logo. */
   putBrand(body: { logo_url: string }): Promise<unknown>;
   createProduct(body: Record<string, unknown>): Promise<SiteProduct>;
+  /** `POST /categories`: alta de una categoría (devuelve su id). */
+  createCategory(body: Record<string, unknown>): Promise<{ id: string }>;
+  /** `PUT /categories/:id`: cambio parcial (nombre, subtítulo, activa, orden). */
+  putCategory(id: string, body: Record<string, unknown>): Promise<unknown>;
   /** `POST /media` (multipart): devuelve la URL que va en `image_url`. */
   uploadMedia(file: { bytes: ArrayBuffer; contentType: string; filename: string }, folder: "products" | "promos" | "brand"): Promise<{ url: string; key?: string }>;
 }
@@ -131,6 +135,8 @@ export function createGambetaClient(opts: GambetaClientOptions): GambetaClient {
     putSiteTexts: (body) => request("PUT", "/site-texts", z.unknown(), body),
     putBrand: (body) => request("PUT", "/brand", z.unknown(), body),
     createProduct: (body) => request("POST", "/products", siteProductSchema, body),
+    createCategory: (body) => request("POST", "/categories", z.object({ id: z.string() }).passthrough(), body),
+    putCategory: (id, body) => request("PUT", `/categories/${encodeURIComponent(id)}`, z.unknown(), body),
     uploadMedia: (file, folder) => {
       const form = new FormData();
       form.set("file", new Blob([file.bytes], { type: file.contentType }), file.filename);
