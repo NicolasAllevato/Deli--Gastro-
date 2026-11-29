@@ -8,6 +8,7 @@ import type { TextsSource } from "./texts";
 import { createGambetaClient, readGambetaApiKey } from "./client";
 import type { CategoriesSource } from "./categories";
 import { runPublish, runPublishBusiness, runPublishCategories, runPublishTexts, type PublishDeps, type PublishOutcome, type PublishOptions } from "./publish";
+import { promosSource } from "./promos-server";
 
 /** Config del local y número conectado del bot (en vivo: el número no se guarda en la app). */
 export function businessSource(actor: Actor): BusinessSource {
@@ -55,6 +56,7 @@ export async function publishDeps(actor: Actor): Promise<PublishDeps> {
     business: businessSource(actor),
     texts: textsSource(actor),
     categories: await categoriesSource(actor),
+    promos: await promosSource(actor),
     store: await sitePublishApp.store(actor),
     client: createGambetaClient({ apiKey: readGambetaApiKey() }),
     publicBaseUrl: process.env.R2_PUBLIC_BASE_URL,
