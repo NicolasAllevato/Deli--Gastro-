@@ -166,9 +166,9 @@ describe("turno: saludo primero", () => {
     for (const [intent, text] of [["otro", "quiero una pizza de 3 metros y que me la traigan en helicóptero"], ["otro", "tienen pizza sin tacc?"], ["saludo", "hola, ¿hacen envíos a Belgrano?"]] as const) {
       const w = world({ intent, lastOut: null, final: "Eso no lo hacemos, pero te muestro las pizzas." });
       assert.equal(await w.send(text), "answered", text);
-      assert.equal(w.sent.length, 2, text);
+      assert.equal(w.sent.length, 1, text);
       assert.match(w.sent[0], /^¡Hola, Tata!/);
-      assert.equal(w.sent[1], "Eso no lo hacemos, pero te muestro las pizzas.");
+      assert.ok(w.sent[0].endsWith("\n\nEso no lo hacemos, pero te muestro las pizzas."), text);
     }
   });
 
@@ -176,11 +176,11 @@ describe("turno: saludo primero", () => {
     for (const intent of ["pedido_estado", "otro", "consulta_local"]) {
       const w = world({ intent, lastOut: null });
       await w.send("tengo saldo a favor?");
-      assert.equal(w.sent.length, 2, intent);
+      assert.equal(w.sent.length, 1, intent);
       assert.match(w.sent[0], /^¡Hola, Tata!/);
-      assert.match(w.sent[1], /saldo a favor/i);
-      assert.match(w.sent[1], /resumen de tu pr[oó]ximo pedido/i);
-      assert.doesNotMatch(w.sent[1], /\$\s?\d|No encontr/);
+      assert.match(w.sent[0], /saldo a favor/i);
+      assert.match(w.sent[0], /resumen de tu pr[oó]ximo pedido/i);
+      assert.doesNotMatch(w.sent[0].slice(w.sent[0].lastIndexOf("saldo a favor")), /\$\s?\d|No encontr/);
     }
   });
 
@@ -201,9 +201,9 @@ describe("turno: saludo primero", () => {
   it("tras más de 6 h saluda de nuevo y, si pregunta algo concreto, además lo responde", async () => {
     const w = world({ intent: "consulta_local", lastOut: new Date(Date.now() - GREETING_GAP_MS - 60_000), final: "Abrimos todos los días." });
     assert.equal(await w.send("a qué hora abren?"), "answered");
-    assert.equal(w.sent.length, 2);
+    assert.equal(w.sent.length, 1);
     assert.match(w.sent[0], /^¡Hola, Tata!/);
-    assert.equal(w.sent[1], "Abrimos todos los días.");
+    assert.ok(w.sent[0].endsWith("Abrimos todos los días."));
   });
 });
 

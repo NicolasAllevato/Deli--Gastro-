@@ -48,7 +48,17 @@ export interface TurnDeps {
   /** Guarda en R2 una foto de WhatsApp para un reclamo; devuelve la clave. Sin él las fotos no se guardan. */
   storePhoto?: (ticketId: string, mediaId: string) => Promise<string | null>;
   log: (message: string, detail?: unknown) => void;
+  /** Interno: saludo retenido para unirlo a la respuesta del mismo turno (una sola burbuja de texto). */
+  greetingHold?: GreetingHold;
 }
+
+/** Saludo pendiente de un turno: sale pegado arriba de la primera respuesta, o solo si el turno no responde otra cosa. */
+export interface GreetingHold {
+  text: string | null;
+}
+
+/** Límite de WhatsApp para un mensaje de texto; si saludo + respuesta lo superan, salen separados. */
+const WHATSAPP_TEXT_LIMIT = 4096;
 
 export type TurnOutcome =
   | "takeover" | "inactive" | "rate_silent" | "rate_notify" | "keyword"
@@ -245,6 +255,19 @@ class PausedMidTurn extends Error {}
  */
 async function reply(deps: TurnDeps, conversation: BotConversation, text: string, recheck = true): Promise<void> {
   if (recheck && (await deps.repo.getConversation(conversation.phone))?.humanTakeover) throw new PausedMidTurn();
+  const hold = deps.greetingHold;
+  let body = text;
+  if (hold?.text) {
+    const greeting = hold.text;
+    hold.text = null;
+    const joined = [greeting, text].join("\n\n");
+    if (joined.length <= WHATSAPP_TEXT_LIMIT) body = joined;
+    else await sendAndSave(deps, conversation, greeting);
+  }
+  await sendAndSave(deps, conversation, body);
+}
+
+async function sendAndSave(deps: TurnDeps, conversation: BotConversation, text: string): Promise<void> {
   const wamid = await deps.send(conversation.phone, text);
   // Se guarda en wa_messages: el panel muestra lo que respondió el bot (coexistencia).
   await deps.repo.saveOutbound(conversation.id, wamid, text);
@@ -528,9 +551,33 @@ function withFollowUp(base: string, text: string, op: "confirm" | "cancel", sett
   return base;
 }
 
-export async function processTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> {
+export async function processTurn(turn: InboundTurn, rawDeps: TurnDeps): Promise<TurnOutcome> {
+  const hold: GreetingHold = { text: null };
+  let outgoing = 0;
+  const deps: TurnDeps = {
+    ...rawDeps,
+    greetingHold: hold,
+    send: async (phone, text) => {
+      outgoing++;
+      return rawDeps.send(phone, text);
+    },
+    sendDocument: rawDeps.sendDocument
+      ? async (phone, url, filename, caption) => {
+          outgoing++;
+          return rawDeps.sendDocument!(phone, url, filename, caption);
+        }
+      : undefined,
+  };
   try {
-    return await runTurn(turn, deps);
+    const outcome = await runTurn(turn, deps);
+    // Saludo retenido que ninguna respuesta del turno usó: sale solo (nunca se pierde).
+    if (hold.text) {
+      const conversation = await deps.repo.getConversation(turn.phone);
+      if (conversation) await sendAndSave({ ...deps, greetingHold: undefined }, conversation, hold.text);
+      hold.text = null;
+    }
+    deps.log("[whatsapp-bot] flush", { messages: turn.wamids.length, outgoing, outcome });
+    return outcome;
   } catch (error: unknown) {
     if (error instanceof PausedMidTurn) return "takeover";
     throw error;
@@ -647,10 +694,16 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
   const orderWithSubstance = (intent === "pedido_nuevo" || intent === "pedido_datos") && confidence >= MIN_CONFIDENCE && (/\d/.test(text) || text.trim().includes("\n") || QUANTITY_WORDS.test(text));
   if (!orderWithSubstance && (await shouldGreet(deps, conversation.id, text, outNewestFirst))) {
     const promos = promosForToday(await deps.repo.menu().catch(() => []), new Date());
-    await reply(deps, conversation, renderGreeting(settings, greetingName(conversation), promos));
-    // Saludo + contenido: si el mensaje trae una pregunta o un pedido, también se responde en este turno.
+    const greeting = renderGreeting(settings, greetingName(conversation), promos);
+    // Saludo + contenido: si el mensaje trae una pregunta o un pedido, también se responde en este turno,
+    // pero en UN solo mensaje: el saludo queda retenido y `reply` lo pega arriba de la respuesta.
     const credit = asksCredit(text);
-    if (!credit && !openingHasContent(text) && (confidence < MIN_CONFIDENCE || GREETING_ONLY.includes(intent))) return "greeted";
+    if (!credit && !openingHasContent(text) && (confidence < MIN_CONFIDENCE || GREETING_ONLY.includes(intent))) {
+      await reply(deps, conversation, greeting);
+      return "greeted";
+    }
+    if (deps.greetingHold) deps.greetingHold.text = greeting;
+    else await reply(deps, conversation, greeting);
   }
   if (asksCredit(text) && inbound.verdict !== "suspicious") {
     await reply(deps, conversation, CREDIT_REPLY);

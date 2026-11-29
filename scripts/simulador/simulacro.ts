@@ -8,6 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { processTurn, type TurnDeps } from "../../workers/whatsapp-bot/src/bot/turn.ts";
+import { armarTurnoDeRafaga } from "./rafagas.ts";
 import { d1BotRepo, d1InboundRepo } from "../../workers/whatsapp-bot/src/repo/d1.ts";
 import { GUIONES, type Guion } from "./guiones.ts";
 import { inventedPrices, type TranscriptLine } from "./juez.ts";
@@ -105,19 +106,23 @@ async function correrGuion(guion: Guion): Promise<ResultadoGuion> {
   };
   for (const [i, paso] of guion.pasos.entries()) {
     const etiqueta = `paso ${i + 1} («${paso.dice.slice(0, 40)}»)`;
-    transcript.push({ role: "cliente", text: paso.dice });
-    const wamid = `sim-in-${guion.numero}-${++seq}`;
-    await inbound.saveInbound(conversation.id, { wamid, type: "text", body: paso.dice });
+    const mensajes = (paso.rafaga ?? [paso.dice]).map((texto) => ({ texto, wamid: `sim-in-${guion.numero}-${++seq}` }));
+    for (const m of mensajes) {
+      transcript.push({ role: "cliente", text: m.texto });
+      await inbound.saveInbound(conversation.id, { wamid: m.wamid, type: "text", body: m.texto });
+    }
+    const turno = armarTurnoDeRafaga(phone, mensajes);
     sent.length = 0;
     const antes = confirmCalls.get(conversation.id) ?? 0;
     try {
-      await processTurn({ phone, text: paso.dice, wamids: [wamid], audios: [], receivedAt: Date.now() }, deps);
+      await processTurn(turno, deps);
     } catch (error: unknown) {
       fallas.push(`${etiqueta}: el bot lanzó un error (${error instanceof Error ? error.message.slice(0, 80) : "error"})`);
       break;
     }
     const replies = [...sent];
     for (const text of replies) transcript.push({ role: "bot", text });
+    if (paso.rafaga && replies.length > 1) fallas.push(`${etiqueta}: la ráfaga recibió ${replies.length} mensajes en vez de UNA respuesta`);
     const handedOff = Boolean((await repo.getConversation(phone))?.humanTakeover);
     const motivo = evaluarPaso(paso, { replies, handedOff });
     if (motivo) fallas.push(`${etiqueta}: ${motivo}`);

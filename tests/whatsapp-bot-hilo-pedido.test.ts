@@ -158,8 +158,8 @@ describe("mensajes apilados", () => {
   });
 
   it("la ventana de silencio alcanza para tipear en WhatsApp y tiene un tope", () => {
-    assert.ok(BATCH_POLICY.quietMs >= 4_000 && BATCH_POLICY.quietMs <= 6_000);
-    assert.ok(BATCH_POLICY.maxWaitMs >= 10_000 && BATCH_POLICY.maxWaitMs <= 20_000);
+    assert.ok(BATCH_POLICY.quietMs >= 6_000 && BATCH_POLICY.quietMs <= 8_000);
+    assert.ok(BATCH_POLICY.maxWaitMs >= 15_000 && BATCH_POLICY.maxWaitMs <= 20_000);
   });
 });
 
