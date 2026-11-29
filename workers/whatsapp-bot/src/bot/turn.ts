@@ -256,15 +256,20 @@ class PausedMidTurn extends Error {}
 async function reply(deps: TurnDeps, conversation: BotConversation, text: string, recheck = true): Promise<void> {
   if (recheck && (await deps.repo.getConversation(conversation.phone))?.humanTakeover) throw new PausedMidTurn();
   const hold = deps.greetingHold;
-  let body = text;
   if (hold?.text) {
+    // El saludo ya está guardado en el historial (como mensaje propio) desde que se retuvo: acá solo se envía pegado a la respuesta,
+    // y lo que se guarda como último mensaje es la respuesta sola (las detecciones por prefijo del hilo siguen funcionando).
     const greeting = hold.text;
     hold.text = null;
     const joined = joinGreeting(greeting, text);
-    if (joined.length <= WHATSAPP_TEXT_LIMIT) body = joined;
-    else await sendAndSave(deps, conversation, greeting);
+    if (joined.length <= WHATSAPP_TEXT_LIMIT) {
+      const wamid = await deps.send(conversation.phone, joined);
+      await deps.repo.saveOutbound(conversation.id, wamid, text);
+      return;
+    }
+    await deps.send(conversation.phone, greeting);
   }
-  await sendAndSave(deps, conversation, body);
+  await sendAndSave(deps, conversation, text);
 }
 
 /** Saludo del bot sin su pregunta final («¿Qué querés pedir hoy?»): ya va con una respuesta concreta, que la repetiría. */
@@ -585,7 +590,7 @@ export async function processTurn(turn: InboundTurn, rawDeps: TurnDeps): Promise
     // Saludo retenido que ninguna respuesta del turno usó: sale solo (nunca se pierde).
     if (hold.text) {
       const conversation = await deps.repo.getConversation(turn.phone);
-      if (conversation) await sendAndSave({ ...deps, greetingHold: undefined }, conversation, hold.text);
+      if (conversation) await deps.send(conversation.phone, hold.text);
       hold.text = null;
     }
     deps.log("[whatsapp-bot] flush", { messages: turn.wamids.length, outgoing, outcome });
@@ -714,8 +719,11 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
       await reply(deps, conversation, greeting);
       return "greeted";
     }
-    if (deps.greetingHold) deps.greetingHold.text = greeting;
-    else await reply(deps, conversation, greeting);
+    if (deps.greetingHold) {
+      // Se guarda ya (el modelo y el hilo ven el saludo en el historial, como antes) pero se envía junto con la respuesta.
+      await deps.repo.saveOutbound(conversation.id, `${extras.wamid ?? "turno"}:saludo`, greeting);
+      deps.greetingHold.text = greeting;
+    } else await reply(deps, conversation, greeting);
   }
   if (asksCredit(text) && inbound.verdict !== "suspicious") {
     await reply(deps, conversation, CREDIT_REPLY);

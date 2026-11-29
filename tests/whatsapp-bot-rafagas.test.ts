@@ -106,7 +106,7 @@ function world(intent: string, final: string) {
   const sent: string[] = [];
   const repo: BotRepo = {
     getConversation: async (phone) => ({ id: "c1", phone, clientId: "cl1", displayName: "Tata Pérez", humanTakeover: false }),
-    history: async () => [{ direction: "in", body: "hola" }],
+    history: async () => [{ direction: "in", body: "hola" }, ...sent.map((body) => ({ direction: "out" as const, body }))],
     inboundCounts: async () => ({ lastMinute: 1, lastDay: 1 }),
     config: async () => ({ agente_activo: true, horario_apertura: "00:00", horario_cierre: "23:59", negocio_nombre: "La Gambeta", agente_nombre: "Gambe", bot_portal_recordatorio_horas: 0 }),
     menu: async () => [item("Muzza", 9000, "Pizzas")],
@@ -118,14 +118,19 @@ function world(intent: string, final: string) {
     saveTranscript: async () => {},
     lastOutboundAt: async () => null,
   };
-  const run: TurnDeps["run"] = async (_m, input) => ("response_format" in input ? { response: JSON.stringify({ intent, confidence: 0.95 }) } : { response: final });
+  const seen: string[] = [];
+  const run: TurnDeps["run"] = async (_m, input) => {
+    if ("response_format" in input) return { response: JSON.stringify({ intent, confidence: 0.95 }) };
+    seen.push(JSON.stringify(input.messages));
+    return { response: final };
+  };
   const wire: string[] = [];
   const logs: string[] = [];
   const deps: TurnDeps = {
     repo, run, transcribe: async () => null, send: async (_p, t) => { wire.push(t); return `o-${wire.length}`; },
     appUrl: "https://app.test", log: (m, d) => logs.push(`${m} ${JSON.stringify(d ?? "")}`),
   };
-  return { sent, wire, logs, turn: (text: string, wamids = ["w1"]) => processTurn({ phone: "5491170000001", text, wamids, audios: [], receivedAt: 0 }, deps) };
+  return { sent, wire, logs, seen, turn: (text: string, wamids = ["w1"]) => processTurn({ phone: "5491170000001", text, wamids, audios: [], receivedAt: 0 }, deps) };
 }
 
 describe("turno: una sola burbuja de texto", () => {
@@ -135,7 +140,8 @@ describe("turno: una sola burbuja de texto", () => {
     assert.equal(w.wire.length, 1);
     assert.match(w.wire[0], /^¡Hola, Tata! 👋 Soy Gambe/);
     assert.ok(w.wire[0].endsWith("\n\nSí, hacemos envíos a Belgrano."));
-    assert.equal(w.sent[0], w.wire[0], "lo guardado en el panel es lo que recibió el cliente");
+    assert.match(w.sent[0], /^¡Hola, Tata!/, "el saludo queda guardado en el historial");
+    assert.equal(w.sent.at(-1), "Sí, hacemos envíos a Belgrano.", "el último mensaje guardado es la respuesta sola");
     assert.ok(w.logs.some((l) => l.startsWith("[whatsapp-bot] flush") && l.includes('"outgoing":1')));
   });
 
@@ -148,6 +154,14 @@ describe("turno: una sola burbuja de texto", () => {
       assert.doesNotMatch(out, /¿Qué querés pedir hoy\?/);
     }
     assert.equal(joinGreeting("¡Hola!", "¡Hola!"), "¡Hola!\n\n¡Hola!", "si no queda nada, no se pierde la respuesta");
+  });
+
+  it("el modelo ve el saludo en el historial mientras arma la respuesta (como cuando salía aparte)", async () => {
+    const w = world("consulta_local", "Abrimos a las 19.");
+    await w.turn("hola, a qué hora abren?");
+    assert.ok(w.seen.length > 0);
+    assert.match(w.seen[0], /Soy Gambe/);
+    assert.equal(w.wire.length, 1);
   });
 
   it("solo saludo → el saludo solo", async () => {
