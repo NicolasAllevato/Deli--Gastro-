@@ -1,6 +1,7 @@
 "use client";
 
 import { DEFAULT_LOCAL_ADDRESS, LOCAL_TEXT_MAX, localAddressFrom } from "@/lib/fulfillment";
+import { LOCAL_CONDICIONES_MAX, LOCAL_INSTAGRAM_MAX, LOCAL_WHATSAPP_MENSAJE_MAX } from "@/lib/local-config";
 import { EditableArea } from "../_components/AdminAccess";
 import Link from "next/link";
 import { useState, useEffect, useCallback, type ReactNode, type Dispatch, type SetStateAction } from "react";
@@ -42,6 +43,9 @@ interface ConfigState {
   notif_email_from: string;
   local_direccion: string;
   local_telefono: string;
+  local_whatsapp_mensaje: string;
+  local_instagram: string;
+  local_condiciones_delivery: string;
 }
 
 const DEFAULT_CONFIG: ConfigState = {
@@ -59,6 +63,9 @@ const DEFAULT_CONFIG: ConfigState = {
   notif_email_from: "contacto@la-gambeta.com",
   local_direccion: DEFAULT_LOCAL_ADDRESS,
   local_telefono: "",
+  local_whatsapp_mensaje: "",
+  local_instagram: "",
+  local_condiciones_delivery: "",
 };
 
 const ASSIGN_MODE_TEXT: Record<CourierAssignMode, { label: string; hint: string }> = {
@@ -107,9 +114,15 @@ const DEFAULT_NIVELES: Nivel[] = [
 function TabGeneral({
   config,
   onChange,
+  onImport,
+  importing,
+  importMsg,
 }: {
   config: ConfigState;
   onChange: (k: keyof ConfigState, v: unknown) => void;
+  onImport: () => void;
+  importing: boolean;
+  importMsg: string | null;
 }) {
   return (
     <div className="space-y-6">
@@ -173,6 +186,38 @@ function TabGeneral({
             onChange={e => onChange("local_telefono", e.target.value)}
             hint="Opcional. Se muestra en el sitio."
           />
+          <Field
+            label="Mensaje del botón de WhatsApp"
+            name="local_whatsapp_mensaje"
+            maxLength={LOCAL_WHATSAPP_MENSAJE_MAX}
+            value={config.local_whatsapp_mensaje}
+            onChange={e => onChange("local_whatsapp_mensaje", e.target.value)}
+            hint="Texto que ya viene escrito cuando alguien toca WhatsApp en el sitio. Vacío = no se cambia el del sitio."
+          />
+          <Field
+            label="Instagram"
+            name="local_instagram"
+            maxLength={LOCAL_INSTAGRAM_MAX}
+            value={config.local_instagram}
+            onChange={e => onChange("local_instagram", e.target.value)}
+            hint="Usuario (@lagambeta) o link de Instagram. Vacío = no se cambia el del sitio."
+          />
+          <Field
+            label="Condiciones de delivery"
+            name="local_condiciones_delivery"
+            maxLength={LOCAL_CONDICIONES_MAX}
+            value={config.local_condiciones_delivery}
+            onChange={e => onChange("local_condiciones_delivery", e.target.value)}
+            hint="Ej.: «Delivery sin cargo». Vacío = no se cambia el del sitio."
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="secondary" size="sm" onClick={onImport} loading={importing} disabled={importing}>
+            Traer del sitio
+          </Button>
+          <p className="text-[11px] text-gray-500" role="status">
+            {importMsg ?? "Completa mensaje de WhatsApp, Instagram y condiciones con lo que hoy tiene el sitio (solo los campos vacíos)."}
+          </p>
         </div>
       </div>
 
@@ -376,6 +421,9 @@ function ConfiguracionPageContent() {
           notif_email_from:        String(data.notif_email_from        ?? DEFAULT_CONFIG.notif_email_from),
           local_direccion:         localAddressFrom(data),
           local_telefono:          String(data.local_telefono          ?? DEFAULT_CONFIG.local_telefono),
+          local_whatsapp_mensaje:  String(data.local_whatsapp_mensaje  ?? ""),
+          local_instagram:         String(data.local_instagram         ?? ""),
+          local_condiciones_delivery: String(data.local_condiciones_delivery ?? ""),
         };
         const nivelesFromServer = Array.isArray(data.niveles_lealtad) ? (data.niveles_lealtad as Nivel[]) : DEFAULT_NIVELES;
         setConfig(fromServer);
@@ -385,6 +433,32 @@ function ConfiguracionPageContent() {
       .catch(() => { /* usa defaults */ })
       .finally(() => setIsLoading(false));
   }, []);
+
+  const [importing, setImporting] = useState(false);
+  const [importMsg, setImportMsg] = useState<string | null>(null);
+
+  // «Traer del sitio»: el servidor llena solo lo vacío; acá se refleja en pantalla y en lo «cargado» (no cuenta como cambio sin guardar).
+  const handleImport = async () => {
+    setImporting(true);
+    setImportMsg(null);
+    try {
+      const res = await fetch("/api/admin/sitio/local", { method: "POST" });
+      const data = (await res.json()) as { imported?: string[]; values?: Record<string, string>; error?: string };
+      if (!res.ok) {
+        setImportMsg(data.error ?? "No se pudo traer del sitio.");
+        return;
+      }
+      const values = data.values ?? {};
+      const filled = Object.entries(values).filter(([k]) => k in DEFAULT_CONFIG);
+      setConfig(prev => ({ ...prev, ...Object.fromEntries(filled.filter(([k]) => !prev[k as keyof ConfigState])) }));
+      setLoaded(prev => (prev ? { ...prev, config: { ...prev.config, ...Object.fromEntries(filled) } } : prev));
+      setImportMsg(data.imported?.length ? `Se trajo del sitio: ${data.imported.join(", ")}.` : "No había nada para traer: la app ya tiene esos datos.");
+    } catch {
+      setImportMsg("No se pudo traer del sitio.");
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const handleChange = useCallback((k: keyof ConfigState, v: unknown) => {
     setConfig(prev => ({ ...prev, [k]: v }));
@@ -476,7 +550,7 @@ function ConfiguracionPageContent() {
           className="neumorphic rounded-2xl p-5 animate-rise-in"
         >
           {activeTab === "general" && (
-            <TabGeneral config={config} onChange={handleChange} />
+            <TabGeneral config={config} onChange={handleChange} onImport={() => void handleImport()} importing={importing} importMsg={importMsg} />
           )}
           {activeTab === "puntos" && (
             <TabPuntos config={config} onChange={handleChange} niveles={niveles} setNiveles={setNiveles} />

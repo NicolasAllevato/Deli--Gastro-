@@ -24,7 +24,8 @@ export interface PricePayload {
   id?: string;
   variant_id: string | null;
   channel: string;
-  amount: number;
+  /** null = precio del sitio sin monto: la app no lo toca. */
+  amount: number | null;
   active: boolean;
 }
 
@@ -91,7 +92,7 @@ function planPrices(
     ...(p.id ? { id: p.id } : {}),
     variant_id: p.variant_id ?? null,
     channel: p.channel,
-    amount: p.amount ?? 0,
+    amount: p.amount ?? null,
     active: isOn(p.active),
   }));
   const changes: string[] = [];
@@ -102,6 +103,8 @@ function planPrices(
     const olds = new Set<number>();
     let touched = false;
     for (const p of mine) {
+      // Precio sin monto en el sitio: no se reescribe ni se activa.
+      if (p.amount === null) continue;
       if (p.amount !== w.amount) {
         olds.add(p.amount);
         p.amount = w.amount;
@@ -116,6 +119,34 @@ function planPrices(
     }
   }
   return changes.length > 0 ? { prices, changes } : null;
+}
+
+/**
+ * Precios del sitio que la app no maneja: sin monto (null) o de variantes sin vínculo, en productos que sí están
+ * vinculados. Solo informativo (vista previa); no bloquea la publicación.
+ */
+export function unownedPriceWarnings(input: Pick<PlanInput, "catalog" | "links">): string[] {
+  const linked = new Map<string, Set<string | null>>();
+  for (const l of input.links) {
+    if (l.kind !== "product") continue;
+    linked.set(l.siteId, (linked.get(l.siteId) ?? new Set()).add(l.siteVariantId));
+  }
+  const out: string[] = [];
+  for (const c of input.catalog) {
+    for (const p of c.products) {
+      const owned = linked.get(p.id);
+      if (!owned) continue;
+      const labels = new Map(p.variants.map((v) => [v.id, v.label]));
+      const nullPrices = p.prices.filter((x) => x.amount === null || x.amount === undefined);
+      for (const x of nullPrices) {
+        const v = x.variant_id ? labels.get(x.variant_id) : null;
+        out.push(`Sitio: ${p.name}${v ? ` · ${v}` : ""} (${channelName(x.channel)}) tiene el precio sin monto; la app no lo toca.`);
+      }
+      const free = p.variants.filter((v) => !owned.has(v.id));
+      for (const v of free) out.push(`Sitio: ${p.name} · ${v.label} no está vinculada a ningún producto de la app; su precio queda sin dueño.`);
+    }
+  }
+  return out;
 }
 
 /** El vínculo preferido para la foto: variante «Entera» si hay, si no el primero con foto. */

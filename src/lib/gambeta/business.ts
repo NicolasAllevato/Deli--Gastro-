@@ -16,6 +16,9 @@ export interface BusinessPatch {
   address?: string;
   phone?: string;
   whatsapp_number?: string;
+  whatsapp_default_message?: string;
+  instagram?: string;
+  delivery_terms?: string;
   opening_hours?: OpeningHours[];
   map_lat?: number;
   map_lng?: number;
@@ -26,6 +29,9 @@ const LABELS: Readonly<Record<keyof BusinessPatch, string>> = {
   address: "dirección",
   phone: "teléfono",
   whatsapp_number: "WhatsApp",
+  whatsapp_default_message: "mensaje de WhatsApp",
+  instagram: "Instagram",
+  delivery_terms: "condiciones de delivery",
   opening_hours: "horarios",
   map_lat: "ubicación",
   map_lng: "ubicación",
@@ -59,6 +65,18 @@ export function openingHoursFrom(config: Record<string, unknown>): OpeningHours[
   return [{ days: siteDays(describeOpenDays(parseOpenDays(config[OPEN_DAYS_KEY]))), time: `${open}-${close}` }];
 }
 
+/**
+ * Instagram como lo espera el sitio: «@usuario» (el link se arma con `instagram.replace('@','')`).
+ * Acepta «usuario», «@usuario» o una URL de instagram.com; devuelve null si no hay un usuario válido.
+ */
+export function normalizeInstagram(value: unknown): string | null {
+  let raw = str(value);
+  const url = /^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([^/?#\s]+)/i.exec(raw);
+  if (url) raw = url[1];
+  const handle = raw.replace(/^@/, "");
+  return /^[A-Za-z0-9._]{1,30}$/.test(handle) ? `@${handle}` : null;
+}
+
 /** Número del bot (`display_phone_number`, ej. «+54 9 11 3084-8283») → solo dígitos con 549…; null si no es un celular argentino válido. */
 export function whatsappDigits(display: string | null | undefined): string | null {
   const digits = (display ?? "").replace(/\D/g, "");
@@ -80,6 +98,12 @@ export function businessPatchFrom(config: Record<string, unknown>, whatsappNumbe
   const flag = config[SITE_WHATSAPP_FROM_BOT_KEY];
   const wa = flag === true || flag === "true" ? whatsappDigits(whatsappNumber) : null;
   if (wa) patch.whatsapp_number = wa;
+  const message = str(config.local_whatsapp_mensaje);
+  if (message) patch.whatsapp_default_message = message;
+  const instagram = normalizeInstagram(config.local_instagram);
+  if (instagram) patch.instagram = instagram;
+  const terms = str(config.local_condiciones_delivery);
+  if (terms) patch.delivery_terms = terms;
   patch.opening_hours = openingHoursFrom(config);
   const lat = finiteNumber(config.local_lat);
   const lng = finiteNumber(config.local_lng);
@@ -120,6 +144,40 @@ export function diffBusiness(patch: BusinessPatch, current: Record<string, unkno
 /** Etiquetas legibles de los campos a cambiar (sin repetir: la ubicación son dos campos). */
 export function businessFieldLabels(diff: BusinessPatch): string[] {
   return [...new Set((Object.keys(diff) as Array<keyof BusinessPatch>).map((k) => LABELS[k]))];
+}
+
+/** Campo del sitio → clave de config de la app, para «Traer del sitio». */
+const IMPORT_FIELDS = [
+  { site: "whatsapp_default_message", key: "local_whatsapp_mensaje", label: "mensaje de WhatsApp" },
+  { site: "instagram", key: "local_instagram", label: "Instagram" },
+  { site: "delivery_terms", key: "local_condiciones_delivery", label: "condiciones de delivery" },
+] as const;
+
+export interface BusinessImportSource {
+  readConfig(): Promise<Record<string, unknown>>;
+  writeConfig(rows: Array<{ key: string; value: unknown }>): Promise<void>;
+}
+
+export interface BusinessImportResult {
+  imported: string[];
+  /** Claves de config que se llenaron y su valor (para refrescar la pantalla). */
+  values: Record<string, string>;
+}
+
+/** «Traer del sitio»: copia a la app mensaje de WhatsApp, Instagram y condiciones de delivery, solo donde la app está vacía. */
+export async function importBusinessFromSite(client: GambetaClient, source: BusinessImportSource): Promise<BusinessImportResult> {
+  const [config, site] = await Promise.all([source.readConfig(), client.getBusiness()]);
+  const rows: Array<{ key: string; value: unknown }> = [];
+  const imported: string[] = [];
+  for (const f of IMPORT_FIELDS) {
+    const value = str(site[f.site]);
+    if (value && !str(config[f.key])) {
+      rows.push({ key: f.key, value });
+      imported.push(f.label);
+    }
+  }
+  if (rows.length > 0) await source.writeConfig(rows);
+  return { imported, values: Object.fromEntries(rows.map((r) => [r.key, r.value as string])) };
 }
 
 export type BusinessStatus = "publicado" | "sin_cambios" | "error";
