@@ -7,6 +7,7 @@ import { businessLine, previewBusiness, publishBusiness, type BusinessResult, ty
 import { GambetaError, type GambetaClient } from "./client.ts";
 import { downloadAppPhoto, PhotoError } from "./photos.ts";
 import { planPublish, planLines, type PublishOp, type PublishPlan } from "./publish-plan.ts";
+import { previewTexts, publishTexts, textsLine, type TextsResult, type TextsSource } from "./texts.ts";
 import type { SiteCategory, SitePromotion } from "./schemas.ts";
 
 export const MAX_OPS_PER_RUN = 60;
@@ -27,6 +28,8 @@ export interface PublishDeps {
   maxOps?: number;
   /** Fuente de los «Datos del local»; sin ella no se publican. */
   business?: BusinessSource;
+  /** Fuente de «Textos y logo»; sin ella no se publican. */
+  texts?: TextsSource;
 }
 
 export interface PublishOptions {
@@ -49,6 +52,8 @@ export interface PublishSummary {
   failure?: string;
   /** Resultado de los datos del local (corridas completas). */
   business?: BusinessResult;
+  /** Resultado de los textos y el logo (corridas completas). */
+  texts?: TextsResult;
 }
 
 /** Mensaje corto y sin datos sensibles (los errores del cliente ya vienen sin la clave). */
@@ -97,11 +102,12 @@ function buildPlan(
 }
 
 /** Vista previa: el plan sin ejecutarlo. */
-export async function previewPublish(deps: PublishDeps): Promise<PublishPlan & { lines: string[]; business: BusinessResult | null }> {
+export async function previewPublish(deps: PublishDeps): Promise<PublishPlan & { lines: string[]; business: BusinessResult | null; texts: TextsResult | null }> {
   const { plan } = await loadState(deps, { trigger: "manual" });
   const business = deps.business ? await previewBusiness(deps.client, deps.business) : null;
-  const extra = business ? businessLine(business) : null;
-  return { ...plan, lines: [...planLines(plan), ...(extra ? [extra] : [])], business };
+  const texts = deps.texts ? await previewTexts(deps.client, deps.texts, { fetchImpl: deps.fetchImpl, publicBaseUrl: deps.publicBaseUrl }) : null;
+  const extra = [business ? businessLine(business) : null, texts ? textsLine(texts) : null].filter((l): l is string => l !== null);
+  return { ...plan, lines: [...planLines(plan), ...extra], business, texts };
 }
 
 /** Solo los datos del local (al guardarlos en la app). */
@@ -109,6 +115,13 @@ export async function runPublishBusiness(deps: PublishDeps): Promise<BusinessRes
   if (!deps.client.hasKey) return { status: "sin_clave" };
   if (!deps.business) return { status: "sin_cambios", fields: [] };
   return publishBusiness(deps.client, deps.business);
+}
+
+/** Solo los textos y el logo (al guardarlos en la app). */
+export async function runPublishTexts(deps: PublishDeps): Promise<TextsResult | { status: "sin_clave" }> {
+  if (!deps.client.hasKey) return { status: "sin_clave" };
+  if (!deps.texts) return { status: "sin_cambios", fields: [] };
+  return publishTexts(deps.client, deps.texts, { fetchImpl: deps.fetchImpl, publicBaseUrl: deps.publicBaseUrl });
 }
 
 interface OpResult {
@@ -192,6 +205,17 @@ export async function runPublish(deps: PublishDeps, opts: PublishOptions): Promi
         summary.errors++;
         if (summary.errorList.length < MAX_ERRORS_IN_SUMMARY) summary.errorList.push({ name: "Datos del local", message: business.error ?? "No se pudo publicar." });
       } else if (business.status === "publicado") {
+        summary.ok++;
+      }
+    }
+    // Textos y logo: también en las corridas completas, solo lo que la app tiene cargado y difiere del sitio.
+    if (!opts.onlyAppProductIds && deps.texts) {
+      const texts = await publishTexts(deps.client, deps.texts, { fetchImpl: deps.fetchImpl, publicBaseUrl: deps.publicBaseUrl });
+      summary.texts = texts;
+      if (texts.status === "error") {
+        summary.errors++;
+        if (summary.errorList.length < MAX_ERRORS_IN_SUMMARY) summary.errorList.push({ name: "Textos y logo", message: texts.error ?? "No se pudo publicar." });
+      } else if (texts.status === "publicado") {
         summary.ok++;
       }
     }

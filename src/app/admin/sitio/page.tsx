@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { formatMoney } from "@/lib/orders";
 import { formatDateTimeAR } from "@/lib/time-ar";
 import { EditableArea } from "../_components/AdminAccess";
+import { TextsSection } from "./TextsSection";
 
 type Confidence = "alta" | "media" | "baja";
 
@@ -14,7 +15,7 @@ interface AppProduct { id: string; name: string; categoryName: string | null; pr
 interface SavedLink {
   appProductId: string; kind: "product" | "promotion"; siteId: string; siteVariantId: string | null; lastPushError?: string | null;
 }
-interface RunSummary { ops?: number; ok?: number; errors?: number; pending?: number; failure?: string; business?: { status: string; fields: string[]; error?: string }; errorList?: Array<{ name: string; message: string }> }
+interface RunSummary { ops?: number; ok?: number; errors?: number; pending?: number; failure?: string; business?: { status: string; fields: string[]; error?: string }; texts?: { status: string; fields: string[]; error?: string }; errorList?: Array<{ name: string; message: string }> }
 interface LastRun { trigger: string; startedAt: string; finishedAt: string | null; ok: boolean | null; summary: RunSummary | null }
 interface PublishPreview { business?: { status: string; fields: string[] } | null; hasKey: boolean; error?: string; lines: string[]; warnings: string[]; opCount: number; lastRun: LastRun | null }
 interface Suggestion extends SavedLink { siteLabel: string; confidence: Confidence }
@@ -41,12 +42,18 @@ function businessText(b: RunSummary["business"]): string {
   return b.status === "publicado" ? ` Datos del local: publicado (${b.fields.join(", ")}).` : " Datos del local: al día.";
 }
 
+function textsText(t: RunSummary["texts"]): string {
+  if (!t) return "";
+  if (t.status === "error") return ` Textos y logo: error (${t.error ?? "no se pudo publicar"}).`;
+  return t.status === "publicado" ? ` Textos y logo: publicado (${t.fields.join(", ")}).` : " Textos y logo: al día.";
+}
+
 function runText(run: LastRun | null): string {
   if (!run) return "Todavía no se publicó nada.";
   const when = formatDateTimeAR(run.startedAt, { dateStyle: "short", timeStyle: "short" });
   const sum = run.summary;
   const detail = run.finishedAt === null ? "en curso" : sum?.failure ? `falló: ${sum.failure}` : `${sum?.ok ?? 0} bien · ${sum?.errors ?? 0} con error`;
-  return `Última publicación (${TRIGGER_LABEL[run.trigger] ?? run.trigger}) ${when}: ${detail}.${businessText(sum?.business)}`;
+  return `Última publicación (${TRIGGER_LABEL[run.trigger] ?? run.trigger}) ${when}: ${detail}.${businessText(sum?.business)}${textsText(sum?.texts)}`;
 }
 
 const CHANNEL_LABEL: Record<string, string> = { salon: "salón", delivery: "delivery", ambos: "salón y delivery" };
@@ -172,7 +179,7 @@ export default function SitioPage() {
     setError(null);
     try {
       const r = await api<{ status: string; summary?: RunSummary }>("/api/admin/sitio/publish", { method: "POST", body: "{}" });
-      setNotice(`Publicado: ${r.summary?.ok ?? 0} bien y ${r.summary?.errors ?? 0} con error.${businessText(r.summary?.business)}`);
+      setNotice(`Publicado: ${r.summary?.ok ?? 0} bien y ${r.summary?.errors ?? 0} con error.${businessText(r.summary?.business)}${textsText(r.summary?.texts)}`);
       await Promise.all([load(), loadPreview()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo publicar.");
@@ -290,6 +297,8 @@ export default function SitioPage() {
                     <p key={e.name} className="text-xs text-gray-600">{e.name}: {e.message}</p>
                   ))}
                 </section>
+
+                <TextsSection onChanged={() => void loadPreview()} />
 
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="flex items-center gap-2 text-sm text-gray-700">

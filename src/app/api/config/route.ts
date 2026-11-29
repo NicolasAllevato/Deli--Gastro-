@@ -8,7 +8,9 @@ import { actorFromSession, dataFor, dualWrite, shadowRead } from "@/lib/data";
 import { promoListSchema } from "@/lib/promos";
 import { COURIER_ASSIGN_MODES, COURIER_ASSIGN_MODE_KEY } from "@/lib/courier-assign";
 import { DAILY_SUMMARY_KEY, dailySummarySettingsSchema } from "@/lib/daily-summary/settings";
-import { publishBusinessChange } from "@/lib/gambeta/publish-server";
+import { isAllowedAppPhotoUrl } from "@/lib/gambeta/photos";
+import { LOGO_URL_MAX, SITE_BRAND_KEYS, SITE_LOGO_KEY, SITE_TEXTS_KEY, siteTextsSchema } from "@/lib/gambeta/texts";
+import { publishBusinessChange, publishTextsChange } from "@/lib/gambeta/publish-server";
 import { localConfigFields } from "@/lib/local-config";
 import { botConfigFields } from "@/lib/agent/bot-config";
 
@@ -47,6 +49,8 @@ const configPatchSchema = z.object({
   promos_del_dia: promoListSchema.optional(),
   [DAILY_SUMMARY_KEY]: dailySummarySettingsSchema.optional(),
   [COURIER_ASSIGN_MODE_KEY]: z.enum(COURIER_ASSIGN_MODES).optional(),
+  [SITE_TEXTS_KEY]: siteTextsSchema.optional(),
+  [SITE_LOGO_KEY]: z.union([z.url().max(LOGO_URL_MAX), z.literal("")]).optional(),
   ...localConfigFields,
   ...botConfigFields,
 }).strict();
@@ -107,6 +111,11 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: zodErrorMessage(parsed.error) }, { status: 400 });
   }
 
+  const logo = parsed.data[SITE_LOGO_KEY];
+  if (logo && !isAllowedAppPhotoUrl(logo, process.env.R2_PUBLIC_BASE_URL)) {
+    return NextResponse.json({ error: "El logo tiene que estar subido en el almacenamiento de la app." }, { status: 400 });
+  }
+
   const rows: Array<{ key: string; value: Json }> = Object.entries(parsed.data).map(
     ([key, value]) => ({ key, value: value as Json }),
   );
@@ -131,5 +140,6 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Error interno." }, { status: 500 });
   }
   if (rows.some((r) => SITE_BUSINESS_KEYS.has(r.key))) publishBusinessChange();
+  if (rows.some((r) => SITE_BRAND_KEYS.has(r.key))) publishTextsChange();
   return NextResponse.json({ ok: true });
 }

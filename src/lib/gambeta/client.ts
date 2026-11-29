@@ -8,7 +8,7 @@
  */
 import { z } from "zod";
 import {
-  catalogSchema, envelopeSchema, mediaSchema, promotionsSchema, siteBusinessSchema, siteProductSchema,
+  catalogSchema, envelopeSchema, mediaSchema, promotionsSchema, siteBrandSchema, siteBusinessSchema, siteProductSchema,
   type SiteCategory, type SiteProduct, type SitePromotion,
 } from "./schemas.ts";
 
@@ -59,9 +59,15 @@ export interface GambetaClient {
   putPromotion(id: string, body: Record<string, unknown>): Promise<unknown>;
   /** `PUT /business`: cambio parcial de los datos del local (solo los campos que se mandan). */
   putBusiness(body: Record<string, unknown>): Promise<unknown>;
+  /** `GET /brand`: logo y textos del sitio. */
+  getBrand(): Promise<Record<string, unknown>>;
+  /** `PUT /site-texts`: lema, bajada, marquesina y nota de promos (el sitio conserva lo que no se manda). */
+  putSiteTexts(body: Record<string, unknown>): Promise<unknown>;
+  /** `PUT /brand`: solo el logo. */
+  putBrand(body: { logo_url: string }): Promise<unknown>;
   createProduct(body: Record<string, unknown>): Promise<SiteProduct>;
   /** `POST /media` (multipart): devuelve la URL que va en `image_url`. */
-  uploadMedia(file: { bytes: ArrayBuffer; contentType: string; filename: string }, folder: "products" | "promos"): Promise<{ url: string; key?: string }>;
+  uploadMedia(file: { bytes: ArrayBuffer; contentType: string; filename: string }, folder: "products" | "promos" | "brand"): Promise<{ url: string; key?: string }>;
 }
 
 export function createGambetaClient(opts: GambetaClientOptions): GambetaClient {
@@ -118,6 +124,9 @@ export function createGambetaClient(opts: GambetaClientOptions): GambetaClient {
     putProduct: (id, body) => request("PUT", `/products/${encodeURIComponent(id)}`, z.unknown(), body),
     putPromotion: (id, body) => request("PUT", `/promotions/${encodeURIComponent(id)}`, z.unknown(), body),
     putBusiness: (body) => request("PUT", "/business", z.unknown(), body),
+    getBrand: async () => (await request("GET", "/brand", siteBrandSchema.nullable())) ?? {},
+    putSiteTexts: (body) => request("PUT", "/site-texts", z.unknown(), body),
+    putBrand: (body) => request("PUT", "/brand", z.unknown(), body),
     createProduct: (body) => request("POST", "/products", siteProductSchema, body),
     uploadMedia: (file, folder) => {
       const form = new FormData();
