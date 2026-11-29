@@ -71,7 +71,7 @@ export async function downloadAppPhoto(url: string, publicBaseUrl: string | null
 async function downloadPhoto(url: string, fetchImpl: typeof fetch): Promise<DownloadedPhoto> {
   let res: Response;
   try {
-    res = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+    res = await fetchImpl(url, { redirect: "manual", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
   } catch {
     throw new PhotoError("No se pudo descargar la foto del sitio.");
   }
