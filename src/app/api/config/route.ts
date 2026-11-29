@@ -8,6 +8,8 @@ import { actorFromSession, dataFor, dualWrite, shadowRead } from "@/lib/data";
 import { promoListSchema } from "@/lib/promos";
 import { COURIER_ASSIGN_MODES, COURIER_ASSIGN_MODE_KEY } from "@/lib/courier-assign";
 import { DAILY_SUMMARY_KEY, dailySummarySettingsSchema } from "@/lib/daily-summary/settings";
+import { publishBusinessChange } from "@/lib/gambeta/publish-server";
+import { localConfigFields } from "@/lib/local-config";
 import { botConfigFields } from "@/lib/agent/bot-config";
 
 // Sólo estas keys pueden escribirse — evita que un PATCH inyecte filas
@@ -45,8 +47,14 @@ const configPatchSchema = z.object({
   promos_del_dia: promoListSchema.optional(),
   [DAILY_SUMMARY_KEY]: dailySummarySettingsSchema.optional(),
   [COURIER_ASSIGN_MODE_KEY]: z.enum(COURIER_ASSIGN_MODES).optional(),
+  ...localConfigFields,
   ...botConfigFields,
 }).strict();
+
+/** Claves de config que viajan al sitio como «Datos del local». */
+const SITE_BUSINESS_KEYS: ReadonlySet<string> = new Set([
+  "local_direccion", "local_telefono", "local_horarios_texto", "horario_apertura", "horario_cierre", "local_lat", "local_lng", "google_maps_url",
+]);
 
 function zodErrorMessage(error: z.ZodError): string {
   return error.issues.map((issue) => issue.message).join("; ");
@@ -122,5 +130,6 @@ export async function PATCH(req: NextRequest) {
     console.error("[config] escritura", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "Error interno." }, { status: 500 });
   }
+  if (rows.some((r) => SITE_BUSINESS_KEYS.has(r.key))) publishBusinessChange();
   return NextResponse.json({ ok: true });
 }

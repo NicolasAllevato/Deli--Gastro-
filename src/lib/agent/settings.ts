@@ -2,6 +2,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { readConfig } from "@/lib/orders-server";
 import { DEFAULT_MODEL } from "./openai.ts";
 import { usesD1, type IntegrationSettingsDb as SqlDatabase } from "@/lib/data";
+import { localAddressFrom } from "@/lib/fulfillment";
 import { readStoredSecrets, writeStoredSecrets } from "@/lib/whatsapp/config";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -23,6 +24,8 @@ export interface AgentSettings {
   estimatedMinutes: number;
   paused: boolean;
   model: string;
+  /** Dirección del local (`local_direccion`): dónde se retira un pedido. */
+  localAddress: string;
 }
 
 const text = (value: unknown, fallback: string, max: number): string =>
@@ -46,6 +49,7 @@ export async function loadAgentSettings(db: Db): Promise<AgentSettings> {
     estimatedMinutes: Number.isFinite(minutes) && minutes > 0 ? minutes : 30,
     paused: config.modo_pausa === true || config.tienda_activa === false,
     model: text(config.agente_modelo, DEFAULT_MODEL, 60),
+    localAddress: localAddressFrom(config),
   };
 }
 

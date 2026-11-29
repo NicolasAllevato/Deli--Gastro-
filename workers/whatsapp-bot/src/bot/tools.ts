@@ -4,6 +4,7 @@ import type { BotConversation, BotRepo, KnowledgeEntry } from "../repo/types.ts"
 import { openNow, type BotSettings } from "./settings.ts";
 import { promosForModel, promosForToday } from "./greeting.ts";
 import { cartaCategoryForModel, cartaMenuForModel, categoryForModel, menuForModel, MENU_RESULT_CHARS, optionGroupsForModel } from "./menu.ts";
+import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { LEGACY_STATUS, MAX_LINE_QTY, money, runCancel, runConfirm, runQuote, runStatus, type OrderTurn } from "../orders/flow.ts";
 
 const EMPTY = { type: "object", properties: {} };
@@ -68,7 +69,7 @@ export function orderTools(order: OrderTurn, guard?: AddressGuard): BotTool[] {
       name: "quote_order",
       description:
         "Cotiza el pedido con productos (product_id de get_menu y cantidad) y la dirección de entrega. El resumen con el total se le envía solo al cliente. " +
-        "MODALIDAD: `fulfillment` = \"pickup\" si el cliente retira en el local («para retirar», «paso a buscar», «lo busco», «take away», «para llevar»): en ese caso NO pidas ni mandes dirección, no hay costo de envío y el resumen dice que se retira en el local (Paraguay 4402). `fulfillment` = \"delivery\" (o no lo mandes) para envío, con `address` obligatoria. Si el cliente ya dio una dirección, es envío: cotizá directo y no preguntes la modalidad.Si cambia de idea («mejor mandámelo») cotizá de nuevo con delivery y la dirección (pedísela si no la dio); si pasa de envío a retiro, cotizá de nuevo con pickup. "+
+        "MODALIDAD: `fulfillment` = \"pickup\" si el cliente retira en el local («para retirar», «paso a buscar», «lo busco», «take away», «para llevar»): en ese caso NO pidas ni mandes dirección, no hay costo de envío y el resumen dice que se retira en el local (" + (order.localAddress ?? DEFAULT_LOCAL_ADDRESS) + "). `fulfillment` = \"delivery\" (o no lo mandes) para envío, con `address` obligatoria. Si el cliente ya dio una dirección, es envío: cotizá directo y no preguntes la modalidad.Si cambia de idea («mejor mandámelo») cotizá de nuevo con delivery y la dirección (pedísela si no la dio); si pasa de envío a retiro, cotizá de nuevo con pickup. "+
         "EMPANADAS: mandá CADA GUSTO como el producto suelto de ese gusto (ej. «Empanada de carne…») con la CANTIDAD TOTAL que pidió el cliente de ese gusto: «31 de carne» = UNA línea de Empanada de carne con qty 31; «20 de carne y 11 de jamón y queso» = DOS líneas (qty 20 y qty 11). El sistema arma las docenas solo y cobra el precio de docena: NO uses productos «docena», «12 empanadas» ni «empanadas» y NO hagas cuentas de docenas. " +
         "La suma de las cantidades de las líneas de empanadas debe ser EXACTAMENTE lo que pidió el cliente: no sumes ni inventes unidades; si dudás de la cantidad, repreguntá. " +
         "Si piden «una docena» o «media docena» sin decir los gustos, ANTES de cotizar preguntales los gustos (12 o 6 en total, se puede mezclar). Si el cliente ya nombró el gusto («2 docenas de pollo», «31 de carne»), NO preguntes si quiere mezclar ni pidas confirmar el gusto: todas son de ese gusto. «De carne» sin más es la «Empanada de carne» común; solo es la picante si dice «picante». " +

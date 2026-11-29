@@ -3,6 +3,7 @@
  * Todo es inyectable (cliente, store, fetch, reloj) para probarlo sin red. Un error en un ítem no corta el resto.
  */
 import type { PublishLink, PublishStore, PublishTrigger, PushResult } from "../data/site-publish.ts";
+import { businessLine, previewBusiness, publishBusiness, type BusinessResult, type BusinessSource } from "./business.ts";
 import { GambetaError, type GambetaClient } from "./client.ts";
 import { downloadAppPhoto, PhotoError } from "./photos.ts";
 import { planPublish, planLines, type PublishOp, type PublishPlan } from "./publish-plan.ts";
@@ -24,6 +25,8 @@ export interface PublishDeps {
   /** `R2_PUBLIC_BASE_URL`: solo se mandan fotos de ese host. */
   publicBaseUrl: string | null | undefined;
   maxOps?: number;
+  /** Fuente de los «Datos del local»; sin ella no se publican. */
+  business?: BusinessSource;
 }
 
 export interface PublishOptions {
@@ -44,6 +47,8 @@ export interface PublishSummary {
   warnings: string[];
   errorList: Array<{ name: string; message: string }>;
   failure?: string;
+  /** Resultado de los datos del local (corridas completas). */
+  business?: BusinessResult;
 }
 
 /** Mensaje corto y sin datos sensibles (los errores del cliente ya vienen sin la clave). */
@@ -92,9 +97,18 @@ function buildPlan(
 }
 
 /** Vista previa: el plan sin ejecutarlo. */
-export async function previewPublish(deps: PublishDeps): Promise<PublishPlan & { lines: string[] }> {
+export async function previewPublish(deps: PublishDeps): Promise<PublishPlan & { lines: string[]; business: BusinessResult | null }> {
   const { plan } = await loadState(deps, { trigger: "manual" });
-  return { ...plan, lines: planLines(plan) };
+  const business = deps.business ? await previewBusiness(deps.client, deps.business) : null;
+  const extra = business ? businessLine(business) : null;
+  return { ...plan, lines: [...planLines(plan), ...(extra ? [extra] : [])], business };
+}
+
+/** Solo los datos del local (al guardarlos en la app). */
+export async function runPublishBusiness(deps: PublishDeps): Promise<BusinessResult | { status: "sin_clave" }> {
+  if (!deps.client.hasKey) return { status: "sin_clave" };
+  if (!deps.business) return { status: "sin_cambios", fields: [] };
+  return publishBusiness(deps.client, deps.business);
 }
 
 interface OpResult {
@@ -167,6 +181,17 @@ export async function runPublish(deps: PublishDeps, opts: PublishOptions): Promi
         summary.errors++;
         if (summary.errorList.length < MAX_ERRORS_IN_SUMMARY) summary.errorList.push({ name: op.siteName, message: result.error });
       } else {
+        summary.ok++;
+      }
+    }
+    // Datos del local: en las corridas completas (no en las de un solo producto).
+    if (!opts.onlyAppProductIds && deps.business) {
+      const business = await publishBusiness(deps.client, deps.business);
+      summary.business = business;
+      if (business.status === "error") {
+        summary.errors++;
+        if (summary.errorList.length < MAX_ERRORS_IN_SUMMARY) summary.errorList.push({ name: "Datos del local", message: business.error ?? "No se pudo publicar." });
+      } else if (business.status === "publicado") {
         summary.ok++;
       }
     }

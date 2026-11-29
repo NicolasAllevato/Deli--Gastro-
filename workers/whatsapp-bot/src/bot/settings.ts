@@ -1,4 +1,5 @@
 import { isOpenNow } from "../../../../src/lib/agent/hours.ts";
+import { localAddressFrom } from "../../../../src/lib/fulfillment.ts";
 import { sessionIdleMs } from "./session.ts";
 import { portalIdleHours } from "./portal.ts";
 
@@ -27,6 +28,8 @@ export interface BotSettings {
   sessionIdleMs: number;
   /** Horas entre recordatorios del portal en consultas de precios o envío (`bot_portal_recordatorio_horas`, 24; 0 = apagado). */
   portalHours: number;
+  /** Dirección del local (`local_direccion`, "Paraguay 4402" si falta): dónde se retira. */
+  localAddress: string;
 }
 
 const positive = (value: unknown): number | null => {
@@ -58,6 +61,7 @@ export function settingsFromConfig(config: Record<string, unknown>): BotSettings
     deliveryCostPerKm: positive(config.costo_por_km),
     sessionIdleMs: sessionIdleMs(config),
     portalHours: portalIdleHours(config),
+    localAddress: localAddressFrom(config),
   };
 }
 

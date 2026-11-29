@@ -57,6 +57,8 @@ export interface GambetaClient {
   /** `PUT /products/:id`. `prices[]` y `variants[]` REEMPLAZAN la lista completa en el sitio. */
   putProduct(id: string, body: Record<string, unknown>): Promise<unknown>;
   putPromotion(id: string, body: Record<string, unknown>): Promise<unknown>;
+  /** `PUT /business`: cambio parcial de los datos del local (solo los campos que se mandan). */
+  putBusiness(body: Record<string, unknown>): Promise<unknown>;
   createProduct(body: Record<string, unknown>): Promise<SiteProduct>;
   /** `POST /media` (multipart): devuelve la URL que va en `image_url`. */
   uploadMedia(file: { bytes: ArrayBuffer; contentType: string; filename: string }, folder: "products" | "promos"): Promise<{ url: string; key?: string }>;
@@ -115,6 +117,7 @@ export function createGambetaClient(opts: GambetaClientOptions): GambetaClient {
     getBusiness: () => request("GET", "/business", siteBusinessSchema),
     putProduct: (id, body) => request("PUT", `/products/${encodeURIComponent(id)}`, z.unknown(), body),
     putPromotion: (id, body) => request("PUT", `/promotions/${encodeURIComponent(id)}`, z.unknown(), body),
+    putBusiness: (body) => request("PUT", "/business", z.unknown(), body),
     createProduct: (body) => request("POST", "/products", siteProductSchema, body),
     uploadMedia: (file, folder) => {
       const form = new FormData();

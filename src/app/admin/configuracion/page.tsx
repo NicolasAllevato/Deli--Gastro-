@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_LOCAL_ADDRESS, LOCAL_TEXT_MAX, localAddressFrom } from "@/lib/fulfillment";
 import { EditableArea } from "../_components/AdminAccess";
 import { useState, useEffect, useCallback, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import {
@@ -40,6 +41,9 @@ interface ConfigState {
   notif_webhook: string;
   notif_email_from: string;
   notif_template: string;
+  local_direccion: string;
+  local_telefono: string;
+  local_horarios_texto: string;
 }
 
 const DEFAULT_CONFIG: ConfigState = {
@@ -56,6 +60,9 @@ const DEFAULT_CONFIG: ConfigState = {
   notif_webhook: "",
   notif_email_from: "noreply@deli-gastro.com",
   notif_template: "¡Hola {nombre}! Tenés {puntos} puntos acumulados y podés canjear {promo}. ¡Aprovechalo!",
+  local_direccion: DEFAULT_LOCAL_ADDRESS,
+  local_telefono: "",
+  local_horarios_texto: "",
 };
 
 const ASSIGN_MODE_TEXT: Record<CourierAssignMode, { label: string; hint: string }> = {
@@ -143,6 +150,42 @@ function TabGeneral({
           onChange={e => onChange("tiempo_entrega_min", Number(e.target.value))}
           hint="Tiempo base mostrado al cliente al confirmar pedido."
         />
+      </div>
+
+      <div className="pt-2 border-t border-gray-200/60 space-y-4">
+        <div>
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Datos del local</p>
+          <p className="text-[11px] text-gray-500 mt-0.5">
+            Los usa el bot de WhatsApp, el seguimiento de retiros y el sitio web (se publican solos al guardar).
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <Field
+            label="Dirección del local"
+            name="local_direccion"
+            maxLength={LOCAL_TEXT_MAX}
+            value={config.local_direccion}
+            onChange={e => onChange("local_direccion", e.target.value)}
+            hint="Donde el cliente retira su pedido."
+          />
+          <Field
+            label="Teléfono del local"
+            name="local_telefono"
+            type="tel"
+            maxLength={LOCAL_TEXT_MAX}
+            value={config.local_telefono}
+            onChange={e => onChange("local_telefono", e.target.value)}
+            hint="Opcional. Se muestra en el sitio."
+          />
+          <Field
+            label="Horarios para el sitio"
+            name="local_horarios_texto"
+            maxLength={LOCAL_TEXT_MAX}
+            value={config.local_horarios_texto}
+            onChange={e => onChange("local_horarios_texto", e.target.value)}
+            hint="Opcional, ej. «Lun a Dom 11:00 a 23:00». Si lo dejás vacío se arma con el horario de apertura y cierre."
+          />
+        </div>
       </div>
 
       <div className="pt-2 border-t border-gray-200/60">
@@ -370,6 +413,9 @@ function ConfiguracionPageContent() {
           notif_webhook:           String(data.notif_webhook           ?? DEFAULT_CONFIG.notif_webhook),
           notif_email_from:        String(data.notif_email_from        ?? DEFAULT_CONFIG.notif_email_from),
           notif_template:          String(data.notif_template          ?? DEFAULT_CONFIG.notif_template),
+          local_direccion:         localAddressFrom(data),
+          local_telefono:          String(data.local_telefono          ?? DEFAULT_CONFIG.local_telefono),
+          local_horarios_texto:    String(data.local_horarios_texto    ?? DEFAULT_CONFIG.local_horarios_texto),
         });
         if (Array.isArray(data.niveles_lealtad)) {
           setNiveles(data.niveles_lealtad as Nivel[]);
@@ -389,6 +435,8 @@ function ConfiguracionPageContent() {
     try {
       const payload: Record<string, unknown> = {
         ...config,
+        // La dirección no puede quedar vacía: si la borraron, se guarda la de por defecto.
+        local_direccion: localAddressFrom({ local_direccion: config.local_direccion }),
         niveles_lealtad: niveles,
       };
       const res = await fetch("/api/config", {
