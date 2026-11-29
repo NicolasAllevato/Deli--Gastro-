@@ -9,6 +9,8 @@ import { GambetaError, type GambetaClient } from "./client.ts";
 import { downloadAppPhoto, PhotoError } from "./photos.ts";
 import { planPublish, planLines, unownedPriceWarnings, type PublishOp, type PublishPlan } from "./publish-plan.ts";
 import { previewTexts, publishTexts, textsLine, type TextsResult, type TextsSource } from "./texts.ts";
+import { previewPromos, promosLine, publishPromos, type PromosResult } from "./promos.ts";
+import type { PromosSource } from "../data/site-promos.ts";
 import type { SiteCategory, SitePromotion } from "./schemas.ts";
 
 export const MAX_OPS_PER_RUN = 60;
@@ -33,6 +35,8 @@ export interface PublishDeps {
   texts?: TextsSource;
   /** Fuente de «Categorías y orden de la carta»; sin ella no se publican. */
   categories?: CategoriesSource;
+  /** Fuente de «Promos del sitio»; sin ella (o con la tabla vacía) no se publican. */
+  promos?: PromosSource;
 }
 
 export interface PublishOptions {
@@ -59,6 +63,8 @@ export interface PublishSummary {
   texts?: TextsResult;
   /** Resultado de las categorías y el orden de la carta (corridas completas). */
   categories?: CategoriesResult;
+  /** Resultado de las promos del sitio (corridas completas). */
+  promos?: PromosResult;
 }
 
 /** Mensaje corto y sin datos sensibles (los errores del cliente ya vienen sin la clave). */
@@ -109,16 +115,17 @@ function buildPlan(
 /** Vista previa: el plan sin ejecutarlo. */
 export async function previewPublish(
   deps: PublishDeps,
-): Promise<PublishPlan & { lines: string[]; business: BusinessResult | null; texts: TextsResult | null; categories: CategoriesResult | null }> {
+): Promise<PublishPlan & { lines: string[]; business: BusinessResult | null; texts: TextsResult | null; categories: CategoriesResult | null; promos: PromosResult | null }> {
   const { plan: basePlan, links, catalog } = await loadState(deps, { trigger: "manual" });
   const plan: PublishPlan = { ...basePlan, warnings: [...basePlan.warnings, ...unownedPriceWarnings({ catalog, links })] };
   const business = deps.business ? await previewBusiness(deps.client, deps.business) : null;
   const texts = deps.texts ? await previewTexts(deps.client, deps.texts, { fetchImpl: deps.fetchImpl, publicBaseUrl: deps.publicBaseUrl }) : null;
+  const promos = deps.promos ? await previewPromos(deps.client, deps.promos, { publicBaseUrl: deps.publicBaseUrl }, promoSiteIds(links)) : null;
   const categories = deps.categories ? await previewCategories(deps.client, deps.categories) : null;
-  const extra = [business ? businessLine(business) : null, texts ? textsLine(texts) : null, categories ? categoriesLine(categories) : null].filter(
+  const extra = [business ? businessLine(business) : null, texts ? textsLine(texts) : null, categories ? categoriesLine(categories) : null, promos ? promosLine(promos) : null].filter(
     (l): l is string => l !== null,
   );
-  return { ...plan, lines: [...planLines(plan), ...extra], business, texts, categories };
+  return { ...plan, lines: [...planLines(plan), ...extra], business, texts, categories, promos };
 }
 
 /** Solo los datos del local (al guardarlos en la app). */
@@ -141,6 +148,9 @@ export async function runPublishCategories(deps: PublishDeps): Promise<Categorie
   if (!deps.categories) return { status: "sin_cambios", fields: [] };
   return publishCategories(deps.client, deps.categories, deps.now);
 }
+
+/** Ids de promos del sitio vinculadas a un producto de la app (su precio, estado y foto salen del producto). */
+const promoSiteIds = (links: readonly PublishLink[]): Set<string> => new Set(links.filter((l) => l.kind === "promotion").map((l) => l.siteId));
 
 interface OpResult {
   pushes: PushResult[];
@@ -245,6 +255,17 @@ export async function runPublish(deps: PublishDeps, opts: PublishOptions): Promi
         summary.errors++;
         if (summary.errorList.length < MAX_ERRORS_IN_SUMMARY) summary.errorList.push({ name: "Categorías y orden", message: categories.error ?? "No se pudo publicar." });
       } else if (categories.status === "publicado") {
+        summary.ok++;
+      }
+    }
+    // Promos del sitio: solo lo que la app tiene cargado (tabla vacía = no se toca el sitio) y difiere del sitio.
+    if (!opts.onlyAppProductIds && deps.promos) {
+      const promos = await publishPromos(deps.client, deps.promos, { fetchImpl: deps.fetchImpl, publicBaseUrl: deps.publicBaseUrl, now }, promoSiteIds(links));
+      summary.promos = promos;
+      if (promos.status === "error") {
+        summary.errors++;
+        if (summary.errorList.length < MAX_ERRORS_IN_SUMMARY) summary.errorList.push({ name: "Promos", message: promos.error ?? "No se pudo publicar." });
+      } else if (promos.status === "publicado") {
         summary.ok++;
       }
     }
