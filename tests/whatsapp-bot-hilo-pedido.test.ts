@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 import {
-  QUOTE_MARKER, PAYMENT_QUESTION, renderFinalSummary, renderQuoteSummary, paymentChoice, pendingThread, switchPayment, pendingReminder,
+  QUOTE_MARKER, PAYMENT_QUESTION, wantsPickup, renderFinalSummary, renderQuoteSummary, paymentChoice, pendingThread, switchPayment, pendingReminder,
 } from "../workers/whatsapp-bot/src/orders/flow.ts";
 import { processTurn, NOTHING_PENDING_REPLY, type TurnDeps } from "../workers/whatsapp-bot/src/bot/turn.ts";
 import { addMessage, combineBatch, emptyBatch, flushAt, BATCH_POLICY } from "../workers/whatsapp-bot/src/batching.ts";
@@ -155,6 +155,22 @@ describe("mensajes apilados", () => {
     await w.send(combined.text);
     assert.equal(w.sent.length, 1);
     assert.ok(w.sent[0].startsWith(QUOTE_MARKER));
+  });
+
+  it("g) ráfaga «hola» + «quiero una muzza» + «para retirar»: no pide dirección, anota el retiro y pasa a una persona", async () => {
+    const quoteCall = { name: "quote_order", arguments: { items: [{ product_id: PID, qty: 1 }], address: "retiro en el local" } };
+    const w = world("pedido_nuevo", "x", { toolCalls: [quoteCall], lastOut: null });
+    await w.send("hola\nquiero una muzza grande\npara retirar");
+    assert.equal(w.sent.length, 1);
+    assert.doesNotMatch(w.sent[0], /direcci[oó]n completa/);
+    assert.match(w.sent[0], /retirar en el local/);
+    assert.match(w.sent[0], /1 x Muzzarella grande/);
+    assert.deepEqual(w.calls, []);
+  });
+
+  it("wantsPickup entiende las formas de retiro", () => {
+    for (const t of ["para retirar", "paso a buscar", "lo busco yo", "retiro por el local", "take away", "para llevar"]) assert.ok(wantsPickup(t), t);
+    for (const t of ["a Belgrano 123", "mandámelo", "quiero una muzza"]) assert.ok(!wantsPickup(t), t);
   });
 
   it("la ventana de silencio alcanza para tipear en WhatsApp y tiene un tope", () => {

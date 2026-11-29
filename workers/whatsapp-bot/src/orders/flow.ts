@@ -77,7 +77,7 @@ export const TEMPLATE_MARKERS: readonly string[] = [
   QUOTE_MARKER, CANCEL_MARKER, RETRY_MARKER, "Respondé SÍ para", "¿Cómo vas a pagar: efectivo o Mercado Pago?", "puntos con esta compra", "pedido sin confirmar",
 ];
 
-const foldText = (text: string): string => text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const foldText = (text: string): string => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 /** true si un texto libre del modelo imita una plantilla (resumen, pregunta de cancelar, reintento). */
 export function imitatesTemplate(draft: string): boolean {
@@ -199,7 +199,7 @@ export function normalizeAnswer(text: string): string {
   return text
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -688,9 +688,24 @@ async function quoteMismatch(t: OrderTurn, items: QuoteArgs["items"]): Promise<s
   return error;
 }
 
+/** El cliente dice que retira en el local («para retirar», «paso a buscar», «lo busco», «take away»). Mira todo el texto del turno (ráfaga combinada). */
+export function wantsPickup(text: string): boolean {
+  const t = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return /\b(retir(o|ar|amos|an|a)|retiro|paso a buscar|lo busco|la busco|los busco|voy a buscar|voy a retirar|take ?away|para llevar)\b/.test(t) && !/\b(no|sin) (retir|paso)/.test(t);
+}
+
+/** El pedido es para retirar: el sistema de pedidos solo cotiza envíos, así que se anota lo pedido y lo confirma una persona del local (sin pedir dirección). */
+async function pickupHandOff(t: OrderTurn, items: QuoteArgs["items"]): Promise<typeof SENT> {
+  const menu = await t.repo.menu().catch(() => []);
+  const lines = items.map((i) => `${i.qty} x ${menu.find((m) => m.id === i.product_id)?.name ?? "producto"}`);
+  return handOff(t, `Anotado para retirar en el local 🙌 ${lines.join(", ")}. Los pedidos para retirar los confirma una persona del local: ya les avisé y te escriben en breve.`);
+}
+
 export async function runQuote(t: OrderTurn, args: unknown): Promise<unknown> {
   const parsed = parseQuoteArgs(args);
   if (!parsed) return { ok: false, error: "Argumentos inválidos: usá product_id (de get_menu), qty (entero entre 1 y 500 por línea; es un detalle interno: NUNCA se lo menciones al cliente), options opcional (hasta 30 de {option_id entero de grupos_de_opciones, qty entero 1 a 100}), address y como mucho 30 líneas. No envíes precios ni totales. Corregí y volvé a llamar; no inventes un motivo para el cliente." };
+  // Retiro en el local: no se pide dirección.
+  if (!hasStreetNumber(parsed.address) && wantsPickup(t.inboundText)) return pickupHandOff(t, parsed.items);
   // Sin altura no hay repartidor que llegue: se pide el número antes de cotizar (el resumen sale con calle y altura).
   if (!hasStreetNumber(parsed.address)) {
     t.state.fixedReply = ORDER_REPLIES.askStreetNumber;

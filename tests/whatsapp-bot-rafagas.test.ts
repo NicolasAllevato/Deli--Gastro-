@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 import { BATCH_POLICY, BufferCore, type Batch, type BufferedTurn } from "../workers/whatsapp-bot/src/batching.ts";
-import { processTurn, type TurnDeps } from "../workers/whatsapp-bot/src/bot/turn.ts";
+import { joinGreeting, processTurn, type TurnDeps } from "../workers/whatsapp-bot/src/bot/turn.ts";
 import { armarTurnoDeRafaga } from "../scripts/simulador/rafagas.ts";
 import { GUIONES_RAFAGAS } from "../scripts/simulador/guiones-rafagas.ts";
 import { cleanCustomerName, customerFirstName, templateFirstName } from "../src/lib/customer-name.ts";
@@ -137,6 +137,17 @@ describe("turno: una sola burbuja de texto", () => {
     assert.ok(w.wire[0].endsWith("\n\nSí, hacemos envíos a Belgrano."));
     assert.equal(w.sent[0], w.wire[0], "lo guardado en el panel es lo que recibió el cliente");
     assert.ok(w.logs.some((l) => l.startsWith("[whatsapp-bot] flush") && l.includes('"outgoing":1')));
+  });
+
+  it("saludo unido: sin segundo «¡Hola!» ni la pregunta del saludo repetida", () => {
+    const greeting = "¡Hola! 👋 Soy Gambi, el asistente de La Gambeta. Te ayudo con lo que necesites. ¿Qué querés pedir hoy?\n\nPromos de hoy:\n• X — $1";
+    for (const answer of ["¡Hola! Sí, tenemos pizzas.", "¡Buenas! Sí, tenemos pizzas.", "Hola, Tata! Sí, tenemos pizzas.", "Sí, tenemos pizzas."]) {
+      const out = joinGreeting(greeting, answer);
+      assert.ok(out.includes("Sí, tenemos pizzas."), answer);
+      assert.equal(out.match(/hola|buenas/gi)?.length, 1, answer);
+      assert.doesNotMatch(out, /¿Qué querés pedir hoy\?/);
+    }
+    assert.equal(joinGreeting("¡Hola!", "¡Hola!"), "¡Hola!\n\n¡Hola!", "si no queda nada, no se pierde la respuesta");
   });
 
   it("solo saludo → el saludo solo", async () => {

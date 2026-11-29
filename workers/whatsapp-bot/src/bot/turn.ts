@@ -260,11 +260,23 @@ async function reply(deps: TurnDeps, conversation: BotConversation, text: string
   if (hold?.text) {
     const greeting = hold.text;
     hold.text = null;
-    const joined = [greeting, text].join("\n\n");
+    const joined = joinGreeting(greeting, text);
     if (joined.length <= WHATSAPP_TEXT_LIMIT) body = joined;
     else await sendAndSave(deps, conversation, greeting);
   }
   await sendAndSave(deps, conversation, body);
+}
+
+/** Saludo del bot sin su pregunta final («¿Qué querés pedir hoy?»): ya va con una respuesta concreta, que la repetiría. */
+const GREETING_ASK = /\s*¿Qué querés pedir hoy\?/;
+/** Saludo inicial que el modelo suele poner en su respuesta («¡Hola!», «¡Buenas!», «Hola, Tata!»). */
+const LEADING_HELLO = /^\s*¡?(?:hola|buenas(?: tardes| noches)?|buenos d[ií]as)(?![\p{L}])[^\n.!?¿¡]{0,40}?[!.,]+\s*/iu;
+
+/** Une el saludo con la respuesta en un solo mensaje, sin saludar dos veces ni repetir la pregunta del saludo. */
+export function joinGreeting(greeting: string, text: string): string {
+  const stripped = text.replace(LEADING_HELLO, "");
+  const body = stripped.trim().length > 0 ? stripped.trimStart() : text;
+  return [greeting.replace(GREETING_ASK, ""), body].join("\n\n");
 }
 
 async function sendAndSave(deps: TurnDeps, conversation: BotConversation, text: string): Promise<void> {
