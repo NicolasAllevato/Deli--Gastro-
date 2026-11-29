@@ -1,6 +1,7 @@
 import type { BotTool } from "../ai/responder.ts";
 import { toolsForIntent } from "../guardrails.ts";
 import type { BotConversation, BotRepo, KnowledgeEntry } from "../repo/types.ts";
+import { describeSchedule } from "../../../../src/lib/agent/hours.ts";
 import { openNow, type BotSettings } from "./settings.ts";
 import { promosForModel, promosForToday } from "./greeting.ts";
 import { cartaCategoryForModel, cartaMenuForModel, categoryForModel, menuForModel, MENU_RESULT_CHARS, optionGroupsForModel } from "./menu.ts";
@@ -191,6 +192,7 @@ function allTools(
         return {
           business: settings.businessName,
           hours: settings.hours,
+          schedule: describeSchedule(settings.hours),
           open_now: openNow(settings, new Date(now())),
           estimated_minutes: settings.estimatedMinutes,
           zones: (await repo.zones()).map((z) => ({ name: z.name, delivery_fee: z.fee, delivery_fee_text: money(z.fee), min_order: z.minOrder, min_order_text: money(z.minOrder) })),

@@ -45,18 +45,18 @@ describe("fulfillment con dirección por parámetro", () => {
 
 describe("claves de /api/config", () => {
   const schema = z.object(localConfigFields).strict();
-  it("acepta dirección, teléfono y horarios; teléfono y horarios pueden ir vacíos", () => {
-    assert.equal(schema.safeParse({ local_direccion: NEW_ADDRESS, local_telefono: "", local_horarios_texto: "Lun a Dom 11:00 a 23:00" }).success, true);
+  it("acepta dirección, teléfono; el teléfono puede ir vacío", () => {
+    assert.equal(schema.safeParse({ local_direccion: NEW_ADDRESS, local_telefono: "" }).success, true);
+    assert.equal(schema.safeParse({ local_horarios_texto: "Lun a Dom" }).success, false);
   });
   it("rechaza dirección vacía, textos largos y tipos inválidos", () => {
     assert.equal(schema.safeParse({ local_direccion: "  " }).success, false);
     assert.equal(schema.safeParse({ local_telefono: "x".repeat(121) }).success, false);
-    assert.equal(schema.safeParse({ local_horarios_texto: 5 }).success, false);
   });
   it("los permisos: las claves van con Comunicación y Configuración", () => {
     const comunicacion = { role: "gerente", permissions: { comunicacion: "edit" } } as unknown as Parameters<typeof P.canWriteConfigKeys>[0];
     const ninguno = { role: "cajero", permissions: {} } as unknown as Parameters<typeof P.canWriteConfigKeys>[0];
-    assert.equal(P.canWriteConfigKeys(comunicacion, ["local_direccion", "local_telefono", "local_horarios_texto"]), true);
+    assert.equal(P.canWriteConfigKeys(comunicacion, ["local_direccion", "local_telefono", "dias_abierto"]), true);
     assert.equal(P.canWriteConfigKeys(ninguno, ["local_direccion"]), false);
   });
 });
@@ -101,7 +101,7 @@ describe("datos del local para el sitio", () => {
     const patch = businessPatchFrom(config, "+54 9 11 3084-8283");
     assert.deepEqual(patch, {
       address: NEW_ADDRESS, phone: "011 4444-5555", whatsapp_number: "5491130848283",
-      opening_hours: [{ days: "Todos los días", time: "12:00 a 23:30" }],
+      opening_hours: [{ days: "Todos los días", time: "12:00-23:30" }],
       map_lat: -34.6, map_lng: -58.4, maps_url: "https://maps.google.com/?q=x",
     });
     const minimal = businessPatchFrom({}, null);
@@ -120,16 +120,17 @@ describe("datos del local para el sitio", () => {
     assert.equal(whatsappDigits("+54 11 3084-8283"), "5491130848283");
   });
 
-  it("usa el texto de horarios si existe, en tramos", () => {
-    assert.deepEqual(openingHoursFrom({ local_horarios_texto: "Lun a Jue 11:00 a 23:00; Vie a Dom 11:00 a 00:30" }), [
-      { days: "Lun a Jue", time: "11:00 a 23:00" }, { days: "Vie a Dom", time: "11:00 a 00:30" },
-    ]);
-    assert.deepEqual(openingHoursFrom({ local_horarios_texto: "Cerrado por reformas" }), [{ days: "Todos los días", time: "Cerrado por reformas" }]);
+  it("los horarios salen de días + apertura/cierre (el texto libre se ignora)", () => {
+    const base = { horario_apertura: "12:00", horario_cierre: "23:30", local_horarios_texto: "Lun a Jue 11:00 a 23:00" };
+    assert.deepEqual(openingHoursFrom({ ...base, dias_abierto: [2, 3, 4, 5, 6, 0] }), [{ days: "Martes a Domingos", time: "12:00-23:30" }]);
+    assert.deepEqual(openingHoursFrom({ ...base, dias_abierto: "[1,2,3,4,5]" }), [{ days: "Lunes a Viernes", time: "12:00-23:30" }]);
+    assert.deepEqual(openingHoursFrom({ ...base, dias_abierto: [1, 3, 5] }), [{ days: "Lunes, Miércoles y Viernes", time: "12:00-23:30" }]);
+    assert.deepEqual(openingHoursFrom({}), [{ days: "Todos los días", time: "11:00-23:00" }]);
   });
 
   it("diff: manda solo lo que cambió contra lo publicado", () => {
     const patch = businessPatchFrom(config, "+54 9 11 3084-8283");
-    const current = { address: NEW_ADDRESS, phone: "otro", whatsapp_number: "5491130848283", opening_hours: [{ days: "Todos los días", time: "12:00 a 23:30" }], map_lat: -34.6, map_lng: -58.4, maps_url: "https://maps.google.com/?q=x", instagram: "@x" };
+    const current = { address: NEW_ADDRESS, phone: "otro", whatsapp_number: "5491130848283", opening_hours: [{ days: "Todos los días", time: "12:00-23:30" }], map_lat: -34.6, map_lng: -58.4, maps_url: "https://maps.google.com/?q=x", instagram: "@x" };
     assert.deepEqual(diffBusiness(patch, current), { phone: "011 4444-5555" });
     assert.deepEqual(diffBusiness(patch, { ...current, phone: "011 4444-5555" }), {});
   });

@@ -1,3 +1,4 @@
+import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
 import type { Intent } from "../ai/classifier.ts";
 import { openNow, type BotSettings } from "./settings.ts";
 import type { CustomerProfile, KnowledgeEntry } from "../repo/types.ts";
@@ -20,7 +21,7 @@ export const REPLIES = {
 /** Mientras el tomador de pedidos (fase 5) no esté en el Worker, los pedidos se derivan a la web. */
 export function orderReply(appUrl: string, settings: BotSettings): string {
   if (!openNow(settings)) {
-    return `Ahora no estamos tomando pedidos (atendemos de ${settings.hours.open} a ${settings.hours.close}). ¿Te ayudo con el menú?`;
+    return `Ahora no estamos tomando pedidos (atendemos ${describeScheduleInline(settings.hours)}). ¿Te ayudo con el menú?`;
   }
   return `¡Genial! Podés hacer tu pedido acá: ${appUrl}/cliente`;
 }
@@ -138,7 +139,7 @@ export function buildResponderPrompt(
   const lines = [
     `Sos ${settings.name}, el asistente de WhatsApp de ${settings.businessName}, un local de comida con delivery.`,
     `Tono: ${settings.tone}. Español rioplatense, mensajes cortos (1 a 3 líneas), sin listas largas salvo cuando muestres el menú o una categoría (ahí, un producto por línea).`,
-    `Estado: ${openNow(settings) ? "abierto" : `cerrado o en pausa (horario ${settings.hours.open} a ${settings.hours.close})`}. Demora estimada: ${settings.estimatedMinutes} min.`,
+    `Estado: ${openNow(settings) ? "abierto" : "cerrado o en pausa"}. Horario: ${describeScheduleInline(settings.hours)}. Demora estimada: ${settings.estimatedMinutes} min.`,
     customerName ? `El cliente se llama ${customerName}.` : "No sabés el nombre del cliente.",
     "",
     "Reglas:",

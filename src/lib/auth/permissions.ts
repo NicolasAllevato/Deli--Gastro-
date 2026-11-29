@@ -389,9 +389,9 @@ const CONFIG_KEY_SECTIONS: Readonly<Record<string, readonly Section[]>> = {
   // Datos del local (dirección, teléfono, horarios para el sitio): van junto al nombre y horarios del negocio.
   local_direccion: ["comunicacion", "configuracion"],
   local_telefono: ["comunicacion", "configuracion"],
-  local_horarios_texto: ["comunicacion", "configuracion"],
   horario_apertura: ["comunicacion", "configuracion"],
   horario_cierre: ["comunicacion", "configuracion"],
+  dias_abierto: ["comunicacion", "configuracion"],
   // Pedidos por WhatsApp: se editan desde el Agente IA.
   bot_orders_enabled: ["configuracion"],
   bot_orders_allowlist: ["configuracion"],

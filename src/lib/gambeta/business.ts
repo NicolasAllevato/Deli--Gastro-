@@ -2,6 +2,7 @@
  * «Datos del local» hacia el sitio web (`PUT /business`, ver docs/INTEGRACION.md del sitio).
  * Todo lo de armado y comparación es puro: la app manda y el sitio solo recibe lo que cambió.
  */
+import { describeOpenDays, OPEN_DAYS_KEY, parseOpenDays } from "../agent/hours.ts";
 import { localAddressFrom } from "../fulfillment.ts";
 import { GambetaError, type GambetaClient } from "./client.ts";
 
@@ -33,7 +34,6 @@ const LABELS: Readonly<Record<keyof BusinessPatch, string>> = {
 
 const DEFAULT_OPEN = "11:00";
 const DEFAULT_CLOSE = "23:00";
-const FALLBACK_DAYS = "Todos los días";
 
 const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
@@ -42,26 +42,21 @@ function finiteNumber(value: unknown): number | null {
   return typeof n === "number" && Number.isFinite(n) ? n : null;
 }
 
-/** «Lun a Dom 11:00 a 23:00» → {days: «Lun a Dom», time: «11:00 a 23:00»}. Sin horas, todo el texto va como horario. */
-export function parseHoursSegment(segment: string): OpeningHours | null {
-  const text = segment.replace(/\s+/g, " ").trim();
-  if (!text) return null;
-  const at = text.search(/\d/);
-  if (at < 0) return { days: FALLBACK_DAYS, time: text };
-  const days = text.slice(0, at).replace(/[\s:,-]+$/, "").trim();
-  return { days: days || FALLBACK_DAYS, time: text.slice(at).trim() };
+/** «Martes a domingos» → «Martes a Domingos»: el sitio escribe los días con mayúscula en cada nombre (los conectores quedan en minúscula). */
+const SITE_LOWER = new Set(["a", "y", "los", "días"]);
+export function siteDays(days: string): string {
+  return days
+    .split(" ")
+    .map((w) => (SITE_LOWER.has(w.toLowerCase()) ? w.toLowerCase() : w.replace(/^./, (c) => c.toUpperCase())))
+    .join(" ")
+    .replace(/^./, (c) => c.toUpperCase());
 }
 
-/** Horarios para el sitio: el texto libre (tramos separados por «;» o salto de línea) o, si falta, apertura/cierre. */
+/** Horario para el sitio, siempre de los días de apertura + apertura/cierre: «Martes a Domingos» · «12:00-23:30». */
 export function openingHoursFrom(config: Record<string, unknown>): OpeningHours[] {
-  const free = str(config.local_horarios_texto);
-  if (free) {
-    const parsed = free.split(/[;\n]+/).map(parseHoursSegment).filter((h): h is OpeningHours => h !== null);
-    if (parsed.length > 0) return parsed;
-  }
   const open = str(config.horario_apertura) || DEFAULT_OPEN;
   const close = str(config.horario_cierre) || DEFAULT_CLOSE;
-  return [{ days: FALLBACK_DAYS, time: `${open} a ${close}` }];
+  return [{ days: siteDays(describeOpenDays(parseOpenDays(config[OPEN_DAYS_KEY]))), time: `${open}-${close}` }];
 }
 
 /** Número del bot (`display_phone_number`, ej. «+54 9 11 3084-8283») → solo dígitos con 549…; null si no es un celular argentino válido. */

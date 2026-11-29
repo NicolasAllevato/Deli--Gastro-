@@ -1,4 +1,4 @@
-import { isOpenNow } from "../../../../src/lib/agent/hours.ts";
+import { isOpenNow, OPEN_DAYS_KEY, parseOpenDays } from "../../../../src/lib/agent/hours.ts";
 import { localAddressFrom } from "../../../../src/lib/fulfillment.ts";
 import { sessionIdleMs } from "./session.ts";
 import { portalIdleHours } from "./portal.ts";
@@ -13,7 +13,8 @@ export interface BotSettings {
   tone: string;
   instructions: string;
   businessName: string;
-  hours: { open: string; close: string };
+  /** `days`: días de apertura (0 = domingo); todos si falta `dias_abierto`. */
+  hours: { open: string; close: string; days: number[] };
   estimatedMinutes: number;
   paused: boolean;
   /** Fase 5: el bot toma pedidos por los endpoints internos. Apagado = se derivan a la web (`bot_orders_enabled`, el mismo flag del servidor). */
@@ -51,7 +52,11 @@ export function settingsFromConfig(config: Record<string, unknown>): BotSettings
     tone: text(config.agente_tono, "cálido, cercano y breve", 200),
     instructions: text(config.agente_instrucciones, "", 1000),
     businessName: text(config.negocio_nombre, "Deli-Gastro", 80),
-    hours: { open: text(config.horario_apertura, "11:00", 5), close: text(config.horario_cierre, "23:00", 5) },
+    hours: {
+      open: text(config.horario_apertura, "11:00", 5),
+      close: text(config.horario_cierre, "23:00", 5),
+      days: parseOpenDays(config[OPEN_DAYS_KEY]),
+    },
     estimatedMinutes: Number.isFinite(minutes) && minutes > 0 ? minutes : 30,
     paused: config.modo_pausa === true || config.tienda_activa === false,
     // Igual que el servidor (handlers.ts): `true` o "true".
@@ -79,5 +84,5 @@ export function takeoverMinutesFromConfig(config: Record<string, unknown>): numb
 }
 
 export function openNow(settings: BotSettings, now: Date = new Date()): boolean {
-  return !settings.paused && isOpenNow(settings.hours.open, settings.hours.close, now);
+  return !settings.paused && isOpenNow(settings.hours.open, settings.hours.close, now, undefined, settings.hours.days);
 }

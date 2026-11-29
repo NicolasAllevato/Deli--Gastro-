@@ -6,7 +6,7 @@ import { PAYMENT_METHODS } from "@/lib/orders";
 import { getGateway } from "@/lib/payments/gateway";
 import { loadDeliverySettings } from "@/lib/zones-server";
 import type { AgentTool } from "./loop.ts";
-import { isOpenNow } from "./hours.ts";
+import { describeSchedule, isOpenNow } from "./hours.ts";
 import { cancelOrder, confirmOrder, customerInfo, orderStatus, quoteOrder, type OrderActionDeps } from "./order-actions.ts";
 import { loadAgentSettings } from "./settings.ts";
 
@@ -99,7 +99,8 @@ export function buildTools(ctx: ToolContext): AgentTool[] {
         return {
           business: settings.businessName,
           hours: settings.hours,
-          open_now: !settings.paused && isOpenNow(settings.hours.open, settings.hours.close),
+          schedule: describeSchedule(settings.hours),
+          open_now: !settings.paused && isOpenNow(settings.hours.open, settings.hours.close, undefined, undefined, settings.hours.days),
           paused: settings.paused,
           estimated_minutes: settings.estimatedMinutes,
           zones: delivery.zones

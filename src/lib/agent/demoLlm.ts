@@ -37,9 +37,10 @@ function explainToolResult(name: string, content: string): string {
   }
   if (name === "get_business_info") {
     const hours = data.hours as { open: string; close: string };
+    const schedule = typeof data.schedule === "string" ? data.schedule : `de ${hours.open} a ${hours.close}`;
     return data.open_now
-      ? `Estamos abiertos de ${hours.open} a ${hours.close}. La demora ronda los ${String(data.estimated_minutes)} minutos.`
-      : `Ahora estamos cerrados. Abrimos de ${hours.open} a ${hours.close}.`;
+      ? `Estamos abiertos (${schedule}). La demora ronda los ${String(data.estimated_minutes)} minutos.`
+      : `Ahora estamos cerrados. Abrimos ${schedule.charAt(0).toLowerCase()}${schedule.slice(1)}.`;
   }
   if (name === "order_status") {
     return data.found

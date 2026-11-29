@@ -3,6 +3,7 @@
  * Lo que ve el cliente (resumen, link de pago, errores) sale de estas plantillas y de los datos del servidor,
  * nunca de texto libre del modelo. Las compuertas viven acá, no en el prompt.
  */
+import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { trustedPaymentUrl } from "../guardrails.ts";
 import type { BotConversation, BotRepo } from "../repo/types.ts";
@@ -541,7 +542,7 @@ const REASON_CODES = new Set(["rejected", "http_409"]);
 
 export interface ErrorContext {
   appUrl: string;
-  hours?: { open: string; close: string };
+  hours?: { open: string; close: string; days?: readonly number[] };
   op?: "quote" | "confirm" | "cancel" | "status";
 }
 
@@ -562,7 +563,7 @@ export function errorReply(failure: OrderFailure, ctx: ErrorContext | string): s
   if (code === "human_takeover") return ORDER_REPLIES.humanHas;
   if (code === "payment_not_supported") return ORDER_REPLIES.mpOnly;
   if (code === "closed") {
-    return hours ? `Ahora estamos cerrados. Atendemos de ${hours.open} a ${hours.close}.` : "Ahora estamos cerrados.";
+    return hours ? `Ahora estamos cerrados. Atendemos ${describeScheduleInline(hours)}.` : "Ahora estamos cerrados.";
   }
   if (code === "product_unavailable") return ORDER_REPLIES.productNotFound;
   if (code === "out_of_zone") return why || "Por ahora no llegamos a esa dirección.";
@@ -604,7 +605,7 @@ export interface OrderTurn {
   /** El último mensaje de sistema fue el link de pago: ya no hay nada que confirmar. */
   recentPayment?: boolean;
   appUrl: string;
-  hours: { open: string; close: string };
+  hours: { open: string; close: string; days?: readonly number[] };
   /** Demora estimada (minutos) para la confirmación de un pedido en efectivo. */
   estimatedMinutes?: number;
   /** Dirección del local (`BotSettings.localAddress`); si falta, la de por defecto. */

@@ -4,6 +4,7 @@
  * registra los mensajes al cliente y los resuelve con una compensación (puntos o saldo a favor en pesos).
  */
 import { z } from "zod";
+import { parseOpenDays } from "../agent/hours.ts";
 import { esConsulta } from "../reclamos/categoria.ts";
 import { requireStaff, type Actor } from "./actor.ts";
 import { descuentoASaldoPesos, DEFAULT_MAX_SALDO, MAX_SALDO_PANEL, SIN_PEDIDO_PARA_DESCUENTO } from "../reclamos/saldo.ts";
@@ -520,6 +521,7 @@ export async function conversacionDeReclamo(
 export interface ConfigReclamos {
   open: string;
   close: string;
+  days: number[];
   paused: boolean;
   /** `bot_modo_entrenamiento`: los reclamos no se derivan a una persona. */
   entrenamiento: boolean;
@@ -538,7 +540,7 @@ export async function configReclamos(db: SqlDatabase, actor: Actor): Promise<Con
   const { results } = await db
     .prepare(
       `SELECT key, value FROM global_config
-       WHERE key IN ('horario_apertura', 'horario_cierre', 'modo_pausa', 'bot_modo_entrenamiento', 'reclamo_max_puntos', 'reclamo_max_saldo', 'saldo_tope_reclamo_cents')`,
+       WHERE key IN ('horario_apertura', 'horario_cierre', 'dias_abierto', 'modo_pausa', 'bot_modo_entrenamiento', 'reclamo_max_puntos', 'reclamo_max_saldo', 'saldo_tope_reclamo_cents')`,
     )
     .all<{ key: string; value: string }>();
   const cfg = new Map(results.map((r) => [r.key, safeJson(r.value)]));
@@ -553,6 +555,7 @@ export async function configReclamos(db: SqlDatabase, actor: Actor): Promise<Con
   return {
     open: hhmm("horario_apertura", "11:00"),
     close: hhmm("horario_cierre", "23:00"),
+    days: parseOpenDays(cfg.get("dias_abierto")),
     paused: cfg.get("modo_pausa") === true,
     entrenamiento: training === true || training === "true",
     maxPuntos: entero("reclamo_max_puntos", DEFAULT_MAX_PUNTOS, 10_000),

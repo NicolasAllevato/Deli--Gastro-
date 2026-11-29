@@ -9,7 +9,8 @@ import { promoListSchema } from "@/lib/promos";
 import { COURIER_ASSIGN_MODES, COURIER_ASSIGN_MODE_KEY } from "@/lib/courier-assign";
 import { DAILY_SUMMARY_KEY, dailySummarySettingsSchema } from "@/lib/daily-summary/settings";
 import { publishBusinessChange } from "@/lib/gambeta/publish-server";
-import { localConfigFields } from "@/lib/local-config";
+import { OPEN_DAYS_KEY } from "@/lib/agent/hours";
+import { localConfigFields, openDaysSchema } from "@/lib/local-config";
 import { botConfigFields } from "@/lib/agent/bot-config";
 
 // Sólo estas keys pueden escribirse — evita que un PATCH inyecte filas
@@ -29,6 +30,7 @@ const configPatchSchema = z.object({
   local_lng: z.number().min(-180).max(180).optional(),
   modo_pausa: z.boolean().optional(),
   horario_apertura: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Horario inválido (HH:MM)").optional(),
+  [OPEN_DAYS_KEY]: openDaysSchema.optional(),
   horario_cierre: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Horario inválido (HH:MM)").optional(),
   negocio_nombre: z.string().trim().min(1).max(80).optional(),
   agente_activo: z.boolean().optional(),
@@ -53,7 +55,7 @@ const configPatchSchema = z.object({
 
 /** Claves de config que viajan al sitio como «Datos del local». */
 const SITE_BUSINESS_KEYS: ReadonlySet<string> = new Set([
-  "local_direccion", "local_telefono", "local_horarios_texto", "horario_apertura", "horario_cierre", "local_lat", "local_lng", "google_maps_url",
+  "local_direccion", "local_telefono", "horario_apertura", "horario_cierre", OPEN_DAYS_KEY, "local_lat", "local_lng", "google_maps_url",
 ]);
 
 function zodErrorMessage(error: z.ZodError): string {
