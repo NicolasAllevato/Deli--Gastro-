@@ -3,6 +3,7 @@
  * Orden: humano a cargo → límites → audios → ALTA/BAJA → guardrail de entrada → clasificador →
  * respondedor con herramientas de su intención → guardrail de salida → envío y registro.
  */
+import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { classify, MIN_CONFIDENCE, type Intent } from "../ai/classifier.ts";
 import { respond } from "../ai/responder.ts";
 import type { ChatMessage, RunModel } from "../ai/models.ts";
@@ -684,7 +685,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
       ? {
           client: deps.orders, repo: deps.repo, conversation, inboundWamid: wamid, inboundText: text,
           hasAudio: turn.audios.length > 0, lastBotMessage: lastBot, recentQuote, recentPayment, appUrl: deps.appUrl, hours: settings.hours,
-          estimatedMinutes: settings.estimatedMinutes, state: newOrderState(),
+          estimatedMinutes: settings.estimatedMinutes, localAddress: settings.localAddress, state: newOrderState(),
         }
       : undefined;
 
@@ -788,7 +789,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
   // Solo la pregunta tranquila: una queja por demora ("hace 1 hora que espero!!") sigue el camino de la queja.
   if (order && intent === "pedido_estado" && !saysPaid(text) && !soundsLikeComplaint(text)) {
     const st = await order.client.status({ conversationId: conversation.id, inboundWamid: order.inboundWamid }).catch(() => null);
-    const fixed = st?.ok ? renderStatusReply(st.data, settings.estimatedMinutes) : null;
+    const fixed = st?.ok ? renderStatusReply(st.data, settings.estimatedMinutes, settings.localAddress) : null;
     if (fixed) {
       await reply(deps, conversation, fixed);
       return "answered";
@@ -909,7 +910,7 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 /** Estado del pedido con los datos del servidor; null si la respuesta no tiene la forma esperada. */
-export function renderStatusReply(data: Record<string, unknown>, estimatedMinutes: number | null): string | null {
+export function renderStatusReply(data: Record<string, unknown>, estimatedMinutes: number | null, localAddress: string = DEFAULT_LOCAL_ADDRESS): string | null {
   if (data.found === false) return "No encontré un pedido en curso a tu nombre. ¿Querés que armemos uno? 😊";
   if (data.found !== true) return null;
   if (data.awaiting_payment === true) {
@@ -920,7 +921,7 @@ export function renderStatusReply(data: Record<string, unknown>, estimatedMinute
   const key = data.status.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
   const pickup = data.fulfillment === "pickup";
   // Retiro: «en camino» es «listo para retirar»; no hay repartidor.
-  const what = pickup && key === "en camino" ? "ya está listo para retirar en Paraguay 4402 🙌" : STATUS_TEXT[key] ?? `está en estado «${data.status}»`;
+  const what = pickup && key === "en camino" ? `ya está listo para retirar en ${localAddress} 🙌` : STATUS_TEXT[key] ?? `está en estado «${data.status}»`;
   const lines = [`Tu pedido ${data.order_code} ${what}.`];
   const since = typeof data.minutes_since_order === "number" ? Math.max(0, Math.round(data.minutes_since_order)) : null;
   if ((key === "recibido" || key === "en preparacion") && estimatedMinutes) {

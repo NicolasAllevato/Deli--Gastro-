@@ -73,7 +73,7 @@ export async function generateReply(params: ReplyParams): Promise<Reply> {
     agentName: settings.name,
     tone: settings.tone,
     instructions: settings.instructions,
-    isOpen: isOpenNow(settings.hours.open, settings.hours.close),
+    isOpen: isOpenNow(settings.hours.open, settings.hours.close, undefined, undefined, settings.hours.days),
     hours: settings.hours,
     paused: settings.paused,
     estimatedMinutes: settings.estimatedMinutes,

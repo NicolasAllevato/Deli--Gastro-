@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 
-import { LOCAL_ADDRESS, PICKUP_LABEL, isPickupOrder } from "@/lib/fulfillment";
+import { PICKUP_LABEL, isPickupOrder, localAddressFrom } from "@/lib/fulfillment";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -8,7 +8,7 @@ import { ArrowLeft, User, MapPin, Receipt, AlertTriangle, Phone, Bike, CreditCar
 import { createAdminClient } from "@/utils/supabase/admin";
 import { createClient } from "@/utils/supabase/server";
 import { getUserRole } from "@/lib/auth/roles";
-import { enrichOrders } from "@/lib/orders-server";
+import { enrichOrders, readConfig } from "@/lib/orders-server";
 import { computeDurations, type TrackingDurations } from "@/lib/tracking";
 import { formatMoney, formatOrderId, parseItems } from "@/lib/orders";
 import { Badge } from "@/components/ui/Badge";
@@ -54,7 +54,7 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
   const { data: row } = await db.from("orders").select("*").eq("id", id.data).maybeSingle();
   if (!row) notFound();
 
-  const [[pedido], reviewRes, clientRes, eventsRes, itemsRes] = await Promise.all([
+  const [[pedido], reviewRes, clientRes, eventsRes, itemsRes, config] = await Promise.all([
     enrichOrders(db, [row]),
     db.from("reviews").select("rating, feedback, created_at").eq("order_id", row.id).limit(1),
     row.client_id
@@ -63,6 +63,7 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
     db.from("order_events").select("event, actor, detail, created_at").eq("order_id", row.id).order("created_at", { ascending: true }),
     // `*`: las columnas de Fudo (migración 031) aparecen solas cuando la migración está aplicada.
     db.from("order_items").select("*").eq("order_id", row.id).order("created_at", { ascending: true }),
+    readConfig(db),
   ]);
   if (!pedido) notFound();
 
@@ -74,7 +75,7 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
   const lines = detailLines(itemsRes.data ?? [], parseItems(pedido.items_desc));
   const subtotal = pedido.total - pedido.delivery_fee;
   const pickup = isPickupOrder(pedido);
-  const address = pickup ? `${PICKUP_LABEL} (${LOCAL_ADDRESS})` : (pedido.delivery_address ?? clientRes.data?.address ?? "Sin dirección registrada");
+  const address = pickup ? `${PICKUP_LABEL} (${localAddressFrom(config)})` : (pedido.delivery_address ?? clientRes.data?.address ?? "Sin dirección registrada");
 
   return (
     <div className="space-y-5 max-w-4xl mx-auto pb-10">

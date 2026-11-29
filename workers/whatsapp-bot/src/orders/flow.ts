@@ -3,6 +3,8 @@
  * Lo que ve el cliente (resumen, link de pago, errores) sale de estas plantillas y de los datos del servidor,
  * nunca de texto libre del modelo. Las compuertas viven acá, no en el prompt.
  */
+import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
+import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { trustedPaymentUrl } from "../guardrails.ts";
 import type { BotConversation, BotRepo, MenuItem } from "../repo/types.ts";
 import type { OrderFailure, OrderResponse, OrdersClient } from "./client.ts";
@@ -293,7 +295,7 @@ export function optionQuestion(error: string): string {
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
 /** Plantilla fija del resumen desde los datos del servidor; null si la respuesta no tiene la forma esperada. */
-export function renderQuoteSummary(data: Record<string, unknown>, typedAddress?: string, pickupMinutes?: number | null): string | null {
+export function renderQuoteSummary(data: Record<string, unknown>, typedAddress?: string, pickupMinutes?: number | null, localAddress: string = DEFAULT_LOCAL_ADDRESS): string | null {
   const { lines, subtotal, delivery_fee: fee, total, resolved_address: address, points, credit_applied: credit, free_zone_available: freeZone } = data;
   const pickup = data.fulfillment === "pickup";
   if (!Array.isArray(lines) || lines.length === 0 || !isNum(subtotal) || !isNum(fee) || !isNum(total) || (!pickup && typeof address !== "string")) return null;
@@ -319,7 +321,7 @@ export function renderQuoteSummary(data: Record<string, unknown>, typedAddress?:
       `*Total: ${money(total)}*`,
       ...pointsLine(points),
       "",
-      PICKUP_LINE,
+      pickupLine(localAddress),
       ...(pickupMinutes ? [`Demora estimada: unos ${pickupMinutes} minutos.`] : []),
       ...noteLine(data.notes),
       "",
@@ -413,12 +415,15 @@ export const coversAll = (summary: string | null): boolean => summary !== null &
 
 export type BotPaymentMethod = "Efectivo" | "Mercado Pago";
 
-/** Dirección del local (se retira acá). */
-export const LOCAL_ADDRESS = "Paraguay 4402";
+/** Dirección del local por defecto (la real sale de `local_direccion`, ver `BotSettings.localAddress`). */
+export const LOCAL_ADDRESS = DEFAULT_LOCAL_ADDRESS;
+/** Inicio de la línea del resumen de un retiro; no depende de la dirección, así el resumen se reconoce aunque ésta cambie. */
+export const PICKUP_LINE_PREFIX = "Para retirar en el local (";
 /** Línea del resumen de un retiro: la reemplaza a «Envío» y «Dirección». También marca el resumen como de retiro. */
-export const PICKUP_LINE = `Para retirar en el local (${LOCAL_ADDRESS})`;
+export const pickupLine = (localAddress: string = DEFAULT_LOCAL_ADDRESS): string => `${PICKUP_LINE_PREFIX}${oneLine(localAddress, 120)})`;
+export const PICKUP_LINE = pickupLine();
 /** El resumen (o el mensaje) es el de un pedido para retirar. */
-export const isPickupSummary = (text: string | null): boolean => text !== null && text.startsWith(QUOTE_MARKER) && text.includes(PICKUP_LINE);
+export const isPickupSummary = (text: string | null): boolean => text !== null && text.startsWith(QUOTE_MARKER) && text.includes(PICKUP_LINE_PREFIX);
 
 /** Palabras permitidas al elegir la forma de pago ("sí, en efectivo porfa", "con mp"). Cualquier otra = no es una elección limpia. */
 const PAYMENT_WORDS: ReadonlySet<string> = new Set([
@@ -489,11 +494,11 @@ export function pendingReminder(pending: string): string | null {
 /** Inicio de la confirmación de un pedido en efectivo (también marca de "ya no hay nada que confirmar"). */
 export const CASH_MARKER = "¡Listo! Tu pedido quedó confirmado";
 
-export function renderCashConfirmation(orderCode: string, total: number | null, minutes: number | null, pickup = false): string {
+export function renderCashConfirmation(orderCode: string, total: number | null, minutes: number | null, pickup = false, localAddress: string = DEFAULT_LOCAL_ADDRESS): string {
   const when = pickup ? "al retirar" : "al recibir";
   const amount = total === 0 ? " Quedó pagado con tu saldo a favor." : total !== null ? ` Total: ${money(total)}, en efectivo ${when}.` : ` Pagás en efectivo ${when}.`;
   const eta = minutes ? `\nDemora estimada: unos ${minutes} minutos.` : "";
-  if (pickup) return `${CASH_MARKER} ✅ Número de pedido: ${oneLine(orderCode, 20)}.${amount}${eta}\nTe avisamos por acá cuando esté listo. Te esperamos en ${LOCAL_ADDRESS} 🙌`;
+  if (pickup) return `${CASH_MARKER} ✅ Número de pedido: ${oneLine(orderCode, 20)}.${amount}${eta}\nTe avisamos por acá cuando esté listo. Te esperamos en ${oneLine(localAddress, 120)} 🙌`;
   return `${CASH_MARKER} ✅ Número de pedido: ${oneLine(orderCode, 20)}.${amount}${eta}\nTe avisamos por acá cuando salga 🛵`;
 }
 
@@ -501,6 +506,10 @@ export function renderPaymentMessage(paymentUrl: string, total: number | null): 
   const amount = total !== null ? ` por ${money(total)}` : "";
   return `¡Listo! Para confirmar tu pedido${amount} pagá con Mercado Pago acá: ${paymentUrl}\nTu pedido se confirma cuando se acredite el pago. El link vence en 30 minutos.`;
 }
+
+/** Pregunta si retira en el local o lo mandan (con la dirección del local). */
+export const askFulfillmentAt = (localAddress: string): string =>
+  `¿Lo retirás en el local (${oneLine(localAddress, 120)}) o te lo mandamos? Si es envío, pasame la dirección completa: calle y altura y, si es departamento, piso y depto.`;
 
 export const ORDER_REPLIES = {
   cancelled: "Listo, cancelamos tu pedido.",
@@ -518,7 +527,7 @@ export const ORDER_REPLIES = {
   startOver: "Decime qué querés pedir y la dirección de entrega, y te armo el resumen.",
   requote: "Ese resumen ya no está vigente. Decime de nuevo qué querés pedir y la dirección, y te armo uno nuevo.",
   invalidQuote: "No pude armar el resumen con esos datos. Decime qué productos querés y a qué dirección te lo mandamos.",
-  askFulfillment: `¿Lo retirás en el local (${LOCAL_ADDRESS}) o te lo mandamos? Si es envío, pasame la dirección completa: calle y altura y, si es departamento, piso y depto.`,
+  askFulfillment: askFulfillmentAt(DEFAULT_LOCAL_ADDRESS),
   askStreetNumber: "Para armar el pedido necesito la dirección completa: calle y altura (el número) y, si es departamento, piso y depto. ¿Me la pasás?",
   mpOnly: "Por WhatsApp se puede pagar en efectivo (al recibir) o con Mercado Pago.",
 } as const;
@@ -533,7 +542,7 @@ const REASON_CODES = new Set(["rejected", "http_409"]);
 
 export interface ErrorContext {
   appUrl: string;
-  hours?: { open: string; close: string };
+  hours?: { open: string; close: string; days?: readonly number[] };
   op?: "quote" | "confirm" | "cancel" | "status";
 }
 
@@ -554,7 +563,7 @@ export function errorReply(failure: OrderFailure, ctx: ErrorContext | string): s
   if (code === "human_takeover") return ORDER_REPLIES.humanHas;
   if (code === "payment_not_supported") return ORDER_REPLIES.mpOnly;
   if (code === "closed") {
-    return hours ? `Ahora estamos cerrados. Atendemos de ${hours.open} a ${hours.close}.` : "Ahora estamos cerrados.";
+    return hours ? `Ahora estamos cerrados. Atendemos ${describeScheduleInline(hours)}.` : "Ahora estamos cerrados.";
   }
   if (code === "product_unavailable") return ORDER_REPLIES.productNotFound;
   if (code === "out_of_zone") return why || "Por ahora no llegamos a esa dirección.";
@@ -596,11 +605,15 @@ export interface OrderTurn {
   /** El último mensaje de sistema fue el link de pago: ya no hay nada que confirmar. */
   recentPayment?: boolean;
   appUrl: string;
-  hours: { open: string; close: string };
+  hours: { open: string; close: string; days?: readonly number[] };
   /** Demora estimada (minutos) para la confirmación de un pedido en efectivo. */
   estimatedMinutes?: number;
+  /** Dirección del local (`BotSettings.localAddress`); si falta, la de por defecto. */
+  localAddress?: string;
   state: OrderTurnState;
 }
+
+export const localAddressOf = (t: Pick<OrderTurn, "localAddress">): string => t.localAddress ?? DEFAULT_LOCAL_ADDRESS;
 
 export const newOrderState = (): OrderTurnState => ({ quoted: false, fixedReply: null });
 
@@ -832,7 +845,7 @@ export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown>
   if (!pickup) {
     // Sin dirección ni modalidad: se pregunta si retira o se lo mandan.
     if (!parsed.address) {
-      t.state.fixedReply = parsed.fulfillment === "delivery" ? ORDER_REPLIES.askStreetNumber : ORDER_REPLIES.askFulfillment;
+      t.state.fixedReply = parsed.fulfillment === "delivery" ? ORDER_REPLIES.askStreetNumber : askFulfillmentAt(localAddressOf(t));
       return SENT;
     }
     // Sin altura no hay repartidor que llegue: se pide el número antes de cotizar (el resumen sale con calle y altura).
@@ -850,7 +863,7 @@ export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown>
     : { ...common(t), items, address, ...(notes ? { notes } : {}) };
   const response = await t.client.quote(body);
   if (!response.ok) return fail(t, response, "quote");
-  const summary = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null);
+  const summary = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null, localAddressOf(t));
   t.state.fixedReply = summary ?? ORDER_REPLIES.invalidQuote;
   const total = response.data.total;
   return summary
@@ -902,7 +915,7 @@ async function handleConfirm(t: OrderTurn, response: OrderResponse): Promise<unk
   if (typeof response.data.order_code === "string") {
     const total = response.data.total;
     const pickup = response.data.fulfillment === "pickup" || isPickupSummary(t.lastBotMessage);
-    t.state.fixedReply = renderCashConfirmation(response.data.order_code, isNum(total) ? total : null, t.estimatedMinutes ?? null, pickup);
+    t.state.fixedReply = renderCashConfirmation(response.data.order_code, isNum(total) ? total : null, t.estimatedMinutes ?? null, pickup, localAddressOf(t));
     return { ok: true, note: "La confirmación del pedido ya se le envía al cliente. No la repitas." };
   }
   const { awaiting_payment: awaiting, payment_url: raw, total } = response.data;

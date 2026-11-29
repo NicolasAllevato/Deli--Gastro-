@@ -13,7 +13,7 @@ import { loadDeliverySettings } from "@/lib/zones-server";
 import { updateConversationState } from "./conversation-state.ts";
 import { mayConfirm, parseDraft, withDraft, type OrderDraft } from "./draft.ts";
 import type { Fulfillment } from "@/lib/fulfillment";
-import { isOpenNow } from "./hours.ts";
+import { describeScheduleInline, isOpenDayToday, isOpenNow } from "./hours.ts";
 import { splitAddressExtra } from "../address-extra.ts";
 import { loadAgentSettings } from "./settings.ts";
 
@@ -170,8 +170,9 @@ function failure(out: { message: string; code?: string }): ActionError {
 export async function closedReason(db: Db, now: Date = new Date()): Promise<string | null> {
   const settings = await loadAgentSettings(db);
   if (settings.paused) return "El local pausó los pedidos por ahora.";
-  if (!isOpenNow(settings.hours.open, settings.hours.close, now)) {
-    return `El local está cerrado. Abre de ${settings.hours.open} a ${settings.hours.close}.`;
+  if (!isOpenNow(settings.hours.open, settings.hours.close, now, undefined, settings.hours.days)) {
+    const today = isOpenDayToday(settings.hours.days, now) ? "" : " Hoy no abrimos.";
+    return `El local está cerrado.${today} Abre ${describeScheduleInline(settings.hours)}.`;
   }
   return null;
 }

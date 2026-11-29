@@ -12,7 +12,7 @@ import {
   TRACKING_STEPS, formatMoney, formatOrderId, isActiveStatus, minutesSince, parseItems,
 } from "@/lib/orders";
 import type { OrderStatus } from "@/types/database";
-import { LOCAL_ADDRESS, PICKUP_LABEL, pickupStepCopy, pickupSubtitle, type Fulfillment } from "@/lib/fulfillment";
+import { DEFAULT_LOCAL_ADDRESS, PICKUP_LABEL, pickupStepCopy, pickupSubtitle, type Fulfillment } from "@/lib/fulfillment";
 import { orderTopic } from "@/lib/live-refresh";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
 
@@ -37,6 +37,8 @@ interface Props {
   canCancel: boolean;
   cancelWindow: number;
   reviewed: boolean;
+  /** Dirección del local (`local_direccion`), donde se retira. */
+  localAddress?: string;
 }
 
 interface TrackingResponse {
@@ -58,6 +60,7 @@ const DEMO_POLL_MS = 4000;
 const CLOCK_TICK_MS = 15_000;
 
 export default function OrderTracker(props: Props) {
+  const localAddress = props.localAddress ?? DEFAULT_LOCAL_ADDRESS;
   const [order, setOrder] = useState(props.initial);
   const [etaMinutes, setEtaMinutes] = useState(props.etaMinutes);
   const [canCancel, setCanCancel] = useState(props.canCancel);
@@ -127,7 +130,7 @@ export default function OrderTracker(props: Props) {
         <div>
           <h2 className="font-headline text-2xl font-black text-gray-800">Pedido {formatOrderId(order.id)}</h2>
           <p className="text-gray-500 text-xs mt-0.5">
-            {cancelled ? "Cancelado" : (pickup ? pickupSubtitle(order.status, remaining) : null) ?? (isActiveStatus(order.status) ? `Llega en unos ${remaining} min` : "Entregado")}
+            {cancelled ? "Cancelado" : (pickup ? pickupSubtitle(order.status, remaining, localAddress) : null) ?? (isActiveStatus(order.status) ? `Llega en unos ${remaining} min` : "Entregado")}
           </p>
         </div>
       </div>
@@ -143,7 +146,7 @@ export default function OrderTracker(props: Props) {
             const done = i < currentIndex || order.status === "Finalizados";
             const current = i === currentIndex && order.status !== "Finalizados";
             const Icon = STEP_ICON[step.status] ?? CircleDot;
-            const copy = pickup ? pickupStepCopy(step.status, step) : step;
+            const copy = pickup ? pickupStepCopy(step.status, step, localAddress) : step;
             return (
               <li key={step.status} aria-current={current ? "step" : undefined} className="flex items-start gap-4">
                 <span
@@ -186,7 +189,7 @@ export default function OrderTracker(props: Props) {
           <div className="flex justify-between font-black text-gray-800"><span>Total</span><span className="text-brand-orange">{formatMoney(order.total)}</span></div>
         </div>
         {pickup && (
-          <p className="flex items-start gap-2 text-xs text-gray-500"><MapPin size={14} className="shrink-0 mt-0.5" aria-hidden />{PICKUP_LABEL} ({LOCAL_ADDRESS})</p>
+          <p className="flex items-start gap-2 text-xs text-gray-500"><MapPin size={14} className="shrink-0 mt-0.5" aria-hidden />{PICKUP_LABEL} ({localAddress})</p>
         )}
         {!pickup && order.delivery_address && (
           <p className="flex items-start gap-2 text-xs text-gray-500"><MapPin size={14} className="shrink-0 mt-0.5" aria-hidden />{order.delivery_address}</p>

@@ -1,9 +1,11 @@
 "use client";
 
+import { DEFAULT_LOCAL_ADDRESS, LOCAL_TEXT_MAX, localAddressFrom } from "@/lib/fulfillment";
 import { EditableArea } from "../_components/AdminAccess";
+import Link from "next/link";
 import { useState, useEffect, useCallback, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import {
-  Save, Settings, Star, Bell, Zap, ChevronRight, Plus, Trash2,
+  Save, Settings, Star, Bell, ChevronRight, Plus, Trash2,
 } from "lucide-react";
 import { Field } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
@@ -37,9 +39,9 @@ interface ConfigState {
   puntos_minimos: number;
   puntos_vencimiento_dias: number;
   puntos_bienvenida: number;
-  notif_webhook: string;
   notif_email_from: string;
-  notif_template: string;
+  local_direccion: string;
+  local_telefono: string;
 }
 
 const DEFAULT_CONFIG: ConfigState = {
@@ -53,9 +55,10 @@ const DEFAULT_CONFIG: ConfigState = {
   puntos_minimos: 5,
   puntos_vencimiento_dias: 180,
   puntos_bienvenida: 50,
-  notif_webhook: "",
-  notif_email_from: "noreply@deli-gastro.com",
-  notif_template: "¡Hola {nombre}! Tenés {puntos} puntos acumulados y podés canjear {promo}. ¡Aprovechalo!",
+  // Remitente habilitado en Cloudflare Email Sending (dominio la-gambeta.com).
+  notif_email_from: "contacto@la-gambeta.com",
+  local_direccion: DEFAULT_LOCAL_ADDRESS,
+  local_telefono: "",
 };
 
 const ASSIGN_MODE_TEXT: Record<CourierAssignMode, { label: string; hint: string }> = {
@@ -143,6 +146,34 @@ function TabGeneral({
           onChange={e => onChange("tiempo_entrega_min", Number(e.target.value))}
           hint="Tiempo base mostrado al cliente al confirmar pedido."
         />
+      </div>
+
+      <div className="pt-2 border-t border-gray-200/60 space-y-4">
+        <div>
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Datos del local</p>
+          <p className="text-[11px] text-gray-500 mt-0.5">
+            Los usa el bot de WhatsApp, el seguimiento de retiros y el sitio web (se publican solos al guardar).
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <Field
+            label="Dirección del local"
+            name="local_direccion"
+            maxLength={LOCAL_TEXT_MAX}
+            value={config.local_direccion}
+            onChange={e => onChange("local_direccion", e.target.value)}
+            hint="Donde el cliente retira su pedido."
+          />
+          <Field
+            label="Teléfono del local"
+            name="local_telefono"
+            type="tel"
+            maxLength={LOCAL_TEXT_MAX}
+            value={config.local_telefono}
+            onChange={e => onChange("local_telefono", e.target.value)}
+            hint="Opcional. Se muestra en el sitio."
+          />
+        </div>
       </div>
 
       <div className="pt-2 border-t border-gray-200/60">
@@ -303,42 +334,15 @@ function TabNotificaciones({
         />
       </div>
 
-      <details className="neumorphic-inset rounded-xl p-4">
-        <summary className="cursor-pointer text-xs font-bold text-gray-500 uppercase tracking-widest">Avanzado</summary>
-        <div className="mt-4">
-          <Field
-            label="Webhook notificaciones"
-            name="notif_webhook"
-            type="url"
-            value={config.notif_webhook}
-            onChange={e => onChange("notif_webhook", e.target.value)}
-            hint="URL a la que se avisa cada notificación (para integraciones propias)."
-          />
-        </div>
-      </details>
-
-      <div className="pt-2 border-t border-gray-200/60">
-        <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">Plantilla de mensaje</p>
-        <Field
-          as="textarea"
-          label="Mensaje por defecto (promo)"
-          name="notif_template"
-          rows={3}
-          value={config.notif_template}
-          onChange={e => onChange("notif_template", e.target.value)}
-          hint={"Variables: {nombre} · {puntos} · {promo}"}
-        />
-      </div>
-
       <div className="neumorphic-inset rounded-xl p-4 flex items-center gap-3">
-        <Zap size={16} className="text-brand-orange shrink-0" />
+        <Bell size={16} className="text-brand-orange shrink-0" aria-hidden />
         <div>
-          <p className="text-sm font-bold text-gray-700">Probar notificación</p>
-          <p className="text-[11px] text-gray-500">Envía un mensaje de prueba a tu email de administrador.</p>
+          <p className="text-sm font-bold text-gray-700">Resumen del día</p>
+          <p className="text-[11px] text-gray-500">Quién lo recibe, a qué hora y la prueba de envío se configuran en Notificaciones.</p>
         </div>
-        <Button variant="secondary" size="sm" rightIcon={<ChevronRight size={13} />} className="ml-auto shrink-0">
-          Probar
-        </Button>
+        <Link href="/admin/notificaciones" className="ml-auto shrink-0 inline-flex items-center gap-1 text-xs font-bold text-brand-orange hover:underline">
+          Ir a Notificaciones <ChevronRight size={13} aria-hidden />
+        </Link>
       </div>
     </div>
   );
@@ -351,12 +355,14 @@ function ConfiguracionPageContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
+  // Lo que vino del servidor: al guardar solo se mandan las claves que cambiaron (nunca defaults no guardados).
+  const [loaded, setLoaded] = useState<{ config: ConfigState; niveles: string } | null>(null);
 
   useEffect(() => {
     fetch("/api/config")
       .then(r => r.json())
       .then((data: Record<string, unknown>) => {
-        setConfig({
+        const fromServer: ConfigState = {
           cancelacion_min:         Number(data.cancelacion_min         ?? DEFAULT_CONFIG.cancelacion_min),
           google_maps_url:         String(data.google_maps_url         ?? DEFAULT_CONFIG.google_maps_url),
           costo_por_km:            Number(data.costo_por_km            ?? DEFAULT_CONFIG.costo_por_km),
@@ -367,13 +373,14 @@ function ConfiguracionPageContent() {
           puntos_minimos:          Number(data.puntos_minimos          ?? DEFAULT_CONFIG.puntos_minimos),
           puntos_vencimiento_dias: Number(data.puntos_vencimiento_dias ?? DEFAULT_CONFIG.puntos_vencimiento_dias),
           puntos_bienvenida:       Number(data.puntos_bienvenida       ?? DEFAULT_CONFIG.puntos_bienvenida),
-          notif_webhook:           String(data.notif_webhook           ?? DEFAULT_CONFIG.notif_webhook),
           notif_email_from:        String(data.notif_email_from        ?? DEFAULT_CONFIG.notif_email_from),
-          notif_template:          String(data.notif_template          ?? DEFAULT_CONFIG.notif_template),
-        });
-        if (Array.isArray(data.niveles_lealtad)) {
-          setNiveles(data.niveles_lealtad as Nivel[]);
-        }
+          local_direccion:         localAddressFrom(data),
+          local_telefono:          String(data.local_telefono          ?? DEFAULT_CONFIG.local_telefono),
+        };
+        const nivelesFromServer = Array.isArray(data.niveles_lealtad) ? (data.niveles_lealtad as Nivel[]) : DEFAULT_NIVELES;
+        setConfig(fromServer);
+        setNiveles(nivelesFromServer);
+        setLoaded({ config: fromServer, niveles: JSON.stringify(nivelesFromServer) });
       })
       .catch(() => { /* usa defaults */ })
       .finally(() => setIsLoading(false));
@@ -387,16 +394,28 @@ function ConfiguracionPageContent() {
     setIsSaving(true);
     setSavedOk(false);
     try {
-      const payload: Record<string, unknown> = {
+      const next: Record<string, unknown> = {
         ...config,
-        niveles_lealtad: niveles,
+        // La dirección no puede quedar vacía: si la borraron, se guarda la de por defecto.
+        local_direccion: localAddressFrom({ local_direccion: config.local_direccion }),
       };
+      const payload: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(next)) {
+        if (!loaded || loaded.config[key as keyof ConfigState] !== value) payload[key] = value;
+      }
+      if (!loaded || loaded.niveles !== JSON.stringify(niveles)) payload.niveles_lealtad = niveles;
+      if (Object.keys(payload).length === 0) {
+        setSavedOk(true);
+        setTimeout(() => setSavedOk(false), 3000);
+        return;
+      }
       const res = await fetch("/api/config", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       if (res.ok) {
+        setLoaded({ config: { ...config, local_direccion: String(next.local_direccion) }, niveles: JSON.stringify(niveles) });
         setSavedOk(true);
         setTimeout(() => setSavedOk(false), 3000);
       }

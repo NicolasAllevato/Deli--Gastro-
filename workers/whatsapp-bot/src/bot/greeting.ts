@@ -5,6 +5,7 @@
 import type { MenuItem } from "../repo/types.ts";
 import { money } from "../orders/flow.ts";
 import { customerFirstName } from "./customer-name.ts";
+import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
 import { openNow, type BotSettings } from "./settings.ts";
 
 /** Si pasó más que esto desde el último mensaje del bot, la charla se considera nueva y se saluda de nuevo. */
@@ -122,7 +123,7 @@ export function renderGreeting(settings: BotSettings, customerName: string | nul
   const who = settings.agentName ? `Soy ${settings.agentName}, el asistente de ${settings.businessName}.` : `Soy el asistente de ${settings.businessName}.`;
   const ask = openNow(settings, now)
     ? "Te ayudo con lo que necesites: consultame cualquier duda o armamos tu pedido. ¿Qué querés pedir hoy?"
-    : `Te ayudo con lo que necesites: consultame cualquier duda. Ahora estamos cerrados; tomamos pedidos de ${settings.hours.open} a ${settings.hours.close}.`;
+    : `Te ayudo con lo que necesites: consultame cualquier duda. Ahora estamos cerrados; tomamos pedidos ${describeScheduleInline(settings.hours)}.`;
   const lines = [`${hello} ${who} ${ask}`];
   if (promos.length > 0) {
     lines.push("", "Promos de hoy:", ...promos.map((p) => `• ${oneLine(p.name, 80)} — ${money(p.price)}`));

@@ -172,7 +172,7 @@ describe("quoteOrder", () => {
       setConfig(s, "horario_cierre", "11:00");
     });
     // 15:00 UTC = 12:00 en Buenos Aires: fuera de 10:00–11:00.
-    assert.deepEqual(await quoteOrder(depsFor(closed, "m1"), input), { error: "El local está cerrado. Abre de 10:00 a 11:00.", code: "closed" });
+    assert.deepEqual(await quoteOrder(depsFor(closed, "m1"), input), { error: "El local está cerrado. Abre todos los días de 10:00 a 11:00.", code: "closed" });
   });
 });
 

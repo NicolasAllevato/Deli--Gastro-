@@ -8,6 +8,11 @@ import { actorFromSession, dataFor, dualWrite, shadowRead } from "@/lib/data";
 import { promoListSchema } from "@/lib/promos";
 import { COURIER_ASSIGN_MODES, COURIER_ASSIGN_MODE_KEY } from "@/lib/courier-assign";
 import { DAILY_SUMMARY_KEY, dailySummarySettingsSchema } from "@/lib/daily-summary/settings";
+import { isAllowedAppPhotoUrl } from "@/lib/gambeta/photos";
+import { LOGO_URL_MAX, SITE_BRAND_KEYS, SITE_LOGO_KEY, SITE_TEXTS_KEY, siteTextsSchema } from "@/lib/gambeta/texts";
+import { publishBusinessChange, publishTextsChange } from "@/lib/gambeta/publish-server";
+import { OPEN_DAYS_KEY } from "@/lib/agent/hours";
+import { localConfigFields, openDaysSchema } from "@/lib/local-config";
 import { botConfigFields } from "@/lib/agent/bot-config";
 
 // Sólo estas keys pueden escribirse — evita que un PATCH inyecte filas
@@ -27,6 +32,7 @@ const configPatchSchema = z.object({
   local_lng: z.number().min(-180).max(180).optional(),
   modo_pausa: z.boolean().optional(),
   horario_apertura: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Horario inválido (HH:MM)").optional(),
+  [OPEN_DAYS_KEY]: openDaysSchema.optional(),
   horario_cierre: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Horario inválido (HH:MM)").optional(),
   negocio_nombre: z.string().trim().min(1).max(80).optional(),
   agente_activo: z.boolean().optional(),
@@ -45,8 +51,16 @@ const configPatchSchema = z.object({
   promos_del_dia: promoListSchema.optional(),
   [DAILY_SUMMARY_KEY]: dailySummarySettingsSchema.optional(),
   [COURIER_ASSIGN_MODE_KEY]: z.enum(COURIER_ASSIGN_MODES).optional(),
+  [SITE_TEXTS_KEY]: siteTextsSchema.optional(),
+  [SITE_LOGO_KEY]: z.union([z.url().max(LOGO_URL_MAX), z.literal("")]).optional(),
+  ...localConfigFields,
   ...botConfigFields,
 }).strict();
+
+/** Claves de config que viajan al sitio como «Datos del local». */
+const SITE_BUSINESS_KEYS: ReadonlySet<string> = new Set([
+  "local_direccion", "local_telefono", "horario_apertura", "horario_cierre", OPEN_DAYS_KEY, "local_lat", "local_lng", "google_maps_url",
+]);
 
 function zodErrorMessage(error: z.ZodError): string {
   return error.issues.map((issue) => issue.message).join("; ");
@@ -99,6 +113,11 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: zodErrorMessage(parsed.error) }, { status: 400 });
   }
 
+  const logo = parsed.data[SITE_LOGO_KEY];
+  if (logo && !isAllowedAppPhotoUrl(logo, process.env.R2_PUBLIC_BASE_URL)) {
+    return NextResponse.json({ error: "El logo tiene que estar subido en el almacenamiento de la app." }, { status: 400 });
+  }
+
   const rows: Array<{ key: string; value: Json }> = Object.entries(parsed.data).map(
     ([key, value]) => ({ key, value: value as Json }),
   );
@@ -122,5 +141,7 @@ export async function PATCH(req: NextRequest) {
     console.error("[config] escritura", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "Error interno." }, { status: 500 });
   }
+  if (rows.some((r) => SITE_BUSINESS_KEYS.has(r.key))) publishBusinessChange();
+  if (rows.some((r) => SITE_BRAND_KEYS.has(r.key))) publishTextsChange();
   return NextResponse.json({ ok: true });
 }

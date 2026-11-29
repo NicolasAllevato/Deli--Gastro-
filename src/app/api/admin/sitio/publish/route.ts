@@ -13,7 +13,8 @@ export async function GET(req: NextRequest) {
     if (!deps.client.hasKey) return NextResponse.json({ hasKey: false, lines: [], warnings: [], opCount: 0, lastRun });
     try {
       const plan = await previewPublish(deps);
-      return NextResponse.json({ hasKey: true, lines: plan.lines, warnings: plan.warnings, opCount: plan.ops.length, lastRun });
+      const pendingExtra = (plan.business?.status === "publicado" ? 1 : 0) + (plan.texts?.status === "publicado" ? 1 : 0);
+      return NextResponse.json({ hasKey: true, lines: plan.lines, warnings: plan.warnings, opCount: plan.ops.length + pendingExtra, business: plan.business, texts: plan.texts, lastRun });
     } catch (err) {
       return NextResponse.json({ hasKey: true, error: gambetaMessage(err), lines: [], warnings: [], opCount: 0, lastRun });
     }

@@ -82,7 +82,7 @@ describe("saludo", () => {
   it("nunca ofrece una persona; cerrado dice el horario en vez de pedir", () => {
     const s = settingsFromConfig({ agente_activo: true, horario_apertura: "11:00", horario_cierre: "12:00", negocio_nombre: "La Gambeta", agente_nombre: "Gambe" });
     const text = renderGreeting(s, "Tata", [], ar(LUNES, 20));
-    assert.match(text, /cerrados; tomamos pedidos de 11:00 a 12:00/);
+    assert.match(text, /cerrados; tomamos pedidos (todos los días )?de 11:00 a 12:00/);
     assert.doesNotMatch(text, /persona|humano/i);
     assert.doesNotMatch(orderReply("https://x.app", settingsFromConfig(OPEN)), /persona|humano/i);
   });
