@@ -6,6 +6,7 @@ import { requireClientPage } from "@/lib/auth/clientPage";
 import { formatOrderId, pointsForTotal } from "@/lib/orders";
 import { numberConfig, readConfig } from "@/lib/orders-server";
 import { clientEarnedByOrder, clientOrders, clientReviewedOrderIds, orFallback } from "@/lib/client-reads";
+import { statusLabelFor } from "@/lib/fulfillment";
 import { formatDateAR } from "@/lib/time-ar";
 
 const ESTADO_CONFIG: Record<string, { icon: React.ReactNode; classes: string }> = {
@@ -80,7 +81,7 @@ export default async function ClientePedidosPage() {
                     <p className="text-[11px] text-gray-500 mt-0.5">{formatDate(pedido.created_at)}</p>
                   </div>
                   <span className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold flex-shrink-0 ${cfg.classes}`}>
-                    {cfg.icon}{pedido.status}
+                    {cfg.icon}{statusLabelFor(pedido, pedido.status)}
                   </span>
                 </div>
 
