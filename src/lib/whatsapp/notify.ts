@@ -99,21 +99,22 @@ async function sendTemplateTo(db: Db, conversation: Conversation, templateName: 
   return true;
 }
 
-function paramsFor(notice: OrderNotice, target: Target, estimatedMinutes: number): [string, string[]] | null {
+function paramsFor(notice: OrderNotice, target: Target, estimatedMinutes: number): [string, string[]] {
   const code = formatOrderId(target.order.id);
   switch (notice) {
     case "created":
+      if (isPickupOrder(target.order)) {
+        return ["confirmacion_retiro", [target.name, code, formatMoney(Number(target.order.total)), LOCAL_ADDRESS]];
+      }
       return ["confirmacion_pedido", [target.name, code, formatMoney(Number(target.order.total)), String(estimatedMinutes)]];
     case "En Preparación":
-      // Su texto promete avisar «cuando salga hacia tu dirección»: no sirve para un retiro.
-      return isPickupOrder(target.order) ? null : ["pedido_en_preparacion", [target.name, code]];
+      return [isPickupOrder(target.order) ? "en_preparacion_retiro" : "pedido_en_preparacion", [target.name, code]];
     case "En Camino":
       // Retiro: «En Camino» es «listo para retirar» (no hay repartidor).
       if (isPickupOrder(target.order)) return ["pedido_listo_retiro", [target.name, code, LOCAL_ADDRESS]];
       return ["pedido_en_camino", [target.name, code, target.order.courier_name ?? "nuestro repartidor"]];
     case "Finalizados":
-      // Su texto dice «fue entregado»: no sirve para un retiro.
-      return isPickupOrder(target.order) ? null : ["pedido_entregado", [target.name, code]];
+      return [isPickupOrder(target.order) ? "pedido_retirado" : "pedido_entregado", [target.name, code]];
   }
 }
 
@@ -143,7 +144,7 @@ export async function notifyOrderEvent(db: Db, orderId: string, notice: OrderNot
 
     const { estimatedMinutes } = await loadAgentSettings(db);
     const built = paramsFor(notice, target, estimatedMinutes);
-    if (built) await sendTemplateTo(db, target.conversation, built[0], built[1]);
+    await sendTemplateTo(db, target.conversation, built[0], built[1]);
   } catch (error: unknown) {
     console.error("[whatsapp] no se pudo avisar el pedido", orderId, notice, safeError(error));
   }
