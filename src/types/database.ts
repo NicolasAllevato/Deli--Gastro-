@@ -85,6 +85,8 @@ export interface Database {
           points_earned: number | null
           /** Saldo a favor usado en el pedido, en pesos (migración 0024); ya está descontado de `total`. */
           credit_applied?: number
+          /** Modalidad (migración 0028): envío o retiro en el local. */
+          fulfillment?: 'delivery' | 'pickup'
           fudo_order_id: number | null
           fudo_sync_status: FudoSyncStatus | null
           fudo_sale_type: 'DELIVERY' | 'TAKEAWAY' | 'EAT-IN' | null
@@ -116,6 +118,7 @@ export interface Database {
           channel?: OrderChannel
           points_earned?: number | null
           credit_applied?: number
+          fulfillment?: 'delivery' | 'pickup'
           fudo_sync_status?: FudoSyncStatus | null
           fudo_sale_type?: 'DELIVERY' | 'TAKEAWAY' | 'EAT-IN' | null
           fudo_sale_state?: string | null

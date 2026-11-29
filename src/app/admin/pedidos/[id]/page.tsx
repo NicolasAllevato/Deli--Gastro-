@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { LOCAL_ADDRESS, PICKUP_LABEL, isPickupOrder } from "@/lib/fulfillment";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -72,7 +73,8 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
   const hasTicket = review !== undefined && review.rating <= TICKET_MAX_RATING;
   const lines = detailLines(itemsRes.data ?? [], parseItems(pedido.items_desc));
   const subtotal = pedido.total - pedido.delivery_fee;
-  const address = pedido.delivery_address ?? clientRes.data?.address ?? "Sin dirección registrada";
+  const pickup = isPickupOrder(pedido);
+  const address = pickup ? `${PICKUP_LABEL} (${LOCAL_ADDRESS})` : (pedido.delivery_address ?? clientRes.data?.address ?? "Sin dirección registrada");
 
   return (
     <div className="space-y-5 max-w-4xl mx-auto pb-10">

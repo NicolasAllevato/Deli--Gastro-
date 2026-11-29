@@ -62,7 +62,8 @@ export async function GET(req: NextRequest) {
   const supabase = createAdminClient();
   // El repartidor sólo ve lo que tiene que entregar.
   if (auth.role !== "repartidor") return NextResponse.json(await listOrders(supabase, { excludeCancelled: true }));
-  const onTheWay = await listOrders(supabase, { statuses: ["En Camino"] });
+  // Los retiros en el local nunca salen en reparto.
+  const onTheWay = (await listOrders(supabase, { statuses: ["En Camino"] })).filter((o) => o.fulfillment !== "pickup");
   // Fuera del modo libre el repartidor solo ve lo suyo: no hay pedidos para tomar.
   const mode = await getAssignMode(supabase);
   const own = courierDisplayName(auth.user);

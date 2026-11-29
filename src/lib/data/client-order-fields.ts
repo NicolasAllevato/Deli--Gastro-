@@ -65,6 +65,8 @@ export const CLIENT_ORDER_EXCLUDED = [
   "fudo_sale_canceled_at",
   // Saldo a favor usado (migración D1 0024, solo D1): el cliente ya ve el total con el saldo descontado.
   "credit_applied",
+  // Modalidad (migración D1 0028, solo D1): envío o retiro en el local.
+  "fulfillment",
 ] as const;
 
 /** Columnas de Supabase (montos en pesos): mismos nombres que la API. */

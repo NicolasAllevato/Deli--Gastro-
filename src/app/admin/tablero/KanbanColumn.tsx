@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Bike, CreditCard, Flame, History, MapPin, XCircle, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { fudoOriginLabel } from "@/lib/fudo/origin";
+import { PICKUP_LABEL, isPickupOrder } from "@/lib/fulfillment";
 import { elapsedTone, formatMoney, formatOrderId } from "@/lib/orders";
 import type { EnrichedOrder } from "@/lib/orders-server";
 import { completedAt } from "@/lib/reports/completion";
@@ -180,6 +181,10 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
 
               {fudoOriginLabel(order) && (
                 <span className="badge-blue self-start px-2 py-0.5 rounded-full text-[10px] font-bold">{fudoOriginLabel(order)}</span>
+              )}
+
+              {isPickupOrder(order) && (
+                <span className="badge-green self-start px-2 py-0.5 rounded-full text-[10px] font-bold">{PICKUP_LABEL}</span>
               )}
 
               <p className="text-xs text-gray-600 line-clamp-2" title={order.items_desc}>{order.items_desc}</p>

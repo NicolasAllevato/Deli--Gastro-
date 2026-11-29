@@ -2,6 +2,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import type { OrderChannel, OrderStatus } from "@/types/database";
 import { pointsForTotal, tierForPoints, type TierRule } from "@/lib/orders";
 import { REFUND_PREFIX } from "@/lib/rewards";
+import { parseFulfillment, type Fulfillment } from "@/lib/fulfillment";
 import { mirrorRowById, mirrorTableRows } from "@/lib/d1-mirror";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -19,6 +20,8 @@ export interface EnrichedOrder {
   delivery_address: string | null;
   delivery_lat: number | null;
   delivery_lng: number | null;
+  /** Envío o retiro en el local (migración 0028). Un retiro no va a repartidores ni al mapa. */
+  fulfillment: Fulfillment;
   payment_method: string | null;
   notes: string | null;
   courier_name: string | null;
@@ -50,6 +53,7 @@ interface RawOrder {
   delivery_address?: string | null;
   delivery_lat?: number | null;
   delivery_lng?: number | null;
+  fulfillment?: string | null;
   payment_method?: string | null;
   notes?: string | null;
   courier_name?: string | null;
@@ -101,6 +105,7 @@ export async function enrichOrders(db: Db, orders: RawOrder[]): Promise<Enriched
       delivery_address: o.delivery_address ?? null,
       delivery_lat: o.delivery_lat ?? null,
       delivery_lng: o.delivery_lng ?? null,
+      fulfillment: parseFulfillment(o.fulfillment),
       payment_method: o.payment_method ?? null,
       notes: o.notes ?? null,
       courier_name: o.courier_name ?? null,

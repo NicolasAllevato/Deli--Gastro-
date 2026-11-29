@@ -26,7 +26,9 @@ export default async function RepartidorPage() {
       console.error("[repartidor] habilitación del día", error);
     }
   }
-  const [onTheWay, mode] = await Promise.all([listOrders(db, { statuses: ["En Camino"] }), getAssignMode(db)]);
+  const [inRoute, mode] = await Promise.all([listOrders(db, { statuses: ["En Camino"] }), getAssignMode(db)]);
+  // Los retiros en el local nunca salen en reparto.
+  const onTheWay = inRoute.filter((o) => o.fulfillment !== "pickup");
   const selfAssign = courierMaySelfAssign(mode);
   // Fuera del modo libre solo ve lo suyo (igual que GET /api/orders).
   const orders = selfAssign ? onTheWay : onTheWay.filter((o) => o.courier_name === courierName);

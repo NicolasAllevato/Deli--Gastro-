@@ -16,7 +16,9 @@ export function isFudoDelivery(order: { channel: string | null | undefined; fudo
  * Si se le puede asignar repartidor. Un delivery de Fudo suele seguir en «Recibidos» hasta que el local toca
  * «Enviado», y hay que poder derivarlo antes para medir la salida y la entrega.
  */
-export function canAssignCourier(order: { status: string; channel: string | null | undefined; fudo_sale_type?: string | null }): boolean {
+export function canAssignCourier(order: { status: string; channel: string | null | undefined; fudo_sale_type?: string | null; fulfillment?: string | null }): boolean {
+  // Retiro en el local: no sale en reparto.
+  if (order.fulfillment === "pickup") return false;
   if (order.status === "En Preparación" || order.status === "En Camino") return true;
   return order.status === "Recibidos" && isFudoDelivery(order);
 }

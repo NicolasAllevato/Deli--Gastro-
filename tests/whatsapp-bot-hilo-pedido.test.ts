@@ -39,8 +39,9 @@ function world(intent: string, final: string, opts: { history?: HistoryItem[]; t
   };
   const ok = (data: Record<string, unknown>): OrderResponse => ({ ok: true, status: 200, data: { ok: true, ...data } });
   const orders: OrdersClient = {
-    quote: async () => {
+    quote: async (body) => {
       calls.push("quote");
+      if (body.fulfillment === "pickup") return ok({ lines: [{ name: "Muzzarella grande", qty: 1, price: 18000 }], subtotal: 18000, delivery_fee: 0, total: 18000, resolved_address: "", fulfillment: "pickup", points: 0 });
       return ok({ lines: [{ name: "Muzzarella grande", qty: 1, price: 18000 }], subtotal: 18000, delivery_fee: 1500, total: 19500, resolved_address: "5000, Avenida Rivadavia, Caballito", points: opts.quotePoints ?? 0 });
     },
     confirm: async () => { calls.push("confirm"); return ok({ order_code: "A-12", total: 19500 }); },
@@ -157,15 +158,15 @@ describe("mensajes apilados", () => {
     assert.ok(w.sent[0].startsWith(QUOTE_MARKER));
   });
 
-  it("g) ráfaga «hola» + «quiero una muzza» + «para retirar»: no pide dirección, anota el retiro y pasa a una persona", async () => {
+  it("g) ráfaga «hola» + «quiero una muzza» + «para retirar»: no pide dirección y arma el resumen de retiro", async () => {
     const quoteCall = { name: "quote_order", arguments: { items: [{ product_id: PID, qty: 1 }], address: "retiro en el local" } };
     const w = world("pedido_nuevo", "x", { toolCalls: [quoteCall], lastOut: null });
     await w.send("hola\nquiero una muzza grande\npara retirar");
     assert.equal(w.sent.length, 1);
     assert.doesNotMatch(w.sent[0], /direcci[oó]n completa/);
-    assert.match(w.sent[0], /retirar en el local/);
+    assert.match(w.sent[0], /Para retirar en el local \(Paraguay 4402\)/);
     assert.match(w.sent[0], /1 x Muzzarella grande/);
-    assert.deepEqual(w.calls, []);
+    assert.deepEqual(w.calls, ["quote"]);
   });
 
   it("h) cancelar como primer mensaje: el saludo unido a la pregunta no rompe el SÍ siguiente", async () => {

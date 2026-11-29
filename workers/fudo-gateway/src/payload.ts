@@ -5,6 +5,8 @@ export interface OrderForFudo {
   total: number;
   delivery_fee: number;
   delivery_address: string | null;
+  /** `pickup` = retiro en el local: va como pedido para retirar, sin dirección ni envío. */
+  fulfillment?: "delivery" | "pickup";
   payment_method: string | null;
   notes: string | null;
   client: { name: string; phone: string | null } | null;
@@ -35,8 +37,8 @@ export interface FudoMaps {
 export interface FudoOrderBody {
   order: {
     externalId: string;
-    type: "delivery";
-    typeOptions: { address: string };
+    type: "delivery" | "pickup";
+    typeOptions?: { address: string };
     items: Array<{ product: { id: number }; quantity: number; price: number; subitems?: FudoSubitem[] }>;
     customer?: { name: string; phone?: string };
     shippingCost?: number;
@@ -101,14 +103,16 @@ export function buildFudoOrder(order: OrderForFudo, maps: FudoMaps): BuildResult
     (sum, i) => sum + i.quantity * (i.price + (i.subitems ?? []).reduce((s, sub) => s + sub.price * sub.quantity, 0)),
     0,
   );
+  const pickup = order.fulfillment === "pickup";
   const discount = round2(subtotal + order.delivery_fee - order.total);
 
   const paymentId = order.payment_method ? maps.payments.get(order.payment_method) : undefined;
   const body: FudoOrderBody = {
     order: {
       externalId: order.id,
-      type: "delivery",
-      typeOptions: { address: clip(order.delivery_address?.trim() || "Sin dirección", 254) },
+      ...(pickup
+        ? { type: "pickup" as const }
+        : { type: "delivery" as const, typeOptions: { address: clip(order.delivery_address?.trim() || "Sin dirección", 254) } }),
       items,
       payment: { total: round2(order.total), ...(paymentId !== undefined ? { paymentMethod: { id: paymentId } } : {}) },
     },
@@ -119,7 +123,7 @@ export function buildFudoOrder(order: OrderForFudo, maps: FudoMaps): BuildResult
       ...(order.client.phone?.trim() ? { phone: clip(order.client.phone.trim(), 90) } : {}),
     };
   }
-  if (order.delivery_fee > 0) body.order.shippingCost = round2(order.delivery_fee);
+  if (!pickup && order.delivery_fee > 0) body.order.shippingCost = round2(order.delivery_fee);
   if (discount > 0) body.order.discounts = [{ amount: discount }];
 
   const comment = [order.notes?.trim(), order.payment_method && paymentId === undefined ? `Pago: ${order.payment_method}` : null]

@@ -13,6 +13,7 @@ import { fudoGatewayConfig, requestFudoSync } from "@/lib/fudo/gateway";
 import { mirrorOrder, mirrorTableRows } from "@/lib/d1-mirror";
 import { packEmpanadas } from "@/lib/agent/empanadas";
 import { describeOptions, optionsKey, validateLineOptions, type LineOptionInput, type ResolvedOption } from "@/lib/order-options";
+import type { Fulfillment } from "@/lib/fulfillment";
 import { docenaConfigFrom, loadModifierCatalog, loadPackContext } from "@/lib/order-options-server";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -70,7 +71,7 @@ export interface PricedOrder {
 export async function priceOrder(
   db: Db,
   items: readonly OrderItemInput[],
-  point: DeliveryPoint,
+  point: DeliveryPoint | null,
 ): Promise<Outcome<PricedOrder>> {
   const { config, zones, quoteOptions } = await loadDeliverySettings(db);
 
@@ -78,7 +79,9 @@ export async function priceOrder(
     return fail(409, "El local no está tomando pedidos en este momento.", "closed");
   }
 
-  const quote = quoteDelivery(point, zones, quoteOptions);
+  // Retiro en el local (`point` null): sin zona, sin envío y sin pedido mínimo (el mínimo es de la zona).
+  const pickupQuote = { covered: true as const, fee: 0, minOrder: 0, zone: null, freeZoneAvailable: false };
+  const quote = point ? quoteDelivery(point, zones, quoteOptions) : pickupQuote;
   if (!quote.covered) return fail(400, quote.reason, "out_of_zone");
 
   // Las empanadas sueltas se empaquetan en docenas antes de cotizar (ver `packEmpanadas`).
@@ -154,7 +157,10 @@ export async function priceOrder(
 export interface NewDeliveryOrder {
   clientId: string;
   items: readonly OrderItemInput[];
-  address: DeliveryPoint;
+  /** Dónde se entrega. `null` = retiro en el local. */
+  address: DeliveryPoint | null;
+  /** Por defecto envío. Con `pickup` no se usa la dirección ni se cobra envío. */
+  fulfillment?: Fulfillment;
   paymentMethod: PaymentMethod;
   notes?: string | null;
   channel: OrderChannel;
@@ -240,7 +246,10 @@ export interface OrderSnapshot {
   creditApplied?: number;
   /** Puntos que suma el pedido al entregarse, según los puntos de cada plato y categoría. */
   pointsEarned?: number;
-  address: DeliveryPoint;
+  /** `null` = retiro en el local. */
+  address: DeliveryPoint | null;
+  /** Ausente en las intenciones de pago viejas: es envío. */
+  fulfillment?: Fulfillment;
   /** `null` cuando el saldo a favor cubre todo el pedido: no hay nada que cobrar. */
   paymentMethod: PaymentMethod | null;
   notes: string | null;
@@ -252,7 +261,8 @@ export interface OrderSnapshot {
 
 /** Cotiza el pedido: precios, cobertura, envío y canje. No escribe nada. */
 export async function prepareDeliveryOrder(db: Db, input: NewDeliveryOrder): Promise<Outcome<OrderSnapshot>> {
-  const priced = await priceOrder(db, input.items, input.address);
+  const pickup = input.fulfillment === "pickup";
+  const priced = await priceOrder(db, input.items, pickup ? null : input.address);
   if (!priced.ok) return priced;
   const { lines, subtotal, fee } = priced.value;
 
@@ -285,7 +295,8 @@ export async function prepareDeliveryOrder(db: Db, input: NewDeliveryOrder): Pro
       fee,
       ...(creditApplied > 0 ? { creditApplied } : {}),
       pointsEarned: pointsForLines(lines),
-      address: input.address,
+      address: pickup ? null : input.address,
+      ...(pickup ? { fulfillment: "pickup" as const } : {}),
       paymentMethod: total === 0 && creditApplied > 0 ? null : input.paymentMethod,
       notes: notes || null,
       channel: input.channel,
@@ -346,9 +357,11 @@ export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recib
       items_desc: snapshot.itemsDesc,
       total: snapshot.total,
       delivery_fee: snapshot.fee,
-      delivery_address: snapshot.address.address,
-      delivery_lat: snapshot.address.lat,
-      delivery_lng: snapshot.address.lng,
+      delivery_address: snapshot.address?.address ?? null,
+      delivery_lat: snapshot.address?.lat ?? null,
+      delivery_lng: snapshot.address?.lng ?? null,
+      // Solo se escribe en retiro: así un envío no depende de que la migración 0028 esté aplicada.
+      ...(snapshot.fulfillment === "pickup" ? { fulfillment: "pickup" as const } : {}),
       payment_method: snapshot.paymentMethod,
       notes: snapshot.notes,
       channel: snapshot.channel,
