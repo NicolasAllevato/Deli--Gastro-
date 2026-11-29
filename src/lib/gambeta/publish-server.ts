@@ -1,5 +1,5 @@
 /** Armado de dependencias reales del ejecutor (D1, clave del sitio, bucket público) y disparo en segundo plano. */
-import { dataFor, dualWrite, siteCategoriesApp, sitePublishApp, systemActor, type Actor } from "@/lib/data";
+import { dataFor, dualWrite, siteCategoriesApp, siteProductsApp, sitePublishApp, systemActor, type Actor } from "@/lib/data";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
 import type { Json } from "@/types/database";
@@ -57,6 +57,7 @@ export async function publishDeps(actor: Actor): Promise<PublishDeps> {
     texts: textsSource(actor),
     categories: await categoriesSource(actor),
     promos: await promosSource(actor),
+    products: (await siteProductsApp.repo(actor)).source,
     store: await sitePublishApp.store(actor),
     client: createGambetaClient({ apiKey: readGambetaApiKey() }),
     publicBaseUrl: process.env.R2_PUBLIC_BASE_URL,
@@ -85,6 +86,24 @@ export function publishProductChange(appProductId: string): void {
   if (!readGambetaApiKey()) return;
   const task = runPublishAs(systemActor("publicación al sitio por cambio en la app"), { trigger: "cambio", onlyAppProductIds: [appProductId] })
     .catch((err: unknown) => console.error("[sitio-publish] cambio", err instanceof Error ? err.message : err));
+  void inBackground(task);
+}
+
+/**
+ * Un producto del sitio se guardó en la app: se publica sin demorar la respuesta. `confirmDelete` = el usuario confirmó
+ * las bajas de variantes/precios de ESE producto en el diálogo; si no, nunca se elimina. Nunca lanza.
+ */
+export function publishSiteProductChange(siteId: string, confirmDelete: boolean): void {
+  if (!readGambetaApiKey()) return;
+  const task = runPublishAs(systemActor("publicación al sitio por edición de un producto"), {
+    trigger: "cambio",
+    onlySiteIds: [siteId],
+    confirmDeletes: confirmDelete ? [siteId] : [],
+  })
+    .then((outcome) => {
+      if (outcome.status === "ocupado") console.error("[sitio-publish] producto: había otra publicación en curso; queda para la próxima");
+    })
+    .catch((err: unknown) => console.error("[sitio-publish] producto", err instanceof Error ? err.message : err));
   void inBackground(task);
 }
 
