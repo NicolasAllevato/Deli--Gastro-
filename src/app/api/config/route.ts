@@ -59,7 +59,7 @@ const configPatchSchema = z.object({
 
 /** Claves de config que viajan al sitio como «Datos del local». */
 const SITE_BUSINESS_KEYS: ReadonlySet<string> = new Set([
-  "local_direccion", "local_telefono", "horario_apertura", "horario_cierre", OPEN_DAYS_KEY, "local_lat", "local_lng", "google_maps_url",
+  "local_direccion", "local_telefono", "local_whatsapp_mensaje", "local_instagram", "local_condiciones_delivery", "horario_apertura", "horario_cierre", OPEN_DAYS_KEY, "local_lat", "local_lng", "google_maps_url",
 ]);
 
 function zodErrorMessage(error: z.ZodError): string {

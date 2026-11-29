@@ -6,7 +6,7 @@ import type { PublishLink, PublishStore, PublishTrigger, PushResult } from "../d
 import { businessLine, previewBusiness, publishBusiness, type BusinessResult, type BusinessSource } from "./business.ts";
 import { GambetaError, type GambetaClient } from "./client.ts";
 import { downloadAppPhoto, PhotoError } from "./photos.ts";
-import { planPublish, planLines, type PublishOp, type PublishPlan } from "./publish-plan.ts";
+import { planPublish, planLines, unownedPriceWarnings, type PublishOp, type PublishPlan } from "./publish-plan.ts";
 import { previewTexts, publishTexts, textsLine, type TextsResult, type TextsSource } from "./texts.ts";
 import type { SiteCategory, SitePromotion } from "./schemas.ts";
 
@@ -81,14 +81,14 @@ export async function uploadAppPhoto(
   return uploaded.url;
 }
 
-async function loadState(deps: PublishDeps, opts: PublishOptions): Promise<{ plan: PublishPlan; links: PublishLink[] }> {
+async function loadState(deps: PublishDeps, opts: PublishOptions): Promise<{ plan: PublishPlan; links: PublishLink[]; catalog: SiteCategory[] }> {
   const [appProducts, links, catalog, promotions] = await Promise.all([
     deps.store.listAppProducts(),
     deps.store.listLinks(),
     deps.client.getCatalog(),
     deps.client.getPromotions(),
   ]);
-  return { plan: buildPlan(appProducts, links, catalog, promotions, opts), links };
+  return { plan: buildPlan(appProducts, links, catalog, promotions, opts), links, catalog };
 }
 
 function buildPlan(
@@ -103,7 +103,8 @@ function buildPlan(
 
 /** Vista previa: el plan sin ejecutarlo. */
 export async function previewPublish(deps: PublishDeps): Promise<PublishPlan & { lines: string[]; business: BusinessResult | null; texts: TextsResult | null }> {
-  const { plan } = await loadState(deps, { trigger: "manual" });
+  const { plan: basePlan, links, catalog } = await loadState(deps, { trigger: "manual" });
+  const plan: PublishPlan = { ...basePlan, warnings: [...basePlan.warnings, ...unownedPriceWarnings({ catalog, links })] };
   const business = deps.business ? await previewBusiness(deps.client, deps.business) : null;
   const texts = deps.texts ? await previewTexts(deps.client, deps.texts, { fetchImpl: deps.fetchImpl, publicBaseUrl: deps.publicBaseUrl }) : null;
   const extra = [business ? businessLine(business) : null, texts ? textsLine(texts) : null].filter((l): l is string => l !== null);
