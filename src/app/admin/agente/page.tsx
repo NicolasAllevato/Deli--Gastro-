@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Switch } from "@/components/ui/Switch";
 import type { AgentSettings } from "@/lib/agent/settings";
+import type { BotOrdersSettings } from "@/lib/agent/bot-config";
+import { BotPedidos } from "./BotPedidos";
 
 type Mode = "openai" | "demo" | "none";
 
@@ -14,6 +16,7 @@ interface State {
   settings: AgentSettings;
   keyHint: string;
   mode: Mode;
+  bot: BotOrdersSettings;
 }
 
 interface Turn {
@@ -22,9 +25,9 @@ interface Turn {
 }
 
 const MODE_LABEL: Record<Mode, string> = {
-  openai: "Conectado a OpenAI (GPT-4o mini)",
-  demo: "Modo demo: respuestas de ejemplo, sin IA real",
-  none: "Sin clave de OpenAI: el agente no puede responder",
+  openai: "Prueba rápida de esta pantalla: conectada a OpenAI",
+  demo: "Prueba rápida de esta pantalla: respuestas de ejemplo",
+  none: "Prueba rápida de esta pantalla: sin clave propia (el bot de WhatsApp usa su propia configuración)",
 };
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -92,6 +95,12 @@ function AgentePageContent() {
       apply(await request<State>("/api/agent/config"));
     }, "Configuración guardada.");
   };
+
+  const saveBot = (patch: Record<string, unknown>) =>
+    void run(async () => {
+      await request("/api/config", send("PATCH", patch));
+      apply(await request<State>("/api/agent/config"));
+    }, "Pedidos por WhatsApp guardados.");
 
   const saveKey = () =>
     void run(async () => {
@@ -168,27 +177,10 @@ function AgentePageContent() {
         <Button size="sm" onClick={saveSettings} loading={busy}>Guardar</Button>
       </section>
 
-      <section className="neumorphic rounded-2xl p-5 space-y-3" aria-label="Clave de OpenAI">
-        <h2 className="font-headline font-bold text-sm uppercase tracking-widest text-gray-700">Clave de OpenAI</h2>
-        <p className="text-xs text-gray-500">El consumo de la IA (texto y transcripción de audios) lo cobra OpenAI a tu cuenta.</p>
-        <div className="flex items-end gap-3">
-          <div className="flex-1">
-            <Field
-              label="API key"
-              type="password"
-              autoComplete="off"
-              value={openaiKey}
-              onChange={(e) => setOpenaiKey(e.target.value)}
-              placeholder={state.keyHint || "sk-..."}
-              hint={state.keyHint ? "Guardada. Pegá otra para reemplazarla." : undefined}
-            />
-          </div>
-          <Button size="sm" variant="secondary" onClick={saveKey} loading={busy} disabled={openaiKey.trim().length < 10}>Guardar</Button>
-        </div>
-      </section>
+      <BotPedidos key={JSON.stringify(state.bot)} bot={state.bot} busy={busy} onSave={saveBot} />
 
-      <section className="neumorphic rounded-2xl p-5 space-y-3" aria-label="Probar el agente">
-        <h2 className="font-headline font-bold text-sm uppercase tracking-widest text-gray-700">Probar el agente</h2>
+      <section className="neumorphic rounded-2xl p-5 space-y-3" aria-label="Simulación rápida">
+        <h2 className="font-headline font-bold text-sm uppercase tracking-widest text-gray-700">Simulación rápida (puede responder distinto al bot real)</h2>
         <p className="text-xs text-gray-500">
           Hace consultas reales (menú, horarios, cotización) pero no crea pedidos ni manda mensajes por WhatsApp.
         </p>
@@ -221,6 +213,31 @@ function AgentePageContent() {
           <Button type="button" size="sm" variant="secondary" onClick={() => setTurns([])} disabled={turns.length === 0}>Limpiar</Button>
         </form>
       </section>
+
+      <details className="neumorphic rounded-2xl p-5">
+        <summary className="cursor-pointer font-headline font-bold text-sm uppercase tracking-widest text-gray-700">Avanzado / Probar en la app</summary>
+        <div className="mt-4">
+      <div className="space-y-3" aria-label="Clave de OpenAI">
+        <h3 className="font-headline font-bold text-xs uppercase tracking-widest text-gray-700">Clave de OpenAI</h3>
+        <p className="text-xs text-gray-500">Esta clave solo la usa la prueba rápida de esta pantalla. El bot de WhatsApp usa su propia configuración.</p>
+        <div className="flex items-end gap-3">
+          <div className="flex-1">
+            <Field
+              label="API key"
+              type="password"
+              autoComplete="off"
+              value={openaiKey}
+              onChange={(e) => setOpenaiKey(e.target.value)}
+              placeholder={state.keyHint || "sk-..."}
+              hint={state.keyHint ? "Guardada. Pegá otra para reemplazarla." : undefined}
+            />
+          </div>
+          <Button size="sm" variant="secondary" onClick={saveKey} loading={busy} disabled={openaiKey.trim().length < 10}>Guardar</Button>
+        </div>
+      </div>
+
+        </div>
+      </details>
     </div>
   );
 }

@@ -5,15 +5,18 @@ import { guardAdmin } from "@/lib/auth/adminGuard";
 import { isDemoMode } from "@/lib/demo/mode";
 import { loadAgentSettings, loadOpenAIKey, saveOpenAIKey } from "@/lib/agent/settings";
 import { maskSecret } from "@/lib/whatsapp/mask";
+import { readConfig } from "@/lib/orders-server";
+import { readBotSettings } from "@/lib/agent/bot-config";
 
 const putSchema = z.object({ openaiKey: z.string().trim().min(10, "La clave parece incompleta").max(300) }).strict();
 
 async function currentState() {
   const db = createAdminClient();
-  const [settings, key] = await Promise.all([loadAgentSettings(db), loadOpenAIKey(db)]);
+  const [settings, key, config] = await Promise.all([loadAgentSettings(db), loadOpenAIKey(db), readConfig(db)]);
   return {
     settings,
     keyHint: maskSecret(key),
+    bot: readBotSettings(config),
     // openai: responde con el modelo real; demo: modelo de juguete; none: no puede responder.
     mode: key ? "openai" : isDemoMode() ? "demo" : "none",
   } as const;

@@ -8,6 +8,7 @@ import { actorFromSession, dataFor, dualWrite, shadowRead } from "@/lib/data";
 import { promoListSchema } from "@/lib/promos";
 import { COURIER_ASSIGN_MODES, COURIER_ASSIGN_MODE_KEY } from "@/lib/courier-assign";
 import { DAILY_SUMMARY_KEY, dailySummarySettingsSchema } from "@/lib/daily-summary/settings";
+import { botConfigFields } from "@/lib/agent/bot-config";
 
 // Sólo estas keys pueden escribirse — evita que un PATCH inyecte filas
 // arbitrarias en `global_config`.
@@ -44,6 +45,7 @@ const configPatchSchema = z.object({
   promos_del_dia: promoListSchema.optional(),
   [DAILY_SUMMARY_KEY]: dailySummarySettingsSchema.optional(),
   [COURIER_ASSIGN_MODE_KEY]: z.enum(COURIER_ASSIGN_MODES).optional(),
+  ...botConfigFields,
 }).strict();
 
 function zodErrorMessage(error: z.ZodError): string {

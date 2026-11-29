@@ -27,7 +27,7 @@ export interface StatusEvent {
   timestamp: number;
 }
 
-/** Mensaje que salió del número del local (hoy solo lo informa OpenWA, incluso si se escribió en el teléfono). */
+/** Mensaje que salió del número del local (incluso si se escribió en el teléfono). */
 export interface OutboundEcho {
   kind: "echo";
   wamid: string;

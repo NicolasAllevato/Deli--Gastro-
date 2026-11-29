@@ -388,6 +388,13 @@ const CONFIG_KEY_SECTIONS: Readonly<Record<string, readonly Section[]>> = {
   negocio_nombre: ["comunicacion", "configuracion"],
   horario_apertura: ["comunicacion", "configuracion"],
   horario_cierre: ["comunicacion", "configuracion"],
+  // Pedidos por WhatsApp: se editan desde el Agente IA.
+  bot_orders_enabled: ["configuracion"],
+  bot_orders_allowlist: ["configuracion"],
+  bot_max_units: ["configuracion"],
+  bot_max_total: ["configuracion"],
+  bot_max_active_orders: ["configuracion"],
+  bot_modo_entrenamiento: ["configuracion"],
 };
 
 /** ¿Puede escribir TODAS estas claves de /api/config? (para cada una alcanza con editar una de sus secciones) */

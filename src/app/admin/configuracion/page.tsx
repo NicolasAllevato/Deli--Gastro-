@@ -294,14 +294,6 @@ function TabNotificaciones({
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <Field
-          label="Webhook notificaciones"
-          name="notif_webhook"
-          type="url"
-          value={config.notif_webhook}
-          onChange={e => onChange("notif_webhook", e.target.value)}
-          hint="URL para disparar notificaciones push (n8n o Cloudflare Worker)."
-        />
-        <Field
           label="Email remitente"
           name="notif_email_from"
           type="email"
@@ -311,15 +303,19 @@ function TabNotificaciones({
         />
       </div>
 
-      <div className="pt-2 border-t border-gray-200/60 space-y-3">
-        <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Disparadores automáticos</p>
-        {[
-          { label: "Notificar cuando el pedido esté listo",    hint: "Envía push al cliente cuando pasa a 'En Camino'.", def: true },
-          { label: "Notificar cuando los puntos estén por vencer", hint: "Aviso 7 días antes del vencimiento.", def: true },
-          { label: "Notificar promos disponibles",             hint: "Avisa al cliente cuando puede canjear una recompensa.", def: false },
-          { label: "Resumen semanal de puntos",                hint: "Email automático los lunes con el saldo de puntos.", def: false },
-        ].map(t => <ToggleRow key={t.label} label={t.label} hint={t.hint} defaultChecked={t.def} />)}
-      </div>
+      <details className="neumorphic-inset rounded-xl p-4">
+        <summary className="cursor-pointer text-xs font-bold text-gray-500 uppercase tracking-widest">Avanzado</summary>
+        <div className="mt-4">
+          <Field
+            label="Webhook notificaciones"
+            name="notif_webhook"
+            type="url"
+            value={config.notif_webhook}
+            onChange={e => onChange("notif_webhook", e.target.value)}
+            hint="URL a la que se avisa cada notificación (para integraciones propias)."
+          />
+        </div>
+      </details>
 
       <div className="pt-2 border-t border-gray-200/60">
         <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">Plantilla de mensaje</p>
@@ -344,19 +340,6 @@ function TabNotificaciones({
           Probar
         </Button>
       </div>
-    </div>
-  );
-}
-
-function ToggleRow({ label, hint, defaultChecked = false }: { label: string; hint?: string; defaultChecked?: boolean }) {
-  const [on, setOn] = useState(defaultChecked);
-  return (
-    <div className="neumorphic-inset rounded-xl px-4 py-3.5 flex items-center justify-between gap-4">
-      <div>
-        <p className="text-sm font-bold text-gray-700">{label}</p>
-        {hint && <p className="text-[11px] text-gray-500 mt-0.5">{hint}</p>}
-      </div>
-      <Switch checked={on} onChange={setOn} aria-label={label} />
     </div>
   );
 }

@@ -95,7 +95,7 @@ export function Aprendizaje({ onApproved }: { onApproved: () => void }) {
 
       {tab === "sugerencias" && data && (
         <ul className="space-y-2">
-          {data.sugerencias.length === 0 && <li className="text-sm text-gray-500">Sin sugerencias. Corré el simulador: npm run simular:bot</li>}
+          {data.sugerencias.length === 0 && <li className="text-sm text-gray-500">Todavía no hay sugerencias. Aparecen solas cuando el agente detecta algo para mejorar en las conversaciones.</li>}
           {data.sugerencias.map((s) => (
             <li key={s.id} className="neumorphic-inset rounded-xl p-3 space-y-1">
               <p className="text-xs text-gray-500">

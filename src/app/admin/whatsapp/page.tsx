@@ -261,12 +261,10 @@ function WhatsAppPageContent() {
       <section className="neumorphic rounded-2xl p-5 space-y-4" aria-label="Credenciales de la app">
         <h2 className="font-headline font-bold text-sm uppercase tracking-widest text-gray-700">1. Credenciales de la app de Meta</h2>
         <p className="text-xs text-gray-500">
-          Se cargan una sola vez. Están en Meta for Developers: App ID y App Secret en «Configuración de la app → Básica»;
-          el Config ID en «WhatsApp → Embedded Signup». Se guardan cifrados.
+          Se carga una sola vez. El App Secret está en Meta for Developers, en «Configuración de la app → Básica». Se guarda cifrado.
+          El App ID y el Config ID están en «Avanzado» más abajo.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label="App ID" value={appId} onChange={(e) => setAppId(e.target.value)} inputMode="numeric" />
-          <Field label="Config ID" value={configId} onChange={(e) => setConfigId(e.target.value)} inputMode="numeric" />
           <Field
             label="App Secret"
             type="password"
@@ -285,7 +283,7 @@ function WhatsAppPageContent() {
           hint={
             state?.coexistenceLocked
               ? "Definido por la variable de entorno WHATSAPP_COEXISTENCE: no se puede cambiar desde acá."
-              : "Prendelo si el local sigue usando el número en el celular (sin PIN). Apagalo para un número nuevo solo para el bot."
+              : "Solo afecta el alta del número (no cambia cómo responde el bot). Prendelo si el local sigue usando el número en el celular (sin PIN); apagalo para un número nuevo solo para el bot."
           }
         />
         <div className="flex flex-wrap gap-2">
@@ -369,6 +367,8 @@ function WhatsAppPageContent() {
           </ol>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Field label="App ID" value={appId} onChange={(e) => setAppId(e.target.value)} inputMode="numeric" />
+            <Field label="Config ID" value={configId} onChange={(e) => setConfigId(e.target.value)} inputMode="numeric" />
             <Field label="Phone Number ID" value={phoneNumberId} onChange={(e) => setPhoneNumberId(e.target.value)} inputMode="numeric" />
             <Field label="WABA ID" value={wabaId} onChange={(e) => setWabaId(e.target.value)} inputMode="numeric" />
             <Field
@@ -431,9 +431,6 @@ function WhatsAppPageContent() {
                 <Copy size={14} aria-hidden />
               </Button>
             </div>
-            <p className="text-xs text-gray-500">
-              Meta solo acepta URLs públicas con HTTPS: en tu computadora usá un túnel (por ejemplo cloudflared) o probalo ya desplegado.
-            </p>
           </div>
         </div>
       </details>
