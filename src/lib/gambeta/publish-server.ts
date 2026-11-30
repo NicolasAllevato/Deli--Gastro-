@@ -90,6 +90,21 @@ export function publishProductChange(appProductId: string): void {
 }
 
 /**
+ * El Worker de Fudo avisó que el catálogo cambió (precios, activo, altas): se publica todo al sitio sin demorar la
+ * respuesta. Es una corrida completa; si ya hay otra en curso, `runPublish` responde «ocupado» y no se duplica (la
+ * siguiente corrida automática lo recoge). Nunca lanza.
+ */
+export function publishAfterCatalogSync(): void {
+  if (!readGambetaApiKey()) return;
+  const task = runPublishAs(systemActor("publicación al sitio tras sincronizar el catálogo de Fudo"), { trigger: "cambio" })
+    .then((outcome) => {
+      if (outcome.status === "ocupado") console.warn("[sitio-publish] tras sync de Fudo: había otra publicación en curso; la recoge la próxima corrida");
+    })
+    .catch((err: unknown) => console.error("[sitio-publish] tras sync de Fudo", err instanceof Error ? err.message : err));
+  void inBackground(task);
+}
+
+/**
  * Un producto del sitio se guardó en la app: se publica sin demorar la respuesta. `confirmDelete` = el usuario confirmó
  * las bajas de variantes/precios de ESE producto en el diálogo; si no, nunca se elimina. Nunca lanza.
  */
