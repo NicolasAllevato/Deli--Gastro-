@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { BarChart3, Download, Send, Users } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { GoogleReviewsCard } from "./GoogleReviewsCard";
 import { formatMoney } from "@/lib/orders";
 import type {
   DeliveryTimes, NewVsReturning, RecurringCustomer, ReviewsSummary, SalesGroup, SalesSummary, SalesRow,
@@ -143,6 +144,8 @@ export default function InformesPage() {
       </div>
 
       {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
+
+      <GoogleReviewsCard />
 
       {snap && (
         <>

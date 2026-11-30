@@ -283,6 +283,7 @@ const API_RULES: readonly ApiRule[] = [
   // La campana del panel: la abre todo el personal; la ruta filtra cada fuente por la sección que corresponde.
   { prefix: "/api/admin/notificaciones", sections: SECTIONS },
   { prefix: "/api/admin/reclamos", sections: ["comunicacion"] },
+  { prefix: "/api/admin/resenas-google", sections: ["dashboard"] },
   { prefix: "/api/admin/sitio", sections: ["configuracion"] },
   // El POST es la consulta al analista (herramientas de solo lectura): alcanza con ver el Dashboard.
   { prefix: "/api/admin/reports", sections: ["dashboard"], postIsRead: true },
