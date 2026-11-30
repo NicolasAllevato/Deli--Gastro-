@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { BarChart3, Download, Users } from "lucide-react";
+import { GoogleReviewsCard } from "./GoogleReviewsCard";
 import { RANGE_KEYS, RANGE_LABELS, type RangeKey } from "@/lib/reports/range";
 import { AnalystChat } from "./AnalystChat";
 import { Kpis } from "./Kpis";
@@ -65,6 +66,7 @@ export default function InformesPage() {
         {snap ? <Kpis snap={snap} /> : !error && <p className="inf-empty" role="status">Cargando indicadores...</p>}
       </div>
 
+
       {snap && (
         <>
           <SalesByDay sales={snap.sales} />
@@ -80,6 +82,8 @@ export default function InformesPage() {
           </div>
         </>
       )}
+
+      <GoogleReviewsCard />
     </div>
   );
 }

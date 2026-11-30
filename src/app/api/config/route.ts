@@ -14,6 +14,7 @@ import { publishBusinessChange, publishTextsChange } from "@/lib/gambeta/publish
 import { OPEN_DAYS_KEY } from "@/lib/agent/hours";
 import { localConfigFields, openDaysSchema } from "@/lib/local-config";
 import { botConfigFields } from "@/lib/agent/bot-config";
+import { PLACE_ID_KEY } from "@/lib/google-reviews/types";
 
 // Sólo estas keys pueden escribirse — evita que un PATCH inyecte filas
 // arbitrarias en `global_config`.
@@ -25,6 +26,7 @@ const nivelSchema = z.object({
 const configPatchSchema = z.object({
   cancelacion_min: z.number().finite().nonnegative().optional(),
   google_maps_url: z.url().optional(),
+  [PLACE_ID_KEY]: z.union([z.string().trim().regex(/^[A-Za-z0-9_-]{10,200}$/, "Place ID inválido"), z.literal("")]).optional(),
   costo_por_km: z.number().finite().nonnegative().optional(),
   tiempo_entrega_min: z.number().finite().nonnegative().optional(),
   radio_delivery_km: z.number().finite().positive().max(100).optional(),
