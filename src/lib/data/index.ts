@@ -218,6 +218,8 @@ export { siteLinksApp } from "./site-links-app.ts";
 export { sitePublishApp } from "./site-publish-app.ts";
 export { siteCategoriesApp } from "./site-categories-app.ts";
 export { sitePromosApp } from "./site-promos-app.ts";
+export { siteProductsApp } from "./site-products-app.ts";
+export type { ProductsSource, ProductsRepo, EditProduct, EditVariant, EditPrice, StoredProduct } from "./site-products.ts";
 export type { PromosSource, PromoRow, PromoItem } from "./site-promos.ts";
 export type { PublishStore, PublishRun, PublishTrigger } from "./site-publish.ts";
 export { SiteLinkError } from "./site-links.ts";
