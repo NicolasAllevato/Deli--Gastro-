@@ -1,5 +1,5 @@
 import { deliveredPoint } from "../delivery-metrics.ts";
-import { effectiveDeliveredAt, type DeliveredRow } from "../delivered-map.ts";
+import { type DeliveredRow } from "../delivered-map.ts";
 import { findZoneIn, orderZones, type DeliveryZone, type ZoneShape } from "../zones.ts";
 
 /** Mapa de entregas de Informes: agrupado por zona, filtro y límite. Sin I/O y sin datos de clientes. */
@@ -11,13 +11,14 @@ export const ALL_ZONES = "todas";
 /** Cantidad de colores de zona definidos en informes.css (--inf-zone-N). */
 export const ZONE_COLORS = 6;
 
+/** Coordenada redondeada a 3 decimales (~100 m). La zona se calcula antes, con el punto exacto. */
+export const coarse = (n: number): number => Math.round(n * 1000) / 1000;
+
 export interface DeliveryPoint {
   lat: number;
   lng: number;
   /** Id de la zona que contiene el punto; null si cae fuera de todas. */
   zone: string | null;
-  /** Fecha de la entrega (ISO). */
-  at: string;
 }
 
 export interface MapZone {
@@ -57,7 +58,8 @@ export function buildDeliveriesMap(
     if (!p) continue;
     const zone = findZoneIn(p, ordered)?.id ?? null;
     if (zone) counts[zone] = (counts[zone] ?? 0) + 1;
-    located.push({ lat: p.lat, lng: p.lng, zone, at: effectiveDeliveredAt(row) });
+    // Redondeado a ~100 m: quien solo ve Informes no debe poder ubicar el domicilio exacto de un cliente.
+    located.push({ lat: coarse(p.lat), lng: coarse(p.lng), zone });
   }
   return {
     zones: ordered.map(({ id, name, shape }) => ({ id, name, shape })),

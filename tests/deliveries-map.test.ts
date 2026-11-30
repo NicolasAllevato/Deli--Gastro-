@@ -34,7 +34,7 @@ describe("mapa de entregas de Informes", () => {
   it("no devuelve datos de clientes", () => {
     const json = JSON.stringify(map);
     assert.ok(!json.includes("Privada") && !json.includes("Nombre Privado") && !json.includes("c1"));
-    assert.deepEqual(Object.keys(map.points[0]!).sort(), ["at", "lat", "lng", "zone"]);
+    assert.deepEqual(Object.keys(map.points[0]!).sort(), ["lat", "lng", "zone"]);
   });
 
   it("filtra por zona y «todas» devuelve todo", () => {

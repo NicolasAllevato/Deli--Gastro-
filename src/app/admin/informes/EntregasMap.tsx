@@ -63,7 +63,7 @@ export default function EntregasMap({ zones, points, selected }: Props) {
         );
       })}
       {points.map((p, i) => (
-        <CircleMarker key={`${p.at}-${i}`} center={[p.lat, p.lng]} radius={5} pathOptions={{ className: `inf-pt ${zoneClass(zoneIndex(zones, p.zone))}`, weight: 1, fillOpacity: 0.85 }} />
+        <CircleMarker key={i} center={[p.lat, p.lng]} radius={5} pathOptions={{ className: `inf-pt ${zoneClass(zoneIndex(zones, p.zone))}`, weight: 1, fillOpacity: 0.85 }} />
       ))}
     </MapContainer>
   );
