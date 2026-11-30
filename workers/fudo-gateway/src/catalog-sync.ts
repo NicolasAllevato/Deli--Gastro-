@@ -12,6 +12,7 @@ import {
 } from "./catalog.ts";
 import { rest, type DbEnv } from "./db.ts";
 import { listFudoCategories, listFudoModifierGroups, listFudoModifiers, listFudoProducts, type FudoEnv } from "./fudo.ts";
+import { hmacHex } from "./signature.ts";
 
 export interface CatalogSyncSummary {
   categoriesCreated: number;
@@ -124,7 +125,34 @@ export async function applyModifiers(env: DbEnv, plan: ModifierSyncPlan): Promis
   }
 }
 
-async function logRun(env: DbEnv, summary: CatalogSyncSummary | null, error: string | null): Promise<void> {
+/** Si un guardarraíl sigue frenado, se deja constancia una vez cada tanto (no cada 15 min). */
+const BLOCKED_LOG_EVERY_MS = 6 * 3_600_000;
+const DETAIL_MAX = 1800;
+
+export interface SyncDetail {
+  /** Qué cambió en cada producto actualizado (diagnóstico de reescrituras). */
+  updated: string[];
+  /** Productos cuya baja se frenó por el guardarraíl. */
+  blocked: string[];
+}
+
+/** Detalle compacto para fudo_sync_runs.detail (JSON de a lo sumo DETAIL_MAX caracteres). */
+export function buildDetail(updated: string[], blocked: string[]): string | null {
+  if (updated.length === 0 && blocked.length === 0) return null;
+  let detail: SyncDetail = { updated: updated.slice(0, 20), blocked: blocked.slice(0, 40) };
+  while (JSON.stringify(detail).length > DETAIL_MAX && (detail.updated.length > 1 || detail.blocked.length > 1)) {
+    detail = { updated: detail.updated.slice(0, Math.max(1, detail.updated.length - 2)), blocked: detail.blocked.slice(0, Math.max(1, detail.blocked.length - 4)) };
+  }
+  return JSON.stringify(detail).slice(0, DETAIL_MAX);
+}
+
+async function blockedAlreadyLogged(env: DbEnv): Promise<boolean> {
+  const since = new Date(Date.now() - BLOCKED_LOG_EVERY_MS).toISOString();
+  const rows = await rest<Array<{ id: string }>>(env, `fudo_sync_runs?kind=eq.catalog&blocked=gt.0&ran_at=gte.${encodeURIComponent(since)}&select=id&limit=1`);
+  return rows.length > 0;
+}
+
+async function logRun(env: DbEnv, summary: CatalogSyncSummary | null, error: string | null, detail: string | null = null): Promise<void> {
   try {
     await rest(env, "fudo_sync_runs", {
       method: "POST",
@@ -136,6 +164,8 @@ async function logRun(env: DbEnv, summary: CatalogSyncSummary | null, error: str
         products_created: summary?.productsCreated ?? 0,
         products_updated: summary?.productsUpdated ?? 0,
         products_deactivated: summary?.productsDeactivated ?? 0,
+        blocked: summary?.deactivationBlocked ?? 0,
+        detail,
         error: error?.slice(0, 500) ?? null,
       }),
     });
@@ -168,7 +198,7 @@ async function applyModifiersSafely(env: DbEnv, plan: ModifierSyncPlan): Promise
  * Trae el catálogo de Fudo y lo refleja en la app. Idempotente: una segunda corrida sin cambios no escribe nada.
  * Con `dryRun` calcula el plan y devuelve las cuentas sin tocar la base ni la bitácora.
  */
-export async function syncCatalog(env: FudoEnv & DbEnv, dryRun = false): Promise<CatalogSyncSummary> {
+export async function syncCatalog(env: FudoEnv & DbEnv & { APP_URL?: string; FUDO_GATEWAY_SECRET?: string }, dryRun = false): Promise<CatalogSyncSummary> {
   try {
     const [rawProducts, rawCategories, state] = await Promise.all([listFudoProducts(env), listFudoCategories(env), loadState(env)]);
     const fudoProducts = parseFudoProducts(rawProducts);
@@ -193,10 +223,38 @@ export async function syncCatalog(env: FudoEnv & DbEnv, dryRun = false): Promise
       console.warn(`[fudo.catalog] guardarraíl: Fudo devolvió un listado corto; no se desactivaron ${plan.deactivationBlocked} productos.`);
     }
     const changed = [summary.categoriesCreated, summary.categoriesUpdated, summary.productsCreated, summary.productsUpdated, summary.productsDeactivated].some((n) => n > 0);
-    if (changed && !dryRun) await logRun(env, summary, null);
+    if (!dryRun) {
+      const logBlocked = !changed && summary.deactivationBlocked > 0 && !(await blockedAlreadyLogged(env).catch(() => false));
+      if (changed || logBlocked) await logRun(env, summary, null, buildDetail(plan.updateDetails, plan.blockedNames));
+      // Fudo manda: apenas cambia el catálogo se publica al sitio (sin esperar a la corrida de 15 min).
+      if (changed) await notifyApp(env);
+    }
     return summary;
   } catch (e) {
     if (!dryRun) await logRun(env, null, e instanceof Error ? e.message : String(e));
     throw e;
+  }
+}
+
+/** Aviso del Worker a la app: el catálogo cambió. Firmado con FUDO_GATEWAY_SECRET (el mismo del webhook); no hace falta otro secreto. */
+export const CATALOG_SYNCED_PATH = "/api/integrations/fudo/catalog-synced";
+
+/** Nunca tira ni demora el sync: si la app falla se loguea y la corrida automática del sitio (15 min) lo recoge igual. */
+export async function notifyApp(env: { APP_URL?: string; FUDO_GATEWAY_SECRET?: string }, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  const base = (env.APP_URL ?? "").trim().replace(/\/+$/, "");
+  if (!base || !env.FUDO_GATEWAY_SECRET) return false;
+  try {
+    const body = JSON.stringify({ event: "catalog-synced", at: new Date().toISOString() });
+    const res = await fetchImpl(`${base}${CATALOG_SYNCED_PATH}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-gateway-signature": await hmacHex(body, env.FUDO_GATEWAY_SECRET) },
+      body,
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) console.warn(`[fudo.catalog] la app respondió ${res.status} al aviso de catálogo sincronizado`);
+    return res.ok;
+  } catch (e) {
+    console.warn("[fudo.catalog] no se pudo avisar a la app:", e instanceof Error ? e.message : String(e));
+    return false;
   }
 }

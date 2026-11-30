@@ -32,6 +32,7 @@ interface Nivel {
 interface ConfigState {
   cancelacion_min: number;
   google_maps_url: string;
+  google_place_id: string;
   costo_por_km: number;
   tiempo_entrega_min: number;
   modo_pausa: boolean;
@@ -51,6 +52,7 @@ interface ConfigState {
 const DEFAULT_CONFIG: ConfigState = {
   cancelacion_min: 15,
   google_maps_url: "https://maps.google.com/?q=Deli+Gastro",
+  google_place_id: "",
   costo_por_km: 150,
   tiempo_entrega_min: 30,
   modo_pausa: false,
@@ -142,6 +144,13 @@ function TabGeneral({
           value={config.google_maps_url}
           onChange={e => onChange("google_maps_url", e.target.value)}
           hint="Enlace para reseñas y direcciones del local."
+        />
+        <Field
+          label="Google Place ID"
+          name="google_place_id"
+          value={config.google_place_id}
+          onChange={e => onChange("google_place_id", e.target.value.trim())}
+          hint="Para mostrar las reseñas de Google. Buscá el local en el Place ID Finder de Google (developers.google.com/maps/documentation/places/web-service/place-id) y pegá el ID (empieza con ChIJ). Hace falta además el secreto GOOGLE_PLACES_API_KEY."
         />
         <Field
           label="Costo por Km ($)"
@@ -410,6 +419,7 @@ function ConfiguracionPageContent() {
         const fromServer: ConfigState = {
           cancelacion_min:         Number(data.cancelacion_min         ?? DEFAULT_CONFIG.cancelacion_min),
           google_maps_url:         String(data.google_maps_url         ?? DEFAULT_CONFIG.google_maps_url),
+          google_place_id:         String(data.google_place_id         ?? ""),
           costo_por_km:            Number(data.costo_por_km            ?? DEFAULT_CONFIG.costo_por_km),
           tiempo_entrega_min:      Number(data.tiempo_entrega_min      ?? DEFAULT_CONFIG.tiempo_entrega_min),
           modo_pausa:              Boolean(data.modo_pausa             ?? DEFAULT_CONFIG.modo_pausa),

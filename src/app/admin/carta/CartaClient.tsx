@@ -8,6 +8,7 @@ import { formatMoney } from "@/lib/orders";
 import type { Category, Product } from "@/types/catalog";
 import { PhotosModal } from "./PhotosModal";
 import { CartaEstructurada } from "./CartaEstructurada";
+import { alertClass, blockClass } from "./carta-ui";
 
 interface Preview {
   creates: Array<{ line: number; name: string; price: number; categoryName: string | null }>;
@@ -89,14 +90,17 @@ export default function CartaClient({ initialProducts, categories }: Props) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-headline font-black text-xl text-gray-800 tracking-tight">Carta</h1>
-        <p className="text-gray-500 text-xs mt-0.5">
+        <h1 className="font-headline font-black text-2xl text-gray-800 tracking-tight">Carta</h1>
+        <p className="text-gray-500 text-sm mt-1">
           {products.length} productos · Exportá la carta, editala en Excel (precios, nombres, categorías) y volvé a subirla.
         </p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <section className="neumorphic rounded-2xl p-5 space-y-3">
+      <CartaEstructurada products={[...products].sort((a, b) => a.name.localeCompare(b.name, "es"))} />
+
+      <h2 className="font-headline font-black text-base text-gray-800 pt-2">Importar, exportar y fotos</h2>
+      <div className="grid gap-4 md:grid-cols-3" role="group" aria-label="Herramientas de la carta">
+        <section className={`${blockClass} p-5 space-y-3`}>
           <h2 className="flex items-center gap-2 font-bold text-sm text-gray-800">
             <Download size={16} aria-hidden /> Exportar
           </h2>
@@ -107,7 +111,7 @@ export default function CartaClient({ initialProducts, categories }: Props) {
           </div>
         </section>
 
-        <section className="neumorphic rounded-2xl p-5 space-y-3">
+        <section className={`${blockClass} p-5 space-y-3`}>
           <h2 className="flex items-center gap-2 font-bold text-sm text-gray-800">
             <Upload size={16} aria-hidden /> Importar
           </h2>
@@ -127,7 +131,7 @@ export default function CartaClient({ initialProducts, categories }: Props) {
           />
         </section>
 
-        <section className="neumorphic rounded-2xl p-5 space-y-3">
+        <section className={`${blockClass} p-5 space-y-3`}>
           <h2 className="flex items-center gap-2 font-bold text-sm text-gray-800">
             <ImagePlus size={16} aria-hidden /> Fotos de productos
           </h2>
@@ -136,11 +140,11 @@ export default function CartaClient({ initialProducts, categories }: Props) {
         </section>
       </div>
 
-      {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
-      {notice && <p role="status" className="text-xs font-bold text-emerald-700 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-100">{notice}</p>}
+      {error && <p role="alert" className={`${alertClass} text-red-600 bg-red-50 border-red-100`}>{error}</p>}
+      {notice && <p role="status" className={`${alertClass} text-emerald-700 bg-emerald-50 border-emerald-100`}>{notice}</p>}
 
       {preview && (
-        <section className="neumorphic rounded-2xl p-5 space-y-4" aria-label="Vista previa de la importación">
+        <section className={`${blockClass} p-5 space-y-4`} aria-label="Vista previa de la importación">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-bold text-sm text-gray-800">Vista previa · {file?.name}</h2>
             <div className="flex gap-2">
@@ -174,8 +178,8 @@ export default function CartaClient({ initialProducts, categories }: Props) {
                   {preview.updates.map((u) => {
                     const before = products.find((p) => p.id === u.id)?.price;
                     return (
-                      <tr key={u.id} className="border-t border-gray-100">
-                        <td className="py-1.5 pr-3 text-gray-500">{u.line}</td>
+                      <tr key={u.id} className="border-t border-[var(--app-border)]">
+                        <td className="py-2 pr-3 text-gray-500">{u.line}</td>
                         <td className="py-1.5 pr-3 font-bold">{u.name}</td>
                         <td className="py-1.5 pr-3">{u.changes.join(", ")}</td>
                         <td className="py-1.5 tabular-nums">
@@ -185,8 +189,8 @@ export default function CartaClient({ initialProducts, categories }: Props) {
                     );
                   })}
                   {preview.creates.map((c) => (
-                    <tr key={`new-${c.line}`} className="border-t border-gray-100">
-                      <td className="py-1.5 pr-3 text-gray-500">{c.line}</td>
+                    <tr key={`new-${c.line}`} className="border-t border-[var(--app-border)]">
+                      <td className="py-2 pr-3 text-gray-500">{c.line}</td>
                       <td className="py-1.5 pr-3 font-bold">{c.name}</td>
                       <td className="py-1.5 pr-3 text-emerald-700">nuevo{c.categoryName ? ` · ${c.categoryName}` : ""}</td>
                       <td className="py-1.5 tabular-nums">{formatMoney(c.price)}</td>
@@ -198,8 +202,6 @@ export default function CartaClient({ initialProducts, categories }: Props) {
           )}
         </section>
       )}
-
-      <CartaEstructurada products={[...products].sort((a, b) => a.name.localeCompare(b.name, "es"))} />
 
       <PhotosModal
         open={photosOpen}

@@ -16,8 +16,12 @@ function r2Hostname(): string | null {
 }
 const r2Host = r2Hostname();
 
-const securityHeaders = [
-  { key: "X-Frame-Options",                   value: "DENY" },
+/**
+ * Cabeceras de seguridad. `embebible` solo se usa para la carta en PDF: el editor de /admin/carta la muestra en un
+ * iframe del mismo origen, y con X-Frame-Options DENY + frame-ancestors 'none' el navegador bloqueaba esa vista previa.
+ */
+const buildSecurityHeaders = (embebible: boolean) => [
+  { key: "X-Frame-Options",                   value: embebible ? "SAMEORIGIN" : "DENY" },
   { key: "X-Content-Type-Options",            value: "nosniff" },
   { key: "Referrer-Policy",                   value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy",                value: "camera=(), microphone=(), geolocation=(self)" },
@@ -30,17 +34,21 @@ const securityHeaders = [
     value: [
       "default-src 'self'",
       `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://va.vercel-scripts.com https://connect.facebook.net https://challenges.cloudflare.com`,
-      "frame-src https://*.facebook.com https://challenges.cloudflare.com",
+      "frame-src 'self' https://*.facebook.com https://challenges.cloudflare.com",
       "style-src 'self' 'unsafe-inline'",
       `img-src 'self' data: blob: https://picsum.photos https://lh3.googleusercontent.com https://*.tile.openstreetmap.org${r2Host ? ` https://${r2Host}` : ""}`,
       "font-src 'self'",
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://va.vercel-scripts.com https://vitals.vercel-insights.com https://*.facebook.com https://graph.facebook.com",
-      "frame-ancestors 'none'",
+      embebible ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
       "form-action 'self'",
       "base-uri 'self'",
     ].join("; "),
   },
 ];
+const securityHeaders = buildSecurityHeaders(false);
+
+/** Rutas de la carta en PDF (la ve el admin en un iframe; el bot y el QR la abren directo). */
+const CARTA_PDF_PATHS = ["/carta.pdf", "/api/public/carta.pdf"];
 
 const nextConfig: NextConfig = {
   // Si el proyecto está en OneDrive/red, definir NEXT_DEV_DIST_DIR en .env.local
@@ -63,9 +71,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/:path*",
+        // Todo menos la carta en PDF, que se puede embeber desde el mismo origen.
+        source: "/:path((?!carta\\.pdf$|api/public/carta\\.pdf$).*)",
         headers: securityHeaders,
       },
+      ...CARTA_PDF_PATHS.map((source) => ({ source, headers: buildSecurityHeaders(true) })),
       {
         // La APK del repartidor: que el teléfono la reconozca como instalable y la baje, no la abra.
         source: "/descargas/dely-repartidor.apk",

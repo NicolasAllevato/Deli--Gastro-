@@ -14,6 +14,8 @@ export interface PublishAppProduct {
   priceCents: number;
   imageUrl: string;
   isActive: boolean;
+  /** products.show_in_site: interruptor «Mostrar en el sitio web» (el sitio solo muestra lo activo Y con esto prendido). */
+  showInSite: boolean;
 }
 
 export interface PublishLink {
@@ -65,7 +67,7 @@ export interface PublishStore {
   lastRun(): Promise<PublishRun | null>;
 }
 
-interface ProductRow { id: string; name: string; price_cents: number; image_url: string; is_active: number; category_name?: string | null }
+interface ProductRow { id: string; name: string; price_cents: number; image_url: string; is_active: number; show_in_site?: number; category_name?: string | null }
 interface LinkRow {
   app_product_id: string; kind: "product" | "promotion"; site_id: string; site_variant_id: string | null;
   pushed_image_url: string | null; last_push_error: string | null;
@@ -74,6 +76,7 @@ interface RunRow { id: string; trigger: PublishTrigger; started_at: string; fini
 
 const toProduct = (r: ProductRow): PublishAppProduct => ({
   id: r.id, name: r.name, priceCents: r.price_cents, imageUrl: (r.image_url ?? "").trim(), isActive: r.is_active === 1,
+  showInSite: r.show_in_site !== 0,
 });
 
 function parseSummary(raw: string | null): Record<string, unknown> | null {
@@ -93,17 +96,17 @@ export function createPublishStore(db: SqlDatabase, actor: Actor): PublishStore 
       if (ids && ids.length === 0) return [];
       const { results } = ids
         ? await db
-            .prepare("SELECT id, name, price_cents, image_url, is_active FROM products WHERE id IN (SELECT value FROM json_each(?))")
+            .prepare("SELECT id, name, price_cents, image_url, is_active, show_in_site FROM products WHERE id IN (SELECT value FROM json_each(?))")
             .bind(JSON.stringify(ids))
             .all<ProductRow>()
-        : await db.prepare("SELECT id, name, price_cents, image_url, is_active FROM products").all<ProductRow>();
+        : await db.prepare("SELECT id, name, price_cents, image_url, is_active, show_in_site FROM products").all<ProductRow>();
       return results.map(toProduct);
     },
 
     async getAppProduct(id) {
       const r = await db
         .prepare(
-          `SELECT p.id AS id, p.name AS name, p.price_cents AS price_cents, p.image_url AS image_url, p.is_active AS is_active,
+          `SELECT p.id AS id, p.name AS name, p.price_cents AS price_cents, p.image_url AS image_url, p.is_active AS is_active, p.show_in_site AS show_in_site,
                   c.name AS category_name
              FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?`,
         )

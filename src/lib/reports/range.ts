@@ -53,6 +53,40 @@ export function rangeBounds(range: RangeKey, now: Date = new Date()): Bounds {
   }
 }
 
+/**
+ * Período anterior comparable. Compara el mismo tramo ya transcurrido: si hoy es martes a las 12, "hoy" se
+ * compara con el lunes hasta las 12; "este mes" con el mismo avance del mes pasado.
+ */
+export function previousBounds(range: RangeKey, now: Date = new Date()): Bounds {
+  const current = rangeBounds(range, now);
+  const from = new Date(current.from).getTime();
+  const to = new Date(current.to).getTime();
+  const elapsed = Math.max(0, Math.min(to, now.getTime()) - from);
+  const ms = now.getTime();
+  const today = startOfLocalDay(ms);
+
+  const prevFrom = ((): number => {
+    switch (range) {
+      case "today": return today - DAY_MS;
+      case "yesterday": return today - 2 * DAY_MS;
+      case "last_7_days": return from - 7 * DAY_MS;
+      case "last_30_days": return from - 30 * DAY_MS;
+      case "this_month": return startOfLocalMonth(ms, -1);
+      case "last_month": return startOfLocalMonth(ms, -2);
+    }
+  })();
+  // Un mes cerrado se compara con el mes anterior completo (puede tener otra cantidad de días).
+  if (range === "last_month") return { from: iso(prevFrom), to: iso(from) };
+  return { from: iso(prevFrom), to: iso(Math.min(prevFrom + elapsed, from)) };
+}
+
+/** Días (redondeados hacia arriba, mínimo 1) transcurridos del período hasta ahora. */
+export function elapsedDays(bounds: Bounds, now: Date = new Date()): number {
+  const from = new Date(bounds.from).getTime();
+  const to = Math.min(new Date(bounds.to).getTime(), now.getTime());
+  return Math.max(1, Math.ceil((to - from) / DAY_MS));
+}
+
 /** Fecha local (AAAA-MM-DD) de un instante, para agrupar por día. */
 export function localDateKey(isoDate: string): string {
   return new Date(new Date(isoDate).getTime() - OFFSET_MS).toISOString().slice(0, 10);

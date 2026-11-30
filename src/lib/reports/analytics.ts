@@ -14,6 +14,8 @@ export interface ReportOrder {
   fudo_source?: string | null;
   /** Tipo de venta en Fudo (DELIVERY, TAKEAWAY, EAT-IN); abre el canal local en delivery / take away / salón. */
   fudo_sale_type?: string | null;
+  /** Modalidad guardada de la app: delivery o pickup (retiro). */
+  fulfillment?: string | null;
   payment_method: string | null;
   /** Medios tal como figuran en Fudo, juntos en un texto. */
   fudo_payment?: string | null;
@@ -221,5 +223,154 @@ export function reviewsSummary(
     average: inRange.length > 0 ? round(inRange.reduce((s, r) => s + r.rating, 0) / inRange.length, 1) : null,
     distribution,
     lowRated: inRange.filter((r) => r.rating <= LOW_RATING).length,
+  };
+}
+
+/* ── Indicadores del tablero de informes ── */
+
+export type ServiceKind = "delivery" | "pickup" | "salon";
+
+export interface ServiceMix {
+  delivery: number;
+  pickup: number;
+  salon: number;
+  /** Pedidos cuya modalidad no se puede saber (p. ej. mostrador sin dato). */
+  unknown: number;
+  total: number;
+}
+
+const FUDO_SALE_KIND: Readonly<Record<string, ServiceKind>> = { DELIVERY: "delivery", TAKEAWAY: "pickup", "EAT-IN": "salon" };
+
+/**
+ * Modalidad de un pedido: en Fudo la da el tipo de venta; en el resto, `fulfillment` (delivery / retiro).
+ * Los pedidos de mostrador sin dato no se adivinan.
+ */
+export function serviceKind(o: Pick<ReportOrder, "channel" | "fudo_sale_type" | "fulfillment">): ServiceKind | null {
+  if (o.channel === "fudo") return (o.fudo_sale_type && FUDO_SALE_KIND[o.fudo_sale_type]) || null;
+  if (o.fulfillment === "pickup") return "pickup";
+  if (o.fulfillment === "delivery") return "delivery";
+  return o.channel === "mostrador" ? null : "delivery";
+}
+
+/** Reparto de pedidos vendidos (sin cancelados) por modalidad. */
+export function serviceMix(orders: readonly ReportOrder[], bounds: Bounds): ServiceMix {
+  const mix: ServiceMix = { delivery: 0, pickup: 0, salon: 0, unknown: 0, total: 0 };
+  for (const o of orders) {
+    if (isCancelled(o) || !inBounds(o.created_at, bounds)) continue;
+    const kind = serviceKind(o);
+    if (kind) mix[kind] += 1;
+    else mix.unknown += 1;
+    mix.total += 1;
+  }
+  return mix;
+}
+
+export interface HourBucket {
+  /** Hora local de Buenos Aires (0 a 23). */
+  hour: number;
+  orders: number;
+}
+
+const LOCAL_OFFSET_MS = 3 * 60 * 60 * 1000;
+const localHour = (isoDate: string) => new Date(new Date(isoDate).getTime() - LOCAL_OFFSET_MS).getUTCHours();
+
+/** Pedidos vendidos por hora local; solo las horas con pedidos, de la más temprana a la más tardía. */
+export function ordersByHour(orders: readonly ReportOrder[], bounds: Bounds): HourBucket[] {
+  const counts = new Map<number, number>();
+  for (const o of orders) {
+    if (isCancelled(o) || !inBounds(o.created_at, bounds)) continue;
+    const hour = localHour(o.created_at);
+    counts.set(hour, (counts.get(hour) ?? 0) + 1);
+  }
+  return [...counts.entries()].map(([hour, n]) => ({ hour, orders: n })).sort((a, b) => a.hour - b.hour);
+}
+
+export interface PeakHour {
+  hour: number;
+  orders: number;
+  /** Parte de los pedidos del período (0 a 1). */
+  share: number;
+}
+
+/** La hora con más pedidos; si hay empate, la más temprana. */
+export function peakHour(hourly: readonly HourBucket[]): PeakHour | null {
+  const total = hourly.reduce((s, h) => s + h.orders, 0);
+  if (total === 0) return null;
+  const top = hourly.reduce((best, h) => (h.orders > best.orders ? h : best));
+  return { hour: top.hour, orders: top.orders, share: round(top.orders / total, 3) };
+}
+
+/** Parte de los pedidos que vinieron de clientes que ya habían pedido antes (0 a 1); null sin pedidos con cliente. */
+export function repurchaseRate(customers: NewVsReturning): number | null {
+  const total = customers.ordersFromNew + customers.ordersFromReturning;
+  return total > 0 ? round(customers.ordersFromReturning / total, 3) : null;
+}
+
+export interface WhatsappShare {
+  orders: number;
+  /** Parte de las ventas en dinero (0 a 1); null sin ventas. */
+  revenueShare: number | null;
+}
+
+export function whatsappShare(orders: readonly ReportOrder[], bounds: Bounds): WhatsappShare {
+  const sold = orders.filter((o) => !isCancelled(o) && inBounds(o.created_at, bounds));
+  const wa = sold.filter((o) => o.channel === "whatsapp");
+  const total = sold.reduce((s, o) => s + Number(o.total), 0);
+  const waRevenue = wa.reduce((s, o) => s + Number(o.total), 0);
+  return { orders: wa.length, revenueShare: total > 0 ? round(waRevenue / total, 3) : null };
+}
+
+/** Lo que se mide del período anterior para comparar. `hasData` es falso si no hubo actividad. */
+export interface PreviousPeriod {
+  hasData: boolean;
+  orders: number;
+  revenue: number;
+  avgTicket: number;
+  cancelled: number;
+  newCustomers: number;
+  avgDeliveryMinutes: number | null;
+}
+
+export interface Indicators {
+  ordersPerDay: number;
+  avgRevenuePerDay: number;
+  mix: ServiceMix;
+  hourly: HourBucket[];
+  peak: PeakHour | null;
+  repurchase: number | null;
+  whatsapp: WhatsappShare;
+  previous: PreviousPeriod;
+}
+
+/** Indicadores extra del tablero. `days` son los días transcurridos del período (ver `elapsedDays`). */
+export function buildIndicators(
+  orders: readonly ReportOrder[],
+  bounds: Bounds,
+  previous: Bounds,
+  days: number,
+): Indicators {
+  const sales = salesSummary(orders, bounds, "none");
+  const prevSales = salesSummary(orders, previous, "none");
+  const customers = newVsReturning(orders, bounds);
+  const hourly = ordersByHour(orders, bounds);
+  const safeDays = Math.max(1, days);
+
+  return {
+    ordersPerDay: round(sales.orders / safeDays, 1),
+    avgRevenuePerDay: round(sales.revenue / safeDays),
+    mix: serviceMix(orders, bounds),
+    hourly,
+    peak: peakHour(hourly),
+    repurchase: repurchaseRate(customers),
+    whatsapp: whatsappShare(orders, bounds),
+    previous: {
+      hasData: prevSales.orders + prevSales.cancelled > 0,
+      orders: prevSales.orders,
+      revenue: prevSales.revenue,
+      avgTicket: prevSales.avgTicket,
+      cancelled: prevSales.cancelled,
+      newCustomers: newVsReturning(orders, previous).newCustomers,
+      avgDeliveryMinutes: deliveryTimes(orders, previous).avgTotal,
+    },
   };
 }

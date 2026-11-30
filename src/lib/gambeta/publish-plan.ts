@@ -2,10 +2,11 @@
  * Planificador de la publicación al sitio web. Función pura: compara la app (manda) con el sitio y devuelve las
  * operaciones necesarias, cada una con su descripción legible en español. No toca red ni base.
  */
+import { MAX_DEACTIVATION_RATIO } from "../shared/deactivation-guard.ts";
 import { formatPesos, identityOutcome, isNewId, resolveEdit, type EditPrice, type EditProduct, type EditVariant } from "./products-model.ts";
 import type { SiteCategory, SiteProduct, SitePromotion } from "./schemas.ts";
 
-export { formatPesos };
+export { formatPesos, MAX_DEACTIVATION_RATIO };
 
 export interface PlanAppProduct {
   id: string;
@@ -13,7 +14,12 @@ export interface PlanAppProduct {
   priceCents: number;
   imageUrl: string;
   isActive: boolean;
+  /** Interruptor «Mostrar en el sitio web» (products.show_in_site). Ausente = se muestra. */
+  showInSite?: boolean;
 }
+
+/** Lo que el sitio debe mostrar: activo en la app (Fudo) Y con el interruptor del sitio prendido. */
+const sellsOnSite = (p: PlanAppProduct): boolean => p.isActive && p.showInSite !== false;
 
 export interface PlanLink {
   appProductId: string;
@@ -74,9 +80,19 @@ export interface PendingRemoval {
   items: string[];
 }
 
+/** Una baja que el tope de desactivaciones frenó; un admin puede aplicarla a mano. */
+export interface BlockedDeactivation {
+  kind: "product" | "promotion";
+  siteId: string;
+  name: string;
+  appProductIds: string[];
+}
+
 export interface PublishPlan {
   ops: PublishOp[];
   warnings: string[];
+  /** Bajas frenadas por el tope compartido (vacío si no se frenó nada). */
+  blocked: BlockedDeactivation[];
   /** Bajas de variantes/precios pedidas en la app que esperan confirmación explícita. */
   pendingRemovals: PendingRemoval[];
 }
@@ -94,10 +110,9 @@ export interface PlanInput {
   confirmDeletes?: readonly string[];
   /** Si viene, solo quedan las operaciones sobre estos productos del sitio. */
   onlySiteIds?: readonly string[];
+  /** Un admin confirmó aplicar las bajas que el tope frenaba. Salta el tope solo en esa corrida. */
+  allowMassDeactivation?: boolean;
 }
-
-/** Tope de desactivaciones por corrida, como fracción de los productos activos del sitio. */
-export const MAX_DEACTIVATION_RATIO = 0.3;
 
 const isOn = (flag: boolean | number | null | undefined): boolean => flag !== false && flag !== 0;
 
@@ -300,7 +315,7 @@ function planProducts(input: PlanInput, apps: ReadonlyMap<string, PlanAppProduct
 
     let deactivates = false;
     if (linked.length > 0) {
-      const shouldBeActive = linked.some((l) => apps.get(l.appProductId)!.isActive);
+      const shouldBeActive = linked.some((l) => sellsOnSite(apps.get(l.appProductId)!));
       deactivates = !shouldBeActive && isOn(product.active);
       if (shouldBeActive !== isOn(product.active)) {
         body.active = shouldBeActive;
@@ -361,7 +376,7 @@ function planPromotions(input: PlanInput, apps: ReadonlyMap<string, PlanAppProdu
         changes.push(`Promo ${promo.name}: ${formatPesos(promo.price ?? 0)} → ${formatPesos(amount)}`);
       }
     }
-    const shouldBeActive = linked.some((l) => apps.get(l.appProductId)!.isActive);
+    const shouldBeActive = linked.some((l) => sellsOnSite(apps.get(l.appProductId)!));
     const deactivates = !shouldBeActive && isOn(promo.active);
     if (shouldBeActive !== isOn(promo.active)) {
       body.active = shouldBeActive;
@@ -381,9 +396,12 @@ function planPromotions(input: PlanInput, apps: ReadonlyMap<string, PlanAppProdu
 }
 
 /** Si el plan apaga demasiado de golpe (algo anda mal en la app), no se apaga nada y se avisa. */
-function applyGuardrail(ops: PublishOp[], activeOnSite: number): Pick<PublishPlan, "ops" | "warnings"> {
+function applyGuardrail(ops: PublishOp[], activeOnSite: number, allow = false): Pick<PublishPlan, "ops" | "warnings" | "blocked"> {
   const deactivating = ops.filter((o) => o.deactivates).length;
-  if (deactivating === 0 || deactivating <= activeOnSite * MAX_DEACTIVATION_RATIO) return { ops, warnings: [] };
+  if (deactivating === 0 || allow || deactivating <= activeOnSite * MAX_DEACTIVATION_RATIO) return { ops, warnings: [], blocked: [] };
+  const blocked = ops
+    .filter((o) => o.deactivates)
+    .map((o): BlockedDeactivation => ({ kind: o.kind, siteId: o.siteId, name: o.siteName, appProductIds: o.appProductIds }));
   const kept = ops
     .map((o): PublishOp => {
       if (!o.deactivates) return o;
@@ -394,6 +412,7 @@ function applyGuardrail(ops: PublishOp[], activeOnSite: number): Pick<PublishPla
     .filter((o) => o.changes.length > 0);
   return {
     ops: kept,
+    blocked,
     warnings: [
       `Se frenaron ${deactivating} desactivaciones: son más del ${Math.round(MAX_DEACTIVATION_RATIO * 100)} % de los ${activeOnSite} productos activos del sitio. Revisá la app antes de ocultar.`,
     ],
@@ -406,7 +425,7 @@ export function planPublish(input: PlanInput): PublishPlan {
   const all = [...products.ops, ...planPromotions(input, apps)];
   const activeOnSite =
     input.catalog.flatMap((c) => c.products).filter((p) => isOn(p.active)).length + input.promotions.filter((p) => isOn(p.active)).length;
-  const guarded = applyGuardrail(all, activeOnSite);
+  const guarded = applyGuardrail(all, activeOnSite, input.allowMassDeactivation);
   const onlySite = input.onlySiteIds ? new Set(input.onlySiteIds) : null;
   const plan: PublishPlan = {
     ...guarded,
@@ -414,12 +433,17 @@ export function planPublish(input: PlanInput): PublishPlan {
     pendingRemovals: onlySite ? products.pending.filter((p) => onlySite.has(p.siteId)) : products.pending,
   };
   let ops = plan.ops;
+  let blocked = plan.blocked;
   if (input.onlyAppProductIds) {
     const only = new Set(input.onlyAppProductIds);
     ops = ops.filter((o) => o.appProductIds.some((id) => only.has(id)));
+    blocked = blocked.filter((b) => b.appProductIds.some((id) => only.has(id)));
   }
-  if (onlySite) ops = ops.filter((o) => onlySite.has(o.siteId));
-  return { ...plan, ops };
+  if (onlySite) {
+    ops = ops.filter((o) => onlySite.has(o.siteId));
+    blocked = blocked.filter((b) => onlySite.has(b.siteId));
+  }
+  return { ...plan, ops, blocked };
 }
 
 /** Todas las líneas legibles del plan (para la vista previa). */

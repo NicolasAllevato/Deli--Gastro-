@@ -51,7 +51,12 @@ export interface PublishOptions {
   onlySiteIds?: readonly string[];
   /** Productos del sitio cuyas bajas de variantes/precios el usuario confirmó. Sin esto, NUNCA se elimina. */
   confirmDeletes?: readonly string[];
+  /** Un admin confirmó aplicar las bajas que el tope de desactivaciones había frenado (solo esa corrida). */
+  allowMassDeactivation?: boolean;
 }
+
+/** Cuántas bajas frenadas se guardan en el resumen de la corrida (el resumen se corta a 4000 caracteres). */
+const MAX_BLOCKED_IN_SUMMARY = 25;
 
 export type PublishOutcome =
   | { status: "sin_clave" | "ocupado" | "sin_vinculos" }
@@ -74,6 +79,9 @@ export interface PublishSummary {
   categories?: CategoriesResult;
   /** Resultado de las promos del sitio (corridas completas). */
   promos?: PromosResult;
+  /** Bajas frenadas por el tope de desactivaciones: `blockedCount` en total, los primeros nombres en `blocked`. */
+  blockedCount?: number;
+  blocked?: Array<{ name: string; kind: "product" | "promotion" }>;
   /** Productos editados desde la app y bajas que esperan confirmación. */
   products?: { edited: number; removed: number; pendingRemovals: string[] };
 }
@@ -117,6 +125,7 @@ async function loadState(
   const plan = planPublish({
     appProducts, links, catalog, promotions, edits,
     onlyAppProductIds: opts.onlyAppProductIds, onlySiteIds: opts.onlySiteIds, confirmDeletes: opts.confirmDeletes,
+    allowMassDeactivation: opts.allowMassDeactivation,
   });
   return { plan, links, catalog, edits };
 }
@@ -261,6 +270,10 @@ export async function runPublish(deps: PublishDeps, opts: PublishOptions): Promi
     summary.ops = batch.length;
     summary.pending = plan.ops.length - batch.length;
     summary.warnings = plan.warnings;
+    if (plan.blocked.length > 0) {
+      summary.blockedCount = plan.blocked.length;
+      summary.blocked = plan.blocked.slice(0, MAX_BLOCKED_IN_SUMMARY).map((b) => ({ name: b.name.slice(0, 50), kind: b.kind }));
+    }
 
     const touched = new Set<string>();
     let edited = 0;
