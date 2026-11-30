@@ -217,8 +217,8 @@ function allTools(
         (order ? " Con pedidos: cada promo trae su product_id y, si exige elegir opciones (ej. 2 gaseosas), `grupos` y `grupos_de_opciones` (mismo formato que get_menu): preguntale al cliente qué elige antes de cotizar." : ""),
       parameters: EMPTY,
       run: async () => {
-        const promos = promosForToday(await repo.menu(), new Date(now()));
-        const base = promosForModel(promos);
+        const promos = promosForToday(await repo.menu(), new Date(now()), settings.promoSchedule);
+        const base = promosForModel(promos, settings.promoSchedule);
         if (!order) return { promos: base };
         // Con pedidos, la promo trae lo mismo que en get_menu (id y grupos de opciones): el modelo no cotiza «sin elegir las bebidas».
         const groups = repo.optionGroups ? await repo.optionGroups().catch(() => ({})) : {};

@@ -724,7 +724,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
   // Con sustancia: un dígito, varias líneas o una cantidad en palabras ("una napo y dos empanadas"): no se pierde detrás del saludo.
   const orderWithSubstance = (intent === "pedido_nuevo" || intent === "pedido_datos") && confidence >= MIN_CONFIDENCE && (/\d/.test(text) || text.trim().includes("\n") || QUANTITY_WORDS.test(text));
   if (!orderWithSubstance && (await shouldGreet(deps, conversation.id, text, outNewestFirst))) {
-    const promos = promosForToday(await deps.repo.menu().catch(() => []), new Date());
+    const promos = promosForToday(await deps.repo.menu().catch(() => []), new Date(), settings.promoSchedule);
     const greeting = renderGreeting(settings, greetingName(conversation), promos);
     // Saludo + contenido: si el mensaje trae una pregunta o un pedido, también se responde en este turno,
     // pero en UN solo mensaje: el saludo queda retenido y `reply` lo pega arriba de la respuesta.
