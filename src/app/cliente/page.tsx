@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { MessageSquare, Award, PauseCircle, Lightbulb } from "lucide-react";
@@ -7,6 +8,7 @@ import { requireClientPage } from "@/lib/auth/clientPage";
 import { numberConfig, readConfig } from "@/lib/orders-server";
 import { formatOrderId, isActiveStatus, REWARDS } from "@/lib/orders";
 import { redeemRecommendation } from "@/lib/loyalty/recommendation";
+import { GoogleReviewsBlock } from "./_components/GoogleReviewsBlock";
 import { AnimatedClock } from "./_components/AnimatedClock";
 import { TodayPicks } from "./_components/TodayPicks";
 import { PROMO_CONFIG_KEY, parsePromos, promosForToday } from "@/lib/promos";
@@ -189,6 +191,10 @@ export default async function ClienteDashboardPage() {
       <TodayPicks promos={todayPromos} products={products} paused={paused} />
 
       <MenuSection categories={categories} products={products} paused={paused} />
+
+      <Suspense fallback={null}>
+        <GoogleReviewsBlock />
+      </Suspense>
     </div>
   );
 }
