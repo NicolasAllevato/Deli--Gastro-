@@ -44,6 +44,7 @@ export const siteProductSchema = z
     active: flag,
     sort_order: z.number().nullish(),
     review_status: nullableString,
+    created_at: nullableString,
     variants: z.array(siteVariantSchema).default([]),
     prices: z.array(sitePriceSchema).default([]),
   })
