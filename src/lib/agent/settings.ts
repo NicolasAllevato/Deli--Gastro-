@@ -2,6 +2,8 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { readConfig } from "@/lib/orders-server";
 import { DEFAULT_MODEL } from "./openai.ts";
 import { usesD1, type IntegrationSettingsDb as SqlDatabase } from "@/lib/data";
+import { localAddressFrom } from "@/lib/fulfillment";
+import { OPEN_DAYS_KEY, parseOpenDays } from "./hours.ts";
 import { readStoredSecrets, writeStoredSecrets } from "@/lib/whatsapp/config";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -19,10 +21,13 @@ export interface AgentSettings {
   tone: string;
   instructions: string;
   businessName: string;
-  hours: { open: string; close: string };
+  /** `days`: días de apertura (0 = domingo); todos si falta `dias_abierto`. */
+  hours: { open: string; close: string; days: number[] };
   estimatedMinutes: number;
   paused: boolean;
   model: string;
+  /** Dirección del local (`local_direccion`): dónde se retira un pedido. */
+  localAddress: string;
 }
 
 const text = (value: unknown, fallback: string, max: number): string =>
@@ -42,10 +47,12 @@ export async function loadAgentSettings(db: Db): Promise<AgentSettings> {
     hours: {
       open: text(config.horario_apertura, "11:00", 5),
       close: text(config.horario_cierre, "23:00", 5),
+      days: parseOpenDays(config[OPEN_DAYS_KEY]),
     },
     estimatedMinutes: Number.isFinite(minutes) && minutes > 0 ? minutes : 30,
     paused: config.modo_pausa === true || config.tienda_activa === false,
     model: text(config.agente_modelo, DEFAULT_MODEL, 60),
+    localAddress: localAddressFrom(config),
   };
 }
 

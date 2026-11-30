@@ -3,6 +3,7 @@
  * Orden: humano a cargo → límites → audios → ALTA/BAJA → guardrail de entrada → clasificador →
  * respondedor con herramientas de su intención → guardrail de salida → envío y registro.
  */
+import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { classify, MIN_CONFIDENCE, type Intent } from "../ai/classifier.ts";
 import { respond } from "../ai/responder.ts";
 import type { ChatMessage, RunModel } from "../ai/models.ts";
@@ -308,7 +309,7 @@ export function historyMessages(items: { direction: "in" | "out"; body: string }
 }
 
 /** Por qué se descartó un borrador del modelo (y qué se le corrige en el reintento). */
-export type DraftIssue = "empty" | "template" | "state" | "price" | "hours" | "zone" | "promise" | "limits" | "menu_dump" | "denied_product" | "blocked";
+export type DraftIssue = "empty" | "template" | "state" | "price" | "hours" | "zone" | "promise" | "limits" | "menu_dump" | "denied_product" | "unquoted_order" | "blocked";
 
 const RETRY_HINT: Record<DraftIssue, string> = {
   empty: "Tu respuesta anterior quedó vacía. Respondé ahora al cliente en 1 a 3 líneas.",
@@ -321,6 +322,7 @@ const RETRY_HINT: Record<DraftIssue, string> = {
   limits: "Nunca menciones límites ni topes internos (máximo por línea, partir o dividir el pedido): no existen para el cliente. Llamá quote_order YA con la cantidad total que pidió.",
   menu_dump: "El cliente nombró productos concretos para pedir: NO le muestres la carta ni sus categorías. Si algún producto es ambiguo (varias variantes), preguntá solo por ese en UNA línea con las opciones más cercanas y decile que el resto ya lo tenés anotado; si todo está claro, llamá quote_order YA.",
   denied_product: "Dijiste que no tenemos un producto que SÍ está en el menú. Antes de negar nada, llamá get_categoria con lo que el cliente pidió (o get_menu), revisá TODAS las categorías (los gustos de empanadas pueden estar como «Empanada Humita») y respondé con lo que devuelve la herramienta: nombre y price_text.",
+  unquoted_order: "No escribas vos el pedido ni sus precios: llamá a quote_order con los productos, cantidades y la dirección/modalidad que dio el cliente; el resumen lo manda el sistema. Si falta un dato imprescindible, preguntá solo ese dato, sin listar precios.",
   blocked: "Tu respuesta anterior tenía datos que no se pueden mandar. Respondé de nuevo sin datos personales ni links.",
 };
 
@@ -349,8 +351,19 @@ export const SAFE_FALLBACK: Record<DraftIssue, string> = {
   limits: ORDER_REPLIES.startOver,
   denied_product: CONSULT_LOCAL_REPLY,
   menu_dump: "Quiero armarte bien el pedido: ¿me confirmás de cada producto cuál querés (sabor, tamaño o presentación)? Lo que ya me dijiste lo tengo anotado.",
+  unquoted_order: "¿Me confirmás qué productos querés y si es para enviar o retirar? Así te paso el total.",
   blocked: REPLIES.failure,
 };
+
+/** Línea de listado de pedido con cantidad y precio («- 6 x Empanada de carne — $1.800»). */
+const PRICED_ITEM_LINE = /^\s*[-•*]?\s*\d+\s*x\s+.+\$\s?\d/i;
+
+/** El modelo escribió él mismo un listado del pedido con precios (2 o más líneas) sin haber cotizado con quote_order. */
+function listsUnquotedOrder(draft: string, intent: Intent, order?: OrderTurn): boolean {
+  if (intent !== "pedido_nuevo" && intent !== "pedido_datos") return false;
+  if (!order?.state || order.state.quoted) return false;
+  return draft.split(/\r?\n/).filter((line) => PRICED_ITEM_LINE.test(line)).length >= 2;
+}
 
 /**
  * Revisa el borrador del modelo antes de enviarlo. Devuelve por qué se descarta (null = se puede enviar):
@@ -364,6 +377,7 @@ export async function draftIssue(
   // Pidió productos concretos y no la carta: volcar la carta le descarta el pedido (el modelo debe preguntar solo lo ambiguo).
   if ((intent === "pedido_nuevo" || intent === "pedido_datos") && turnText && !asksFullMenu(turnText) && dumpsMenu(draft)) return "menu_dump";
   if (order && imitatesTemplate(draft)) return "template";
+  if (listsUnquotedOrder(draft, intent, order)) return "unquoted_order";
   if (intent !== "pedido_estado" && claimsOrderState(draft)) return "state";
   if (draft.includes("$")) {
     const [menu, zones] = await Promise.all([deps.repo.menu(), deps.repo.zones()]);
@@ -478,7 +492,7 @@ ${h}`).join("");
       ? `${RETRY_HINT.promise} Si quiere pedir, llamá quote_order YA con los product_id de get_menu y la dirección "${knownAddress}".${editsLastSummary(lastBot) ? ` Tu último resumen fue:\n${lastBot}\nAplicá el cambio que pide el cliente sobre ese resumen («otra igual» / «una más» = sumar 1 al mismo producto) y cotizá el pedido COMPLETO.` : ""}`
       : RETRY_HINT[issue];
     // Pedido que el modelo contestó con texto (resumen propio o promesa): el reintento lo obliga a usar las herramientas.
-    const retryNeedsTool = issue === "denied_product" || (issue === "template" || issue === "promise" || issue === "limits") && (intent === "pedido_nuevo" || intent === "pedido_datos") && tools.some((x) => x.name === "quote_order");
+    const retryNeedsTool = issue === "denied_product" || issue === "unquoted_order" || (issue === "template" || issue === "promise" || issue === "limits") && (intent === "pedido_nuevo" || intent === "pedido_datos") && tools.some((x) => x.name === "quote_order");
     if (attempt === 0) draft = await ask(hint, retryNeedsTool);
   }
 
@@ -671,7 +685,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
       ? {
           client: deps.orders, repo: deps.repo, conversation, inboundWamid: wamid, inboundText: text,
           hasAudio: turn.audios.length > 0, lastBotMessage: lastBot, recentQuote, recentPayment, appUrl: deps.appUrl, hours: settings.hours,
-          estimatedMinutes: settings.estimatedMinutes, state: newOrderState(),
+          estimatedMinutes: settings.estimatedMinutes, localAddress: settings.localAddress, state: newOrderState(),
         }
       : undefined;
 
@@ -710,7 +724,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
   // Con sustancia: un dígito, varias líneas o una cantidad en palabras ("una napo y dos empanadas"): no se pierde detrás del saludo.
   const orderWithSubstance = (intent === "pedido_nuevo" || intent === "pedido_datos") && confidence >= MIN_CONFIDENCE && (/\d/.test(text) || text.trim().includes("\n") || QUANTITY_WORDS.test(text));
   if (!orderWithSubstance && (await shouldGreet(deps, conversation.id, text, outNewestFirst))) {
-    const promos = promosForToday(await deps.repo.menu().catch(() => []), new Date());
+    const promos = promosForToday(await deps.repo.menu().catch(() => []), new Date(), settings.promoSchedule);
     const greeting = renderGreeting(settings, greetingName(conversation), promos);
     // Saludo + contenido: si el mensaje trae una pregunta o un pedido, también se responde en este turno,
     // pero en UN solo mensaje: el saludo queda retenido y `reply` lo pega arriba de la respuesta.
@@ -775,7 +789,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
   // Solo la pregunta tranquila: una queja por demora ("hace 1 hora que espero!!") sigue el camino de la queja.
   if (order && intent === "pedido_estado" && !saysPaid(text) && !soundsLikeComplaint(text)) {
     const st = await order.client.status({ conversationId: conversation.id, inboundWamid: order.inboundWamid }).catch(() => null);
-    const fixed = st?.ok ? renderStatusReply(st.data, settings.estimatedMinutes) : null;
+    const fixed = st?.ok ? renderStatusReply(st.data, settings.estimatedMinutes, settings.localAddress) : null;
     if (fixed) {
       await reply(deps, conversation, fixed);
       return "answered";
@@ -896,7 +910,7 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 /** Estado del pedido con los datos del servidor; null si la respuesta no tiene la forma esperada. */
-export function renderStatusReply(data: Record<string, unknown>, estimatedMinutes: number | null): string | null {
+export function renderStatusReply(data: Record<string, unknown>, estimatedMinutes: number | null, localAddress: string = DEFAULT_LOCAL_ADDRESS): string | null {
   if (data.found === false) return "No encontré un pedido en curso a tu nombre. ¿Querés que armemos uno? 😊";
   if (data.found !== true) return null;
   if (data.awaiting_payment === true) {
@@ -907,7 +921,7 @@ export function renderStatusReply(data: Record<string, unknown>, estimatedMinute
   const key = data.status.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
   const pickup = data.fulfillment === "pickup";
   // Retiro: «en camino» es «listo para retirar»; no hay repartidor.
-  const what = pickup && key === "en camino" ? "ya está listo para retirar en Paraguay 4402 🙌" : STATUS_TEXT[key] ?? `está en estado «${data.status}»`;
+  const what = pickup && key === "en camino" ? `ya está listo para retirar en ${localAddress} 🙌` : STATUS_TEXT[key] ?? `está en estado «${data.status}»`;
   const lines = [`Tu pedido ${data.order_code} ${what}.`];
   const since = typeof data.minutes_since_order === "number" ? Math.max(0, Math.round(data.minutes_since_order)) : null;
   if ((key === "recibido" || key === "en preparacion") && estimatedMinutes) {

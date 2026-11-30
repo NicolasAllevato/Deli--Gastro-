@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import { formatMoney } from "@/lib/orders";
+import { controlClass, labelClass } from "./carta-ui";
 
 export interface PickerProduct {
   id: string;
@@ -31,15 +32,15 @@ export function ProductPicker({ label, value, products, onChange }: Props) {
   }, [products, query]);
 
   return (
-    <div className="space-y-1 min-w-0">
-      <label htmlFor={`${id}-q`} className="block text-[10px] font-bold uppercase tracking-widest text-gray-500">{label}</label>
+    <div className="space-y-1.5 min-w-0">
+      <label htmlFor={`${id}-q`} className={labelClass}>{label}</label>
       <input
         id={`${id}-q`}
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={current ? `${current.name} · ${formatMoney(current.price)}` : "Buscar producto…"}
-        className="w-full rounded-lg neumorphic-inset px-2 py-1.5 text-xs text-gray-800"
+        className={controlClass}
       />
       <select
         aria-label={`${label}: elegir producto`}
@@ -48,7 +49,7 @@ export function ProductPicker({ label, value, products, onChange }: Props) {
           onChange(e.target.value || null);
           setQuery("");
         }}
-        className="w-full rounded-lg neumorphic-inset px-2 py-1.5 text-xs text-gray-800"
+        className={controlClass}
       >
         <option value="">— Sin vincular —</option>
         {current && !options.some((o) => o.id === current.id) && (
@@ -60,7 +61,7 @@ export function ProductPicker({ label, value, products, onChange }: Props) {
           </option>
         ))}
       </select>
-      {current && !current.is_active && <p className="text-[11px] font-bold text-amber-700">Producto inactivo: no se muestra el precio.</p>}
+      {current && !current.is_active && <p className="text-[11px] font-bold text-[var(--app-warn)]">Producto inactivo: no se muestra el precio.</p>}
     </div>
   );
 }

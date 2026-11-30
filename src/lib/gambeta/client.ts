@@ -8,7 +8,7 @@
  */
 import { z } from "zod";
 import {
-  catalogSchema, envelopeSchema, mediaSchema, promotionsSchema, siteBusinessSchema, siteProductSchema,
+  catalogSchema, envelopeSchema, mediaSchema, promotionsSchema, siteBrandSchema, siteBusinessSchema, siteProductSchema,
   type SiteCategory, type SiteProduct, type SitePromotion,
 } from "./schemas.ts";
 
@@ -57,9 +57,21 @@ export interface GambetaClient {
   /** `PUT /products/:id`. `prices[]` y `variants[]` REEMPLAZAN la lista completa en el sitio. */
   putProduct(id: string, body: Record<string, unknown>): Promise<unknown>;
   putPromotion(id: string, body: Record<string, unknown>): Promise<unknown>;
+  /** `PUT /business`: cambio parcial de los datos del local (solo los campos que se mandan). */
+  putBusiness(body: Record<string, unknown>): Promise<unknown>;
+  /** `GET /brand`: logo y textos del sitio. */
+  getBrand(): Promise<Record<string, unknown>>;
+  /** `PUT /site-texts`: lema, bajada, marquesina y nota de promos (el sitio conserva lo que no se manda). */
+  putSiteTexts(body: Record<string, unknown>): Promise<unknown>;
+  /** `PUT /brand`: solo el logo. */
+  putBrand(body: { logo_url: string }): Promise<unknown>;
   createProduct(body: Record<string, unknown>): Promise<SiteProduct>;
+  /** `POST /categories`: alta de una categoría (devuelve su id). */
+  createCategory(body: Record<string, unknown>): Promise<{ id: string }>;
+  /** `PUT /categories/:id`: cambio parcial (nombre, subtítulo, activa, orden). */
+  putCategory(id: string, body: Record<string, unknown>): Promise<unknown>;
   /** `POST /media` (multipart): devuelve la URL que va en `image_url`. */
-  uploadMedia(file: { bytes: ArrayBuffer; contentType: string; filename: string }, folder: "products" | "promos"): Promise<{ url: string; key?: string }>;
+  uploadMedia(file: { bytes: ArrayBuffer; contentType: string; filename: string }, folder: "products" | "promos" | "brand"): Promise<{ url: string; key?: string }>;
 }
 
 export function createGambetaClient(opts: GambetaClientOptions): GambetaClient {
@@ -84,9 +96,12 @@ export function createGambetaClient(opts: GambetaClientOptions): GambetaClient {
         },
         ...(body !== undefined ? { body: isForm ? (body as FormData) : JSON.stringify(body) } : {}),
         signal: AbortSignal.timeout(timeoutMs),
-        redirect: "error",
+        // Workers solo acepta "follow" o "manual" («error» tira TypeError y nunca sale el pedido). Con "manual",
+        // una redirección llega como 3xx (no ok) y se informa como error HTTP: no se sigue a otro host con la clave.
+        redirect: "manual",
       });
     } catch (err) {
+      console.error("[gambeta] fetch", err instanceof Error ? scrub(`${err.name}: ${err.message}`, apiKey) : "error");
       const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
       throw new GambetaError(
         timedOut ? "timeout" : "red",
@@ -115,7 +130,13 @@ export function createGambetaClient(opts: GambetaClientOptions): GambetaClient {
     getBusiness: () => request("GET", "/business", siteBusinessSchema),
     putProduct: (id, body) => request("PUT", `/products/${encodeURIComponent(id)}`, z.unknown(), body),
     putPromotion: (id, body) => request("PUT", `/promotions/${encodeURIComponent(id)}`, z.unknown(), body),
+    putBusiness: (body) => request("PUT", "/business", z.unknown(), body),
+    getBrand: async () => (await request("GET", "/brand", siteBrandSchema.nullable())) ?? {},
+    putSiteTexts: (body) => request("PUT", "/site-texts", z.unknown(), body),
+    putBrand: (body) => request("PUT", "/brand", z.unknown(), body),
     createProduct: (body) => request("POST", "/products", siteProductSchema, body),
+    createCategory: (body) => request("POST", "/categories", z.object({ id: z.string() }).passthrough(), body),
+    putCategory: (id, body) => request("PUT", `/categories/${encodeURIComponent(id)}`, z.unknown(), body),
     uploadMedia: (file, folder) => {
       const form = new FormData();
       form.set("file", new Blob([file.bytes], { type: file.contentType }), file.filename);

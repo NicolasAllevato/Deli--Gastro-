@@ -89,7 +89,37 @@ export const sitePromotionSchema = z
   })
   .passthrough();
 
-export const siteBusinessSchema = z.object({}).passthrough();
+/** Datos del local en el sitio (`GET /business`). Todo opcional: lo que el sitio agregue pasa sin tocarse. */
+export const siteBusinessSchema = z
+  .object({
+    address: nullableString,
+    phone: nullableString,
+    whatsapp_number: nullableString,
+    whatsapp_default_message: nullableString,
+    instagram: nullableString,
+    delivery_terms: nullableString,
+    opening_hours: z.array(z.object({ days: z.string(), time: z.string() }).passthrough()).nullish(),
+    map_lat: z.number().nullish(),
+    map_lng: z.number().nullish(),
+    maps_url: nullableString,
+  })
+  .passthrough();
+
+/** Lo que la app puede mandar en `PUT /business` (parcial). */
+export const businessPatchSchema = siteBusinessSchema
+  .pick({ address: true, phone: true, whatsapp_number: true, whatsapp_default_message: true, instagram: true, delivery_terms: true, opening_hours: true, map_lat: true, map_lng: true, maps_url: true })
+  .partial();
+
+/** Marca y textos del sitio (`GET /brand`): logo y textos editables; el resto (colores, tipografías) pasa sin tocarse. */
+export const siteBrandSchema = z
+  .object({
+    logo_url: nullableString,
+    hero_kicker: nullableString,
+    hero_lead: nullableString,
+    promos_note: nullableString,
+    marquee_items: z.array(z.string()).nullish(),
+  })
+  .passthrough();
 
 export type SiteVariant = z.infer<typeof siteVariantSchema>;
 export type SiteProduct = z.infer<typeof siteProductSchema>;

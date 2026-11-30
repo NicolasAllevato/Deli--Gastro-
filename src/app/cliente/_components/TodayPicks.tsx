@@ -5,28 +5,50 @@ import type { Promo } from "@/lib/promos";
 import { AddToCartButton } from "./AddToCartButton";
 import type { MenuProduct } from "./MenuSection";
 
+/** Promo de Fudo vigente ahora para el portal: el producto (nombre y precio de Fudo) y su texto. */
+export interface FudoPick {
+  product: MenuProduct;
+  descripcion: string | null;
+}
+
 interface Props {
   promos: readonly Promo[];
+  fudoPromos?: readonly FudoPick[];
   products: readonly MenuProduct[];
   paused: boolean;
 }
 
 /** Promociones y sugerencias del día, cargadas por el local en Configuración → Promos del día. */
-export function TodayPicks({ promos, products, paused }: Props) {
+export function TodayPicks({ promos, fudoPromos = [], products, paused }: Props) {
   const withProduct = promos.map((promo) => ({
     promo,
     product: promo.productId ? products.find((p) => p.id === promo.productId) : undefined,
   }));
   const promociones = withProduct.filter(({ promo }) => promo.tipo === "promocion");
   const sugerencias = withProduct.filter(({ promo }) => promo.tipo === "sugerencia");
-  if (promociones.length === 0 && sugerencias.length === 0) return null;
+  if (promociones.length === 0 && sugerencias.length === 0 && fudoPromos.length === 0) return null;
 
   return (
     <section aria-labelledby="hoy-title" className="px-5 mb-8 fade-up-3">
       <h3 id="hoy-title" className="font-headline text-xl font-black text-gray-800 mb-4">Hoy en Opsyn Dely</h3>
 
-      {promociones.length > 0 && (
+      {(promociones.length > 0 || fudoPromos.length > 0) && (
         <ul className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 -mx-1 px-1" aria-label="Promociones del día">
+          {fudoPromos.map(({ product, descripcion }) => (
+            <li key={product.id} className="snap-start shrink-0 w-[85%] sm:w-[48%] promo-banner rounded-2xl p-5 text-white flex flex-col gap-3">
+              <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-white/20 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest">
+                <Tag size={12} aria-hidden /> Promo de hoy
+              </span>
+              <div>
+                <p className="font-headline text-lg font-black leading-tight">{product.name}</p>
+                {descripcion && <p className="text-xs text-white/85 mt-1 leading-relaxed">{descripcion}</p>}
+              </div>
+              <div className="mt-auto flex items-center justify-between gap-2">
+                <span className="text-sm font-black">{formatMoney(product.price)}</span>
+                <AddToCartButton product={{ id: product.id, name: product.name, price: product.price, image_url: product.image_url }} disabled={paused} />
+              </div>
+            </li>
+          ))}
           {promociones.map(({ promo, product }) => (
             <li key={promo.id} className="snap-start shrink-0 w-[85%] sm:w-[48%] promo-banner rounded-2xl p-5 text-white flex flex-col gap-3">
               <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-white/20 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest">

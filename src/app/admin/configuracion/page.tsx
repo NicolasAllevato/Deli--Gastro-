@@ -1,9 +1,12 @@
 "use client";
 
+import { DEFAULT_LOCAL_ADDRESS, LOCAL_TEXT_MAX, localAddressFrom } from "@/lib/fulfillment";
+import { LOCAL_CONDICIONES_MAX, LOCAL_INSTAGRAM_MAX, LOCAL_WHATSAPP_MENSAJE_MAX } from "@/lib/local-config";
 import { EditableArea } from "../_components/AdminAccess";
+import Link from "next/link";
 import { useState, useEffect, useCallback, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import {
-  Save, Settings, Star, Bell, Zap, ChevronRight, Plus, Trash2,
+  Save, Settings, Star, Bell, ChevronRight, Plus, Trash2,
 } from "lucide-react";
 import { Field } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
@@ -29,6 +32,7 @@ interface Nivel {
 interface ConfigState {
   cancelacion_min: number;
   google_maps_url: string;
+  google_place_id: string;
   costo_por_km: number;
   tiempo_entrega_min: number;
   modo_pausa: boolean;
@@ -37,14 +41,18 @@ interface ConfigState {
   puntos_minimos: number;
   puntos_vencimiento_dias: number;
   puntos_bienvenida: number;
-  notif_webhook: string;
   notif_email_from: string;
-  notif_template: string;
+  local_direccion: string;
+  local_telefono: string;
+  local_whatsapp_mensaje: string;
+  local_instagram: string;
+  local_condiciones_delivery: string;
 }
 
 const DEFAULT_CONFIG: ConfigState = {
   cancelacion_min: 15,
   google_maps_url: "https://maps.google.com/?q=Deli+Gastro",
+  google_place_id: "",
   costo_por_km: 150,
   tiempo_entrega_min: 30,
   modo_pausa: false,
@@ -53,9 +61,13 @@ const DEFAULT_CONFIG: ConfigState = {
   puntos_minimos: 5,
   puntos_vencimiento_dias: 180,
   puntos_bienvenida: 50,
-  notif_webhook: "",
-  notif_email_from: "noreply@deli-gastro.com",
-  notif_template: "¡Hola {nombre}! Tenés {puntos} puntos acumulados y podés canjear {promo}. ¡Aprovechalo!",
+  // Remitente habilitado en Cloudflare Email Sending (dominio la-gambeta.com).
+  notif_email_from: "contacto@la-gambeta.com",
+  local_direccion: DEFAULT_LOCAL_ADDRESS,
+  local_telefono: "",
+  local_whatsapp_mensaje: "",
+  local_instagram: "",
+  local_condiciones_delivery: "",
 };
 
 const ASSIGN_MODE_TEXT: Record<CourierAssignMode, { label: string; hint: string }> = {
@@ -104,9 +116,15 @@ const DEFAULT_NIVELES: Nivel[] = [
 function TabGeneral({
   config,
   onChange,
+  onImport,
+  importing,
+  importMsg,
 }: {
   config: ConfigState;
   onChange: (k: keyof ConfigState, v: unknown) => void;
+  onImport: () => void;
+  importing: boolean;
+  importMsg: string | null;
 }) {
   return (
     <div className="space-y-6">
@@ -128,6 +146,13 @@ function TabGeneral({
           hint="Enlace para reseñas y direcciones del local."
         />
         <Field
+          label="Google Place ID"
+          name="google_place_id"
+          value={config.google_place_id}
+          onChange={e => onChange("google_place_id", e.target.value.trim())}
+          hint="Para mostrar las reseñas de Google. Buscá el local en el Place ID Finder de Google (developers.google.com/maps/documentation/places/web-service/place-id) y pegá el ID (empieza con ChIJ). Hace falta además el secreto GOOGLE_PLACES_API_KEY."
+        />
+        <Field
           label="Costo por Km ($)"
           name="costo_por_km"
           type="number"
@@ -143,6 +168,66 @@ function TabGeneral({
           onChange={e => onChange("tiempo_entrega_min", Number(e.target.value))}
           hint="Tiempo base mostrado al cliente al confirmar pedido."
         />
+      </div>
+
+      <div className="pt-2 border-t border-gray-200/60 space-y-4">
+        <div>
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Datos del local</p>
+          <p className="text-[11px] text-gray-500 mt-0.5">
+            Los usa el bot de WhatsApp, el seguimiento de retiros y el sitio web (se publican solos al guardar).
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <Field
+            label="Dirección del local"
+            name="local_direccion"
+            maxLength={LOCAL_TEXT_MAX}
+            value={config.local_direccion}
+            onChange={e => onChange("local_direccion", e.target.value)}
+            hint="Donde el cliente retira su pedido."
+          />
+          <Field
+            label="Teléfono del local"
+            name="local_telefono"
+            type="tel"
+            maxLength={LOCAL_TEXT_MAX}
+            value={config.local_telefono}
+            onChange={e => onChange("local_telefono", e.target.value)}
+            hint="Opcional. Se muestra en el sitio."
+          />
+          <Field
+            label="Mensaje del botón de WhatsApp"
+            name="local_whatsapp_mensaje"
+            maxLength={LOCAL_WHATSAPP_MENSAJE_MAX}
+            value={config.local_whatsapp_mensaje}
+            onChange={e => onChange("local_whatsapp_mensaje", e.target.value)}
+            hint="Texto que ya viene escrito cuando alguien toca WhatsApp en el sitio. Vacío = no se cambia el del sitio."
+          />
+          <Field
+            label="Instagram"
+            name="local_instagram"
+            maxLength={LOCAL_INSTAGRAM_MAX}
+            value={config.local_instagram}
+            onChange={e => onChange("local_instagram", e.target.value)}
+            hint="Usuario (@lagambeta) o link de Instagram. Vacío = no se cambia el del sitio."
+          />
+          <Field
+            label="Condiciones de delivery"
+            name="local_condiciones_delivery"
+            maxLength={LOCAL_CONDICIONES_MAX}
+            value={config.local_condiciones_delivery}
+            onChange={e => onChange("local_condiciones_delivery", e.target.value)}
+            hint="Ej.: «Delivery sin cargo». Vacío = no se cambia el del sitio."
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="secondary" size="sm" onClick={onImport} loading={importing} disabled={importing}>
+            Traer del sitio
+          </Button>
+          <p className="text-[11px] text-gray-500" role="status">
+            {importMsg ?? "Completa mensaje de WhatsApp, Instagram y condiciones con lo que hoy tiene el sitio (solo los campos vacíos)."}
+          </p>
+        </div>
       </div>
 
       <div className="pt-2 border-t border-gray-200/60">
@@ -303,42 +388,15 @@ function TabNotificaciones({
         />
       </div>
 
-      <details className="neumorphic-inset rounded-xl p-4">
-        <summary className="cursor-pointer text-xs font-bold text-gray-500 uppercase tracking-widest">Avanzado</summary>
-        <div className="mt-4">
-          <Field
-            label="Webhook notificaciones"
-            name="notif_webhook"
-            type="url"
-            value={config.notif_webhook}
-            onChange={e => onChange("notif_webhook", e.target.value)}
-            hint="URL a la que se avisa cada notificación (para integraciones propias)."
-          />
-        </div>
-      </details>
-
-      <div className="pt-2 border-t border-gray-200/60">
-        <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">Plantilla de mensaje</p>
-        <Field
-          as="textarea"
-          label="Mensaje por defecto (promo)"
-          name="notif_template"
-          rows={3}
-          value={config.notif_template}
-          onChange={e => onChange("notif_template", e.target.value)}
-          hint={"Variables: {nombre} · {puntos} · {promo}"}
-        />
-      </div>
-
       <div className="neumorphic-inset rounded-xl p-4 flex items-center gap-3">
-        <Zap size={16} className="text-brand-orange shrink-0" />
+        <Bell size={16} className="text-brand-orange shrink-0" aria-hidden />
         <div>
-          <p className="text-sm font-bold text-gray-700">Probar notificación</p>
-          <p className="text-[11px] text-gray-500">Envía un mensaje de prueba a tu email de administrador.</p>
+          <p className="text-sm font-bold text-gray-700">Resumen del día</p>
+          <p className="text-[11px] text-gray-500">Quién lo recibe, a qué hora y la prueba de envío se configuran en Notificaciones.</p>
         </div>
-        <Button variant="secondary" size="sm" rightIcon={<ChevronRight size={13} />} className="ml-auto shrink-0">
-          Probar
-        </Button>
+        <Link href="/admin/notificaciones" className="ml-auto shrink-0 inline-flex items-center gap-1 text-xs font-bold text-brand-orange hover:underline">
+          Ir a Notificaciones <ChevronRight size={13} aria-hidden />
+        </Link>
       </div>
     </div>
   );
@@ -351,14 +409,17 @@ function ConfiguracionPageContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
+  // Lo que vino del servidor: al guardar solo se mandan las claves que cambiaron (nunca defaults no guardados).
+  const [loaded, setLoaded] = useState<{ config: ConfigState; niveles: string } | null>(null);
 
   useEffect(() => {
     fetch("/api/config")
       .then(r => r.json())
       .then((data: Record<string, unknown>) => {
-        setConfig({
+        const fromServer: ConfigState = {
           cancelacion_min:         Number(data.cancelacion_min         ?? DEFAULT_CONFIG.cancelacion_min),
           google_maps_url:         String(data.google_maps_url         ?? DEFAULT_CONFIG.google_maps_url),
+          google_place_id:         String(data.google_place_id         ?? ""),
           costo_por_km:            Number(data.costo_por_km            ?? DEFAULT_CONFIG.costo_por_km),
           tiempo_entrega_min:      Number(data.tiempo_entrega_min      ?? DEFAULT_CONFIG.tiempo_entrega_min),
           modo_pausa:              Boolean(data.modo_pausa             ?? DEFAULT_CONFIG.modo_pausa),
@@ -367,17 +428,47 @@ function ConfiguracionPageContent() {
           puntos_minimos:          Number(data.puntos_minimos          ?? DEFAULT_CONFIG.puntos_minimos),
           puntos_vencimiento_dias: Number(data.puntos_vencimiento_dias ?? DEFAULT_CONFIG.puntos_vencimiento_dias),
           puntos_bienvenida:       Number(data.puntos_bienvenida       ?? DEFAULT_CONFIG.puntos_bienvenida),
-          notif_webhook:           String(data.notif_webhook           ?? DEFAULT_CONFIG.notif_webhook),
           notif_email_from:        String(data.notif_email_from        ?? DEFAULT_CONFIG.notif_email_from),
-          notif_template:          String(data.notif_template          ?? DEFAULT_CONFIG.notif_template),
-        });
-        if (Array.isArray(data.niveles_lealtad)) {
-          setNiveles(data.niveles_lealtad as Nivel[]);
-        }
+          local_direccion:         localAddressFrom(data),
+          local_telefono:          String(data.local_telefono          ?? DEFAULT_CONFIG.local_telefono),
+          local_whatsapp_mensaje:  String(data.local_whatsapp_mensaje  ?? ""),
+          local_instagram:         String(data.local_instagram         ?? ""),
+          local_condiciones_delivery: String(data.local_condiciones_delivery ?? ""),
+        };
+        const nivelesFromServer = Array.isArray(data.niveles_lealtad) ? (data.niveles_lealtad as Nivel[]) : DEFAULT_NIVELES;
+        setConfig(fromServer);
+        setNiveles(nivelesFromServer);
+        setLoaded({ config: fromServer, niveles: JSON.stringify(nivelesFromServer) });
       })
       .catch(() => { /* usa defaults */ })
       .finally(() => setIsLoading(false));
   }, []);
+
+  const [importing, setImporting] = useState(false);
+  const [importMsg, setImportMsg] = useState<string | null>(null);
+
+  // «Traer del sitio»: el servidor llena solo lo vacío; acá se refleja en pantalla y en lo «cargado» (no cuenta como cambio sin guardar).
+  const handleImport = async () => {
+    setImporting(true);
+    setImportMsg(null);
+    try {
+      const res = await fetch("/api/admin/sitio/local", { method: "POST" });
+      const data = (await res.json()) as { imported?: string[]; values?: Record<string, string>; error?: string };
+      if (!res.ok) {
+        setImportMsg(data.error ?? "No se pudo traer del sitio.");
+        return;
+      }
+      const values = data.values ?? {};
+      const filled = Object.entries(values).filter(([k]) => k in DEFAULT_CONFIG);
+      setConfig(prev => ({ ...prev, ...Object.fromEntries(filled.filter(([k]) => !prev[k as keyof ConfigState])) }));
+      setLoaded(prev => (prev ? { ...prev, config: { ...prev.config, ...Object.fromEntries(filled) } } : prev));
+      setImportMsg(data.imported?.length ? `Se trajo del sitio: ${data.imported.join(", ")}.` : "No había nada para traer: la app ya tiene esos datos.");
+    } catch {
+      setImportMsg("No se pudo traer del sitio.");
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const handleChange = useCallback((k: keyof ConfigState, v: unknown) => {
     setConfig(prev => ({ ...prev, [k]: v }));
@@ -387,16 +478,28 @@ function ConfiguracionPageContent() {
     setIsSaving(true);
     setSavedOk(false);
     try {
-      const payload: Record<string, unknown> = {
+      const next: Record<string, unknown> = {
         ...config,
-        niveles_lealtad: niveles,
+        // La dirección no puede quedar vacía: si la borraron, se guarda la de por defecto.
+        local_direccion: localAddressFrom({ local_direccion: config.local_direccion }),
       };
+      const payload: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(next)) {
+        if (!loaded || loaded.config[key as keyof ConfigState] !== value) payload[key] = value;
+      }
+      if (!loaded || loaded.niveles !== JSON.stringify(niveles)) payload.niveles_lealtad = niveles;
+      if (Object.keys(payload).length === 0) {
+        setSavedOk(true);
+        setTimeout(() => setSavedOk(false), 3000);
+        return;
+      }
       const res = await fetch("/api/config", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       if (res.ok) {
+        setLoaded({ config: { ...config, local_direccion: String(next.local_direccion) }, niveles: JSON.stringify(niveles) });
         setSavedOk(true);
         setTimeout(() => setSavedOk(false), 3000);
       }
@@ -457,7 +560,7 @@ function ConfiguracionPageContent() {
           className="neumorphic rounded-2xl p-5 animate-rise-in"
         >
           {activeTab === "general" && (
-            <TabGeneral config={config} onChange={handleChange} />
+            <TabGeneral config={config} onChange={handleChange} onImport={() => void handleImport()} importing={importing} importMsg={importMsg} />
           )}
           {activeTab === "puntos" && (
             <TabPuntos config={config} onChange={handleChange} niveles={niveles} setNiveles={setNiveles} />
@@ -474,7 +577,7 @@ function ConfiguracionPageContent() {
 /** Con acceso de solo lectura la pantalla se ve completa, pero sus campos y botones quedan deshabilitados. */
 export default function ConfiguracionPage() {
   return (
-    <EditableArea section="configuracion">
+    <EditableArea section="configuracion.general">
       <ConfiguracionPageContent />
     </EditableArea>
   );

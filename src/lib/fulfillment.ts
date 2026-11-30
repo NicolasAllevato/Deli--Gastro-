@@ -6,8 +6,20 @@ export const FULFILLMENTS = ["delivery", "pickup"] as const;
 export type Fulfillment = (typeof FULFILLMENTS)[number];
 export const DEFAULT_FULFILLMENT: Fulfillment = "delivery";
 
-/** Dirección del local, donde el cliente retira. */
-export const LOCAL_ADDRESS = "Paraguay 4402";
+/** Dirección del local por defecto, donde el cliente retira (se edita en `global_config.local_direccion`). */
+export const DEFAULT_LOCAL_ADDRESS = "Paraguay 4402";
+/** Clave de `global_config` con la dirección del local. */
+export const LOCAL_ADDRESS_KEY = "local_direccion";
+/** Largo máximo de los textos de «Datos del local». */
+export const LOCAL_TEXT_MAX = 120;
+
+/** Dirección del local desde `global_config` (mapa clave → valor): recortada; si falta o está vacía, la de por defecto. */
+export function localAddressFrom(config: Record<string, unknown> | null | undefined): string {
+  const raw = config?.[LOCAL_ADDRESS_KEY];
+  const text = typeof raw === "string" ? raw.trim().slice(0, LOCAL_TEXT_MAX) : "";
+  return text || DEFAULT_LOCAL_ADDRESS;
+}
+
 /** Etiqueta que ve el admin (tablero, detalle). */
 export const PICKUP_LABEL = "Retiro en el local";
 
@@ -28,15 +40,15 @@ export interface TrackingStepCopy {
 }
 
 /** Seguimiento de un retiro: «En Camino» es «Listo para retirar» y no menciona repartidor. */
-export function pickupStepCopy(status: string, base: TrackingStepCopy): TrackingStepCopy {
-  if (status === "En Camino") return { label: "Listo para retirar", hint: `Listo para retirar en ${LOCAL_ADDRESS}` };
+export function pickupStepCopy(status: string, base: TrackingStepCopy, localAddress: string = DEFAULT_LOCAL_ADDRESS): TrackingStepCopy {
+  if (status === "En Camino") return { label: "Listo para retirar", hint: `Listo para retirar en ${localAddress}` };
   if (status === "Finalizados") return { label: "Retirado", hint: base.hint };
   return base;
 }
 
 /** Subtítulo del seguimiento de un retiro (null = usar el de envío). */
-export function pickupSubtitle(status: string, remainingMinutes: number): string | null {
-  if (status === "En Camino") return `Listo para retirar en ${LOCAL_ADDRESS}`;
+export function pickupSubtitle(status: string, remainingMinutes: number, localAddress: string = DEFAULT_LOCAL_ADDRESS): string | null {
+  if (status === "En Camino") return `Listo para retirar en ${localAddress}`;
   if (status === "Finalizados") return "Retirado";
   if (status === "Recibidos" || status === "En Preparación") return `Estará listo en unos ${remainingMinutes} min`;
   return null;

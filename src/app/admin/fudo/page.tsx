@@ -179,11 +179,14 @@ function FudoMapPageContent() {
     try {
       const res = await fetch("/api/admin/fudo-sync", { method: "POST", cache: "no-store" });
       const json = (await res.json().catch(() => ({}))) as {
-        error?: string; productsCreated?: number; productsUpdated?: number; productsDeactivated?: number;
+        error?: string; productsCreated?: number; productsUpdated?: number; productsDeactivated?: number; deactivationBlocked?: number;
       };
       if (!res.ok) throw new Error(json.error ?? "No se pudo sincronizar el catálogo.");
       setSyncMessage(
-        `Catálogo sincronizado: ${json.productsCreated ?? 0} nuevos, ${json.productsUpdated ?? 0} actualizados, ${json.productsDeactivated ?? 0} desactivados.`,
+        `Catálogo sincronizado: ${json.productsCreated ?? 0} nuevos, ${json.productsUpdated ?? 0} actualizados, ${json.productsDeactivated ?? 0} desactivados.` +
+          ((json.deactivationBlocked ?? 0) > 0
+            ? ` Atención: Fudo devolvió un listado sospechosamente corto y se frenaron ${json.deactivationBlocked} bajas; no se desactivó nada. Revisá el catálogo en Fudo.`
+            : ""),
       );
       await fetchState();
     } catch (e: unknown) {
@@ -518,7 +521,7 @@ function FudoMapPageContent() {
 /** Con acceso de solo lectura la pantalla se ve completa, pero sus campos y botones quedan deshabilitados. */
 export default function FudoMapPage() {
   return (
-    <EditableArea section="configuracion">
+    <EditableArea section="configuracion.fudo">
       <FudoMapPageContent />
     </EditableArea>
   );

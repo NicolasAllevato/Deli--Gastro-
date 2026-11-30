@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/Switch";
 import type { AgentSettings } from "@/lib/agent/settings";
 import type { BotOrdersSettings } from "@/lib/agent/bot-config";
 import { BotPedidos } from "./BotPedidos";
+import { OpenDaysField } from "./OpenDaysField";
 
 type Mode = "openai" | "demo" | "none";
 
@@ -91,6 +92,7 @@ function AgentePageContent() {
         negocio_nombre: form.businessName,
         horario_apertura: form.hours.open,
         horario_cierre: form.hours.close,
+        dias_abierto: form.hours.days,
       }));
       apply(await request<State>("/api/agent/config"));
     }, "Configuración guardada.");
@@ -164,6 +166,7 @@ function AgentePageContent() {
           <Field label="Abre" type="time" value={form.hours.open} onChange={(e) => setForm({ ...form, hours: { ...form.hours, open: e.target.value } })} />
           <Field label="Cierra" type="time" value={form.hours.close} onChange={(e) => setForm({ ...form, hours: { ...form.hours, close: e.target.value } })} />
         </div>
+        <OpenDaysField value={form.hours.days} onChange={(days) => setForm({ ...form, hours: { ...form.hours, days } })} />
         <Field label="Tono" value={form.tone} maxLength={200} onChange={(e) => setForm({ ...form, tone: e.target.value })} hint="Ej. cálido, cercano y breve" />
         <Field
           as="textarea"
@@ -245,7 +248,7 @@ function AgentePageContent() {
 /** Con acceso de solo lectura la pantalla se ve completa, pero sus campos y botones quedan deshabilitados. */
 export default function AgentePage() {
   return (
-    <EditableArea section="comunicacion">
+    <EditableArea section="comunicacion.agente">
       <AgentePageContent />
     </EditableArea>
   );

@@ -1,0 +1,134 @@
+"use client";
+
+import { RotateCcw } from "lucide-react";
+import { Switch } from "@/components/ui/Switch";
+import { formatMoney } from "@/lib/orders";
+import { DIAS_SEMANA } from "@/lib/promos";
+import { MAX_PROMO_DESCRIPTION, heuristicDefaults, type PromoSchedule, type PromoScheduleEntry } from "@/lib/promos-schedule";
+
+export interface FudoPromo { id: string; name: string; price: number }
+
+interface Props {
+  promos: readonly FudoPromo[];
+  schedule: PromoSchedule;
+  onChange: (next: PromoSchedule) => void;
+}
+
+const inputClass = "rounded-2xl px-3 py-2 text-sm text-gray-800 bg-white border border-gray-300";
+
+/**
+ * Promos que vienen de Fudo (categoría «Promos»): nombre y precio de solo lectura, y su programación. Sin programación
+ * guardada rige la heurística por nombre; al tocar cualquier campo se parte de lo que ella sugiere.
+ */
+export function FudoPromosSection({ promos, schedule, onChange }: Props) {
+  const patch = (promo: FudoPromo, change: Partial<PromoScheduleEntry>) => {
+    const base = schedule[promo.id] ?? heuristicDefaults(promo.name);
+    onChange({ ...schedule, [promo.id]: { ...base, ...change } });
+  };
+  const reset = (id: string) => {
+    const { [id]: _removed, ...rest } = schedule;
+    void _removed;
+    onChange(rest);
+  };
+
+  return (
+    <section aria-labelledby="fudo-promos-title" className="flex flex-col gap-3">
+      <div>
+        <h2 id="fudo-promos-title" className="font-headline text-xl font-black text-gray-800">Promos de Fudo</h2>
+        <p className="text-sm text-gray-500 mt-1 max-w-2xl">
+          Nombre, precio y si está activa vienen de Fudo y no se editan acá. Programá cuándo y dónde se muestra cada una:
+          sin programación guardada se usa el nombre (días, almuerzo o cena).
+        </p>
+      </div>
+
+      {promos.length === 0 && (
+        <p className="neumorphic-inset rounded-2xl p-6 text-sm text-gray-500 text-center">No hay productos activos en la categoría Promos.</p>
+      )}
+
+      <ul className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {promos.map((promo) => {
+          const saved = schedule[promo.id];
+          const entry = saved ?? heuristicDefaults(promo.name);
+          return (
+            <li key={promo.id} className="neumorphic rounded-2xl p-5 flex flex-col gap-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-headline font-black text-gray-800 leading-tight">{promo.name}</p>
+                  <p className="text-sm font-bold text-brand-orange mt-0.5">{formatMoney(promo.price)}</p>
+                </div>
+                <span className={`${saved ? "badge-blue" : "badge-yellow"} text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0`}>
+                  {saved ? "Programación guardada" : "Automático: según el nombre"}
+                </span>
+              </div>
+
+              <Switch checked={entry.activa} onChange={(activa) => patch(promo, { activa })} label="Activa" />
+
+              <fieldset>
+                <legend className="text-xs font-bold text-gray-600 uppercase tracking-widest">Días</legend>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {DIAS_SEMANA.map((label, day) => (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={entry.dias.includes(day)}
+                      onClick={() => patch(promo, { dias: entry.dias.includes(day) ? entry.dias.filter((d) => d !== day) : [...entry.dias, day].sort() })}
+                      className="rounded-full px-3 py-1.5 text-xs font-bold neumorphic text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11px] text-gray-500">{entry.dias.length === 0 ? "Sin días marcados: todos los días." : "Solo los días marcados."}</p>
+              </fieldset>
+
+              <div className="flex flex-wrap gap-3">
+                <label className="text-xs font-bold text-gray-600 uppercase tracking-widest">
+                  Desde
+                  <input type="time" className={`${inputClass} mt-2 block normal-case tracking-normal font-normal`} value={entry.desde ?? ""} onChange={(e) => patch(promo, { desde: e.target.value || null })} />
+                </label>
+                <label className="text-xs font-bold text-gray-600 uppercase tracking-widest">
+                  Hasta
+                  <input type="time" className={`${inputClass} mt-2 block normal-case tracking-normal font-normal`} value={entry.hasta ?? ""} onChange={(e) => patch(promo, { hasta: e.target.value || null })} />
+                </label>
+                <p className="text-[11px] text-gray-500 self-end max-w-[220px]">Hora de Buenos Aires. Vacío = sin límite; «hasta» menor que «desde» cruza la medianoche.</p>
+              </div>
+
+              <fieldset className="flex flex-wrap gap-4">
+                <legend className="sr-only">Dónde se muestra</legend>
+                <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+                  <input type="checkbox" checked={entry.portal} onChange={(e) => patch(promo, { portal: e.target.checked })} />
+                  Portal del cliente
+                </label>
+                <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+                  <input type="checkbox" checked={entry.bot} onChange={(e) => patch(promo, { bot: e.target.checked })} />
+                  Agente de WhatsApp
+                </label>
+              </fieldset>
+
+              <label className="text-xs font-bold text-gray-600 uppercase tracking-widest">
+                Texto (opcional)
+                <textarea
+                  className={`${inputClass} w-full mt-2 normal-case tracking-normal font-normal`}
+                  rows={2}
+                  maxLength={MAX_PROMO_DESCRIPTION}
+                  value={entry.descripcion ?? ""}
+                  placeholder="Si lo dejás vacío se usa la descripción del producto en Fudo"
+                  onChange={(e) => patch(promo, { descripcion: e.target.value })}
+                />
+              </label>
+
+              <button
+                type="button"
+                disabled={!saved}
+                onClick={() => reset(promo.id)}
+                className="self-start neumorphic neumorphic-hover rounded-full px-4 py-2 text-xs font-bold text-gray-700 inline-flex items-center gap-2 disabled:opacity-50"
+              >
+                <RotateCcw size={14} aria-hidden /> Volver a automático
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

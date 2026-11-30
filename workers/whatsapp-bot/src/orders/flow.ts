@@ -3,8 +3,10 @@
  * Lo que ve el cliente (resumen, link de pago, errores) sale de estas plantillas y de los datos del servidor,
  * nunca de texto libre del modelo. Las compuertas viven acá, no en el prompt.
  */
+import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
+import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { trustedPaymentUrl } from "../guardrails.ts";
-import type { BotConversation, BotRepo } from "../repo/types.ts";
+import type { BotConversation, BotRepo, MenuItem } from "../repo/types.ts";
 import type { OrderFailure, OrderResponse, OrdersClient } from "./client.ts";
 import { checkQuoteAgainstText } from "./quote-check.ts";
 
@@ -293,7 +295,7 @@ export function optionQuestion(error: string): string {
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
 /** Plantilla fija del resumen desde los datos del servidor; null si la respuesta no tiene la forma esperada. */
-export function renderQuoteSummary(data: Record<string, unknown>, typedAddress?: string, pickupMinutes?: number | null): string | null {
+export function renderQuoteSummary(data: Record<string, unknown>, typedAddress?: string, pickupMinutes?: number | null, localAddress: string = DEFAULT_LOCAL_ADDRESS): string | null {
   const { lines, subtotal, delivery_fee: fee, total, resolved_address: address, points, credit_applied: credit, free_zone_available: freeZone } = data;
   const pickup = data.fulfillment === "pickup";
   if (!Array.isArray(lines) || lines.length === 0 || !isNum(subtotal) || !isNum(fee) || !isNum(total) || (!pickup && typeof address !== "string")) return null;
@@ -319,7 +321,7 @@ export function renderQuoteSummary(data: Record<string, unknown>, typedAddress?:
       `*Total: ${money(total)}*`,
       ...pointsLine(points),
       "",
-      PICKUP_LINE,
+      pickupLine(localAddress),
       ...(pickupMinutes ? [`Demora estimada: unos ${pickupMinutes} minutos.`] : []),
       ...noteLine(data.notes),
       "",
@@ -413,12 +415,15 @@ export const coversAll = (summary: string | null): boolean => summary !== null &
 
 export type BotPaymentMethod = "Efectivo" | "Mercado Pago";
 
-/** Dirección del local (se retira acá). */
-export const LOCAL_ADDRESS = "Paraguay 4402";
+/** Dirección del local por defecto (la real sale de `local_direccion`, ver `BotSettings.localAddress`). */
+export const LOCAL_ADDRESS = DEFAULT_LOCAL_ADDRESS;
+/** Inicio de la línea del resumen de un retiro; no depende de la dirección, así el resumen se reconoce aunque ésta cambie. */
+export const PICKUP_LINE_PREFIX = "Para retirar en el local (";
 /** Línea del resumen de un retiro: la reemplaza a «Envío» y «Dirección». También marca el resumen como de retiro. */
-export const PICKUP_LINE = `Para retirar en el local (${LOCAL_ADDRESS})`;
+export const pickupLine = (localAddress: string = DEFAULT_LOCAL_ADDRESS): string => `${PICKUP_LINE_PREFIX}${oneLine(localAddress, 120)})`;
+export const PICKUP_LINE = pickupLine();
 /** El resumen (o el mensaje) es el de un pedido para retirar. */
-export const isPickupSummary = (text: string | null): boolean => text !== null && text.startsWith(QUOTE_MARKER) && text.includes(PICKUP_LINE);
+export const isPickupSummary = (text: string | null): boolean => text !== null && text.startsWith(QUOTE_MARKER) && text.includes(PICKUP_LINE_PREFIX);
 
 /** Palabras permitidas al elegir la forma de pago ("sí, en efectivo porfa", "con mp"). Cualquier otra = no es una elección limpia. */
 const PAYMENT_WORDS: ReadonlySet<string> = new Set([
@@ -489,11 +494,11 @@ export function pendingReminder(pending: string): string | null {
 /** Inicio de la confirmación de un pedido en efectivo (también marca de "ya no hay nada que confirmar"). */
 export const CASH_MARKER = "¡Listo! Tu pedido quedó confirmado";
 
-export function renderCashConfirmation(orderCode: string, total: number | null, minutes: number | null, pickup = false): string {
+export function renderCashConfirmation(orderCode: string, total: number | null, minutes: number | null, pickup = false, localAddress: string = DEFAULT_LOCAL_ADDRESS): string {
   const when = pickup ? "al retirar" : "al recibir";
   const amount = total === 0 ? " Quedó pagado con tu saldo a favor." : total !== null ? ` Total: ${money(total)}, en efectivo ${when}.` : ` Pagás en efectivo ${when}.`;
   const eta = minutes ? `\nDemora estimada: unos ${minutes} minutos.` : "";
-  if (pickup) return `${CASH_MARKER} ✅ Número de pedido: ${oneLine(orderCode, 20)}.${amount}${eta}\nTe avisamos por acá cuando esté listo. Te esperamos en ${LOCAL_ADDRESS} 🙌`;
+  if (pickup) return `${CASH_MARKER} ✅ Número de pedido: ${oneLine(orderCode, 20)}.${amount}${eta}\nTe avisamos por acá cuando esté listo. Te esperamos en ${oneLine(localAddress, 120)} 🙌`;
   return `${CASH_MARKER} ✅ Número de pedido: ${oneLine(orderCode, 20)}.${amount}${eta}\nTe avisamos por acá cuando salga 🛵`;
 }
 
@@ -501,6 +506,10 @@ export function renderPaymentMessage(paymentUrl: string, total: number | null): 
   const amount = total !== null ? ` por ${money(total)}` : "";
   return `¡Listo! Para confirmar tu pedido${amount} pagá con Mercado Pago acá: ${paymentUrl}\nTu pedido se confirma cuando se acredite el pago. El link vence en 30 minutos.`;
 }
+
+/** Pregunta si retira en el local o lo mandan (con la dirección del local). */
+export const askFulfillmentAt = (localAddress: string): string =>
+  `¿Lo retirás en el local (${oneLine(localAddress, 120)}) o te lo mandamos? Si es envío, pasame la dirección completa: calle y altura y, si es departamento, piso y depto.`;
 
 export const ORDER_REPLIES = {
   cancelled: "Listo, cancelamos tu pedido.",
@@ -518,7 +527,7 @@ export const ORDER_REPLIES = {
   startOver: "Decime qué querés pedir y la dirección de entrega, y te armo el resumen.",
   requote: "Ese resumen ya no está vigente. Decime de nuevo qué querés pedir y la dirección, y te armo uno nuevo.",
   invalidQuote: "No pude armar el resumen con esos datos. Decime qué productos querés y a qué dirección te lo mandamos.",
-  askFulfillment: `¿Lo retirás en el local (${LOCAL_ADDRESS}) o te lo mandamos? Si es envío, pasame la dirección completa: calle y altura y, si es departamento, piso y depto.`,
+  askFulfillment: askFulfillmentAt(DEFAULT_LOCAL_ADDRESS),
   askStreetNumber: "Para armar el pedido necesito la dirección completa: calle y altura (el número) y, si es departamento, piso y depto. ¿Me la pasás?",
   mpOnly: "Por WhatsApp se puede pagar en efectivo (al recibir) o con Mercado Pago.",
 } as const;
@@ -533,7 +542,7 @@ const REASON_CODES = new Set(["rejected", "http_409"]);
 
 export interface ErrorContext {
   appUrl: string;
-  hours?: { open: string; close: string };
+  hours?: { open: string; close: string; days?: readonly number[] };
   op?: "quote" | "confirm" | "cancel" | "status";
 }
 
@@ -554,7 +563,7 @@ export function errorReply(failure: OrderFailure, ctx: ErrorContext | string): s
   if (code === "human_takeover") return ORDER_REPLIES.humanHas;
   if (code === "payment_not_supported") return ORDER_REPLIES.mpOnly;
   if (code === "closed") {
-    return hours ? `Ahora estamos cerrados. Atendemos de ${hours.open} a ${hours.close}.` : "Ahora estamos cerrados.";
+    return hours ? `Ahora estamos cerrados. Atendemos ${describeScheduleInline(hours)}.` : "Ahora estamos cerrados.";
   }
   if (code === "product_unavailable") return ORDER_REPLIES.productNotFound;
   if (code === "out_of_zone") return why || "Por ahora no llegamos a esa dirección.";
@@ -596,11 +605,15 @@ export interface OrderTurn {
   /** El último mensaje de sistema fue el link de pago: ya no hay nada que confirmar. */
   recentPayment?: boolean;
   appUrl: string;
-  hours: { open: string; close: string };
+  hours: { open: string; close: string; days?: readonly number[] };
   /** Demora estimada (minutos) para la confirmación de un pedido en efectivo. */
   estimatedMinutes?: number;
+  /** Dirección del local (`BotSettings.localAddress`); si falta, la de por defecto. */
+  localAddress?: string;
   state: OrderTurnState;
 }
+
+export const localAddressOf = (t: Pick<OrderTurn, "localAddress">): string => t.localAddress ?? DEFAULT_LOCAL_ADDRESS;
 
 export const newOrderState = (): OrderTurnState => ({ quoted: false, fixedReply: null });
 
@@ -745,14 +758,94 @@ export function resolvePickup(t: OrderTurn, parsed: QuoteArgs): boolean {
   return !parsed.address && isPickupSummary(t.lastBotMessage);
 }
 
-export async function runQuote(t: OrderTurn, args: unknown): Promise<unknown> {
+/** Ids que no son de la carta (el modelo inventa slugs como «empanada_carne»): se nombran para que los busque. */
+export function inventedProductIds(args: unknown): string[] {
+  const items = (args as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return [];
+  return items
+    .map((item) => (item as { product_id?: unknown } | null)?.product_id)
+    .filter((id): id is string => typeof id === "string" && !UUID.test(id));
+}
+
+const STOPWORDS = new Set(["de", "del", "y", "con", "la", "el", "los", "las", "pizza", "un", "una"]);
+
+/**
+ * Productos de la carta cuyo nombre contiene todas las palabras del id inventado («empanada_de_carne» → «Empanada de carne»).
+ * Se compara por raíz (5 letras) para tolerar plurales y «morron»/«morrones». Hasta 3 candidatos.
+ */
+export function suggestProducts(slug: string, menu: readonly MenuItem[]): { id: string; name: string }[] {
+  const stems = foldText(slug).split(/[^a-z0-9]+/).filter((w) => w.length >= 2 && !STOPWORDS.has(w)).map((w) => w.slice(0, 5));
+  if (stems.length === 0) return [];
+  return menu
+    .filter((p) => {
+      const words = foldText(p.name).split(/[^a-z0-9]+/);
+      return stems.every((s) => words.some((w) => w.startsWith(s)));
+    })
+    .slice(0, 3)
+    .map((p) => ({ id: p.id, name: p.name }));
+}
+
+/**
+ * Reemplaza cada id inventado por el único producto de la carta que coincide con sus palabras. Si alguno no tiene
+ * exactamente una coincidencia, devuelve null (se le pide al modelo que elija). El cliente igual ve el resumen antes de confirmar.
+ */
+/**
+ * Entre varios candidatos, el único cuyas palabras de más (las que no están en el id inventado, ej. «grande», «porción»)
+ * aparecen todas en lo que escribió el cliente. Sin un único ganador, null.
+ */
+export function pickByText(slug: string, candidates: readonly { id: string; name: string }[], text: string): { id: string; name: string } | null {
+  if (candidates.length === 1) return candidates[0]!;
+  const slugStems = foldText(slug).split(/[^a-z0-9]+/).map((w) => w.slice(0, 5));
+  const said = foldText(text).split(/[^a-z0-9]+/).filter(Boolean);
+  const fits = candidates.filter((c) =>
+    foldText(c.name).split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4 && !STOPWORDS.has(w) && !slugStems.some((s) => w.startsWith(s)))
+      .every((w) => said.some((s) => s.startsWith(w.slice(0, 5)))));
+  return fits.length === 1 ? fits[0]! : null;
+}
+
+export function resolveInventedIds(args: unknown, menu: readonly MenuItem[], text = ""): unknown | null {
+  const items = (args as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return null;
+  const resolved: unknown[] = [];
+  for (const item of items) {
+    const id = (item as { product_id?: unknown } | null)?.product_id;
+    if (typeof id !== "string" || UUID.test(id)) {
+      resolved.push(item);
+      continue;
+    }
+    const match = pickByText(id, suggestProducts(id, menu), text);
+    if (!match) return null;
+    resolved.push({ ...(item as object), product_id: match.id });
+  }
+  return { ...(args as object), items: resolved };
+}
+
+export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown> {
+  let args = rawArgs;
+  const invented = inventedProductIds(args);
+  if (invented.length > 0) {
+    const menu = await t.repo.menu().catch(() => [] as MenuItem[]);
+    const fixed = resolveInventedIds(args, menu, t.inboundText);
+    if (fixed) args = fixed;
+  }
+  const stillInvented = inventedProductIds(args);
+  if (stillInvented.length > 0) {
+    const menu = await t.repo.menu().catch(() => [] as MenuItem[]);
+    const suggestions = stillInvented.slice(0, 10).map((slug) => ({ product_id_invalido: slug, usar_alguno_de: suggestProducts(slug, menu) }));
+    return {
+      ok: false,
+      error: "Algunos product_id no existen. Usá el «id» exacto de la carta (formato 00000000-0000-4000-8000-…): en «sugerencias» está el id real de cada producto que nombraste; elegí el que corresponde a lo que pidió el cliente y volvé a llamar a quote_order con todos los productos. Si no hay sugerencia, buscalo con get_categoria. No le menciones esto al cliente.",
+      sugerencias: suggestions,
+    };
+  }
   const parsed = parseQuoteArgs(args);
   if (!parsed) return { ok: false, error: "Argumentos inválidos: usá product_id (de get_menu), qty (entero entre 1 y 500 por línea; es un detalle interno: NUNCA se lo menciones al cliente), options opcional (hasta 30 de {option_id entero de grupos_de_opciones, qty entero 1 a 100}), fulfillment (\"delivery\" o \"pickup\" si retira en el local), address (obligatoria solo en envío) y como mucho 30 líneas. No envíes precios ni totales. Corregí y volvé a llamar; no inventes un motivo para el cliente." };
   const pickup = resolvePickup(t, parsed);
   if (!pickup) {
     // Sin dirección ni modalidad: se pregunta si retira o se lo mandan.
     if (!parsed.address) {
-      t.state.fixedReply = parsed.fulfillment === "delivery" ? ORDER_REPLIES.askStreetNumber : ORDER_REPLIES.askFulfillment;
+      t.state.fixedReply = parsed.fulfillment === "delivery" ? ORDER_REPLIES.askStreetNumber : askFulfillmentAt(localAddressOf(t));
       return SENT;
     }
     // Sin altura no hay repartidor que llegue: se pide el número antes de cotizar (el resumen sale con calle y altura).
@@ -770,7 +863,7 @@ export async function runQuote(t: OrderTurn, args: unknown): Promise<unknown> {
     : { ...common(t), items, address, ...(notes ? { notes } : {}) };
   const response = await t.client.quote(body);
   if (!response.ok) return fail(t, response, "quote");
-  const summary = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null);
+  const summary = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null, localAddressOf(t));
   t.state.fixedReply = summary ?? ORDER_REPLIES.invalidQuote;
   const total = response.data.total;
   return summary
@@ -822,7 +915,7 @@ async function handleConfirm(t: OrderTurn, response: OrderResponse): Promise<unk
   if (typeof response.data.order_code === "string") {
     const total = response.data.total;
     const pickup = response.data.fulfillment === "pickup" || isPickupSummary(t.lastBotMessage);
-    t.state.fixedReply = renderCashConfirmation(response.data.order_code, isNum(total) ? total : null, t.estimatedMinutes ?? null, pickup);
+    t.state.fixedReply = renderCashConfirmation(response.data.order_code, isNum(total) ? total : null, t.estimatedMinutes ?? null, pickup, localAddressOf(t));
     return { ok: true, note: "La confirmación del pedido ya se le envía al cliente. No la repitas." };
   }
   const { awaiting_payment: awaiting, payment_url: raw, total } = response.data;

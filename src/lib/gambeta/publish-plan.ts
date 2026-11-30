@@ -2,7 +2,11 @@
  * Planificador de la publicación al sitio web. Función pura: compara la app (manda) con el sitio y devuelve las
  * operaciones necesarias, cada una con su descripción legible en español. No toca red ni base.
  */
+import { MAX_DEACTIVATION_RATIO } from "../shared/deactivation-guard.ts";
+import { formatPesos, identityOutcome, isNewId, resolveEdit, type EditPrice, type EditProduct, type EditVariant } from "./products-model.ts";
 import type { SiteCategory, SiteProduct, SitePromotion } from "./schemas.ts";
+
+export { formatPesos, MAX_DEACTIVATION_RATIO };
 
 export interface PlanAppProduct {
   id: string;
@@ -10,7 +14,12 @@ export interface PlanAppProduct {
   priceCents: number;
   imageUrl: string;
   isActive: boolean;
+  /** Interruptor «Mostrar en el sitio web» (products.show_in_site). Ausente = se muestra. */
+  showInSite?: boolean;
 }
+
+/** Lo que el sitio debe mostrar: activo en la app (Fudo) Y con el interruptor del sitio prendido. */
+const sellsOnSite = (p: PlanAppProduct): boolean => p.isActive && p.showInSite !== false;
 
 export interface PlanLink {
   appProductId: string;
@@ -24,7 +33,8 @@ export interface PricePayload {
   id?: string;
   variant_id: string | null;
   channel: string;
-  amount: number;
+  /** null = precio del sitio sin monto: la app no lo toca. */
+  amount: number | null;
   active: boolean;
 }
 
@@ -47,11 +57,44 @@ export interface PublishOp {
   /** Descripciones legibles, una por cambio. */
   changes: string[];
   deactivates: boolean;
+  /** Presente si el producto tiene copia editable en la app (edición de nombre, variantes y precios). */
+  edit?: OpEdit;
+}
+
+export interface OpEdit {
+  /** Ids `new:x` que el sitio va a reemplazar por los reales al guardar. */
+  newVariantIds: string[];
+  newPriceIds: string[];
+  /** Altas y cambios de la edición (sin los precios que manda la app). */
+  lines: string[];
+  /** Bajas pedidas (aplicadas o no). */
+  removals: string[];
+  removalsApplied: boolean;
+  /** Quedan bajas sin confirmar: la fila no se da por al día. */
+  blocked: boolean;
+}
+
+export interface PendingRemoval {
+  siteId: string;
+  name: string;
+  items: string[];
+}
+
+/** Una baja que el tope de desactivaciones frenó; un admin puede aplicarla a mano. */
+export interface BlockedDeactivation {
+  kind: "product" | "promotion";
+  siteId: string;
+  name: string;
+  appProductIds: string[];
 }
 
 export interface PublishPlan {
   ops: PublishOp[];
   warnings: string[];
+  /** Bajas frenadas por el tope compartido (vacío si no se frenó nada). */
+  blocked: BlockedDeactivation[];
+  /** Bajas de variantes/precios pedidas en la app que esperan confirmación explícita. */
+  pendingRemovals: PendingRemoval[];
 }
 
 export interface PlanInput {
@@ -61,12 +104,15 @@ export interface PlanInput {
   promotions: readonly SitePromotion[];
   /** Si viene, solo quedan las operaciones que tocan alguno de estos productos de la app. */
   onlyAppProductIds?: readonly string[];
+  /** Copias editables de productos del sitio (vacío o sin definir = no se edita nada). */
+  edits?: readonly EditProduct[];
+  /** Productos del sitio (por id) cuyas bajas de variantes/precios están confirmadas. Sin confirmar, nunca se elimina. */
+  confirmDeletes?: readonly string[];
+  /** Si viene, solo quedan las operaciones sobre estos productos del sitio. */
+  onlySiteIds?: readonly string[];
+  /** Un admin confirmó aplicar las bajas que el tope frenaba. Salta el tope solo en esa corrida. */
+  allowMassDeactivation?: boolean;
 }
-
-/** Tope de desactivaciones por corrida, como fracción de los productos activos del sitio. */
-export const MAX_DEACTIVATION_RATIO = 0.3;
-
-export const formatPesos = (n: number): string => `$${Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
 
 const isOn = (flag: boolean | number | null | undefined): boolean => flag !== false && flag !== 0;
 
@@ -82,18 +128,31 @@ const channelName = (c: string): string => CHANNEL_NAME[c] ?? c;
 
 const isWhole = (label: string): boolean => /^(entera|grande)$/i.test(label.trim());
 
-function planPrices(
-  site: SiteProduct,
-  visibility: string,
-  wanted: ReadonlyArray<{ variantId: string | null; amount: number }>,
-): { prices: PricePayload[]; changes: string[] } | null {
-  const prices: PricePayload[] = site.prices.map((p) => ({
+interface PriceBase {
+  name: string;
+  variants: ReadonlyArray<{ id: string; label: string }>;
+  prices: ReadonlyArray<PricePayload>;
+}
+
+const sitePayloads = (site: SiteProduct): PricePayload[] =>
+  site.prices.map((p) => ({
     ...(p.id ? { id: p.id } : {}),
     variant_id: p.variant_id ?? null,
     channel: p.channel,
-    amount: p.amount ?? 0,
+    amount: p.amount ?? null,
     active: isOn(p.active),
   }));
+
+const editPayloads = (prices: readonly EditPrice[]): PricePayload[] =>
+  prices.map((p) => ({ id: p.id, variant_id: p.variantId, channel: p.channel, amount: p.amount, active: p.active }));
+
+/** Aplica sobre `base` (el producto del sitio, o ya con la edición de la app) los precios que manda la app (Fudo). */
+function applyWanted(
+  site: PriceBase,
+  visibility: string,
+  wanted: ReadonlyArray<{ variantId: string | null; amount: number }>,
+): { prices: PricePayload[]; changes: string[] } {
+  const prices: PricePayload[] = site.prices.map((p) => ({ ...p }));
   const changes: string[] = [];
   for (const w of wanted) {
     const label = w.variantId ? (site.variants.find((v) => v.id === w.variantId)?.label ?? null) : null;
@@ -102,6 +161,8 @@ function planPrices(
     const olds = new Set<number>();
     let touched = false;
     for (const p of mine) {
+      // Precio sin monto en el sitio: no se reescribe ni se activa.
+      if (p.amount === null) continue;
       if (p.amount !== w.amount) {
         olds.add(p.amount);
         p.amount = w.amount;
@@ -115,7 +176,35 @@ function planPrices(
       changes.push(`${title}: precio nuevo ${formatPesos(w.amount)} (${channels.map(channelName).join(" y ")})`);
     }
   }
-  return changes.length > 0 ? { prices, changes } : null;
+  return { prices, changes };
+}
+
+/**
+ * Precios del sitio que la app no maneja: sin monto (null) o de variantes sin vínculo, en productos que sí están
+ * vinculados. Solo informativo (vista previa); no bloquea la publicación.
+ */
+export function unownedPriceWarnings(input: Pick<PlanInput, "catalog" | "links">): string[] {
+  const linked = new Map<string, Set<string | null>>();
+  for (const l of input.links) {
+    if (l.kind !== "product") continue;
+    linked.set(l.siteId, (linked.get(l.siteId) ?? new Set()).add(l.siteVariantId));
+  }
+  const out: string[] = [];
+  for (const c of input.catalog) {
+    for (const p of c.products) {
+      const owned = linked.get(p.id);
+      if (!owned) continue;
+      const labels = new Map(p.variants.map((v) => [v.id, v.label]));
+      const nullPrices = p.prices.filter((x) => x.amount === null || x.amount === undefined);
+      for (const x of nullPrices) {
+        const v = x.variant_id ? labels.get(x.variant_id) : null;
+        out.push(`Sitio: ${p.name}${v ? ` · ${v}` : ""} (${channelName(x.channel)}) tiene el precio sin monto; la app no lo toca.`);
+      }
+      const free = p.variants.filter((v) => !owned.has(v.id));
+      for (const v of free) out.push(`Sitio: ${p.name} · ${v.label} no está vinculada a ningún producto de la app; su precio queda sin dueño.`);
+    }
+  }
+  return out;
 }
 
 /** El vínculo preferido para la foto: variante «Entera» si hay, si no el primero con foto. */
@@ -156,49 +245,116 @@ function groupBySite(links: readonly PlanLink[], kind: PlanLink["kind"]): Map<st
   return out;
 }
 
-function planProducts(input: PlanInput, apps: ReadonlyMap<string, PlanAppProduct>): PublishOp[] {
-  const ops: PublishOp[] = [];
-  const bySite = new Map<string, { product: SiteProduct; visibility: string }>();
-  for (const c of input.catalog) for (const p of c.products) bySite.set(p.id, { product: p, visibility: c.channel_visibility });
+const samePrices = (a: readonly PricePayload[], b: readonly PricePayload[]): boolean => {
+  const norm = (list: readonly PricePayload[]): string =>
+    JSON.stringify([...list].map((p) => [p.id ?? "", p.variant_id, p.channel, p.amount, p.active]).sort());
+  return norm(a) === norm(b);
+};
 
-  for (const [siteId, links] of groupBySite(input.links, "product")) {
+/**
+ * Productos del sitio: UNA sola construcción del PUT por producto, que combina las dos fuentes.
+ *  - La app (Fudo) manda el precio de las variantes vinculadas, el estado activo y la foto.
+ *  - El editor (copia local en `edits`) maneja nombre, descripción, variantes y los precios no vinculados.
+ * Si cambian variantes o precios se manda la lista COMPLETA (el sitio reemplaza). Ver products-model.ts.
+ */
+function planProducts(input: PlanInput, apps: ReadonlyMap<string, PlanAppProduct>): { ops: PublishOp[]; pending: PendingRemoval[]; warnings: string[] } {
+  const ops: PublishOp[] = [];
+  const pending: PendingRemoval[] = [];
+  const warnings: string[] = [];
+  const bySite = new Map<string, { product: SiteProduct; visibility: string; categoryId: string }>();
+  for (const c of input.catalog) for (const p of c.products) bySite.set(p.id, { product: p, visibility: c.channel_visibility, categoryId: c.id });
+  const linksBySite = groupBySite(input.links, "product");
+  const edits = new Map((input.edits ?? []).map((e) => [e.siteId, e]));
+  const confirm = new Set(input.confirmDeletes ?? []);
+
+  for (const siteId of new Set([...linksBySite.keys(), ...edits.keys()])) {
     const found = bySite.get(siteId);
     if (!found) continue; // el producto ya no existe en el sitio
     const { product, visibility } = found;
-    const linked = links.filter((l) => apps.has(l.appProductId));
-    if (linked.length === 0) continue;
+    const linked = (linksBySite.get(siteId) ?? []).filter((l) => apps.has(l.appProductId));
+    const local = edits.get(siteId);
+    if (linked.length === 0 && !local) continue;
+    const outcome = local
+      ? resolveEdit(local, product, { owned: new Set(linked.map((l) => l.siteVariantId)), confirmDeletes: confirm.has(siteId) })
+      : identityOutcome(product);
     const body: Record<string, unknown> = {};
-    const changes: string[] = [];
+    const changes: string[] = [...outcome.lines];
+    warnings.push(...outcome.warnings);
 
     const wanted = linked.flatMap((l) => {
       const cents = apps.get(l.appProductId)!.priceCents;
       return cents > 0 ? [{ variantId: l.siteVariantId, amount: Math.round(cents / 100) }] : [];
     });
-    const priceChange = planPrices(product, visibility, wanted);
-    if (priceChange) {
-      body.prices = priceChange.prices;
-      changes.push(...priceChange.changes);
+    const priced = applyWanted({ name: product.name, variants: outcome.variants, prices: editPayloads(outcome.prices) }, visibility, wanted);
+    changes.push(...priced.changes);
+
+    if (local) {
+      if (outcome.name !== product.name) body.name = outcome.name;
+      if (!((product.description ?? "").trim() === outcome.description)) body.description = outcome.description || null;
+    }
+    const variantsChanged =
+      outcome.variants.length !== product.variants.length ||
+      outcome.variants.some((v, i) => v.id !== editVariantsOf(product)[i]?.id || v.label !== editVariantsOf(product)[i]?.label);
+    const pricesChanged = !samePrices(priced.prices, sitePayloads(product));
+    if (variantsChanged || pricesChanged) {
+      // El sitio reemplaza las listas: siempre completas.
+      if (variantsChanged) body.variants = outcome.variants.map((v) => ({ id: v.id, label: v.label }));
+      body.prices = priced.prices;
+    }
+    if (local && Object.keys(body).length > 0) {
+      if (product.review_status) {
+        body.review_status = product.review_status;
+        body.review_note = typeof (product as Record<string, unknown>).review_note === "string" ? (product as Record<string, unknown>).review_note : null;
+      }
     }
 
-    const shouldBeActive = linked.some((l) => apps.get(l.appProductId)!.isActive);
-    const deactivates = !shouldBeActive && isOn(product.active);
-    if (shouldBeActive !== isOn(product.active)) {
-      body.active = shouldBeActive;
-      changes.push(shouldBeActive ? `Mostrar: ${product.name}` : `Ocultar: ${product.name}`);
+    if (local && outcome.removals.length > 0 && !outcome.removalsApplied) {
+      pending.push({ siteId, name: product.name, items: outcome.removals });
+      warnings.push(`${product.name}: falta confirmar la baja de ${outcome.removals.join("; ")}.`);
     }
+
+    let deactivates = false;
+    if (linked.length > 0) {
+      const shouldBeActive = linked.some((l) => sellsOnSite(apps.get(l.appProductId)!));
+      deactivates = !shouldBeActive && isOn(product.active);
+      if (shouldBeActive !== isOn(product.active)) {
+        body.active = shouldBeActive;
+        changes.push(shouldBeActive ? `Mostrar: ${product.name}` : `Ocultar: ${product.name}`);
+      }
+    }
+    if (outcome.removalsApplied) changes.push(...outcome.removals.map((r) => `Eliminar: ${r}`));
 
     const whole = new Set(product.variants.filter((v) => isWhole(v.label)).map((v) => v.id));
     const photo = photoTask(linked, apps, whole, "products");
     if (photo) changes.push(`Foto nueva: ${product.name}`);
 
-    if (changes.length > 0) {
+    if (changes.length > 0 || Object.keys(body).length > 0) {
       ops.push({
         kind: "product", siteId, siteName: product.name, body, photo, changes, deactivates,
         appProductIds: linked.map((l) => l.appProductId),
+        ...(local
+          ? {
+              edit: {
+                newVariantIds: outcome.variants.filter((v) => isNewId(v.id)).map((v) => v.id),
+                newPriceIds: outcome.prices.filter((p) => isNewId(p.id)).map((p) => p.id),
+                lines: outcome.lines,
+                removals: outcome.removals,
+                removalsApplied: outcome.removalsApplied,
+                blocked: outcome.removals.length > 0 && !outcome.removalsApplied,
+              },
+            }
+          : {}),
       });
     }
   }
-  return ops;
+  return { ops, pending, warnings };
+}
+
+function editVariantsOf(site: SiteProduct): EditVariant[] {
+  return site.variants
+    .map((v, i) => ({ v, i }))
+    .sort((a, b) => (a.v.sort_order ?? a.i) - (b.v.sort_order ?? b.i) || a.i - b.i)
+    .map(({ v }) => ({ id: v.id, label: v.label }));
 }
 
 function planPromotions(input: PlanInput, apps: ReadonlyMap<string, PlanAppProduct>): PublishOp[] {
@@ -220,7 +376,7 @@ function planPromotions(input: PlanInput, apps: ReadonlyMap<string, PlanAppProdu
         changes.push(`Promo ${promo.name}: ${formatPesos(promo.price ?? 0)} → ${formatPesos(amount)}`);
       }
     }
-    const shouldBeActive = linked.some((l) => apps.get(l.appProductId)!.isActive);
+    const shouldBeActive = linked.some((l) => sellsOnSite(apps.get(l.appProductId)!));
     const deactivates = !shouldBeActive && isOn(promo.active);
     if (shouldBeActive !== isOn(promo.active)) {
       body.active = shouldBeActive;
@@ -240,9 +396,12 @@ function planPromotions(input: PlanInput, apps: ReadonlyMap<string, PlanAppProdu
 }
 
 /** Si el plan apaga demasiado de golpe (algo anda mal en la app), no se apaga nada y se avisa. */
-function applyGuardrail(ops: PublishOp[], activeOnSite: number): PublishPlan {
+function applyGuardrail(ops: PublishOp[], activeOnSite: number, allow = false): Pick<PublishPlan, "ops" | "warnings" | "blocked"> {
   const deactivating = ops.filter((o) => o.deactivates).length;
-  if (deactivating === 0 || deactivating <= activeOnSite * MAX_DEACTIVATION_RATIO) return { ops, warnings: [] };
+  if (deactivating === 0 || allow || deactivating <= activeOnSite * MAX_DEACTIVATION_RATIO) return { ops, warnings: [], blocked: [] };
+  const blocked = ops
+    .filter((o) => o.deactivates)
+    .map((o): BlockedDeactivation => ({ kind: o.kind, siteId: o.siteId, name: o.siteName, appProductIds: o.appProductIds }));
   const kept = ops
     .map((o): PublishOp => {
       if (!o.deactivates) return o;
@@ -253,6 +412,7 @@ function applyGuardrail(ops: PublishOp[], activeOnSite: number): PublishPlan {
     .filter((o) => o.changes.length > 0);
   return {
     ops: kept,
+    blocked,
     warnings: [
       `Se frenaron ${deactivating} desactivaciones: son más del ${Math.round(MAX_DEACTIVATION_RATIO * 100)} % de los ${activeOnSite} productos activos del sitio. Revisá la app antes de ocultar.`,
     ],
@@ -261,13 +421,29 @@ function applyGuardrail(ops: PublishOp[], activeOnSite: number): PublishPlan {
 
 export function planPublish(input: PlanInput): PublishPlan {
   const apps = new Map(input.appProducts.map((p) => [p.id, p]));
-  const all = [...planProducts(input, apps), ...planPromotions(input, apps)];
+  const products = planProducts(input, apps);
+  const all = [...products.ops, ...planPromotions(input, apps)];
   const activeOnSite =
     input.catalog.flatMap((c) => c.products).filter((p) => isOn(p.active)).length + input.promotions.filter((p) => isOn(p.active)).length;
-  const plan = applyGuardrail(all, activeOnSite);
-  if (!input.onlyAppProductIds) return plan;
-  const only = new Set(input.onlyAppProductIds);
-  return { ...plan, ops: plan.ops.filter((o) => o.appProductIds.some((id) => only.has(id))) };
+  const guarded = applyGuardrail(all, activeOnSite, input.allowMassDeactivation);
+  const onlySite = input.onlySiteIds ? new Set(input.onlySiteIds) : null;
+  const plan: PublishPlan = {
+    ...guarded,
+    warnings: [...guarded.warnings, ...products.warnings],
+    pendingRemovals: onlySite ? products.pending.filter((p) => onlySite.has(p.siteId)) : products.pending,
+  };
+  let ops = plan.ops;
+  let blocked = plan.blocked;
+  if (input.onlyAppProductIds) {
+    const only = new Set(input.onlyAppProductIds);
+    ops = ops.filter((o) => o.appProductIds.some((id) => only.has(id)));
+    blocked = blocked.filter((b) => b.appProductIds.some((id) => only.has(id)));
+  }
+  if (onlySite) {
+    ops = ops.filter((o) => onlySite.has(o.siteId));
+    blocked = blocked.filter((b) => onlySite.has(b.siteId));
+  }
+  return { ...plan, ops, blocked };
 }
 
 /** Todas las líneas legibles del plan (para la vista previa). */

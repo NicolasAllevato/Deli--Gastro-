@@ -8,8 +8,9 @@ import { Field } from "@/components/ui/Field";
 import { Switch } from "@/components/ui/Switch";
 import {
   DEFAULT_PERMISSIONS, STAFF_ROLE_LABELS,
-  type AccessLevel, type Section, type StaffRole,
+  type StaffRole,
 } from "@/lib/auth/permissions";
+import { resetTabToSection, setCapability, setSectionLevel, setTabLevel } from "../permissions-form";
 import { STAFF_MIN_PASSWORD, type StaffUserPublic } from "@/lib/staff-users/types";
 import { buildCreateBody, buildPatchBody, selectableRoles, type UserFormState } from "../payload";
 import { PermissionsEditor } from "./PermissionsEditor";
@@ -65,7 +66,6 @@ export function UserFormModal({ user, currentUserId, viewerIsSuperOwner, onClose
   const patch = (changes: Partial<UserFormState>) => setForm((f) => ({ ...f, ...changes }));
   // Al elegir un rol se precargan sus permisos; después se pueden ajustar sección por sección.
   const chooseRole = (role: StaffRole) => patch({ role, permissions: DEFAULT_PERMISSIONS[role] });
-  const choosePermission = (section: Section, level: AccessLevel) => patch({ permissions: { ...form.permissions, [section]: level } });
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -157,7 +157,14 @@ export function UserFormModal({ user, currentUserId, viewerIsSuperOwner, onClose
           onChange={chooseRole}
           disabled={isSelf}
         />
-        <PermissionsEditor permissions={form.permissions} onChange={choosePermission} locked={form.role === "admin" || isSelf} />
+        <PermissionsEditor
+          permissions={form.permissions}
+          onSectionChange={(section, level) => patch({ permissions: setSectionLevel(form.permissions, section, level) })}
+          onTabChange={(tab, level) => patch({ permissions: setTabLevel(form.permissions, tab, level) })}
+          onTabReset={(tab) => patch({ permissions: resetTabToSection(form.permissions, tab) })}
+          onCapabilityChange={(capability, value) => patch({ permissions: setCapability(form.permissions, capability, value) })}
+          locked={form.role === "admin" || isSelf}
+        />
         {!isNew && !isSelf && (
           <Switch
             checked={form.banned}

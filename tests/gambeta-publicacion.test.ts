@@ -119,15 +119,15 @@ describe("planPublish: activo, fotos, promos y guardarraíl", () => {
     assert.ok(mixed.ops[0].changes.includes("Mostrar: Muzzarella"));
   });
 
-  it("el guardarraíl frena desactivaciones masivas (>30 %) y avisa", () => {
-    // 3 productos activos en el sitio (muzza, fuga, sopa) + 1 promo = 4; apagar 2 es 50 %.
+  it("el guardarraíl frena desactivaciones masivas (>50 %, tope compartido con el sync de Fudo) y avisa", () => {
+    // 3 productos activos en el sitio (muzza, fuga, sopa) + 1 promo = 4; apagar 3 es 75 % (apagar 2 sería justo 50 %, permitido).
     const plan = planPublish({
-      appProducts: [app("a", 2_500_000, { isActive: false }), app("b", 500_000, { isActive: false })],
-      links: [link("a", "muzza", "muzza-e"), link("b", "sopa", null)], catalog: site, promotions: promos,
+      appProducts: [app("a", 2_500_000, { isActive: false }), app("b", 500_000, { isActive: false }), app("c", 1_200_000, { isActive: false })],
+      links: [link("a", "muzza", "muzza-e"), link("b", "sopa", null), link("c", "fuga", "fuga-e")], catalog: site, promotions: promos,
     });
     assert.equal(plan.ops.some((o) => o.deactivates || "active" in o.body), false);
     assert.equal(plan.warnings.length, 1);
-    assert.match(plan.warnings[0], /30 %/);
+    assert.match(plan.warnings[0], /50 %/);
   });
 
   it("una sola desactivación bajo el tope pasa", () => {

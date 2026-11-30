@@ -17,17 +17,17 @@ const metaOf = (staff_role: string, permissions?: string) => ({ staff_role, ...(
 
 describe("defaults por rol", () => {
   it("dueño: todo en editar", () => {
-    for (const s of P.SECTIONS) assert.equal(P.DEFAULT_PERMISSIONS.admin[s], "edit");
+    for (const s of P.SECTIONS) assert.equal(P.DEFAULT_SECTION_LEVELS.admin[s], "edit");
   });
 
   it("gerente", () => {
-    assert.deepEqual({ ...P.DEFAULT_PERMISSIONS.gerente }, {
+    assert.deepEqual({ ...P.DEFAULT_SECTION_LEVELS.gerente }, {
       dashboard: "view", pedidos: "edit", catalogo: "edit", comunicacion: "edit", zonas: "edit", configuracion: "view",
     });
   });
 
   it("cajero", () => {
-    assert.deepEqual({ ...P.DEFAULT_PERMISSIONS.cajero }, {
+    assert.deepEqual({ ...P.DEFAULT_SECTION_LEVELS.cajero }, {
       dashboard: "none", pedidos: "edit", catalogo: "view", comunicacion: "view", zonas: "none", configuracion: "none",
     });
   });
@@ -71,7 +71,7 @@ describe("resolvePermissions", () => {
 describe("serializePermissions", () => {
   it("guarda solo lo que difiere de los defaults del rol", () => {
     assert.equal(P.serializePermissions("gerente", { ...P.DEFAULT_PERMISSIONS.gerente }), null);
-    assert.deepEqual(JSON.parse(P.serializePermissions("gerente", { ...P.DEFAULT_PERMISSIONS.gerente, configuracion: "edit" }) ?? "null"), { configuracion: "edit" });
+    assert.deepEqual(JSON.parse(P.serializePermissions("gerente", { configuracion: "edit" }) ?? "null"), { configuracion: "edit" });
     assert.equal(P.serializePermissions("admin", { pedidos: "none" }), null, "el dueño nunca guarda ajustes");
     assert.equal(P.serializePermissions("cajero", undefined), null);
   });
@@ -124,12 +124,11 @@ describe("sectionForApi", () => {
   it("mapea los endpoints del panel", () => {
     const expected: Record<string, string> = {
       "/api/admin/executive": "dashboard", "/api/admin/executive/settings": "dashboard", "/api/admin/reports": "dashboard", "/api/admin/reports/export": "dashboard",
-      "/api/admin/clients/export": "dashboard",
       "/api/orders": "pedidos", "/api/orders/delivered": "pedidos", "/api/couriers": "pedidos", "/api/couriers/location": "pedidos",
       "/api/dispatch": "pedidos", "/api/admin/couriers": "pedidos", "/api/admin/couriers/abc/pin": "pedidos", "/api/admin/courier-shifts": "pedidos",
       "/api/products": "catalogo", "/api/categories": "catalogo", "/api/admin/catalog/import": "catalogo", "/api/admin/catalog/export": "catalogo",
       "/api/whatsapp/conversations": "comunicacion", "/api/whatsapp/conversations/abc": "comunicacion", "/api/whatsapp/templates": "comunicacion",
-      "/api/whatsapp/campaigns/preview": "comunicacion", "/api/whatsapp/config": "comunicacion", "/api/agent/config": "comunicacion", "/api/agent/test": "comunicacion",
+      "/api/whatsapp/campaigns/preview": "comunicacion", "/api/agent/config": "comunicacion", "/api/agent/test": "comunicacion",
       "/api/admin/conocimiento": "comunicacion", "/api/admin/conocimiento/aprendizaje": "comunicacion", "/api/admin/reclamos": "comunicacion", "/api/admin/reclamos/resumen": "comunicacion",
       "/api/zones": "zonas",
       "/api/config": "configuracion", "/api/admin/carta": "configuracion", "/api/admin/fudo-map": "configuracion", "/api/admin/fudo-sync": "configuracion",
@@ -144,11 +143,11 @@ describe("sectionForApi", () => {
     }
   });
 
-  it("los endpoints compartidos tienen varias secciones y /api/zones se lee también desde Pedidos", () => {
-    assert.deepEqual([...(P.sectionsForApi("/api/products", "PATCH") ?? [])], ["catalogo", "configuracion"]);
-    assert.deepEqual([...(P.sectionsForApi("/api/zones", "GET") ?? [])], ["zonas", "pedidos"]);
-    assert.deepEqual([...(P.sectionsForApi("/api/zones", "POST") ?? [])], ["zonas"]);
-    assert.equal(P.sectionsForApi("/api/sin-mapa"), null);
+  it("los endpoints compartidos tienen varias pestañas y /api/zones se lee también desde Pedidos", () => {
+    assert.deepEqual([...(P.tabsForApi("/api/products", "PATCH") ?? [])], ["catalogo.productos", "configuracion.carta", "configuracion.promos"]);
+    assert.deepEqual([...(P.tabsForApi("/api/zones", "GET") ?? [])], ["zonas.zonas", "pedidos.mapa", "pedidos.tablero"]);
+    assert.deepEqual([...(P.tabsForApi("/api/zones", "POST") ?? [])], ["zonas.zonas"]);
+    assert.equal(P.tabsForApi("/api/sin-mapa"), null);
   });
 });
 

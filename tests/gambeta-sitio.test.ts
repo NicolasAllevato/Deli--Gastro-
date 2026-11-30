@@ -172,6 +172,17 @@ describe("cliente del sitio", () => {
     }
   });
 
+  it("usa redirect manual (Workers no acepta «error») y una redirección cuenta como error HTTP", async () => {
+    const seen: (RequestRedirect | undefined)[] = [];
+    const fetchImpl = (async (_url: string, init?: RequestInit) => {
+      seen.push(init?.redirect);
+      return new Response(null, { status: 301, headers: { location: "https://otro.example/" } });
+    }) as unknown as typeof fetch;
+    const client = createGambetaClient({ apiKey: KEY, fetchImpl });
+    await assert.rejects(client.getCatalog(), (err: unknown) => err instanceof GambetaError && err.code === "http");
+    assert.deepEqual(seen, ["manual"]);
+  });
+
   it("sin clave no hace ningún pedido", async () => {
     let called = false;
     const client = createGambetaClient({ apiKey: "", fetchImpl: (async () => { called = true; return new Response("{}"); }) as unknown as typeof fetch });

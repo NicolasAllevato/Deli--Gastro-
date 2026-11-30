@@ -1,5 +1,5 @@
 /**
- * Permisos por sección del personal del local (admin, gerente, cajero).
+ * Permisos por sección y por pestaña del personal del local (admin, gerente, cajero).
  *
  * Módulo PURO (sin imports de Next, Supabase ni de la capa de datos): lo usan el proxy, los guards
  * de las rutas, el menú del panel y las pruebas. El acceso al portal sigue siendo `role = 'admin'`;
@@ -9,19 +9,89 @@
  * - `admin` (dueño) siempre tiene todo en "editar" y puede gestionar usuarios; ignora el JSON.
  * - Un usuario con rol de panel y sin `staff_role` (admin anterior a la migración, modo Supabase o demo)
  *   se trata como dueño: es lo que ya tenía antes de existir esta función.
+ * - Cada pestaña del menú (`TABS`) tiene su propio nivel; si no tiene uno propio hereda el de su sección.
+ * - "Todo" (`all`) = ver + editar, igual que "editar".
  * - Ruta sin mapear = solo dueño (cerrado por defecto).
  */
 
 export const SECTIONS = ["dashboard", "pedidos", "catalogo", "comunicacion", "zonas", "configuracion"] as const;
 export type Section = (typeof SECTIONS)[number];
 
-export const ACCESS_LEVELS = ["none", "view", "edit"] as const;
+/**
+ * "all" (Todo) = ver + editar: mismo alcance que "edit" (la opción «todo habilitado»). Se guarda aparte para que la
+ * pantalla de usuarios muestre lo que el dueño eligió.
+ */
+export const ACCESS_LEVELS = ["none", "view", "edit", "all"] as const;
 export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 
 export const STAFF_ROLES = ["admin", "gerente", "cajero"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
-export type Permissions = Readonly<Record<Section, AccessLevel>>;
+export interface TabDef {
+  /** Id estable (se guarda en la base: NO renombrar; una clave desconocida se ignora y la pestaña hereda de su sección). */
+  readonly id: string;
+  readonly section: Section;
+  readonly label: string;
+  /** Página de la pestaña (coincide con `_nav.ts`; lo verifica un test). */
+  readonly href: string;
+  /** Solo el dueño (ver OWNER_ONLY_PREFIXES): no se le asigna permiso a nadie más. */
+  readonly ownerOnly?: true;
+  /** Sin pestaña propia en el menú (la sección es una sola página): hereda siempre el nivel de su sección. */
+  readonly implicit?: true;
+}
+
+/** Pestañas (subsecciones) del panel, en el orden del menú. Fuente única: PAGE_RULES se deriva de acá. */
+const TAB_LIST = [
+  { id: "dashboard.resumen", section: "dashboard", label: "Resumen", href: "/admin/ejecutivo" },
+  { id: "dashboard.informes", section: "dashboard", label: "Informes", href: "/admin/informes" },
+  { id: "pedidos.tablero", section: "pedidos", label: "Tablero", href: "/admin/tablero" },
+  { id: "pedidos.historial", section: "pedidos", label: "Historial", href: "/admin/pedidos" },
+  { id: "pedidos.mapa", section: "pedidos", label: "Mapa", href: "/admin/mapa" },
+  { id: "pedidos.repartidores", section: "pedidos", label: "Repartidores", href: "/admin/repartidores" },
+  { id: "catalogo.productos", section: "catalogo", label: "Productos", href: "/admin/productos" },
+  { id: "catalogo.puntos", section: "catalogo", label: "Puntos", href: "/admin/puntos" },
+  { id: "catalogo.cartas_sitio", section: "catalogo", label: "Cartas del sitio", href: "/admin/catalogo-sitio" },
+  { id: "comunicacion.conversaciones", section: "comunicacion", label: "Conversaciones", href: "/admin/conversaciones" },
+  { id: "comunicacion.reclamos", section: "comunicacion", label: "Reclamos", href: "/admin/reclamos" },
+  { id: "comunicacion.agente", section: "comunicacion", label: "Agente IA", href: "/admin/agente" },
+  { id: "comunicacion.conocimiento", section: "comunicacion", label: "Conocimiento", href: "/admin/conocimiento" },
+  { id: "comunicacion.plantillas", section: "comunicacion", label: "Plantillas", href: "/admin/plantillas" },
+  { id: "comunicacion.campanas", section: "comunicacion", label: "Campañas", href: "/admin/campanas" },
+  { id: "comunicacion.conexion", section: "comunicacion", label: "Conexión", href: "/admin/whatsapp", ownerOnly: true },
+  { id: "zonas.zonas", section: "zonas", label: "Zonas de entrega", href: "/admin/zonas", implicit: true },
+  { id: "configuracion.general", section: "configuracion", label: "General", href: "/admin/configuracion" },
+  { id: "configuracion.carta", section: "configuracion", label: "Carta", href: "/admin/carta" },
+  { id: "configuracion.fudo", section: "configuracion", label: "Fudo", href: "/admin/fudo" },
+  { id: "configuracion.sitio", section: "configuracion", label: "Sitio web", href: "/admin/sitio", ownerOnly: true },
+  { id: "configuracion.promos", section: "configuracion", label: "Promos del día", href: "/admin/promos" },
+  { id: "configuracion.notificaciones", section: "configuracion", label: "Notificaciones", href: "/admin/notificaciones" },
+  { id: "configuracion.usuarios", section: "configuracion", label: "Usuarios", href: "/admin/usuarios", ownerOnly: true },
+  { id: "configuracion.saldo", section: "configuracion", label: "Saldo a favor", href: "/admin/saldo", ownerOnly: true },
+  { id: "configuracion.legal", section: "configuracion", label: "Documentos legales", href: "/admin/legal" },
+  { id: "configuracion.eliminar-datos", section: "configuracion", label: "Eliminar usuarios", href: "/admin/eliminar-datos", ownerOnly: true },
+] as const satisfies ReadonlyArray<TabDef>;
+
+export type TabId = (typeof TAB_LIST)[number]["id"];
+
+/** Las pestañas con el tipo común (así `ownerOnly` e `implicit` se leen sin cast). */
+export const TABS: ReadonlyArray<TabDef & { readonly id: TabId }> = TAB_LIST;
+export const TAB_IDS: readonly TabId[] = TABS.map((t) => t.id);
+const TAB_BY_ID: ReadonlyMap<string, TabDef> = new Map<string, TabDef>(TABS.map((t) => [t.id, t]));
+
+/** Clave de permiso: una sección o una de sus pestañas. */
+export type PermissionKey = Section | TabId;
+
+/** Permisos sueltos (no atados a una pestaña). "Exportar clientes": descarga del CSV de clientes. */
+export const CAPABILITIES = ["exportar_clientes"] as const;
+export type Capability = (typeof CAPABILITIES)[number];
+
+export const CAPABILITY_LABELS: Readonly<Record<Capability, string>> = { exportar_clientes: "Exportar clientes (CSV)" };
+
+/** Permisos efectivos: nivel de cada sección y de cada pestaña (ya con la herencia aplicada) más las capacidades sueltas. */
+export type Permissions = Readonly<Record<PermissionKey, AccessLevel>> & Readonly<Record<Capability, boolean>>;
+
+/** Ajustes parciales (lo que se guarda y lo que manda la pantalla): lo que falta lo pone el rol o la sección. */
+export type PermissionOverrides = Partial<Record<PermissionKey, AccessLevel>> & Partial<Record<Capability, boolean>>;
 
 export const SECTION_LABELS: Readonly<Record<Section, string>> = {
   dashboard: "Dashboard",
@@ -42,9 +112,19 @@ export const ACCESS_LEVEL_LABELS: Readonly<Record<AccessLevel, string>> = {
   none: "Ninguno",
   view: "Ver",
   edit: "Editar",
+  all: "Todo",
 };
 
-const ALL_EDIT: Permissions = Object.freeze({
+export const tabsOfSection = (section: Section): ReadonlyArray<TabDef> => TABS.filter((t) => t.section === section);
+export const tabById = (id: string): TabDef | undefined => TAB_BY_ID.get(id);
+const isOwnerOnlyTab = (tab: TabDef): boolean => tab.ownerOnly === true;
+/** Pestañas a las que se les puede asignar permiso (todas menos las de solo dueño). */
+export const ASSIGNABLE_TAB_IDS: readonly TabId[] = TABS.filter((t) => !isOwnerOnlyTab(t)).map((t) => t.id);
+
+/** Nivel por sección que define cada rol. Cada pestaña arranca con el nivel de su sección. */
+export type SectionLevels = Readonly<Record<Section, AccessLevel>>;
+
+const ALL_EDIT_SECTIONS: SectionLevels = Object.freeze({
   dashboard: "edit",
   pedidos: "edit",
   catalogo: "edit",
@@ -53,8 +133,8 @@ const ALL_EDIT: Permissions = Object.freeze({
   configuracion: "edit",
 });
 
-export const DEFAULT_PERMISSIONS: Readonly<Record<StaffRole, Permissions>> = Object.freeze({
-  admin: ALL_EDIT,
+export const DEFAULT_SECTION_LEVELS: Readonly<Record<StaffRole, SectionLevels>> = Object.freeze({
+  admin: ALL_EDIT_SECTIONS,
   gerente: Object.freeze({
     dashboard: "view",
     pedidos: "edit",
@@ -73,6 +153,40 @@ export const DEFAULT_PERMISSIONS: Readonly<Record<StaffRole, Permissions>> = Obj
   }),
 });
 
+/** Capacidades sueltas que trae cada rol por defecto. */
+export const DEFAULT_CAPABILITIES: Readonly<Record<StaffRole, Readonly<Record<Capability, boolean>>>> = Object.freeze({
+  admin: Object.freeze({ exportar_clientes: true }),
+  gerente: Object.freeze({ exportar_clientes: false }),
+  cajero: Object.freeze({ exportar_clientes: false }),
+});
+
+/**
+ * Arma los permisos efectivos. Cada pestaña toma su valor propio y, si no tiene, el de su sección.
+ * Las pestañas de solo dueño quedan en "none" para el resto (nadie más las recibe).
+ */
+function buildPermissions(
+  sections: SectionLevels,
+  tabOverrides: Partial<Record<TabId, AccessLevel>>,
+  capabilities: Readonly<Record<Capability, boolean>>,
+  owner = false,
+): Permissions {
+  const out: Record<string, AccessLevel | boolean> = { ...capabilities };
+  for (const s of SECTIONS) out[s] = sections[s];
+  for (const t of TABS) {
+    out[t.id] = isOwnerOnlyTab(t) && !owner ? "none" : (tabOverrides[t.id] ?? sections[t.section]);
+  }
+  return Object.freeze(out) as unknown as Permissions;
+}
+
+const ALL_EDIT: Permissions = buildPermissions(ALL_EDIT_SECTIONS, {}, DEFAULT_CAPABILITIES.admin, true);
+
+/** Permisos por defecto de cada rol, ya expandidos a pestañas. */
+export const DEFAULT_PERMISSIONS: Readonly<Record<StaffRole, Permissions>> = Object.freeze({
+  admin: ALL_EDIT,
+  gerente: buildPermissions(DEFAULT_SECTION_LEVELS.gerente, {}, DEFAULT_CAPABILITIES.gerente),
+  cajero: buildPermissions(DEFAULT_SECTION_LEVELS.cajero, {}, DEFAULT_CAPABILITIES.cajero),
+});
+
 /** Página de entrada de cada sección. Tiene que coincidir con `href` de NAV_SECTIONS (lo verifica un test). */
 export const SECTION_HOME: Readonly<Record<Section, string>> = {
   dashboard: "/admin/ejecutivo",
@@ -83,9 +197,11 @@ export const SECTION_HOME: Readonly<Record<Section, string>> = {
   configuracion: "/admin/configuracion",
 };
 
-const RANK: Readonly<Record<AccessLevel, number>> = { none: 0, view: 1, edit: 2 };
+// "all" alcanza lo mismo que "edit".
+const RANK: Readonly<Record<AccessLevel, number>> = { none: 0, view: 1, edit: 2, all: 2 };
 
 export const isSection = (v: unknown): v is Section => typeof v === "string" && (SECTIONS as readonly string[]).includes(v);
+export const isTabId = (v: unknown): v is TabId => typeof v === "string" && TAB_BY_ID.has(v);
 export const isAccessLevel = (v: unknown): v is AccessLevel => typeof v === "string" && (ACCESS_LEVELS as readonly string[]).includes(v);
 export const isStaffRole = (v: unknown): v is StaffRole => typeof v === "string" && (STAFF_ROLES as readonly string[]).includes(v);
 
@@ -105,10 +221,12 @@ export function normalizeStaffRole(raw: unknown): StaffRole {
 }
 
 /**
- * Ajustes por sección guardados como JSON. Lo que no se pueda interpretar (JSON roto, no objeto) devuelve null
- * y el rol queda con sus valores por defecto; las entradas sueltas inválidas se ignoran.
+ * Ajustes guardados como JSON (por diferencias con los defaults del rol). Acepta el formato anterior (solo claves de
+ * sección: se aplican a la sección y, por herencia, a sus pestañas) y el nuevo (secciones, pestañas y capacidades).
+ * Lo que no se pueda interpretar (JSON roto, no objeto) devuelve null y el rol queda con sus valores por defecto;
+ * las entradas sueltas inválidas se ignoran. Las pestañas de solo dueño no se aceptan.
  */
-export function parsePermissionsJson(raw: unknown): Partial<Record<Section, AccessLevel>> | null {
+export function parsePermissionsJson(raw: unknown): PermissionOverrides | null {
   let value: unknown = raw;
   if (typeof raw === "string") {
     if (!raw.trim()) return null;
@@ -119,32 +237,69 @@ export function parsePermissionsJson(raw: unknown): Partial<Record<Section, Acce
     }
   }
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
-  const out: Partial<Record<Section, AccessLevel>> = {};
-  for (const section of SECTIONS) {
-    const level = (value as Record<string, unknown>)[section];
-    if (isAccessLevel(level)) out[section] = level;
+  const record = value as Record<string, unknown>;
+  const out: Record<string, AccessLevel | boolean> = {};
+  for (const key of [...SECTIONS, ...ASSIGNABLE_TAB_IDS]) {
+    const level = record[key];
+    if (isAccessLevel(level)) out[key] = level;
+  }
+  for (const cap of CAPABILITIES) {
+    const flag = record[cap];
+    if (typeof flag === "boolean") out[cap] = flag;
+  }
+  return out as PermissionOverrides;
+}
+
+function pickCapabilities(overrides: PermissionOverrides): Partial<Record<Capability, boolean>> {
+  const out: Partial<Record<Capability, boolean>> = {};
+  for (const cap of CAPABILITIES) {
+    const flag = overrides[cap];
+    if (typeof flag === "boolean") out[cap] = flag;
   }
   return out;
 }
 
-/** Permisos efectivos: dueño siempre todo; el resto, defaults del rol pisados por el JSON válido. */
+function applyOverrides(role: StaffRole, overrides: PermissionOverrides): Permissions {
+  const base = DEFAULT_SECTION_LEVELS[role];
+  const sections = Object.fromEntries(SECTIONS.map((s) => [s, overrides[s] ?? base[s]])) as Record<Section, AccessLevel>;
+  const tabs: Partial<Record<TabId, AccessLevel>> = {};
+  for (const id of ASSIGNABLE_TAB_IDS) {
+    const level = overrides[id];
+    if (level !== undefined) tabs[id] = level;
+  }
+  return buildPermissions(sections, tabs, { ...DEFAULT_CAPABILITIES[role], ...pickCapabilities(overrides) });
+}
+
+/** Permisos efectivos: dueño siempre todo; el resto, defaults del rol pisados por el JSON válido (la pestaña sin valor propio hereda de su sección). */
 export function resolvePermissions(staffRole: unknown, permissionsJson?: unknown): Permissions {
   const role = normalizeStaffRole(staffRole);
   if (role === "admin") return ALL_EDIT;
-  return Object.freeze({ ...DEFAULT_PERMISSIONS[role], ...(parsePermissionsJson(permissionsJson) ?? {}) });
+  return applyOverrides(role, parsePermissionsJson(permissionsJson) ?? {});
 }
 
 /**
- * Lo que se guarda en `user.permissions`: solo las secciones que difieren de los defaults del rol
- * (así, si los defaults cambian, lo no tocado los sigue). `null` = sin ajustes; el dueño nunca guarda ajustes.
+ * Lo que se guarda en `user.permissions`: solo lo que difiere de los defaults del rol (así, si los defaults cambian,
+ * lo no tocado los sigue). Una pestaña se guarda solo si su nivel difiere del de SU SECCIÓN (si no, hereda).
+ * `null` = sin ajustes; el dueño nunca guarda ajustes.
  */
-export function serializePermissions(staffRole: StaffRole, permissions: Partial<Record<Section, AccessLevel>> | undefined): string | null {
+export function serializePermissions(staffRole: StaffRole, permissions: PermissionOverrides | undefined): string | null {
   if (staffRole === "admin" || !permissions) return null;
-  const base = DEFAULT_PERMISSIONS[staffRole];
-  const diff: Partial<Record<Section, AccessLevel>> = {};
+  const base = DEFAULT_SECTION_LEVELS[staffRole];
+  const diff: Record<string, AccessLevel | boolean> = {};
+  const sectionLevel: Record<string, AccessLevel> = {};
   for (const section of SECTIONS) {
     const level = permissions[section];
+    sectionLevel[section] = level ?? base[section];
     if (level !== undefined && level !== base[section]) diff[section] = level;
+  }
+  for (const id of ASSIGNABLE_TAB_IDS) {
+    const level = permissions[id];
+    const tab = TAB_BY_ID.get(id);
+    if (level !== undefined && tab && level !== sectionLevel[tab.section]) diff[id] = level;
+  }
+  for (const cap of CAPABILITIES) {
+    const flag = permissions[cap];
+    if (typeof flag === "boolean" && flag !== DEFAULT_CAPABILITIES[staffRole][cap]) diff[cap] = flag;
   }
   return Object.keys(diff).length > 0 ? JSON.stringify(diff) : null;
 }
@@ -164,22 +319,35 @@ export function staffAccessOf(meta: Readonly<Record<string, unknown>> | null | u
 /** Sin ninguna sección: para cuando no hay sesión que resolver. */
 export const NO_ACCESS: StaffAccess = Object.freeze({
   staffRole: "cajero" as StaffRole,
-  permissions: Object.freeze({ dashboard: "none", pedidos: "none", catalogo: "none", comunicacion: "none", zonas: "none", configuracion: "none" } as const),
+  permissions: buildPermissions(
+    Object.fromEntries(SECTIONS.map((s) => [s, "none"])) as Record<Section, AccessLevel>,
+    {},
+    { exportar_clientes: false },
+  ),
 });
 
 export const canManageUsers = (access: Pick<StaffAccess, "staffRole">): boolean => access.staffRole === "admin";
 
-export const levelFor = (access: StaffAccess, section: Section): AccessLevel => access.permissions[section];
+export const levelFor = (access: StaffAccess, key: PermissionKey): AccessLevel => access.permissions[key];
 
-/** Primera sección que el usuario puede ver, en el orden del menú. */
+/** ¿Tiene esta capacidad suelta? (el dueño siempre) */
+export const hasCapability = (access: StaffAccess, capability: Capability): boolean =>
+  canManageUsers(access) || access.permissions[capability] === true;
+
+const canViewTab = (access: StaffAccess, tab: TabDef): boolean =>
+  !isOwnerOnlyTab(tab) && levelAtLeast(access.permissions[tab.id as TabId], "view");
+
+/** ¿Puede ver alguna pestaña (no de solo dueño)? Sirve para exigir que un usuario tenga acceso a algo. */
+export const hasAnyTabAccess = (access: StaffAccess): boolean => TABS.some((t) => canViewTab(access, t));
+
+/** Primera sección con alguna pestaña que el usuario puede ver, en el orden del menú. */
 export function firstAllowedSection(access: StaffAccess): Section | null {
-  return SECTIONS.find((s) => levelAtLeast(access.permissions[s], "view")) ?? null;
+  return TABS.find((t) => canViewTab(access, t))?.section ?? null;
 }
 
-/** Página de entrada de la primera sección permitida (o null si no tiene ninguna). */
+/** Página de entrada: la primera pestaña (en el orden del menú) que el usuario puede ver, o null si no tiene ninguna. */
 export function firstAllowedHome(access: StaffAccess): string | null {
-  const section = firstAllowedSection(access);
-  return section ? SECTION_HOME[section] : null;
+  return TABS.find((t) => canViewTab(access, t))?.href ?? null;
 }
 
 // --- Mapeo de rutas -----------------------------------------------------------------------------
@@ -193,35 +361,8 @@ export function normalizePath(pathname: string): string {
 
 const within = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 
-/** Páginas del panel (las pestañas de `_nav.ts`) → sección. */
-const PAGE_RULES: ReadonlyArray<readonly [string, Section]> = [
-  ["/admin/ejecutivo", "dashboard"],
-  ["/admin/informes", "dashboard"],
-  ["/admin/tablero", "pedidos"],
-  ["/admin/pedidos", "pedidos"],
-  ["/admin/mapa", "pedidos"],
-  ["/admin/repartidores", "pedidos"],
-  ["/admin/productos", "catalogo"],
-  ["/admin/puntos", "catalogo"],
-  ["/admin/conversaciones", "comunicacion"],
-  ["/admin/reclamos", "comunicacion"],
-  ["/admin/agente", "comunicacion"],
-  ["/admin/conocimiento", "comunicacion"],
-  ["/admin/plantillas", "comunicacion"],
-  ["/admin/campanas", "comunicacion"],
-  ["/admin/whatsapp", "comunicacion"],
-  ["/admin/zonas", "zonas"],
-  ["/admin/configuracion", "configuracion"],
-  ["/admin/carta", "configuracion"],
-  ["/admin/fudo", "configuracion"],
-  ["/admin/sitio", "configuracion"],
-  ["/admin/promos", "configuracion"],
-  ["/admin/notificaciones", "configuracion"],
-  ["/admin/legal", "configuracion"],
-  ["/admin/usuarios", "configuracion"],
-  ["/admin/saldo", "configuracion"],
-  ["/admin/eliminar-datos", "configuracion"],
-];
+/** Páginas del panel → pestaña (derivado de `TABS`). */
+const PAGE_RULES: ReadonlyArray<readonly [string, TabId]> = TABS.map((t) => [t.href, t.id] as const);
 
 /**
  * Solo el dueño, aunque tengan la sección en "editar": la gestión de usuarios y la Conexión de WhatsApp
@@ -229,7 +370,7 @@ const PAGE_RULES: ReadonlyArray<readonly [string, Section]> = [
  * La eliminación de usuarios de la app es además solo del dueño PRINCIPAL: eso lo exigen la ruta y la capa de datos
  * (acá se corta a gerentes y cajeros; un dueño común recibe el 403 del servidor).
  */
-const OWNER_ONLY_PREFIXES: readonly string[] = [
+export const OWNER_ONLY_PREFIXES: readonly string[] = [
   "/admin/usuarios",
   "/api/admin/usuarios",
   "/admin/saldo",
@@ -249,68 +390,93 @@ const OWNER_ONLY_PREFIXES: readonly string[] = [
  * Pantallas del panel que puede abrir TODO el personal, sin permiso de sección: "Mi cuenta" (cambiar o eliminar la propia cuenta).
  * Los endpoints propios (`/api/account/*`) no pasan por acá: autentican la sesión y operan siempre sobre quien llama.
  */
-const SELF_SERVICE_PAGES: readonly string[] = ["/admin/mi-cuenta"];
+export const SELF_SERVICE_PAGES: readonly string[] = ["/admin/mi-cuenta"];
 
 interface ApiRule {
   prefix: string;
-  /** Secciones que dan acceso: alcanza con que UNA tenga el nivel pedido. */
-  sections: readonly Section[];
-  /** Si se define, quién puede LEER (GET/HEAD); escribir sigue siendo `sections`. */
-  read?: readonly Section[];
+  /** Pestañas que dan acceso: alcanza con que UNA tenga el nivel pedido. */
+  tabs: readonly TabId[];
+  /** Si se define, quién puede LEER (GET/HEAD); escribir sigue siendo `tabs`. */
+  read?: readonly TabId[];
   /** El POST de este endpoint no modifica nada (consulta): pide "ver", no "editar". */
   postIsRead?: boolean;
+  /** Permiso suelto: si se define, es lo único que se pide (ninguna pestaña alcanza por sí sola). */
+  capability?: Capability;
 }
 
+/** El mapa de Pedidos dibuja las zonas, y el tablero también las muestra: lectura para quien ve esas pestañas. */
+const ZONES_READ: readonly TabId[] = ["zonas.zonas", "pedidos.mapa", "pedidos.tablero"];
+
+/** Pantallas que leen o guardan /api/config (cada clave se vuelve a validar al escribir: ver `canWriteConfigKeys`). */
+const CONFIG_TABS: readonly TabId[] = [
+  "configuracion.general", "configuracion.notificaciones", "configuracion.promos", "zonas.zonas", "comunicacion.agente",
+];
+
 /**
- * Endpoints → secciones. Varios endpoints los comparten pantallas de más de una sección
- * (por ejemplo /api/products lo usan Catálogo y la Carta de Configuración), por eso hay listas.
- * /api/config tiene además un chequeo por clave en su PATCH (ver `canWriteConfigKeys`).
+ * Endpoints → pestañas. Varios endpoints los comparten pantallas de más de una pestaña
+ * (por ejemplo /api/products lo usan Productos, la Carta y Promos del día), por eso hay listas.
+ * Las reglas más específicas van antes que su prefijo general. /api/config tiene además un chequeo por clave
+ * en su PATCH (ver `canWriteConfigKeys`). Lo que cae en OWNER_ONLY_PREFIXES se decide antes, sin pasar por acá.
  */
 const API_RULES: readonly ApiRule[] = [
-  { prefix: "/api/admin/carta", sections: ["configuracion"] },
-  { prefix: "/api/admin/catalog", sections: ["catalogo"] },
-  { prefix: "/api/admin/clients", sections: ["dashboard"] },
-  { prefix: "/api/admin/conocimiento", sections: ["comunicacion"] },
-  { prefix: "/api/admin/conversaciones", sections: ["comunicacion"] },
-  { prefix: "/api/admin/courier-shifts", sections: ["pedidos"] },
-  { prefix: "/api/admin/couriers", sections: ["pedidos"] },
-  { prefix: "/api/admin/daily-summary", sections: ["configuracion"] },
-  { prefix: "/api/admin/executive", sections: ["dashboard"] },
-  { prefix: "/api/admin/fudo-map", sections: ["configuracion"] },
-  { prefix: "/api/admin/fudo-sync", sections: ["configuracion"] },
-  { prefix: "/api/admin/fudo-ventas", sections: ["configuracion"] },
-  { prefix: "/api/admin/legal", sections: ["configuracion"] },
-  // La campana del panel: la abre todo el personal; la ruta filtra cada fuente por la sección que corresponde.
-  { prefix: "/api/admin/notificaciones", sections: SECTIONS },
-  { prefix: "/api/admin/reclamos", sections: ["comunicacion"] },
-  { prefix: "/api/admin/sitio", sections: ["configuracion"] },
+  // Descarga de clientes: permiso propio; ver Informes o el Dashboard ya no alcanza.
+  { prefix: "/api/admin/clients/export", tabs: [], capability: "exportar_clientes" },
+  { prefix: "/api/admin/clients", tabs: ["dashboard.informes"] },
+  { prefix: "/api/admin/carta", tabs: ["configuracion.carta"] },
+  // Importar/exportar el catálogo escribe productos: solo Catálogo › Productos (como antes de los permisos por pestaña).
+  { prefix: "/api/admin/catalog", tabs: ["catalogo.productos"] },
+  // Solo lectura de las cartas del sitio (Catálogo → Cartas del sitio); la sincronización sigue en /api/admin/sitio (dueño).
+  { prefix: "/api/admin/catalogo-sitio", tabs: ["catalogo.cartas_sitio"] },
+  { prefix: "/api/admin/conocimiento", tabs: ["comunicacion.conocimiento"] },
+  { prefix: "/api/admin/conversaciones", tabs: ["comunicacion.conversaciones"] },
+  { prefix: "/api/admin/courier-shifts", tabs: ["pedidos.repartidores", "pedidos.tablero"] },
+  { prefix: "/api/admin/couriers", tabs: ["pedidos.repartidores"] },
+  { prefix: "/api/admin/daily-summary", tabs: ["configuracion.notificaciones"] },
+  { prefix: "/api/admin/executive", tabs: ["dashboard.resumen"] },
+  { prefix: "/api/admin/fudo-map", tabs: ["configuracion.fudo"] },
+  { prefix: "/api/admin/fudo-sync", tabs: ["configuracion.fudo"] },
+  { prefix: "/api/admin/fudo-ventas", tabs: ["configuracion.fudo"] },
+  { prefix: "/api/admin/legal", tabs: ["configuracion.legal"] },
+  // La campana del panel: la abre todo el personal; la ruta filtra cada fuente por la pestaña que corresponde.
+  { prefix: "/api/admin/notificaciones", tabs: TAB_IDS },
+  { prefix: "/api/admin/reclamos", tabs: ["comunicacion.reclamos"] },
+  { prefix: "/api/admin/resenas-google", tabs: ["dashboard.informes"] },
+  { prefix: "/api/admin/sitio", tabs: ["configuracion.sitio"] },
   // El POST es la consulta al analista (herramientas de solo lectura): alcanza con ver el Dashboard.
-  { prefix: "/api/admin/reports", sections: ["dashboard"], postIsRead: true },
-  { prefix: "/api/agent", sections: ["comunicacion"] },
-  { prefix: "/api/categories", sections: ["catalogo"] },
-  { prefix: "/api/config", sections: ["configuracion", "zonas", "comunicacion"] },
-  { prefix: "/api/couriers", sections: ["pedidos"] },
-  { prefix: "/api/dispatch", sections: ["pedidos"] },
-  { prefix: "/api/orders", sections: ["pedidos"] },
-  { prefix: "/api/products", sections: ["catalogo", "configuracion"] },
-  { prefix: "/api/upload", sections: ["catalogo", "configuracion"] },
-  { prefix: "/api/whatsapp", sections: ["comunicacion"] },
-  // El mapa de Pedidos dibuja las zonas: lectura también para quien ve Pedidos.
-  { prefix: "/api/zones", sections: ["zonas"], read: ["zonas", "pedidos"] },
+  { prefix: "/api/admin/reports", tabs: ["dashboard.informes", "dashboard.resumen"], postIsRead: true },
+  { prefix: "/api/agent", tabs: ["comunicacion.agente"] },
+  { prefix: "/api/categories", tabs: ["catalogo.productos"] },
+  { prefix: "/api/config", tabs: CONFIG_TABS },
+  { prefix: "/api/couriers", tabs: ["pedidos.tablero", "pedidos.mapa", "pedidos.repartidores"] },
+  { prefix: "/api/dispatch", tabs: ["pedidos.tablero", "pedidos.mapa"] },
+  { prefix: "/api/orders", tabs: ["pedidos.tablero", "pedidos.historial", "pedidos.mapa"] },
+  { prefix: "/api/products", tabs: ["catalogo.productos", "configuracion.carta", "configuracion.promos"] },
+  { prefix: "/api/upload", tabs: ["catalogo.productos", "configuracion.carta"] },
+  // /api/whatsapp/{config,link,embedded-signup,test} son solo del dueño (OWNER_ONLY_PREFIXES); el resto se separa por pestaña.
+  { prefix: "/api/whatsapp/conversations", tabs: ["comunicacion.conversaciones"] },
+  { prefix: "/api/whatsapp/templates", tabs: ["comunicacion.plantillas"], read: ["comunicacion.plantillas", "comunicacion.campanas"] },
+  { prefix: "/api/whatsapp/campaigns", tabs: ["comunicacion.campanas"] },
+  { prefix: "/api/zones", tabs: ["zonas.zonas"], read: ZONES_READ },
 ];
 
 const apiRuleFor = (path: string): ApiRule | undefined => API_RULES.find((r) => within(path, r.prefix));
 
-/** Sección de una página del panel (`/admin/...`), o null si no está mapeada. */
-export function sectionForPath(pathname: string): Section | null {
+/** Pestaña de una página del panel (`/admin/...`), o null si no está mapeada. */
+export function tabForPath(pathname: string): TabId | null {
   const path = normalizePath(pathname);
   return PAGE_RULES.find(([prefix]) => within(path, prefix))?.[1] ?? null;
 }
 
-/** Sección principal de un endpoint (`/api/...`), o null si no está mapeado. Ver `sectionsForApi` para las alternativas. */
+const sectionOfTab = (tab: TabId | undefined): Section | null => (tab ? (TAB_BY_ID.get(tab)?.section ?? null) : null);
+
+/** Sección de una página del panel (`/admin/...`), o null si no está mapeada. */
+export function sectionForPath(pathname: string): Section | null {
+  return sectionOfTab(tabForPath(pathname) ?? undefined);
+}
+
+/** Sección principal de un endpoint (`/api/...`), o null si no está mapeado o es un permiso suelto. Ver `tabsForApi`. */
 export function sectionForApi(pathname: string): Section | null {
-  const rule = apiRuleFor(normalizePath(pathname));
-  return rule?.sections[0] ?? null;
+  return sectionOfTab(apiRuleFor(normalizePath(pathname))?.tabs[0]);
 }
 
 const READ_METHODS = new Set(["GET", "HEAD"]);
@@ -320,16 +486,29 @@ export const isReadMethod = (method: string): boolean => READ_METHODS.has(method
 const isWrite = (rule: ApiRule | undefined, method: string): boolean =>
   !(isReadMethod(method) || (rule?.postIsRead === true && method.toUpperCase() === "POST"));
 
-/** Secciones que dan acceso a un endpoint con ese método (alcanza con una), o null si no está mapeado. */
-export function sectionsForApi(pathname: string, method = "GET"): readonly Section[] | null {
+/** Pestañas que dan acceso a un endpoint con ese método (alcanza con una), o null si no está mapeado. */
+export function tabsForApi(pathname: string, method = "GET"): readonly TabId[] | null {
   const rule = apiRuleFor(normalizePath(pathname));
   if (!rule) return null;
-  return !isWrite(rule, method) && rule.read ? rule.read : rule.sections;
+  return !isWrite(rule, method) && rule.read ? rule.read : rule.tabs;
 }
+
+/** Permiso suelto que exige un endpoint, o null. */
+export function capabilityForApi(pathname: string): Capability | null {
+  return apiRuleFor(normalizePath(pathname))?.capability ?? null;
+}
+
+/** ¿Está mapeado el endpoint (a pestañas o a un permiso suelto)? */
+export const isApiMapped = (pathname: string): boolean => apiRuleFor(normalizePath(pathname)) !== undefined;
 
 export const isOwnerOnlyPath = (pathname: string): boolean => {
   const path = normalizePath(pathname);
   return OWNER_ONLY_PREFIXES.some((p) => within(path, p));
+};
+
+export const isSelfServicePath = (pathname: string): boolean => {
+  const path = normalizePath(pathname);
+  return SELF_SERVICE_PAGES.some((p) => within(path, p));
 };
 
 // --- Decisión de acceso -------------------------------------------------------------------------
@@ -340,11 +519,11 @@ export type AccessDecision = { allowed: true } | { allowed: false; reason: Acces
 const allow: AccessDecision = { allowed: true };
 const deny = (reason: AccessDenial, section: Section | null): AccessDecision => ({ allowed: false, reason, section });
 
-function decideBySections(access: StaffAccess, sections: readonly Section[], write: boolean): AccessDecision {
+function decideByTabs(access: StaffAccess, tabs: readonly TabId[], write: boolean): AccessDecision {
   const needed: AccessLevel = write ? "edit" : "view";
-  if (sections.some((s) => levelAtLeast(access.permissions[s], needed))) return allow;
-  const canView = sections.some((s) => levelAtLeast(access.permissions[s], "view"));
-  return deny(write && canView ? "read-only" : "forbidden", sections[0] ?? null);
+  if (tabs.some((t) => levelAtLeast(access.permissions[t], needed))) return allow;
+  const canView = tabs.some((t) => levelAtLeast(access.permissions[t], "view"));
+  return deny(write && canView ? "read-only" : "forbidden", sectionOfTab(tabs[0]));
 }
 
 /**
@@ -356,17 +535,20 @@ export function evaluateAccess(access: StaffAccess, pathname: string, method = "
   if (canManageUsers(access)) return allow;
   const path = normalizePath(pathname);
   if (path === "/admin") return allow; // solo redirige a la primera pantalla; la pantalla se valida aparte
-  if (SELF_SERVICE_PAGES.some((p) => within(path, p))) return allow;
+  if (isSelfServicePath(path)) return allow;
   if (isOwnerOnlyPath(path)) {
     return deny("owner-only", path.startsWith("/api/") ? sectionForApi(path) : sectionForPath(path));
   }
 
   if (path.startsWith("/api/")) {
-    const sections = sectionsForApi(path, method);
-    return sections ? decideBySections(access, sections, isWrite(apiRuleFor(path), method)) : deny("unmapped", null);
+    const rule = apiRuleFor(path);
+    if (!rule) return deny("unmapped", null);
+    if (rule.capability) return hasCapability(access, rule.capability) ? allow : deny("forbidden", null);
+    const tabs = tabsForApi(path, method);
+    return tabs ? decideByTabs(access, tabs, isWrite(rule, method)) : deny("unmapped", null);
   }
-  const section = sectionForPath(path);
-  return section ? decideBySections(access, [section], !isReadMethod(method)) : deny("unmapped", null);
+  const tab = tabForPath(path);
+  return tab ? decideByTabs(access, [tab], !isReadMethod(method)) : deny("unmapped", null);
 }
 
 export const canAccessPath = (access: StaffAccess, pathname: string, method = "GET"): boolean =>
@@ -374,31 +556,43 @@ export const canAccessPath = (access: StaffAccess, pathname: string, method = "G
 
 // --- Claves de /api/config ----------------------------------------------------------------------
 
-/** Secciones que pueden escribir cada clave de `global_config`. Lo no listado es de Configuración. */
-const CONFIG_KEY_SECTIONS: Readonly<Record<string, readonly Section[]>> = {
-  local_lat: ["zonas", "configuracion"],
-  local_lng: ["zonas", "configuracion"],
-  radio_delivery_km: ["zonas", "configuracion"],
+const ZONE_KEY_TABS: readonly TabId[] = ["zonas.zonas", "configuracion.general"];
+const AGENT_KEY_TABS: readonly TabId[] = ["comunicacion.agente", "configuracion.general"];
+
+/** Pestañas que pueden escribir cada clave de `global_config`. Lo no listado es de Configuración > General. */
+const CONFIG_KEY_TABS: Readonly<Record<string, readonly TabId[]>> = {
+  local_lat: ZONE_KEY_TABS,
+  local_lng: ZONE_KEY_TABS,
+  radio_delivery_km: ZONE_KEY_TABS,
   // El Agente IA guarda estos junto con los suyos.
-  agente_activo: ["comunicacion", "configuracion"],
-  agente_audios: ["comunicacion", "configuracion"],
-  agente_nombre: ["comunicacion", "configuracion"],
-  agente_tono: ["comunicacion", "configuracion"],
-  agente_instrucciones: ["comunicacion", "configuracion"],
-  negocio_nombre: ["comunicacion", "configuracion"],
-  horario_apertura: ["comunicacion", "configuracion"],
-  horario_cierre: ["comunicacion", "configuracion"],
-  // Pedidos por WhatsApp: se editan desde el Agente IA.
-  bot_orders_enabled: ["configuracion"],
-  bot_orders_allowlist: ["configuracion"],
-  bot_max_units: ["configuracion"],
-  bot_max_total: ["configuracion"],
-  bot_max_active_orders: ["configuracion"],
-  bot_modo_entrenamiento: ["configuracion"],
+  agente_activo: AGENT_KEY_TABS,
+  agente_audios: AGENT_KEY_TABS,
+  agente_nombre: AGENT_KEY_TABS,
+  agente_tono: AGENT_KEY_TABS,
+  agente_instrucciones: AGENT_KEY_TABS,
+  negocio_nombre: AGENT_KEY_TABS,
+  // Datos del local (dirección, teléfono, horarios para el sitio): van junto al nombre y horarios del negocio.
+  local_direccion: AGENT_KEY_TABS,
+  local_telefono: AGENT_KEY_TABS,
+  local_whatsapp_mensaje: AGENT_KEY_TABS,
+  local_instagram: AGENT_KEY_TABS,
+  local_condiciones_delivery: AGENT_KEY_TABS,
+  horario_apertura: AGENT_KEY_TABS,
+  horario_cierre: AGENT_KEY_TABS,
+  dias_abierto: AGENT_KEY_TABS,
+  // Textos y logo del sitio web: la pantalla /admin/sitio es de solo dueño y estas claves también (esa pestaña no se asigna).
+  sitio_textos: ["configuracion.sitio"],
+  sitio_logo_url: ["configuracion.sitio"],
+  // Promos del día y resumen diario: cada una la guarda su pestaña.
+  promos_del_dia: ["configuracion.promos"],
+  promos_programacion: ["configuracion.promos"],
+  resumen_diario: ["configuracion.notificaciones"],
 };
 
-/** ¿Puede escribir TODAS estas claves de /api/config? (para cada una alcanza con editar una de sus secciones) */
+/** ¿Puede escribir TODAS estas claves de /api/config? (para cada una alcanza con editar una de sus pestañas) */
 export function canWriteConfigKeys(access: StaffAccess, keys: readonly string[]): boolean {
   if (canManageUsers(access)) return true;
-  return keys.every((key) => (CONFIG_KEY_SECTIONS[key] ?? ["configuracion"]).some((s) => access.permissions[s] === "edit"));
+  return keys.every((key) =>
+    (CONFIG_KEY_TABS[key] ?? ["configuracion.general"]).some((t) => levelAtLeast(access.permissions[t], "edit")),
+  );
 }

@@ -3,7 +3,7 @@ import { safeError } from "./privacy.ts";
 import { isFudoOrigin } from "@/lib/fudo/origin";
 import { createAdminClient } from "@/utils/supabase/admin";
 import type { Database } from "@/types/database";
-import { LOCAL_ADDRESS, isPickupOrder } from "@/lib/fulfillment";
+import { isPickupOrder } from "@/lib/fulfillment";
 import { formatMoney, formatOrderId } from "@/lib/orders";
 import { loadAgentSettings } from "@/lib/agent/settings";
 import { clientFor, loadWhatsAppSettings } from "./config.ts";
@@ -31,7 +31,7 @@ export async function findConversation(db: Db, clientId: string, phone: string |
   return byPhone.data?.[0] ?? null;
 }
 
-interface Target {
+export interface Target {
   order: OrderRow;
   name: string;
   conversation: Conversation;
@@ -99,19 +99,19 @@ async function sendTemplateTo(db: Db, conversation: Conversation, templateName: 
   return true;
 }
 
-function paramsFor(notice: OrderNotice, target: Target, estimatedMinutes: number): [string, string[]] {
+export function paramsFor(notice: OrderNotice, target: Target, estimatedMinutes: number, localAddress: string): [string, string[]] | null {
   const code = formatOrderId(target.order.id);
   switch (notice) {
     case "created":
       if (isPickupOrder(target.order)) {
-        return ["confirmacion_retiro", [target.name, code, formatMoney(Number(target.order.total)), LOCAL_ADDRESS]];
+        return ["confirmacion_retiro", [target.name, code, formatMoney(Number(target.order.total)), localAddress]];
       }
       return ["confirmacion_pedido", [target.name, code, formatMoney(Number(target.order.total)), String(estimatedMinutes)]];
     case "En Preparación":
       return [isPickupOrder(target.order) ? "en_preparacion_retiro" : "pedido_en_preparacion", [target.name, code]];
     case "En Camino":
       // Retiro: «En Camino» es «listo para retirar» (no hay repartidor).
-      if (isPickupOrder(target.order)) return ["pedido_listo_retiro", [target.name, code, LOCAL_ADDRESS]];
+      if (isPickupOrder(target.order)) return ["pedido_listo_retiro", [target.name, code, localAddress]];
       return ["pedido_en_camino", [target.name, code, target.order.courier_name ?? "nuestro repartidor"]];
     case "Finalizados":
       return [isPickupOrder(target.order) ? "pedido_retirado" : "pedido_entregado", [target.name, code]];
@@ -142,9 +142,9 @@ export async function notifyOrderEvent(db: Db, orderId: string, notice: OrderNot
     const target = await loadTarget(db, order);
     if (!target) return;
 
-    const { estimatedMinutes } = await loadAgentSettings(db);
-    const built = paramsFor(notice, target, estimatedMinutes);
-    await sendTemplateTo(db, target.conversation, built[0], built[1]);
+    const { estimatedMinutes, localAddress } = await loadAgentSettings(db);
+    const built = paramsFor(notice, target, estimatedMinutes, localAddress);
+    if (built) await sendTemplateTo(db, target.conversation, built[0], built[1]);
   } catch (error: unknown) {
     console.error("[whatsapp] no se pudo avisar el pedido", orderId, notice, safeError(error));
   }

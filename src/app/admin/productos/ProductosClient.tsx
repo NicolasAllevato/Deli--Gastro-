@@ -42,6 +42,7 @@ function toProduct(row: Product & { category_id: string | null; price: number | 
     category_id: row.category_id ?? "",
     is_active: row.is_active,
     show_in_portal: row.show_in_portal !== false,
+    show_in_site: row.show_in_site !== false,
     points_per_100: row.points_per_100 === null ? null : Number(row.points_per_100),
     fudo_id: row.fudo_id ?? null,
   };
@@ -60,12 +61,13 @@ async function api<T>(url: string, method: string, body?: unknown): Promise<T> {
 
 export default function ProductosClient({ initialCategories, initialProducts }: Props) {
   // Con "ver" la lista y los filtros siguen disponibles; las acciones de edición no se muestran (el servidor igual las rechaza).
-  const canEdit = useCanEdit("catalogo");
+  const canEdit = useCanEdit("catalogo.productos");
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [products, setProducts]     = useState<Product[]>(initialProducts);
   const [error, setError]           = useState<string | null>(null);
   const [filter, setFilter]         = useState<ProductFilter>("all");
   const [savingPortal, setSavingPortal] = useState<ReadonlySet<string>>(new Set());
+  const [savingSite, setSavingSite] = useState<ReadonlySet<string>>(new Set());
   const shown = useMemo(() => products.filter((p) => matchesFilter(p, filter)), [products, filter]);
   const counts = useMemo(
     () => Object.fromEntries(FILTERS.map((f) => [f.id, products.filter((p) => matchesFilter(p, f.id)).length])) as Record<ProductFilter, number>,
@@ -145,23 +147,25 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
   };
 
   // Guardado optimista: se cambia en pantalla y, si la API falla, se vuelve atrás y se muestra el error.
-  const togglePortal = (id: string, next: boolean) => {
+  const toggleVisibility = (id: string, key: "show_in_portal" | "show_in_site", next: boolean) => {
     const name = products.find((p) => p.id === id)?.name ?? "el producto";
+    const where = key === "show_in_portal" ? "el portal" : "el sitio web";
+    const setSaving = key === "show_in_portal" ? setSavingPortal : setSavingSite;
     setError(null);
-    setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, show_in_portal: next } : p)));
-    setSavingPortal((prev) => new Set(prev).add(id));
-    void api<Product & { category_id: string | null; price: number | string }>("/api/products", "PATCH", { id, show_in_portal: next })
+    setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, [key]: next } : p)));
+    setSaving((prev) => new Set(prev).add(id));
+    void api<Product & { category_id: string | null; price: number | string }>("/api/products", "PATCH", { id, [key]: next })
       .then((row) => {
         const saved = toProduct(row);
         setProducts((prev) => prev.map((p) => (p.id === id ? saved : p)));
       })
       .catch((e: unknown) => {
-        setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, show_in_portal: !next } : p)));
+        setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, [key]: !next } : p)));
         const reason = e instanceof Error ? e.message : "Error desconocido.";
-        setError(`No se pudo ${next ? "mostrar" : "ocultar"} "${name}" en el portal: ${reason}`);
+        setError(`No se pudo ${next ? "mostrar" : "ocultar"} "${name}" en ${where}: ${reason}`);
       })
       .finally(() => {
-        setSavingPortal((prev) => {
+        setSaving((prev) => {
           const copy = new Set(prev);
           copy.delete(id);
           return copy;
@@ -258,11 +262,20 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
 
                   <Switch
                     checked={product.show_in_portal !== false}
-                    onChange={(next) => togglePortal(product.id, next)}
+                    onChange={(next) => toggleVisibility(product.id, "show_in_portal", next)}
                     disabled={savingPortal.has(product.id) || !canEdit}
-                    label="Visible en el portal"
-                    aria-label={`Visible en el portal: ${product.name}`}
+                    label="Mostrar en el portal"
+                    aria-label={`Mostrar en el portal: ${product.name}`}
                     hint={product.show_in_portal === false ? "Oculto: el cliente no lo ve." : product.is_active ? undefined : "Inactivo: no se ve aunque esté prendido."}
+                  />
+
+                  <Switch
+                    checked={product.show_in_site !== false}
+                    onChange={(next) => toggleVisibility(product.id, "show_in_site", next)}
+                    disabled={savingSite.has(product.id) || !canEdit}
+                    label="Mostrar en el sitio web"
+                    aria-label={`Mostrar en el sitio web: ${product.name}`}
+                    hint={product.show_in_site === false ? "Oculto en el sitio de la pizzería." : undefined}
                   />
 
                   <div className="mt-auto flex items-center justify-between pt-4 border-t border-gray-200/50">

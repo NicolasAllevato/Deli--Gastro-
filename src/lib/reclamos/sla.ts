@@ -9,12 +9,13 @@ const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 export interface Horario {
   open: string;
   close: string;
+  days?: readonly number[];
   paused?: boolean;
 }
 
 /** Instante (UTC) en que abrió el local en el turno actual; null si ahora está cerrado. */
 export function aperturaActual(horario: Horario, now: Date): Date | null {
-  if (horario.paused || !isOpenNow(horario.open, horario.close, now)) return null;
+  if (horario.paused || !isOpenNow(horario.open, horario.close, now, undefined, horario.days)) return null;
   const m = TIME.exec(horario.open);
   if (!m) return new Date(now.getTime() - DAY_MS); // horario inválido = siempre abierto
   const openMin = Number(m[1]) * 60 + Number(m[2]);

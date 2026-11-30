@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { MessageSquare, Award, PauseCircle, Lightbulb } from "lucide-react";
@@ -7,9 +8,11 @@ import { requireClientPage } from "@/lib/auth/clientPage";
 import { numberConfig, readConfig } from "@/lib/orders-server";
 import { formatOrderId, isActiveStatus, REWARDS } from "@/lib/orders";
 import { redeemRecommendation } from "@/lib/loyalty/recommendation";
+import { GoogleReviewsBlock } from "./_components/GoogleReviewsBlock";
 import { AnimatedClock } from "./_components/AnimatedClock";
 import { TodayPicks } from "./_components/TodayPicks";
 import { PROMO_CONFIG_KEY, parsePromos, promosForToday } from "@/lib/promos";
+import { PROMO_SCHEDULE_KEY, isPromoCategory, parsePromoSchedule, promoDescription, promoShownNow } from "@/lib/promos-schedule";
 import { AddToCartButton } from "./_components/AddToCartButton";
 import { customerFirstName } from "@/lib/customer-name";
 import { isPortalVisible } from "@/lib/catalog/visibility";
@@ -63,6 +66,13 @@ export default async function ClienteDashboardPage() {
   const rewardPct = Math.min(100, Math.round((points / rewardTarget) * 100));
   const firstName = customerFirstName(client?.name) || undefined;
   const todayPromos = promosForToday(parsePromos(config[PROMO_CONFIG_KEY]));
+  // Promos de Fudo (categoría «Promos») vigentes ahora para el portal: la programación guardada manda; sin ella, el nombre.
+  const promoSchedule = parsePromoSchedule(config[PROMO_SCHEDULE_KEY]);
+  const promoCategoryIds = new Set(categories.filter((c) => isPromoCategory(c.name)).map((c) => c.id));
+  const now = new Date();
+  const fudoPromos = products
+    .filter((p) => p.category_id !== null && promoCategoryIds.has(p.category_id) && promoShownNow(p, promoSchedule, "portal", now))
+    .map((product) => ({ product, descripcion: promoDescription(product.id, product.description, promoSchedule) }));
   const recommendation = redeemRecommendation(points, REWARDS, numberConfig(config, "puntos_por_100", 0.5));
 
   return (
@@ -186,9 +196,13 @@ export default async function ClienteDashboardPage() {
         </Link>
       </div>
 
-      <TodayPicks promos={todayPromos} products={products} paused={paused} />
+      <TodayPicks promos={todayPromos} fudoPromos={fudoPromos} products={products} paused={paused} />
 
       <MenuSection categories={categories} products={products} paused={paused} />
+
+      <Suspense fallback={null}>
+        <GoogleReviewsBlock />
+      </Suspense>
     </div>
   );
 }

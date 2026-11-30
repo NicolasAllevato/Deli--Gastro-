@@ -8,11 +8,11 @@ import { createOpenAI } from "@/lib/agent/openai";
 import { loadAgentSettings, loadOpenAIKey } from "@/lib/agent/settings";
 import type { ChatMessage, LLM } from "@/lib/agent/types";
 import {
-  deliveryTimes, newVsReturning, recurringCustomers, reviewsSummary, salesSummary, productSales,
+  buildIndicators, deliveryTimes, newVsReturning, recurringCustomers, reviewsSummary, salesSummary, productSales,
 } from "@/lib/reports/analytics";
 import { loadReportData } from "@/lib/reports/data";
 import { createDemoReportsLlm } from "@/lib/reports/demoLlm";
-import { RANGE_KEYS, RANGE_LABELS, rangeBounds, type RangeKey } from "@/lib/reports/range";
+import { RANGE_KEYS, RANGE_LABELS, elapsedDays, previousBounds, rangeBounds, type RangeKey } from "@/lib/reports/range";
 import { buildReportTools, buildReportsPrompt } from "@/lib/reports/tools";
 import { formatDateAR } from "@/lib/time-ar";
 
@@ -44,8 +44,11 @@ export async function GET(req: NextRequest) {
 
   const data = await loadReportData(createAdminClient());
   const bounds = rangeBounds(range.data);
+  const now = new Date();
+  const indicators = buildIndicators(data.orders, bounds, previousBounds(range.data, now), elapsedDays(bounds, now));
 
   return NextResponse.json({
+    indicators,
     range: range.data,
     label: RANGE_LABELS[range.data],
     sales: salesSummary(data.orders, bounds, "day"),

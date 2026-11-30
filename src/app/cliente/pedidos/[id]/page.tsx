@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireClientPage } from "@/lib/auth/clientPage";
 import { numberConfig, readConfig } from "@/lib/orders-server";
+import { localAddressFrom } from "@/lib/fulfillment";
 import { minutesSince } from "@/lib/orders";
 import OrderTracker, { type TrackedOrder } from "./OrderTracker";
 
@@ -49,6 +50,7 @@ export default async function PedidoSeguimientoPage({ params }: { params: Promis
       canCancel={order.status === "Recibidos" && minutesSince(order.created_at) <= cancelWindow}
       cancelWindow={cancelWindow}
       reviewed={(review.data ?? []).length > 0}
+      localAddress={localAddressFrom(config)}
     />
   );
 }

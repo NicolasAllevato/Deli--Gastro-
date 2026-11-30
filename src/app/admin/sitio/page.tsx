@@ -5,8 +5,13 @@ import { AlertTriangle, CheckCheck, ImageDown, Loader2, PlusCircle, Save, Send, 
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatMoney } from "@/lib/orders";
+import { MAX_DEACTIVATION_RATIO } from "@/lib/shared/deactivation-guard";
 import { formatDateTimeAR } from "@/lib/time-ar";
 import { EditableArea } from "../_components/AdminAccess";
+import { CategoriesSection } from "./CategoriesSection";
+import { TextsSection } from "./TextsSection";
+import { PromosSection } from "./PromosSection";
+import { ProductsSection } from "./ProductsSection";
 
 type Confidence = "alta" | "media" | "baja";
 
@@ -14,9 +19,10 @@ interface AppProduct { id: string; name: string; categoryName: string | null; pr
 interface SavedLink {
   appProductId: string; kind: "product" | "promotion"; siteId: string; siteVariantId: string | null; lastPushError?: string | null;
 }
-interface RunSummary { ops?: number; ok?: number; errors?: number; pending?: number; failure?: string; errorList?: Array<{ name: string; message: string }> }
+interface BlockedItem { name: string; kind: "product" | "promotion" }
+interface RunSummary { blockedCount?: number; blocked?: BlockedItem[]; ops?: number; ok?: number; errors?: number; pending?: number; failure?: string; business?: { status: string; fields: string[]; error?: string }; texts?: { status: string; fields: string[]; error?: string }; categories?: { status: string; fields: string[]; error?: string }; promos?: { status: string; fields: string[]; error?: string }; products?: { edited: number; removed: number; pendingRemovals: string[] }; errorList?: Array<{ name: string; message: string }> }
 interface LastRun { trigger: string; startedAt: string; finishedAt: string | null; ok: boolean | null; summary: RunSummary | null }
-interface PublishPreview { hasKey: boolean; error?: string; lines: string[]; warnings: string[]; opCount: number; lastRun: LastRun | null }
+interface PublishPreview { blocked?: Array<BlockedItem & { siteId: string }>; business?: { status: string; fields: string[] } | null; hasKey: boolean; error?: string; lines: string[]; warnings: string[]; opCount: number; lastRun: LastRun | null }
 interface Suggestion extends SavedLink { siteLabel: string; confidence: Confidence }
 interface SiteProduct { id: string; name: string; hasPhoto: boolean; variants: Array<{ id: string; label: string }> }
 interface SiteSummary {
@@ -35,12 +41,42 @@ interface PhotoResult { copied: PhotoOutcome[]; skipped: PhotoOutcome[]; failed:
 
 const TRIGGER_LABEL: Record<string, string> = { manual: "a mano", cron: "automática", cambio: "por un cambio en la app" };
 
+function businessText(b: RunSummary["business"]): string {
+  if (!b) return "";
+  if (b.status === "error") return ` Datos del local: error (${b.error ?? "no se pudo publicar"}).`;
+  return b.status === "publicado" ? ` Datos del local: publicado (${b.fields.join(", ")}).` : " Datos del local: al día.";
+}
+
+function textsText(t: RunSummary["texts"]): string {
+  if (!t) return "";
+  if (t.status === "error") return ` Textos y logo: error (${t.error ?? "no se pudo publicar"}).`;
+  return t.status === "publicado" ? ` Textos y logo: publicado (${t.fields.join(", ")}).` : " Textos y logo: al día.";
+}
+
+function categoriesText(c: RunSummary["categories"]): string {
+  if (!c) return "";
+  if (c.status === "error") return ` Categorías y orden: error (${c.error ?? "no se pudo publicar"}).`;
+  return c.status === "publicado" ? ` Categorías y orden: publicado (${c.fields.join(", ")}).` : " Categorías y orden: al día.";
+}
+
+function promosText(p: RunSummary["promos"]): string {
+  if (!p) return "";
+  if (p.status === "error") return ` Promos: error (${p.error ?? "no se pudo publicar"}).`;
+  return p.status === "publicado" ? ` Promos: publicado (${p.fields.join("; ")}).` : " Promos: al día.";
+}
+
+function productsText(p: RunSummary["products"]): string {
+  if (!p) return "";
+  const parts = [p.edited > 0 ? `${p.edited} editados${p.removed > 0 ? ` (${p.removed} bajas)` : ""}` : null, p.pendingRemovals.length > 0 ? `${p.pendingRemovals.length} con bajas pendientes de confirmar` : null];
+  return ` Productos: ${parts.filter(Boolean).join(", ")}.`;
+}
+
 function runText(run: LastRun | null): string {
   if (!run) return "Todavía no se publicó nada.";
   const when = formatDateTimeAR(run.startedAt, { dateStyle: "short", timeStyle: "short" });
   const sum = run.summary;
   const detail = run.finishedAt === null ? "en curso" : sum?.failure ? `falló: ${sum.failure}` : `${sum?.ok ?? 0} bien · ${sum?.errors ?? 0} con error`;
-  return `Última publicación (${TRIGGER_LABEL[run.trigger] ?? run.trigger}) ${when}: ${detail}.`;
+  return `Última publicación (${TRIGGER_LABEL[run.trigger] ?? run.trigger}) ${when}: ${detail}.${businessText(sum?.business)}${textsText(sum?.texts)}${categoriesText(sum?.categories)}${promosText(sum?.promos)}${productsText(sum?.products)}`;
 }
 
 const CHANNEL_LABEL: Record<string, string> = { salon: "salón", delivery: "delivery", ambos: "salón y delivery" };
@@ -96,7 +132,8 @@ export default function SitioPage() {
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [onlyUnlinked, setOnlyUnlinked] = useState(false);
-  const [busy, setBusy] = useState<"save" | "photos" | "publish" | "create" | null>(null);
+  const [busy, setBusy] = useState<"save" | "photos" | "publish" | "create" | "blocked" | null>(null);
+  const [confirmBlocked, setConfirmBlocked] = useState(false);
   const [preview, setPreview] = useState<PublishPreview | null>(null);
   const [createCat, setCreateCat] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
@@ -166,10 +203,26 @@ export default function SitioPage() {
     setError(null);
     try {
       const r = await api<{ status: string; summary?: RunSummary }>("/api/admin/sitio/publish", { method: "POST", body: "{}" });
-      setNotice(`Publicado: ${r.summary?.ok ?? 0} bien y ${r.summary?.errors ?? 0} con error.`);
+      setNotice(`Publicado: ${r.summary?.ok ?? 0} bien y ${r.summary?.errors ?? 0} con error.${businessText(r.summary?.business)}${textsText(r.summary?.texts)}`);
       await Promise.all([load(), loadPreview()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo publicar.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function applyBlocked() {
+    setBusy("blocked");
+    setNotice(null);
+    setError(null);
+    try {
+      const r = await api<{ summary?: RunSummary }>("/api/admin/sitio/publish", { method: "POST", body: JSON.stringify({ applyBlocked: true }) });
+      setNotice(`Bajas aplicadas: ${r.summary?.ok ?? 0} bien y ${r.summary?.errors ?? 0} con error.`);
+      setConfirmBlocked(false);
+      await Promise.all([load(), loadPreview()]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudieron aplicar las bajas.");
     } finally {
       setBusy(null);
     }
@@ -209,11 +262,15 @@ export default function SitioPage() {
     }
   }
 
+  // Aviso de bajas frenadas: lo vivo (vista previa) manda; si ya no hay, se muestra lo que dejó la última corrida.
+  const liveBlocked = (preview?.blocked?.length ?? 0) > 0;
+  const blockedItems: BlockedItem[] = liveBlocked ? preview!.blocked! : (preview?.lastRun?.summary?.blocked ?? []);
+  const blockedCount = liveBlocked ? preview!.blocked!.length : (preview?.lastRun?.summary?.blockedCount ?? blockedItems.length);
   const connected = state?.connection.ok === true;
   const linkedCount = state?.links.length ?? 0;
 
   return (
-    <EditableArea section="configuracion">
+    <EditableArea section="configuracion.sitio">
       <div className="page-fade flex flex-col gap-4 p-2">
         <header>
           <h1 className="font-headline text-2xl font-black text-gray-800">Sitio web</h1>
@@ -261,6 +318,32 @@ export default function SitioPage() {
                       Publicar ahora{preview && preview.opCount > 0 ? ` (${preview.opCount})` : ""}
                     </Button>
                   </div>
+                  {blockedItems.length > 0 && (
+                    <div role="alert" className="badge-yellow rounded-lg px-3 py-2 text-xs flex flex-col gap-2">
+                      <p className="font-bold flex items-start gap-2">
+                        <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" />
+                        Se frenaron {blockedCount} bajas del sitio por superar el tope compartido ({Math.round(MAX_DEACTIVATION_RATIO * 100)} % de los productos activos). Revisá que sea correcto antes de ocultarlas.
+                      </p>
+                      <ul aria-label="Bajas frenadas" className="list-disc pl-6 max-h-40 overflow-auto font-normal">
+                        {blockedItems.map((b, i) => <li key={`${i}-${b.name}`}>{b.name}{b.kind === "promotion" ? " (promo)" : ""}</li>)}
+                        {blockedCount > blockedItems.length && <li>y {blockedCount - blockedItems.length} más</li>}
+                      </ul>
+                      {!confirmBlocked ? (
+                        <div>
+                          <Button variant="secondary" size="sm" onClick={() => setConfirmBlocked(true)} disabled={busy !== null || !liveBlocked}>
+                            Aplicar estas bajas…
+                          </Button>
+                          {!liveBlocked && <span className="ml-2">Ya no figuran en la vista previa actual.</span>}
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold">¿Ocultar {blockedCount} productos del sitio ahora?</span>
+                          <Button size="sm" onClick={() => void applyBlocked()} loading={busy === "blocked"} disabled={busy !== null}>Sí, ocultarlos</Button>
+                          <Button variant="secondary" size="sm" onClick={() => setConfirmBlocked(false)} disabled={busy !== null}>Cancelar</Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {preview?.warnings.map((w) => (
                     <p key={w} role="alert" className="badge-yellow text-xs font-bold px-3 py-2 rounded-lg flex items-start gap-2">
                       <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" /> {w}
@@ -284,6 +367,12 @@ export default function SitioPage() {
                     <p key={e.name} className="text-xs text-gray-600">{e.name}: {e.message}</p>
                   ))}
                 </section>
+
+                <TextsSection onChanged={() => void loadPreview()} />
+                <PromosSection onChanged={() => void loadPreview()} />
+
+                <CategoriesSection onChanged={() => void loadPreview()} />
+                <ProductsSection onChanged={() => void loadPreview()} />
 
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="flex items-center gap-2 text-sm text-gray-700">

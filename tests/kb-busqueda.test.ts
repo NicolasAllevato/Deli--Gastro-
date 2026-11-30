@@ -201,7 +201,7 @@ describe("get_business_info: filtra por tema", () => {
     await add("vocabulario", "la napo", "Pizza napolitana");
     const out = (await tool(d1BotRepo(db)).run({ tema: "cómo cancelo mi pedido" })) as Info;
     assert.deepEqual(out.knowledge.map((k) => k.topic), ["Cancelaciones"]);
-    assert.deepEqual(out.hours, { open: "11:00", close: "23:00" });
+    assert.deepEqual(out.hours, { open: "11:00", close: "23:00", days: [0, 1, 2, 3, 4, 5, 6] });
     assert.ok(out.payment_methods.length > 0);
     assert.equal(out.knowledge_note, undefined);
   });

@@ -1,6 +1,8 @@
-import { isOpenNow } from "../../../../src/lib/agent/hours.ts";
+import { isOpenNow, OPEN_DAYS_KEY, parseOpenDays } from "../../../../src/lib/agent/hours.ts";
+import { localAddressFrom } from "../../../../src/lib/fulfillment.ts";
 import { sessionIdleMs } from "./session.ts";
 import { portalIdleHours } from "./portal.ts";
+import { parsePromoSchedule, PROMO_SCHEDULE_KEY, type PromoSchedule } from "../../../../src/lib/promos-schedule.ts";
 
 /** Configuración del bot leída de `global_config` (la edita el dueño en /admin/agente). Nada secreto. */
 export interface BotSettings {
@@ -12,7 +14,8 @@ export interface BotSettings {
   tone: string;
   instructions: string;
   businessName: string;
-  hours: { open: string; close: string };
+  /** `days`: días de apertura (0 = domingo); todos si falta `dias_abierto`. */
+  hours: { open: string; close: string; days: number[] };
   estimatedMinutes: number;
   paused: boolean;
   /** Fase 5: el bot toma pedidos por los endpoints internos. Apagado = se derivan a la web (`bot_orders_enabled`, el mismo flag del servidor). */
@@ -27,6 +30,10 @@ export interface BotSettings {
   sessionIdleMs: number;
   /** Horas entre recordatorios del portal en consultas de precios o envío (`bot_portal_recordatorio_horas`, 24; 0 = apagado). */
   portalHours: number;
+  /** Dirección del local (`local_direccion`, "Paraguay 4402" si falta): dónde se retira. */
+  localAddress: string;
+  /** Programación de las promos de Fudo (`promos_programacion`); vacía = heurística por nombre. */
+  promoSchedule: PromoSchedule;
 }
 
 const positive = (value: unknown): number | null => {
@@ -48,7 +55,11 @@ export function settingsFromConfig(config: Record<string, unknown>): BotSettings
     tone: text(config.agente_tono, "cálido, cercano y breve", 200),
     instructions: text(config.agente_instrucciones, "", 1000),
     businessName: text(config.negocio_nombre, "Deli-Gastro", 80),
-    hours: { open: text(config.horario_apertura, "11:00", 5), close: text(config.horario_cierre, "23:00", 5) },
+    hours: {
+      open: text(config.horario_apertura, "11:00", 5),
+      close: text(config.horario_cierre, "23:00", 5),
+      days: parseOpenDays(config[OPEN_DAYS_KEY]),
+    },
     estimatedMinutes: Number.isFinite(minutes) && minutes > 0 ? minutes : 30,
     paused: config.modo_pausa === true || config.tienda_activa === false,
     // Igual que el servidor (handlers.ts): `true` o "true".
@@ -58,6 +69,8 @@ export function settingsFromConfig(config: Record<string, unknown>): BotSettings
     deliveryCostPerKm: positive(config.costo_por_km),
     sessionIdleMs: sessionIdleMs(config),
     portalHours: portalIdleHours(config),
+    localAddress: localAddressFrom(config),
+    promoSchedule: parsePromoSchedule(config[PROMO_SCHEDULE_KEY]),
   };
 }
 
@@ -75,5 +88,5 @@ export function takeoverMinutesFromConfig(config: Record<string, unknown>): numb
 }
 
 export function openNow(settings: BotSettings, now: Date = new Date()): boolean {
-  return !settings.paused && isOpenNow(settings.hours.open, settings.hours.close, now);
+  return !settings.paused && isOpenNow(settings.hours.open, settings.hours.close, now, undefined, settings.hours.days);
 }

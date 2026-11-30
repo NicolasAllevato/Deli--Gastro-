@@ -14,8 +14,8 @@
  */
 import { randomUUID } from "node:crypto";
 import {
-  SECTIONS, normalizeStaffRole, resolvePermissions, serializePermissions,
-  type AccessLevel, type Permissions, type Section, type StaffRole,
+  TAB_IDS, normalizeStaffRole, resolvePermissions, serializePermissions, tabById,
+  type Permissions, type PermissionOverrides, type StaffRole,
 } from "../auth/permissions.ts";
 import {
   SYSTEM_ACTOR, actorFromRow, canEditTarget, createViolation, editViolation, isSuperOwnerEmail,
@@ -70,13 +70,13 @@ export interface CreateStaffInput {
   password: string;
   staffRole: StaffRole;
   /** Ajustes por sección; se guardan solo las que difieren de los defaults del rol. */
-  permissions?: Partial<Record<Section, AccessLevel>>;
+  permissions?: PermissionOverrides;
 }
 
 export interface UpdateStaffInput {
   name?: string;
   staffRole?: StaffRole;
-  permissions?: Partial<Record<Section, AccessLevel>>;
+  permissions?: PermissionOverrides;
   banned?: boolean;
   /** Restablece la contraseña (y corta las sesiones). Sobre uno mismo exige `currentPassword`. */
   password?: string;
@@ -155,7 +155,7 @@ const NO_SECTION_ERROR = "Tiene que tener acceso al menos a una sección.";
 function hasAnySection(staffRole: StaffRole, serializedPermissions: string | null): boolean {
   if (staffRole === "admin") return true;
   const resolved = resolvePermissions(staffRole, serializedPermissions);
-  return SECTIONS.some((s) => resolved[s] !== "none");
+  return TAB_IDS.some((id) => !tabById(id)?.ownerOnly && resolved[id] !== "none");
 }
 
 const isUniqueViolation = (e: unknown) => e instanceof Error && /UNIQUE constraint failed/i.test(e.message);

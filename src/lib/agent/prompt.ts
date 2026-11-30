@@ -1,3 +1,5 @@
+import { describeSchedule, describeScheduleInline } from "./hours.ts";
+
 const MAX_INSTRUCTIONS = 1000;
 
 export interface PromptInput {
@@ -7,7 +9,7 @@ export interface PromptInput {
   /** Instrucciones libres del dueño (promos, aclaraciones). Se acotan y se marcan como datos. */
   instructions: string;
   isOpen: boolean;
-  hours: { open: string; close: string };
+  hours: { open: string; close: string; days?: readonly number[] };
   paused: boolean;
   estimatedMinutes: number;
   customerName: string | null;
@@ -19,7 +21,7 @@ export function buildSystemPrompt(input: PromptInput): string {
     ? "El local pausó los pedidos y no está tomando pedidos ahora."
     : input.isOpen
       ? "El local está abierto."
-      : `El local está cerrado ahora (abre de ${input.hours.open} a ${input.hours.close}).`;
+      : `El local está cerrado ahora (abre ${describeScheduleInline(input.hours)}).`;
   const canTakeOrders = input.isOpen && !input.paused;
 
   const lines = [
@@ -28,7 +30,7 @@ export function buildSystemPrompt(input: PromptInput): string {
     "",
     "Contexto:",
     `- ${status}`,
-    `- Horario: ${input.hours.open} a ${input.hours.close}. Demora estimada: ${input.estimatedMinutes} minutos.`,
+    `- Horario: ${describeSchedule(input.hours)}. Demora estimada: ${input.estimatedMinutes} minutos.`,
     input.customerName ? `- El cliente se llama ${input.customerName}.` : "- Todavía no sabés el nombre del cliente.",
     "",
     "Reglas:",
