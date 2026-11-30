@@ -203,6 +203,7 @@ const PAGE_RULES: ReadonlyArray<readonly [string, Section]> = [
   ["/admin/repartidores", "pedidos"],
   ["/admin/productos", "catalogo"],
   ["/admin/puntos", "catalogo"],
+  ["/admin/catalogo-sitio", "catalogo"],
   ["/admin/conversaciones", "comunicacion"],
   ["/admin/reclamos", "comunicacion"],
   ["/admin/agente", "comunicacion"],
@@ -269,6 +270,8 @@ interface ApiRule {
 const API_RULES: readonly ApiRule[] = [
   { prefix: "/api/admin/carta", sections: ["configuracion"] },
   { prefix: "/api/admin/catalog", sections: ["catalogo"] },
+  // Solo lectura de las cartas del sitio (Catálogo → Cartas del sitio); la sincronización sigue en /api/admin/sitio (dueño).
+  { prefix: "/api/admin/catalogo-sitio", sections: ["catalogo"] },
   { prefix: "/api/admin/clients", sections: ["dashboard"] },
   { prefix: "/api/admin/conocimiento", sections: ["comunicacion"] },
   { prefix: "/api/admin/conversaciones", sections: ["comunicacion"] },
