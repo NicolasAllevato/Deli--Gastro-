@@ -1,0 +1,96 @@
+/* ── Informes: alias de los tokens globales (--app-*), mismo criterio que el tablero ejecutivo ── */
+.inf-theme {
+  --inf-surface: var(--app-surface);
+  --inf-surface-2: var(--app-inset);
+  --inf-border: var(--app-border);
+  --inf-text: var(--app-text);
+  --inf-muted: var(--app-text-muted);
+  --inf-accent: var(--app-accent-text);
+  --inf-good: var(--app-good);
+  --inf-warn: var(--app-warn);
+  --inf-bad: var(--app-bad);
+  /* Violeta de marca: blanco encima da 5.7:1 en ambos temas. */
+  --inf-brand: var(--color-brand-orange);
+  --inf-brand-ink: #ffffff;
+  --inf-zebra: color-mix(in srgb, var(--app-inset) 45%, transparent);
+  color: var(--inf-text);
+}
+
+.inf-card {
+  background: var(--inf-surface);
+  border: 1px solid var(--inf-border);
+  border-radius: 0.9rem;
+  box-shadow: var(--app-card-shadow);
+  overflow: hidden;
+  min-width: 0;
+}
+.inf-card > h2,
+.inf-card-head {
+  margin: 0;
+  padding: 0.85rem 1.1rem;
+  border-bottom: 1px solid var(--inf-border);
+  font-family: var(--font-headline);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--inf-text);
+}
+.inf-card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.inf-card-head h2 { margin: 0; font-size: inherit; font-weight: inherit; }
+.inf-card-head span { font-size: 0.75rem; font-weight: 500; color: var(--inf-muted); }
+.inf-empty { margin: 0; padding: 1rem 1.1rem; font-size: 0.85rem; color: var(--inf-muted); }
+
+/* Indicadores */
+.inf-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); align-content: start; }
+.inf-kpi { padding: 0.9rem 1.1rem; border-right: 1px solid var(--inf-border); border-bottom: 1px solid var(--inf-border); min-width: 0; }
+.inf-kpi p { margin: 0; }
+.inf-kl { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--inf-muted); }
+.inf-kv { margin-top: 0.3rem !important; font-family: var(--font-headline); font-size: 1.4rem; font-weight: 800; color: var(--inf-text); overflow-wrap: anywhere; }
+.inf-kh { margin-top: 0.15rem !important; font-size: 0.75rem; color: var(--inf-muted); }
+.inf-up { color: var(--inf-good) !important; font-weight: 600; }
+.inf-down { color: var(--inf-warn) !important; font-weight: 600; }
+
+/* Tablas */
+.inf-table { width: 100%; border-collapse: collapse; }
+.inf-table th,
+.inf-table td { padding: 0.6rem 1.1rem; text-align: left; border-bottom: 1px solid var(--inf-border); font-size: 0.85rem; color: var(--inf-text); }
+.inf-table th { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--inf-muted); background: var(--inf-surface-2); }
+.inf-table .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inf-table tbody tr:nth-child(even) td { background: var(--inf-zebra); }
+.inf-table tbody tr:last-child td { border-bottom: none; }
+.inf-table tfoot td { font-weight: 700; border-top: 2px solid var(--inf-border); border-bottom: none; background: var(--inf-surface-2); }
+.inf-table .rank { color: var(--inf-muted); width: 2.25rem; }
+.inf-scroll { overflow-x: auto; }
+.inf-bar { height: 0.6rem; border-radius: 999px; background: var(--inf-surface-2); border: 1px solid var(--inf-border); overflow: hidden; min-width: 4rem; }
+.inf-bar > div { height: 100%; border-radius: 999px; background: var(--inf-brand); }
+
+/* Analista: columna angosta tipo WhatsApp */
+.inf-chat { display: flex; flex-direction: column; height: 34rem; max-height: 80vh; }
+.inf-chat-head { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 1rem; border-bottom: 1px solid var(--inf-border); background: var(--inf-surface-2); }
+.inf-avatar { width: 2.5rem; height: 2.5rem; border-radius: 999px; background: var(--inf-brand); color: var(--inf-brand-ink); display: flex; align-items: center; justify-content: center; flex: none; }
+.inf-chat-log { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.6rem; background: var(--app-bg); }
+.inf-bubble { max-width: 85%; padding: 0.55rem 0.75rem; font-size: 0.875rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.inf-bubble time { display: block; text-align: right; font-size: 0.65rem; margin-top: 0.15rem; opacity: 0.8; }
+.inf-bubble-user { align-self: flex-end; background: var(--inf-brand); color: var(--inf-brand-ink); border-radius: 0.9rem 0.9rem 0.25rem 0.9rem; }
+.inf-bubble-bot { align-self: flex-start; background: var(--inf-surface); color: var(--inf-text); border: 1px solid var(--inf-border); border-radius: 0.9rem 0.9rem 0.9rem 0.25rem; }
+.inf-chat-foot { padding: 0.65rem 0.75rem; border-top: 1px solid var(--inf-border); display: flex; flex-direction: column; gap: 0.5rem; }
+.inf-chips { display: flex; gap: 0.4rem; overflow-x: auto; padding-bottom: 0.1rem; }
+.inf-chip { flex: none; background: var(--inf-surface-2); color: var(--inf-text); border: 1px solid var(--inf-border); border-radius: 999px; padding: 0.4rem 0.8rem; font-size: 0.75rem; min-height: 2.25rem; cursor: pointer; }
+.inf-chip:hover { border-color: var(--inf-accent); }
+.inf-chat-form { display: flex; gap: 0.5rem; align-items: center; }
+.inf-input { flex: 1; min-width: 0; background: var(--app-bg); color: var(--inf-text); border: 1px solid var(--inf-border); border-radius: 999px; padding: 0.6rem 1rem; font-size: 0.875rem; min-height: 2.75rem; }
+.inf-input::placeholder { color: var(--app-text-subtle); }
+.inf-input:focus-visible,
+.inf-chip:focus-visible,
+.inf-send:focus-visible { outline: 2px solid var(--app-focus); outline-offset: 2px; }
+.inf-send { width: 2.75rem; height: 2.75rem; border-radius: 999px; border: none; background: var(--inf-brand); color: var(--inf-brand-ink); display: flex; align-items: center; justify-content: center; flex: none; cursor: pointer; }
+.inf-send:disabled { opacity: 0.5; cursor: not-allowed; }
+.inf-btn { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; padding: 0.5rem 1rem; border-radius: 0.7rem; border: 1px solid var(--inf-border); background: var(--inf-surface); color: var(--inf-accent); font-size: 0.85rem; font-weight: 700; text-decoration: none; }
+.inf-btn:focus-visible { outline: 2px solid var(--app-focus); outline-offset: 2px; }
+.inf-select { min-height: 2.75rem; padding: 0.5rem 1rem; border-radius: 0.7rem; border: 1px solid var(--inf-border); background: var(--inf-surface); color: var(--inf-text); font-size: 0.85rem; font-weight: 700; }
+
+/* Distribución: chat angosto + indicadores; en móvil se apilan con el chat primero. */
+.inf-top { display: grid; grid-template-columns: 1fr; gap: 1.25rem; align-items: start; }
+@media (min-width: 1024px) { .inf-top { grid-template-columns: minmax(20rem, 24rem) 1fr; } }
+.inf-grid { display: grid; grid-template-columns: 1fr; gap: 1.25rem; }
+@media (min-width: 900px) { .inf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1536px) { .inf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
