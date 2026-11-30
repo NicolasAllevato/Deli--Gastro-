@@ -103,6 +103,35 @@ describe("planPublish: precios", () => {
   });
 });
 
+describe("planPublish: productos de la app con precios distintos en el mismo precio del sitio", () => {
+  const twins = [app("a", 2_600_000), app("b", 2_800_000)];
+  const twinLinks = [link("a", "muzza", "muzza-e"), link("b", "muzza", "muzza-e")];
+
+  it("manda un solo precio por variante (el del primer vínculo) y avisa del desacuerdo", () => {
+    const plan = planPublish({ appProducts: twins, links: twinLinks, catalog: site, promotions: promos });
+    const prices = plan.ops[0].body.prices as Array<{ variant_id: string; amount: number }>;
+    assert.deepEqual(prices.filter((p) => p.variant_id === "muzza-e").map((p) => p.amount), [26000, 26000]);
+    assert.equal(plan.ops[0].changes.length, 1);
+    assert.match(plan.warnings.join("\n"), /Muzzarella · Entera: hay productos de la app con precios distintos/);
+  });
+
+  it("converge: si el sitio ya tiene uno de los precios, no hay operaciones", () => {
+    const onSite = catalogSchema.parse([
+      {
+        id: "c", name: "C", channel_visibility: "ambos", active: true,
+        products: [{
+          id: "muzza", name: "Muzzarella", active: true, image_url: null,
+          variants: [{ id: "muzza-e", label: "Entera" }],
+          prices: [price("p1", "muzza-e", "salon", 28000), price("p2", "muzza-e", "delivery", 28000)],
+        }],
+      },
+    ]);
+    const plan = planPublish({ appProducts: twins, links: twinLinks, catalog: onSite, promotions: promos });
+    assert.equal(plan.ops.length, 0);
+    assert.equal(plan.warnings.length, 1);
+  });
+});
+
 describe("planPublish: activo, fotos, promos y guardarraíl", () => {
   it("oculta si todos los vinculados están inactivos y muestra si alguno está activo", () => {
     const off = planPublish({
