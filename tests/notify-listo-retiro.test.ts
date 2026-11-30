@@ -87,11 +87,26 @@ describe("avisos de un retiro", () => {
     assert.equal(sent[0]!.params[0], "cliente");
   });
 
-  it("«En preparación» y «Finalizados» no mandan las plantillas de envío", async () => {
+  it("«En preparación» y «Finalizados» usan las plantillas de retiro", async () => {
     seedOrder("pickup");
     await notify.notifyOrderEvent(db as never, "o1", "En Preparación");
     await notify.notifyOrderEvent(db as never, "o1", "Finalizados");
-    assert.deepEqual(sent, []);
+    assert.deepEqual(sent.map((s) => s.template), ["en_preparacion_retiro", "pedido_retirado"]);
+  });
+
+  it("la confirmación de un retiro usa confirmacion_retiro con la dirección del local", async () => {
+    seedOrder("pickup");
+    await notify.notifyOrderEvent(db as never, "o1", "created");
+    assert.equal(sent[0]!.template, "confirmacion_retiro");
+    assert.equal(sent[0]!.params[3], "Paraguay 4402");
+  });
+
+  it("las plantillas de retiro tienen un ejemplo por variable", () => {
+    for (const name of ["confirmacion_retiro", "en_preparacion_retiro", "pedido_retirado"]) {
+      const t = templateByName(name);
+      assert.ok(t, name);
+      assert.equal(t.example.length, paramCount(t.body), name);
+    }
   });
 
   it("si Meta rechaza el envío no lanza (no rompe el cambio de estado)", async () => {
