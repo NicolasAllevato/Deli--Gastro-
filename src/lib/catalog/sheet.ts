@@ -53,8 +53,19 @@ export interface ProductUpdatePlan {
   };
 }
 
+/** Cambios de precio/activo que traía el archivo para un producto de Fudo: se ignoran. */
+export interface FudoIgnoredPlan {
+  line: number;
+  id: string;
+  name: string;
+  /** Campos ignorados, en español ("precio", "activo"). */
+  fields: string[];
+}
+
 export interface ImportPlan {
   creates: NewProductPlan[];
+  /** Productos con fudo_id cuyo precio/activo difería del archivo; no se tocan. */
+  fudoIgnored: FudoIgnoredPlan[];
   updates: ProductUpdatePlan[];
   unchanged: number;
   errors: RowError[];
@@ -264,7 +275,7 @@ export function planImport(
   const categoryNameOf = (p: Product) => categoryNameById.get(p.category_id) ?? "";
   const productByKey = new Map(products.map((p) => [`${normalize(p.name)}|${normalize(categoryNameOf(p))}`, p]));
 
-  const plan: ImportPlan = { creates: [], updates: [], unchanged: 0, errors: [], newCategories: [] };
+  const plan: ImportPlan = { creates: [], fudoIgnored: [], updates: [], unchanged: 0, errors: [], newCategories: [] };
   const seenProducts = new Set<string>();
   const seenNew = new Set<string>();
   const newCategoryKeys = new Set<string>();
@@ -320,8 +331,18 @@ export function planImport(
     // Emparejado por nombre: el nombre es la clave, solo se renombra cuando viene el ID.
     if (row.id && row.name !== target.name) { changes.push("nombre"); patch.name = row.name; }
     if (row.description !== undefined && row.description !== target.description) { changes.push("descripción"); patch.description = row.description; }
-    if (row.price !== target.price) { changes.push("precio"); patch.price = row.price; }
-    if (row.isActive !== undefined && row.isActive !== target.is_active) { changes.push("activo"); patch.is_active = row.isActive; }
+    // Precio y activo salen siempre de Fudo: en productos con fudo_id se ignoran y se avisa.
+    const fromFudo = target.fudo_id !== null && target.fudo_id !== undefined;
+    const ignored: string[] = [];
+    if (row.price !== target.price) {
+      if (fromFudo) ignored.push("precio");
+      else { changes.push("precio"); patch.price = row.price; }
+    }
+    if (row.isActive !== undefined && row.isActive !== target.is_active) {
+      if (fromFudo) ignored.push("activo");
+      else { changes.push("activo"); patch.is_active = row.isActive; }
+    }
+    if (ignored.length > 0) plan.fudoIgnored.push({ line: row.line, id: target.id, name: target.name, fields: ignored });
     if (row.points !== undefined && row.points !== target.points_per_100) { changes.push("puntos"); patch.points_per_100 = row.points; }
     if (row.categoryName !== undefined && normalize(row.categoryName) !== normalize(categoryNameOf(target))) {
       changes.push("categoría");

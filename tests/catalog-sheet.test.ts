@@ -135,3 +135,46 @@ describe("puntos en la planilla", () => {
     assert.equal(errors.length, 1);
   });
 });
+
+describe("productos de Fudo en la importación", () => {
+  const ID_F = "44444444-4444-4444-8444-444444444444";
+  const fudoProducts: Product[] = [
+    ...products,
+    { id: ID_F, name: "Napolitana", description: "", price: 11000, image_url: "", category_id: CAT_PIZZAS, is_active: true, points_per_100: null, fudo_id: 77 },
+  ];
+  const parse = (data: unknown[][]) => parseCatalogRows([["ID", "Nombre", "Descripción", "Precio", "Activo", "Categoría"], ...data]).rows;
+
+  it("ignora precio y activo de un producto con fudo_id y lo avisa", () => {
+    const plan = planImport(parse([[ID_F, "Napolitana", "", 99999, "No", "Pizzas"]]), fudoProducts, categories);
+    assert.equal(plan.updates.length, 0);
+    assert.equal(plan.unchanged, 1);
+    assert.deepEqual(plan.fudoIgnored.map((f) => [f.id, f.fields]), [[ID_F, ["precio", "activo"]]]);
+  });
+
+  it("sigue aplicando nombre, descripción y categoría en productos de Fudo", () => {
+    const plan = planImport(parse([[ID_F, "Napo", "Con ajo", 99999, "Sí", "Postres"]]), fudoProducts, categories);
+    assert.equal(plan.updates.length, 1);
+    assert.deepEqual(plan.updates[0].changes, ["nombre", "descripción", "categoría"]);
+    assert.equal(plan.updates[0].patch.price, undefined);
+    assert.equal(plan.updates[0].patch.is_active, undefined);
+    assert.deepEqual(plan.fudoIgnored.map((f) => f.fields), [["precio"]]);
+  });
+
+  it("sin cambios de precio/activo no avisa nada", () => {
+    const plan = planImport(parse([[ID_F, "Napolitana", "", 11000, "Sí", "Pizzas"]]), fudoProducts, categories);
+    assert.deepEqual(plan.fudoIgnored, []);
+  });
+
+  it("productos sin fudo_id siguen cambiando precio y activo", () => {
+    const plan = planImport(parse([[ID_A, "Muzzarella", "Clásica", 9500, "No", "Pizzas"]]), fudoProducts, categories);
+    assert.deepEqual(plan.updates[0].changes, ["precio", "activo"]);
+    assert.deepEqual(plan.fudoIgnored, []);
+  });
+
+  it("los productos nuevos (sin fudo_id) se crean con su precio", () => {
+    const plan = planImport(parse([["", "Tiramisú", "", 4000, "", "Postres"]]), fudoProducts, categories);
+    assert.equal(plan.creates.length, 1);
+    assert.equal(plan.creates[0].price, 4000);
+    assert.deepEqual(plan.fudoIgnored, []);
+  });
+});
