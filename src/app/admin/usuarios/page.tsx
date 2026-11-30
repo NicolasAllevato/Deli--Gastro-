@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { ACCESS_LEVEL_LABELS, SECTIONS, SECTION_LABELS, STAFF_ROLE_LABELS, type StaffRole } from "@/lib/auth/permissions";
+import { ACCESS_LEVEL_LABELS, CAPABILITIES, CAPABILITY_LABELS, SECTION_LABELS, STAFF_ROLE_LABELS, type StaffRole } from "@/lib/auth/permissions";
+import { sectionsSummary } from "./permissions-form";
 import type { StaffUserPublic, StaffUsersListing } from "@/lib/staff-users/types";
 import { formatDateTimeAR } from "@/lib/time-ar";
 import { UserFormModal } from "./_components/UserFormModal";
@@ -32,14 +33,20 @@ async function loadUsers(): Promise<StaffUsersListing> {
 
 function AccessSummary({ user }: { user: StaffUserPublic }) {
   if (user.staff_role === "admin") return <span className="text-gray-600">Acceso total</span>;
-  const granted = SECTIONS.filter((s) => user.permissions[s] !== "none");
+  const granted = sectionsSummary(user.permissions);
+  const capabilities = CAPABILITIES.filter((cap) => user.permissions[cap]);
   return (
     <ul className="flex flex-wrap gap-1.5" aria-label={`Acceso de ${user.name || user.email}`}>
-      {granted.map((s) => (
-        <li key={s}>
-          <Badge tone={user.permissions[s] === "edit" ? "green" : "blue"}>
-            {SECTION_LABELS[s]}: {ACCESS_LEVEL_LABELS[user.permissions[s]]}
+      {granted.map(({ section, level, custom }) => (
+        <li key={section}>
+          <Badge tone={level === "edit" || level === "all" ? "green" : "blue"}>
+            {SECTION_LABELS[section]}: {ACCESS_LEVEL_LABELS[level]}{custom ? " (personalizado)" : ""}
           </Badge>
+        </li>
+      ))}
+      {capabilities.map((cap) => (
+        <li key={cap}>
+          <Badge tone="orange">{CAPABILITY_LABELS[cap]}</Badge>
         </li>
       ))}
     </ul>

@@ -130,7 +130,7 @@ describe("GET: listar", () => {
     const body = r.body as { users: Array<{ email: string; staff_role: string; permissions: Record<string, string> }>; couriers: Array<{ name: string }>; currentUserId: string };
     assert.equal(body.currentUserId, "dueno");
     assert.deepEqual(body.users.map((u) => u.staff_role).sort(), ["admin", "cajero"]);
-    assert.ok(body.users.every((u) => Object.keys(u.permissions).length === 6));
+    assert.ok(body.users.every((u) => "pedidos" in u.permissions && "pedidos.tablero" in u.permissions && "exportar_clientes" in u.permissions));
     assert.deepEqual(body.couriers.map((c) => c.name), ["Juan"]);
   });
 });

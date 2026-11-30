@@ -54,8 +54,8 @@ describe("claves de /api/config", () => {
     assert.equal(schema.safeParse({ local_telefono: "x".repeat(121) }).success, false);
   });
   it("los permisos: las claves van con Comunicación y Configuración", () => {
-    const comunicacion = { role: "gerente", permissions: { comunicacion: "edit" } } as unknown as Parameters<typeof P.canWriteConfigKeys>[0];
-    const ninguno = { role: "cajero", permissions: {} } as unknown as Parameters<typeof P.canWriteConfigKeys>[0];
+    const comunicacion = P.staffAccessOf({ staff_role: "gerente" });
+    const ninguno = P.staffAccessOf({ staff_role: "cajero" });
     assert.equal(P.canWriteConfigKeys(comunicacion, ["local_direccion", "local_telefono", "dias_abierto"]), true);
     assert.equal(P.canWriteConfigKeys(ninguno, ["local_direccion"]), false);
   });

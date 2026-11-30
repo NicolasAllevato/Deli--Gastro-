@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { BarChart3, Download, Users } from "lucide-react";
 import { GoogleReviewsCard } from "./GoogleReviewsCard";
+import { hasCapability } from "@/lib/auth/permissions";
+import { useAdminAccess } from "../_components/AdminAccess";
 import { RANGE_KEYS, RANGE_LABELS, type RangeKey } from "@/lib/reports/range";
 import { AnalystChat } from "./AnalystChat";
 import { Kpis } from "./Kpis";
@@ -19,6 +21,7 @@ async function loadSnapshot(range: RangeKey): Promise<Snapshot> {
 }
 
 export default function InformesPage() {
+  const canExportClients = hasCapability(useAdminAccess(), "exportar_clientes");
   const [range, setRange] = useState<RangeKey>("last_7_days");
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,9 +57,11 @@ export default function InformesPage() {
         <a className="inf-btn" href={`/api/admin/reports/export?range=${range}`} download>
           <Download size={14} aria-hidden /> CSV
         </a>
-        <a className="inf-btn" href={`/api/admin/clients/export?range=${range}`} download>
-          <Users size={14} aria-hidden /> Exportar clientes
-        </a>
+        {canExportClients && (
+          <a className="inf-btn" href={`/api/admin/clients/export?range=${range}`} download>
+            <Users size={14} aria-hidden /> Exportar clientes
+          </a>
+        )}
       </header>
 
       {error && <p role="alert" className="text-xs font-bold px-3 py-2 rounded-lg border" style={{ color: "var(--inf-bad)", borderColor: "var(--inf-bad)" }}>{error}</p>}

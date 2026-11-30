@@ -210,7 +210,7 @@ describe("cartas del sitio: permisos", () => {
   it("la página y la ruta pertenecen a la sección catalogo", () => {
     assert.equal(P.sectionForPath("/admin/catalogo-sitio"), "catalogo");
     assert.equal(P.sectionForApi("/api/admin/catalogo-sitio"), "catalogo");
-    assert.deepEqual([...(P.sectionsForApi("/api/admin/catalogo-sitio") ?? [])], ["catalogo"]);
+    assert.deepEqual([...(P.tabsForApi("/api/admin/catalogo-sitio") ?? [])], ["catalogo.cartas_sitio"]);
   });
 
   it("con «ver» alcanza para leer; sin catalogo, no", () => {

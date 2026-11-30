@@ -53,7 +53,7 @@ function Dashboard({ data, settings, theme }: { data: ExecutiveSnapshot; setting
 
 export default function EjecutivoClient() {
   // Con "ver" el tablero se lee completo, pero los ajustes (se guardan para todos) no se editan.
-  const canEdit = useCanEdit("dashboard");
+  const canEdit = useCanEdit("dashboard.resumen");
   const [range, setRange] = useState<RangeKey | null>(null);
   const [zone, setZone] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);

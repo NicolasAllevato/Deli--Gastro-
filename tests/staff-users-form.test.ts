@@ -5,6 +5,7 @@ import "./helpers/alias.ts";
 
 const { DEFAULT_PERMISSIONS } = await import("../src/lib/auth/permissions.ts");
 const { buildCreateBody, buildPatchBody, selectableRoles } = await import("../src/app/admin/usuarios/payload.ts");
+const { permissionsPayload } = await import("../src/app/admin/usuarios/permissions-form.ts");
 
 const original = {
   id: "u1", name: "Gerardo", email: "g@local.test", staff_role: "gerente" as const,
@@ -16,7 +17,7 @@ const form = { name: "Gerardo", email: "g@local.test", password: "", currentPass
 describe("buildCreateBody", () => {
   it("manda nombre, email, contraseña, rol y permisos", () => {
     const body = buildCreateBody({ ...form, name: "  Ana ", email: " ana@local.test ", password: "clave-segura-123", role: "cajero", permissions: DEFAULT_PERMISSIONS.cajero });
-    assert.deepEqual(body, { name: "Ana", email: "ana@local.test", password: "clave-segura-123", staff_role: "cajero", permissions: { ...DEFAULT_PERMISSIONS.cajero } });
+    assert.deepEqual(body, { name: "Ana", email: "ana@local.test", password: "clave-segura-123", staff_role: "cajero", permissions: permissionsPayload(DEFAULT_PERMISSIONS.cajero) });
   });
 
   it("el dueño no manda permisos", () => {
@@ -58,12 +59,15 @@ describe("buildPatchBody", () => {
     const body = buildPatchBody(original, { ...form, permissions: { ...DEFAULT_PERMISSIONS.gerente, configuracion: "edit" } });
     assert.deepEqual(Object.keys(body), ["permissions"]);
     assert.equal((body.permissions as Record<string, string>).configuracion, "edit");
-    assert.equal(Object.keys(body.permissions as object).length, 6);
+    // Secciones + pestañas asignables + capacidades; las pestañas de solo dueño no viajan.
+    assert.equal((body.permissions as Record<string, unknown>)["configuracion.usuarios"], undefined);
+    assert.equal((body.permissions as Record<string, unknown>)["configuracion.general"], "view");
+    assert.equal((body.permissions as Record<string, unknown>).exportar_clientes, false);
   });
 
   it("al cambiar de rol manda rol y permisos precargados; a dueño, solo el rol", () => {
     assert.deepEqual(buildPatchBody(original, { ...form, role: "cajero", permissions: DEFAULT_PERMISSIONS.cajero }), {
-      staff_role: "cajero", permissions: { ...DEFAULT_PERMISSIONS.cajero },
+      staff_role: "cajero", permissions: permissionsPayload(DEFAULT_PERMISSIONS.cajero),
     });
     assert.deepEqual(buildPatchBody(original, { ...form, role: "admin", permissions: DEFAULT_PERMISSIONS.admin }), { staff_role: "admin" });
   });

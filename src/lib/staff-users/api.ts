@@ -5,8 +5,8 @@
  */
 import { z } from "zod";
 import {
-  ACCESS_LEVELS, STAFF_ROLES, canManageUsers,
-  type AccessLevel, type Permissions, type Section, type StaffAccess, type StaffRole,
+  ACCESS_LEVELS, ASSIGNABLE_TAB_IDS, CAPABILITIES, SECTIONS, STAFF_ROLES, canManageUsers,
+  type Permissions, type PermissionOverrides, type StaffAccess, type StaffRole,
 } from "@/lib/auth/permissions";
 import { STAFF_MIN_PASSWORD, type CourierView, type StaffUserPublic, type StaffUsersListing } from "@/lib/staff-users/types";
 
@@ -15,14 +15,11 @@ export { STAFF_MIN_PASSWORD, type CourierView, type StaffUserPublic, type StaffU
 const MAX_PASSWORD = 128;
 
 const level = z.enum(ACCESS_LEVELS, { error: "Nivel de acceso inválido." });
+const permissionKeys = [...SECTIONS, ...ASSIGNABLE_TAB_IDS] as const;
 const permissionsSchema = z.strictObject(
   {
-    dashboard: level.optional(),
-    pedidos: level.optional(),
-    catalogo: level.optional(),
-    comunicacion: level.optional(),
-    zonas: level.optional(),
-    configuracion: level.optional(),
+    ...Object.fromEntries(permissionKeys.map((k) => [k, level.optional()])),
+    ...Object.fromEntries(CAPABILITIES.map((c) => [c, z.boolean({ error: "Permisos inválidos." }).optional()])),
   },
   { error: "Permisos inválidos." },
 );
@@ -76,10 +73,10 @@ export type PortResult = { ok: true; value: StaffUserView } | { ok: false; statu
 export interface StaffUsersPort<A> {
   list(actor: A): Promise<{ staff: StaffUserView[]; couriers: CourierView[]; viewer: { isSuperOwner: boolean; superOwnerConfigured: boolean } }>;
   create(actor: A, input: {
-    name: string; email: string; password: string; staffRole: StaffRole; permissions?: Partial<Record<Section, AccessLevel>>;
+    name: string; email: string; password: string; staffRole: StaffRole; permissions?: PermissionOverrides;
   }): Promise<PortResult>;
   update(actor: A, id: string, patch: {
-    name?: string; staffRole?: StaffRole; permissions?: Partial<Record<Section, AccessLevel>>; banned?: boolean;
+    name?: string; staffRole?: StaffRole; permissions?: PermissionOverrides; banned?: boolean;
     password?: string; currentPassword?: string;
   }): Promise<PortResult>;
 }

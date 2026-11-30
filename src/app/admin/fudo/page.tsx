@@ -521,7 +521,7 @@ function FudoMapPageContent() {
 /** Con acceso de solo lectura la pantalla se ve completa, pero sus campos y botones quedan deshabilitados. */
 export default function FudoMapPage() {
   return (
-    <EditableArea section="configuracion">
+    <EditableArea section="configuracion.fudo">
       <FudoMapPageContent />
     </EditableArea>
   );

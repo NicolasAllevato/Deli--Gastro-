@@ -270,7 +270,7 @@ export default function SitioPage() {
   const linkedCount = state?.links.length ?? 0;
 
   return (
-    <EditableArea section="configuracion">
+    <EditableArea section="configuracion.sitio">
       <div className="page-fade flex flex-col gap-4 p-2">
         <header>
           <h1 className="font-headline text-2xl font-black text-gray-800">Sitio web</h1>

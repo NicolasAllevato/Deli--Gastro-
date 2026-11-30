@@ -176,7 +176,7 @@ describe("edición", () => {
 
   it("permisos: se guardan como diferencia, se aplican en el próximo pedido y cortan la sesión", async () => {
     const { ctx, g, headers } = await withGerente();
-    const r = expectOk(await updateStaffUser(ctx.db, ctx.auth, asAdmin("dueno"), g.id, { permissions: { ...g.permissions, configuracion: "edit", zonas: "none" } }));
+    const r = expectOk(await updateStaffUser(ctx.db, ctx.auth, asAdmin("dueno"), g.id, { permissions: { configuracion: "edit", zonas: "none" } }));
     assert.equal(r.permissions.configuracion, "edit");
     assert.equal(r.permissions.zonas, "none");
     assert.deepEqual(JSON.parse(row(ctx, g.id).permissions ?? "null"), { configuracion: "edit", zonas: "none" });
