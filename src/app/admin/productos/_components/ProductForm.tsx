@@ -26,6 +26,8 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
   const [isActive, setIsActive] = useState(editingProduct ? editingProduct.is_active : true);
   // Alta manual: visible por defecto. Producto existente: conserva lo que eligió el admin.
   const [showInPortal, setShowInPortal] = useState(editingProduct ? editingProduct.show_in_portal !== false : true);
+  // Visibilidad en el sitio web, separada del portal. Alta manual: visible.
+  const [showInSite, setShowInSite] = useState(editingProduct ? editingProduct.show_in_site !== false : true);
   const [imageUrl, setImageUrl] = useState<string | null>(editingProduct?.image_url ?? null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -80,6 +82,7 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
       category_id: fromFudo ? editingProduct.category_id : (fd.get("category_id") as string),
       is_active:   fromFudo ? editingProduct.is_active : isActive,
       show_in_portal: showInPortal,
+      show_in_site: showInSite,
       points_per_100: parsePoints(fd.get("points_per_100")),
     });
   };
@@ -232,8 +235,19 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
             <Switch
               checked={showInPortal}
               onChange={setShowInPortal}
-              label="Visible en el portal"
+              label="Mostrar en el portal"
               hint="Si está apagado, el cliente no lo ve en la carta ni lo puede pedir."
+              aria-label="Mostrar en el portal"
+            />
+          </div>
+
+          <div className="neumorphic-inset rounded-xl px-4 py-3.5">
+            <Switch
+              checked={showInSite}
+              onChange={setShowInSite}
+              label="Mostrar en el sitio web"
+              hint="Si está apagado, el sitio de la pizzería lo oculta aunque esté disponible en Fudo. El precio y la disponibilidad siguen saliendo de Fudo."
+              aria-label="Mostrar en el sitio web"
             />
           </div>
 

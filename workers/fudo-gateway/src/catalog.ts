@@ -4,6 +4,8 @@
  * disponibilidad y categoría; la app conserva foto, descripción y puntos. Ver docs/FUDO_INTEGRACION.md.
  */
 
+import { MAX_DEACTIVATION_RATIO } from "../../../src/lib/shared/deactivation-guard.ts";
+
 export interface FudoProduct {
   id: number;
   name: string;
@@ -233,12 +235,16 @@ export interface CatalogPlan {
   deactivate: string[];
   /** Cuántas desactivaciones se frenaron por el guardarraíl (listado sospechosamente corto). 0 = ninguna. */
   deactivationBlocked: number;
+  /** Nombres de los productos cuya baja se frenó (para la bitácora y el aviso). */
+  blockedNames: string[];
+  /** Qué cambió en cada producto actualizado ("Muzza: precio 100 -> 120"), para diagnosticar reescrituras. */
+  updateDetails: string[];
 }
 
 /** Con al menos esta cantidad de productos vinculados activos se aplica el guardarraíl de desactivación. */
 export const GUARD_MIN_LINKED = 4;
 /** Si el listado de Fudo cubre menos que esta fracción de los vinculados activos, se asume respuesta incompleta. */
-export const GUARD_MIN_COVERAGE = 0.5;
+export const GUARD_MIN_COVERAGE = 1 - MAX_DEACTIVATION_RATIO;
 
 export interface PlanInput {
   fudoCategories: FudoCategory[];
@@ -261,6 +267,16 @@ function findMatch<T extends { id: string; name: string; fudo_id: number | null 
   return rows.find((r) => r.fudo_id === null && !taken.has(r.id) && norm(r.name) === norm(name));
 }
 
+function describeChange(match: ExistingProduct, next: ProductUpdate, categoryOk: boolean): string {
+  const parts: string[] = [];
+  if (match.name !== next.name) parts.push(`nombre "${match.name}" -> "${next.name}"`);
+  if (match.price !== next.price) parts.push(`precio ${match.price} -> ${next.price}`);
+  if (match.is_active !== next.is_active) parts.push(`activo ${match.is_active} -> ${next.is_active}`);
+  if (match.fudo_id !== next.fudo_id) parts.push("vinculo");
+  if (!categoryOk) parts.push("categoria");
+  return `${next.name}: ${parts.join(", ")}`;
+}
+
 export function planCatalogSync(input: PlanInput): CatalogPlan {
   const excludedCategoryIds = new Set(input.fudoCategories.filter((c) => EXCLUDED_CATEGORIES.includes(norm(c.name))).map((c) => c.id));
   const fudoCategories = input.fudoCategories.filter((c) => !excludedCategoryIds.has(c.id));
@@ -269,12 +285,14 @@ export function planCatalogSync(input: PlanInput): CatalogPlan {
   // es vendible aunque esté en una categoría excluida o no marque sellAlone. Los sabores no tienen grupos.
   const hasGroups = (p: FudoProduct): boolean => (p.modifierGroupIds ?? []).length > 0;
   const isExcluded = (p: FudoProduct): boolean => p.categoryId !== null && excludedCategoryIds.has(p.categoryId);
-  const fudoProducts = input.fudoProducts.filter(
+  // Un id repetido en el listado (páginas que se pisan) se toma una sola vez: el primero manda.
+  const seenIds = new Set<number>();
+  const fudoProducts = input.fudoProducts.filter((p) => !seenIds.has(p.id) && (seenIds.add(p.id), true)).filter(
     (p) => (p.sellAlone !== false && !isExcluded(p)) || (hasGroups(p) && p.active && p.price !== null && p.price > 0),
   );
   // Un producto vendible de categoría excluida no se asigna a categoría (esa categoría no se importa).
   const categoryFudoId = (p: FudoProduct): number | null => (isExcluded(p) ? null : p.categoryId);
-  const plan: CatalogPlan = { categoryInserts: [], categoryUpdates: [], productInserts: [], productUpdates: [], deactivate: [], deactivationBlocked: 0 };
+  const plan: CatalogPlan = { categoryInserts: [], categoryUpdates: [], productInserts: [], productUpdates: [], deactivate: [], deactivationBlocked: 0, blockedNames: [], updateDetails: [] };
   const catByFudo = new Map(input.categories.filter((c) => c.fudo_id !== null).map((c) => [c.fudo_id as number, c]));
 
   // Una categoría nueva solo se crea si va a tener algún producto: sin esto la carta mostraría pestañas vacías.
@@ -325,7 +343,10 @@ export function planCatalogSync(input: PlanInput): CatalogPlan {
     const unchanged =
       match.name === next.name && match.price === next.price && match.is_active === next.is_active &&
       match.fudo_id === next.fudo_id && categoryOk;
-    if (!unchanged) plan.productUpdates.push(next);
+    if (!unchanged) {
+      plan.productUpdates.push(next);
+      plan.updateDetails.push(describeChange(match, next, categoryOk));
+    }
   }
 
   // Con catálogo vacío no se desactiva nada: es más probable una respuesta rota que un local sin platos.
@@ -339,7 +360,11 @@ export function planCatalogSync(input: PlanInput): CatalogPlan {
     // Guardarraíl: si faltan más de la mitad de los vinculados activos, lo más probable es un listado
     // paginado o con otro formato, no que el local haya sacado media carta. No se desactiva nada.
     const coverage = linkedActive.length === 0 ? 1 : (linkedActive.length - missing.length) / linkedActive.length;
-    if (linkedActive.length >= GUARD_MIN_LINKED && coverage < GUARD_MIN_COVERAGE) plan.deactivationBlocked = missing.length;
+    if (linkedActive.length >= GUARD_MIN_LINKED && coverage < GUARD_MIN_COVERAGE) {
+      plan.deactivationBlocked = missing.length;
+      const nameOf = new Map(input.products.map((p) => [p.id, p.name]));
+      plan.blockedNames = missing.map((id) => nameOf.get(id) ?? id);
+    }
     else plan.deactivate.push(...missing);
   }
   return plan;
