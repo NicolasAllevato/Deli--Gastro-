@@ -7,7 +7,7 @@ import type { GambetaClient } from "./client.ts";
 import { parseAppName } from "./match.ts";
 import { channelsFor } from "./publish-plan.ts";
 import { shortError, uploadAppPhoto, type PublishDeps } from "./publish.ts";
-import type { SiteCategory } from "./schemas.ts";
+import type { SiteCategory, SiteProduct } from "./schemas.ts";
 
 export const createProductSchema = z
   .object({
@@ -71,6 +71,31 @@ export interface CreateProductResult {
   photoError?: string;
 }
 
+/**
+ * El sitio respondió 2xx pero el cuerpo no se reconoce: el producto probablemente SÍ se creó. Se relee el catálogo y se
+ * busca el de ese nombre en la categoría que no esté vinculado (el más reciente por `created_at`). Si no aparece, se
+ * avisa con claridad para que nadie reintente a ciegas (un reintento duplicaría el producto).
+ */
+async function findCreatedByRereading(deps: CreateProductDeps, categoryId: string, sameName: (p: { name: string }) => boolean): Promise<SiteProduct> {
+  const notFound = () =>
+    new CreateProductError(
+      "El sitio respondió algo inesperado y no se pudo confirmar si el producto se creó. Puede haberse creado: revisá el sitio y vinculalo a mano. No lo vuelvas a crear.",
+      502,
+    );
+  let candidates: SiteProduct[];
+  try {
+    const linked = new Set((await deps.store.listLinks()).map((l) => l.siteId));
+    const category = (await deps.client.getCatalog()).find((c) => c.id === categoryId);
+    candidates = (category?.products ?? []).filter((p) => sameName(p) && !linked.has(p.id));
+  } catch {
+    throw notFound();
+  }
+  const createdAt = (p: SiteProduct) => (typeof p.created_at === "string" ? Date.parse(p.created_at) || 0 : 0);
+  const latest = candidates.reduce<SiteProduct | null>((best, p) => (best && createdAt(best) >= createdAt(p) ? best : p), null);
+  if (!latest) throw notFound();
+  return latest;
+}
+
 export async function createProductOnSite(deps: CreateProductDeps, input: z.infer<typeof createProductSchema>): Promise<CreateProductResult> {
   const app = await deps.store.getAppProduct(input.appProductId);
   if (!app) throw new CreateProductError("El producto de la app no existe.", 404);
@@ -86,6 +111,16 @@ export async function createProductOnSite(deps: CreateProductDeps, input: z.infe
   }
   if (!category) throw new CreateProductError("La categoría elegida no existe en el sitio.");
 
+  const cleanName = cleanProductName(app.name);
+  const sameName = (p: { name: string }) => p.name.trim().toLowerCase() === cleanName.toLowerCase();
+  const existing = category.products.find(sameName);
+  if (existing) {
+    throw new CreateProductError(
+      `En la categoría «${category.name}» ya existe «${existing.name}» en el sitio: no se creó otro para evitar duplicados. Vinculá el producto existente en lugar de crearlo.`,
+      409,
+    );
+  }
+
   let imageUrl: string | undefined;
   let photo: CreateProductResult["photo"] = "sin_foto";
   let photoError: string | undefined;
@@ -98,12 +133,13 @@ export async function createProductOnSite(deps: CreateProductDeps, input: z.infe
       photoError = shortError(err);
     }
   }
-  let created;
+  let created: SiteProduct | null;
   try {
     created = await deps.client.createProduct(buildCreateBody(app, category, imageUrl));
   } catch (err) {
     throw new CreateProductError(shortError(err), 502);
   }
+  if (!created) created = await findCreatedByRereading(deps, category.id, sameName);
   const wantedLabel = HINT_VARIANT[parseAppName(app.name).hint ?? "entera"].label;
   const hasHint = parseAppName(app.name).hint !== null;
   const variantId = hasHint ? (created.variants.find((v) => v.label === wantedLabel)?.id ?? created.variants[0]?.id ?? null) : null;
