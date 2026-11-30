@@ -1,0 +1,182 @@
+import { z } from "zod";
+
+/**
+ * Programación de las promos que vienen de Fudo (categoría «Promos»). Se guarda en `global_config.promos_programacion`
+ * y la leen la app y el Worker del bot: por eso este módulo es puro (sin Next, sin base) y lo importan los dos.
+ *
+ * Una sola regla para «¿esta promo se muestra ahora en el canal X?»:
+ *  - con programación guardada para el producto, manda ella (activa, días, ventana horaria y canal);
+ *  - sin programación guardada, se usa la heurística por nombre (días mencionados, ALMUERZO/CENA, señas y adicionales).
+ * Precio y estado activo del producto vienen siempre de Fudo: acá no se editan.
+ */
+export const PROMO_SCHEDULE_KEY = "promos_programacion";
+export const MAX_SCHEDULED_PROMOS = 200;
+export const MAX_PROMO_DESCRIPTION = 160;
+export const PROMO_TZ = "America/Argentina/Buenos_Aires";
+
+export type PromoChannel = "portal" | "bot";
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Horario inválido (HH:MM)");
+
+export const promoScheduleEntrySchema = z.object({
+  activa: z.boolean(),
+  /** 0 = domingo … 6 = sábado. Vacío = todos los días. */
+  dias: z.array(z.number().int().min(0).max(6)).max(7),
+  /** Inicio de la ventana (inclusive), hora de Buenos Aires. null = sin límite. */
+  desde: hhmm.nullable(),
+  /** Fin de la ventana (exclusive). null = sin límite. Si es menor que `desde`, la ventana cruza la medianoche. */
+  hasta: hhmm.nullable(),
+  portal: z.boolean(),
+  bot: z.boolean(),
+  descripcion: z.string().trim().max(MAX_PROMO_DESCRIPTION).optional(),
+});
+
+export type PromoScheduleEntry = z.infer<typeof promoScheduleEntrySchema>;
+export type PromoSchedule = Record<string, PromoScheduleEntry>;
+
+const uuidSchema = z.string().uuid();
+
+/** Para validar lo que se guarda (PATCH /api/config): estricto. */
+export const promoScheduleSchema = z
+  .record(uuidSchema, promoScheduleEntrySchema)
+  .refine((r) => Object.keys(r).length <= MAX_SCHEDULED_PROMOS, `Hasta ${MAX_SCHEDULED_PROMOS} promos programadas`);
+
+/** Lee lo guardado descartando las entradas inválidas: una mala no tumba a las demás. */
+export function parsePromoSchedule(raw: unknown): PromoSchedule {
+  let value = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return {};
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: PromoSchedule = {};
+  for (const [id, entry] of Object.entries(value).slice(0, MAX_SCHEDULED_PROMOS)) {
+    if (!uuidSchema.safeParse(id).success) continue;
+    const parsed = promoScheduleEntrySchema.safeParse(entry);
+    if (parsed.success) out[id] = parsed.data;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- hora de Buenos Aires
+
+const WEEKDAY: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+/** Día (0 = domingo) y hora/minutos en Buenos Aires: el local trabaja en esa hora, no en UTC. */
+export function argentinaClock(now: Date): { weekday: number; hour: number; minute: number } {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: PROMO_TZ, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value;
+  return {
+    weekday: WEEKDAY[get("weekday") ?? "Sun"] ?? 0,
+    hour: Number(get("hour") ?? "0") % 24,
+    minute: Number(get("minute") ?? "0") % 60,
+  };
+}
+
+const toMinutes = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+// ---------------------------------------------------------------- heurística por nombre
+
+export const fold = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+const DAYS: readonly string[] = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+
+/** Días que nombra el texto (ya normalizado). "Lunes a jueves" = rango; "finde"/"fin de semana" = viernes a domingo. */
+export function daysMentioned(folded: string): Set<number> {
+  const days = new Set<number>();
+  const re = /\b(domingo|lunes|martes|miercoles|jueves|viernes|sabado)s?\b(?:\s+(?:a|al)\s+\b(domingo|lunes|martes|miercoles|jueves|viernes|sabado)s?\b)?/g;
+  for (const m of folded.matchAll(re)) {
+    const from = DAYS.indexOf(m[1]);
+    if (!m[2]) {
+      days.add(from);
+      continue;
+    }
+    const to = DAYS.indexOf(m[2]);
+    for (let d = from; ; d = (d + 1) % 7) {
+      days.add(d);
+      if (d === to) break;
+    }
+  }
+  if (/\bfinde\b|\bfin de semana\b/.test(folded)) [5, 6, 0].forEach((d) => days.add(d));
+  return days;
+}
+
+/** Nombres que nunca son una promo para ofrecer (señas de eventos, adicionales). */
+const EXCLUDED = /\bsena\b|\bsena evento\b|\badicional/;
+
+/** La categoría de Fudo que reúne las promos: «Promos» / «Promo», sin tildes ni mayúsculas. */
+export const isPromoCategory = (category: string | null | undefined): boolean => /^promos?$/.test(fold(category ?? "").trim());
+
+/** Heurística actual: días nombrados, ALMUERZO solo antes de las 16, CENA desde las 18, sin señas ni adicionales. */
+export function heuristicShownNow(name: string, now: Date): boolean {
+  const { weekday, hour } = argentinaClock(now);
+  const folded = fold(name);
+  if (EXCLUDED.test(folded)) return false;
+  const days = daysMentioned(folded);
+  if (days.size > 0 && !days.has(weekday)) return false;
+  if (/\balmuerzo/.test(folded) && hour >= 16) return false;
+  if (/\bcena\b/.test(folded) && hour < 18) return false;
+  return true;
+}
+
+/** Valores que sugiere la heurística para precargar el editor al empezar a programar una promo. */
+export function heuristicDefaults(name: string): PromoScheduleEntry {
+  const folded = fold(name);
+  return {
+    activa: !EXCLUDED.test(folded),
+    dias: [...daysMentioned(folded)].sort((a, b) => a - b),
+    desde: /\bcena\b/.test(folded) ? "18:00" : null,
+    hasta: /\balmuerzo/.test(folded) ? "16:00" : null,
+    portal: true,
+    bot: true,
+  };
+}
+
+// ---------------------------------------------------------------- regla única
+
+/**
+ * ¿Estamos dentro de los días y la ventana de la entrada? Con ventana que cruza la medianoche (ej. 20:00–01:00) la
+ * madrugada pertenece al día en que arrancó: a las 00:30 del sábado vale el día «viernes».
+ */
+export function scheduleAllowsNow(entry: Pick<PromoScheduleEntry, "dias" | "desde" | "hasta">, now: Date): boolean {
+  const { weekday, hour, minute } = argentinaClock(now);
+  const minutes = hour * 60 + minute;
+  const from = entry.desde ? toMinutes(entry.desde) : null;
+  const to = entry.hasta ? toMinutes(entry.hasta) : null;
+
+  let day = weekday;
+  let inWindow = true;
+  if (from !== null && to !== null && from !== to) {
+    if (from < to) {
+      inWindow = minutes >= from && minutes < to;
+    } else {
+      inWindow = minutes >= from || minutes < to;
+      if (minutes < to) day = (weekday + 6) % 7;
+    }
+  } else if (from !== null && to === null) {
+    inWindow = minutes >= from;
+  } else if (from === null && to !== null) {
+    inWindow = minutes < to;
+  }
+  if (!inWindow) return false;
+  return entry.dias.length === 0 || entry.dias.includes(day);
+}
+
+/**
+ * Regla única: ¿esta promo de Fudo se muestra ahora en el canal? Quien llama ya descartó los productos inactivos
+ * en Fudo (nunca se muestran, haya o no programación).
+ */
+export function promoShownNow(product: { id: string; name: string }, schedule: PromoSchedule, channel: PromoChannel, now: Date): boolean {
+  const entry = schedule[product.id];
+  if (!entry) return heuristicShownNow(product.name, now);
+  if (!entry.activa || !entry[channel]) return false;
+  return scheduleAllowsNow(entry, now);
+}
+
+/** Descripción programada (si hay) o la del producto. */
+export function promoDescription(productId: string, productDescription: string | null | undefined, schedule: PromoSchedule): string | null {
+  return schedule[productId]?.descripcion?.trim() || productDescription?.trim() || null;
+}

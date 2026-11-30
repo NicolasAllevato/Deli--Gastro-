@@ -5,8 +5,11 @@ import { useEffect, useState } from "react";
 import { Lightbulb, Plus, Save, Tag, Trash2 } from "lucide-react";
 import { Switch } from "@/components/ui/Switch";
 import { DIAS_SEMANA, MAX_PROMOS, PROMO_CONFIG_KEY, parsePromos, promoListSchema, type Promo } from "@/lib/promos";
+import { PROMO_SCHEDULE_KEY, isPromoCategory, parsePromoSchedule, promoScheduleSchema, type PromoSchedule } from "@/lib/promos-schedule";
+import { FudoPromosSection, type FudoPromo } from "./_components/FudoPromosSection";
 
-interface ProductOption { id: string; name: string; is_active: boolean }
+interface ProductOption { id: string; name: string; is_active: boolean; price: number; category_id: string | null }
+interface CategoryOption { id: string; name: string }
 
 const newPromo = (): Promo => ({
   id: crypto.randomUUID().slice(0, 12),
@@ -23,6 +26,8 @@ const inputClass = "w-full rounded-2xl px-4 py-2.5 text-sm text-gray-800 bg-whit
 function PromosAdminPageContent() {
   const [promos, setPromos] = useState<Promo[] | null>(null);
   const [products, setProducts] = useState<ProductOption[]>([]);
+  const [schedule, setSchedule] = useState<PromoSchedule>({});
+  const [fudoPromos, setFudoPromos] = useState<FudoPromo[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -32,9 +37,18 @@ function PromosAdminPageContent() {
       fetch("/api/config", { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("config")))),
       fetch("/api/products", { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("productos")))),
     ])
-      .then(([config, catalog]: [Record<string, unknown>, { products: ProductOption[] }]) => {
+      .then(([config, catalog]: [Record<string, unknown>, { products: ProductOption[]; categories: CategoryOption[] }]) => {
         setPromos(parsePromos(config[PROMO_CONFIG_KEY]));
-        setProducts(catalog.products.filter((p) => p.is_active));
+        setSchedule(parsePromoSchedule(config[PROMO_SCHEDULE_KEY]));
+        const active = catalog.products.filter((p) => p.is_active);
+        setProducts(active);
+        const promoCategories = new Set(catalog.categories.filter((c) => isPromoCategory(c.name)).map((c) => c.id));
+        setFudoPromos(
+          active
+            .filter((p) => p.category_id !== null && promoCategories.has(p.category_id))
+            .map((p) => ({ id: p.id, name: p.name, price: Number(p.price) }))
+            .sort((a, b) => a.name.localeCompare(b.name, "es")),
+        );
       })
       .catch(() => setError("No se pudo cargar la configuración."));
   }, []);
@@ -54,16 +68,22 @@ function PromosAdminPageContent() {
       setError(parsed.error.issues[0]?.message ?? "Revisá los datos.");
       return;
     }
+    const scheduleParsed = promoScheduleSchema.safeParse(schedule);
+    if (!scheduleParsed.success) {
+      setError(scheduleParsed.error.issues[0]?.message ?? "Revisá los datos de las promos de Fudo.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       const res = await fetch("/api/config", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [PROMO_CONFIG_KEY]: parsed.data }),
+        body: JSON.stringify({ [PROMO_CONFIG_KEY]: parsed.data, [PROMO_SCHEDULE_KEY]: scheduleParsed.data }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "No se pudo guardar.");
-      setNotice("Guardado. Los clientes ya lo ven en el inicio.");
+      setSchedule(scheduleParsed.data);
+      setNotice("Guardado. Los clientes y el agente ya lo ven.");
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "No se pudo guardar.");
     } finally {
@@ -75,10 +95,9 @@ function PromosAdminPageContent() {
     <div className="page-fade flex flex-col gap-4 p-2">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-headline text-2xl font-black text-gray-800">Sugerencias y promociones del día</h1>
+          <h1 className="font-headline text-2xl font-black text-gray-800">Promos del día</h1>
           <p className="text-sm text-gray-500 mt-1 max-w-2xl">
-            Lo que cargues acá aparece arriba del menú del cliente, en los días que elijas. Las promociones son
-            informativas: el precio que se cobra es siempre el del producto en el catálogo.
+            Programá las promos de Fudo y cargá sugerencias propias. Un solo botón guarda todo.
           </p>
         </div>
         <button type="button" onClick={save} disabled={saving || !promos} className="btn-glow text-white rounded-full px-5 py-2.5 text-sm font-bold inline-flex items-center gap-2 disabled:opacity-50">
@@ -90,8 +109,17 @@ function PromosAdminPageContent() {
       {notice && <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100">{notice}</p>}
       {!promos && !error && <div className="h-40 rounded-2xl shimmer" aria-hidden />}
 
+      {promos && <FudoPromosSection promos={fudoPromos} schedule={schedule} onChange={(next) => { setNotice(null); setSchedule(next); }} />}
+
       {promos && (
         <>
+          <div>
+            <h2 className="font-headline text-xl font-black text-gray-800">Sugerencias y promociones manuales</h2>
+            <p className="text-sm text-gray-500 mt-1 max-w-2xl">
+              Lo que cargues acá aparece arriba del menú del cliente, en los días que elijas. Las promociones son
+              informativas: el precio que se cobra es siempre el del producto en el catálogo.
+            </p>
+          </div>
           {promos.length === 0 && (
             <p className="neumorphic-inset rounded-2xl p-6 text-sm text-gray-500 text-center">
               Todavía no hay nada cargado. Agregá una sugerencia del chef o la promo del día.
