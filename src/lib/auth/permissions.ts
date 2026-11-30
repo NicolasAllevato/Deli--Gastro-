@@ -422,7 +422,8 @@ const API_RULES: readonly ApiRule[] = [
   { prefix: "/api/admin/clients/export", tabs: [], capability: "exportar_clientes" },
   { prefix: "/api/admin/clients", tabs: ["dashboard.informes"] },
   { prefix: "/api/admin/carta", tabs: ["configuracion.carta"] },
-  { prefix: "/api/admin/catalog", tabs: ["catalogo.productos", "configuracion.carta"] },
+  // Importar/exportar el catálogo escribe productos: solo Catálogo › Productos (como antes de los permisos por pestaña).
+  { prefix: "/api/admin/catalog", tabs: ["catalogo.productos"] },
   { prefix: "/api/admin/conocimiento", tabs: ["comunicacion.conocimiento"] },
   { prefix: "/api/admin/conversaciones", tabs: ["comunicacion.conversaciones"] },
   { prefix: "/api/admin/courier-shifts", tabs: ["pedidos.repartidores", "pedidos.tablero"] },

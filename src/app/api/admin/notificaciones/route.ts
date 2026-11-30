@@ -102,14 +102,17 @@ export async function GET(req: NextRequest) {
 
   const access = staffAccessOf(auth.user.app_metadata);
   const verPedidos = canAccessPath(access, "/admin/tablero");
-  const verComunicacion = canAccessPath(access, "/admin/conversaciones");
+  // Cada fuente según su propia pestaña (permisos por pestaña), no por la sección entera.
+  const verRepartidores = canAccessPath(access, "/admin/repartidores");
+  const verConversaciones = canAccessPath(access, "/admin/conversaciones");
+  const verReclamos = canAccessPath(access, "/admin/reclamos");
   const db = createAdminClient();
 
   const grupos = await Promise.all([
     verPedidos ? fuente("pedidos", () => pedidos(db)) : [],
-    verPedidos ? fuente("habilitaciones", () => habilitaciones(db)) : [],
-    verComunicacion ? fuente("derivadas", () => derivadas(db)) : [],
-    verComunicacion ? fuente("reclamos", () => reclamos(auth.user.id, auth.role)) : [],
+    verRepartidores ? fuente("habilitaciones", () => habilitaciones(db)) : [],
+    verConversaciones ? fuente("derivadas", () => derivadas(db)) : [],
+    verReclamos ? fuente("reclamos", () => reclamos(auth.user.id, auth.role)) : [],
   ]);
   return NextResponse.json(armarNotificaciones(grupos));
 }
