@@ -7,6 +7,7 @@ import { hasCapability } from "@/lib/auth/permissions";
 import { useAdminAccess } from "../_components/AdminAccess";
 import { RANGE_KEYS, RANGE_LABELS, type RangeKey } from "@/lib/reports/range";
 import { AnalystChat } from "./AnalystChat";
+import { EntregasSection } from "./EntregasSection";
 import { Kpis } from "./Kpis";
 import {
   ByChannel, DeliveryTimesTable, NewVsReturningTable, OrdersByHour, Recurring, ReviewsTable, SalesByDay, TopCombos, TopProducts,
@@ -75,6 +76,7 @@ export default function InformesPage() {
       {snap && (
         <>
           <SalesByDay sales={snap.sales} />
+          <EntregasSection range={range} />
           <div className="inf-grid">
             <TopProducts rows={snap.topProducts} />
             <TopCombos rows={snap.topCombos ?? []} />
