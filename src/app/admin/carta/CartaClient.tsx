@@ -13,7 +13,8 @@ import { alertClass, blockClass } from "./carta-ui";
 interface Preview {
   creates: Array<{ line: number; name: string; price: number; categoryName: string | null }>;
   updates: Array<{ line: number; id: string; name: string; changes: string[]; patch: { price?: number } }>;
-  totals: { creates: number; updates: number; unchanged: number; errors: number };
+  fudoIgnored: Array<{ line: number; id: string; name: string; fields: string[] }>;
+  totals: { creates: number; updates: number; unchanged: number; errors: number; fudoIgnored: number };
   newCategories: string[];
   errors: Array<{ line: number; message: string }>;
 }
@@ -92,7 +93,7 @@ export default function CartaClient({ initialProducts, categories }: Props) {
       <div>
         <h1 className="font-headline font-black text-2xl text-gray-800 tracking-tight">Carta</h1>
         <p className="text-gray-500 text-sm mt-1">
-          {products.length} productos · Exportá la carta, editala en Excel (precios, nombres, categorías) y volvé a subirla.
+          {products.length} productos · Exportá la carta, editala en Excel (nombres, descripciones, categorías y puntos) y volvé a subirla. Los precios y si un producto está activo vienen de Fudo.
         </p>
       </div>
 
@@ -158,6 +159,14 @@ export default function CartaClient({ initialProducts, categories }: Props) {
             <li className="px-2.5 py-1 rounded-full neumorphic-inset text-gray-600">{preview.totals.unchanged} sin cambios</li>
             {preview.totals.errors > 0 && <li className="px-2.5 py-1 rounded-full bg-red-50 text-red-600 border border-red-100">{preview.totals.errors} con error (se omiten)</li>}
           </ul>
+          {preview.fudoIgnored.length > 0 && (
+            <div className="text-xs text-amber-700 space-y-1" role="status">
+              <p className="font-bold">Precio y activo vienen de Fudo: se ignoraron ({preview.totals.fudoIgnored} productos).</p>
+              <ul className="space-y-0.5">
+                {preview.fudoIgnored.map((f) => <li key={f.id}>Fila {f.line}: {f.name} ({f.fields.join(" y ")})</li>)}
+              </ul>
+            </div>
+          )}
           {preview.newCategories.length > 0 && (
             <p className="text-xs text-gray-600">Categorías nuevas: {preview.newCategories.join(", ")}</p>
           )}

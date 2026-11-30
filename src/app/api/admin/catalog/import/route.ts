@@ -12,6 +12,7 @@ const PREVIEW_ROWS = 100;
  * Importa la carta desde Excel o CSV. Con `apply=true` guarda los cambios; sin eso solo
  * devuelve la vista previa (qué se crea, qué cambia y qué filas tienen errores).
  * Nunca borra productos: lo que no está en el archivo queda como está.
+ * En productos con fudo_id ignora precio y activo (siempre salen de Fudo).
  */
 export async function POST(req: NextRequest) {
   const denied = await guardAdmin(req, 10);
@@ -59,7 +60,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         creates: plan.creates.slice(0, PREVIEW_ROWS),
         updates: plan.updates.slice(0, PREVIEW_ROWS).map(({ line, id, name, changes, patch }) => ({ line, id, name, changes, patch })),
-        totals: { creates: plan.creates.length, updates: plan.updates.length, unchanged: plan.unchanged, errors: errors.length },
+        fudoIgnored: plan.fudoIgnored.slice(0, PREVIEW_ROWS),
+        totals: {
+          creates: plan.creates.length,
+          updates: plan.updates.length,
+          unchanged: plan.unchanged,
+          errors: errors.length,
+          fudoIgnored: plan.fudoIgnored.length,
+        },
         newCategories: plan.newCategories,
         errors: errors.slice(0, PREVIEW_ROWS),
       });
@@ -67,7 +75,7 @@ export async function POST(req: NextRequest) {
 
     // Las filas con error no se aplican; el resto sí (el resumen lo aclara).
     const result = await applyImportPlan(db, plan, categories);
-    return NextResponse.json({ ...result, unchanged: plan.unchanged, skipped: errors.length });
+    return NextResponse.json({ ...result, unchanged: plan.unchanged, skipped: errors.length, fudoIgnored: plan.fudoIgnored.length });
   } catch (e: unknown) {
     console.error("[catalog/import]", e);
     return NextResponse.json({ error: "No se pudo importar la carta." }, { status: 500 });
