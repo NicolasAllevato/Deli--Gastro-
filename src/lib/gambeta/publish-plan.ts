@@ -151,10 +151,11 @@ function applyWanted(
   site: PriceBase,
   visibility: string,
   wanted: ReadonlyArray<{ variantId: string | null; amount: number }>,
-): { prices: PricePayload[]; changes: string[] } {
+): { prices: PricePayload[]; changes: string[]; conflicts: string[] } {
   const prices: PricePayload[] = site.prices.map((p) => ({ ...p }));
   const changes: string[] = [];
-  for (const w of wanted) {
+  const conflicts: string[] = [];
+  for (const w of resolveWanted(site, prices, wanted, conflicts)) {
     const label = w.variantId ? (site.variants.find((v) => v.id === w.variantId)?.label ?? null) : null;
     const title = label ? `${site.name} · ${label}` : site.name;
     const mine = prices.filter((p) => p.variant_id === w.variantId);
@@ -176,7 +177,38 @@ function applyWanted(
       changes.push(`${title}: precio nuevo ${formatPesos(w.amount)} (${channels.map(channelName).join(" y ")})`);
     }
   }
-  return { prices, changes };
+  return { prices, changes, conflicts };
+}
+
+/**
+ * Varios productos de la app pueden estar vinculados a la misma variante del sitio con precios distintos. Mandar todos
+ * hace que el último pise al anterior y la corrida siguiente lo revierta: nunca converge. Por variante se deja UN solo
+ * precio: el que el sitio ya tiene si coincide con alguno (así no se pisa a ciegas); si no, el del primer vínculo.
+ * El desacuerdo se informa para que se corrija el vínculo.
+ */
+function resolveWanted(
+  site: PriceBase,
+  current: ReadonlyArray<PricePayload>,
+  wanted: ReadonlyArray<{ variantId: string | null; amount: number }>,
+  conflicts: string[],
+): Array<{ variantId: string | null; amount: number }> {
+  const byVariant = new Map<string | null, number[]>();
+  for (const w of wanted) byVariant.set(w.variantId, [...(byVariant.get(w.variantId) ?? []), w.amount]);
+  const out: Array<{ variantId: string | null; amount: number }> = [];
+  for (const [variantId, amounts] of byVariant) {
+    const distinct = [...new Set(amounts)];
+    const onSite = current.filter((p) => p.variant_id === variantId && p.amount !== null).map((p) => p.amount);
+    const amount = distinct.find((a) => onSite.includes(a)) ?? distinct[0];
+    out.push({ variantId, amount });
+    if (distinct.length > 1) {
+      const label = variantId ? (site.variants.find((v) => v.id === variantId)?.label ?? null) : null;
+      const title = label ? `${site.name} · ${label}` : site.name;
+      conflicts.push(
+        `${title}: hay productos de la app con precios distintos (${distinct.map(formatPesos).join(" / ")}) vinculados al mismo precio del sitio; se usa ${formatPesos(amount)}. Corregí el vínculo.`,
+      );
+    }
+  }
+  return out;
 }
 
 /**
@@ -287,6 +319,7 @@ function planProducts(input: PlanInput, apps: ReadonlyMap<string, PlanAppProduct
     });
     const priced = applyWanted({ name: product.name, variants: outcome.variants, prices: editPayloads(outcome.prices) }, visibility, wanted);
     changes.push(...priced.changes);
+    warnings.push(...priced.conflicts);
 
     if (local) {
       if (outcome.name !== product.name) body.name = outcome.name;
