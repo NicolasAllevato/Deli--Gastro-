@@ -89,6 +89,7 @@ export default function CartasSitioClient() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial (mismo patrón que /admin/informes)
     void load();
   }, [load]);
 
