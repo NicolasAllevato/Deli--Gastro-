@@ -8,7 +8,7 @@ import { EditableArea } from "../_components/AdminAccess";
 export default async function CartaPage() {
   const { products, categories } = await loadCatalog(createAdminClient());
   return (
-    <EditableArea section="configuracion">
+    <EditableArea section="configuracion.carta">
       <CartaClient initialProducts={products} categories={categories} />
     </EditableArea>
   );

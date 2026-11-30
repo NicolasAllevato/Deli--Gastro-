@@ -58,8 +58,8 @@ describe("validación, lista blanca y permisos", () => {
     assert.equal(schema.safeParse({ local_instagram: "x".repeat(101) }).success, false);
   });
   it("permisos como local_telefono", () => {
-    const ok = { role: "gerente", permissions: { comunicacion: "edit" } } as unknown as Parameters<typeof P.canWriteConfigKeys>[0];
-    const no = { role: "cajero", permissions: {} } as unknown as Parameters<typeof P.canWriteConfigKeys>[0];
+    const ok = P.staffAccessOf({ staff_role: "gerente" });
+    const no = P.staffAccessOf({ staff_role: "cajero" });
     const keys = ["local_whatsapp_mensaje", "local_instagram", "local_condiciones_delivery"];
     assert.equal(P.canWriteConfigKeys(ok, keys), true);
     assert.equal(P.canWriteConfigKeys(no, keys), false);

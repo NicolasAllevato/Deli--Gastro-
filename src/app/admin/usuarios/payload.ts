@@ -1,4 +1,5 @@
-import { SECTIONS, STAFF_ROLES, type Permissions, type StaffRole } from "@/lib/auth/permissions";
+import { STAFF_ROLES, type Permissions, type StaffRole } from "@/lib/auth/permissions";
+import { permissionsDiffer, permissionsPayload } from "@/app/admin/usuarios/permissions-form";
 import type { StaffUserPublic } from "@/lib/staff-users/types";
 
 export interface UserFormState {
@@ -27,7 +28,7 @@ export function buildCreateBody(form: UserFormState): Record<string, unknown> {
     email: form.email.trim(),
     password: form.password,
     staff_role: form.role,
-    ...(form.role === "admin" ? {} : { permissions: form.permissions }),
+    ...(form.role === "admin" ? {} : { permissions: permissionsPayload(form.permissions) }),
   };
 }
 
@@ -39,8 +40,8 @@ export function buildPatchBody(original: StaffUserPublic, form: UserFormState): 
   const body: Record<string, unknown> = {};
   if (form.name.trim() !== original.name) body.name = form.name.trim();
   if (form.role !== original.staff_role) body.staff_role = form.role;
-  const permissionsChanged = SECTIONS.some((s) => form.permissions[s] !== original.permissions[s]);
-  if (form.role !== "admin" && (form.role !== original.staff_role || permissionsChanged)) body.permissions = form.permissions;
+  const permissionsChanged = permissionsDiffer(form.permissions, original.permissions);
+  if (form.role !== "admin" && (form.role !== original.staff_role || permissionsChanged)) body.permissions = permissionsPayload(form.permissions);
   if (form.banned !== original.banned) body.banned = form.banned;
   if (form.password) {
     body.password = form.password;

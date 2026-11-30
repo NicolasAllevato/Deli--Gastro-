@@ -60,7 +60,7 @@ async function api<T>(url: string, method: string, body?: unknown): Promise<T> {
 
 export default function ProductosClient({ initialCategories, initialProducts }: Props) {
   // Con "ver" la lista y los filtros siguen disponibles; las acciones de edición no se muestran (el servidor igual las rechaza).
-  const canEdit = useCanEdit("catalogo");
+  const canEdit = useCanEdit("catalogo.productos");
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [products, setProducts]     = useState<Product[]>(initialProducts);
   const [error, setError]           = useState<string | null>(null);

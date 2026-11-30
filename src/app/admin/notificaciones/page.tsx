@@ -228,7 +228,7 @@ function NotificacionesPageContent() {
 /** Con acceso de solo lectura la pantalla se ve completa, pero sus campos y botones quedan deshabilitados. */
 export default function NotificacionesPage() {
   return (
-    <EditableArea section="configuracion">
+    <EditableArea section="configuracion.notificaciones">
       <NotificacionesPageContent />
     </EditableArea>
   );

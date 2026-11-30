@@ -1,9 +1,11 @@
 import {
   LayoutDashboard, Package, ShoppingBag, MessagesSquare, Hexagon, Settings, type LucideIcon,
 } from "lucide-react";
-import { canAccessPath, type Section, type StaffAccess } from "@/lib/auth/permissions";
+import { canAccessPath, type Section, type StaffAccess, type TabId } from "@/lib/auth/permissions";
 
 export interface NavTab {
+  /** Id estable del permiso de la pestaña (src/lib/auth/permissions.ts, TABS). */
+  id: TabId;
   href: string;
   label: string;
   /** Solo el dueño principal (SUPER_OWNER_EMAIL): eliminación de usuarios de la app. */
@@ -27,52 +29,52 @@ export const NAV_SECTIONS: ReadonlyArray<NavSection> = [
   {
     label: "Dashboard", section: "dashboard", icon: LayoutDashboard, href: "/admin/ejecutivo",
     tabs: [
-      { href: "/admin/ejecutivo", label: "Resumen" },
-      { href: "/admin/informes", label: "Informes" },
+      { id: "dashboard.resumen", href: "/admin/ejecutivo", label: "Resumen" },
+      { id: "dashboard.informes", href: "/admin/informes", label: "Informes" },
     ],
   },
   {
     label: "Pedidos", section: "pedidos", icon: Package, href: "/admin/tablero",
     tabs: [
-      { href: "/admin/tablero", label: "Tablero" },
-      { href: "/admin/pedidos", label: "Historial" },
-      { href: "/admin/mapa", label: "Mapa" },
-      { href: "/admin/repartidores", label: "Repartidores" },
+      { id: "pedidos.tablero", href: "/admin/tablero", label: "Tablero" },
+      { id: "pedidos.historial", href: "/admin/pedidos", label: "Historial" },
+      { id: "pedidos.mapa", href: "/admin/mapa", label: "Mapa" },
+      { id: "pedidos.repartidores", href: "/admin/repartidores", label: "Repartidores" },
     ],
   },
   {
     label: "Catálogo", section: "catalogo", icon: ShoppingBag, href: "/admin/productos",
     tabs: [
-      { href: "/admin/productos", label: "Productos" },
-      { href: "/admin/puntos", label: "Puntos" },
+      { id: "catalogo.productos", href: "/admin/productos", label: "Productos" },
+      { id: "catalogo.puntos", href: "/admin/puntos", label: "Puntos" },
     ],
   },
   {
     label: "Comunicación", section: "comunicacion", icon: MessagesSquare, href: "/admin/conversaciones", badge: "reclamos",
     tabs: [
-      { href: "/admin/conversaciones", label: "Conversaciones" },
-      { href: "/admin/reclamos", label: "Reclamos" },
-      { href: "/admin/agente", label: "Agente IA" },
-      { href: "/admin/conocimiento", label: "Conocimiento" },
-      { href: "/admin/plantillas", label: "Plantillas" },
-      { href: "/admin/campanas", label: "Campañas" },
-      { href: "/admin/whatsapp", label: "Conexión" },
+      { id: "comunicacion.conversaciones", href: "/admin/conversaciones", label: "Conversaciones" },
+      { id: "comunicacion.reclamos", href: "/admin/reclamos", label: "Reclamos" },
+      { id: "comunicacion.agente", href: "/admin/agente", label: "Agente IA" },
+      { id: "comunicacion.conocimiento", href: "/admin/conocimiento", label: "Conocimiento" },
+      { id: "comunicacion.plantillas", href: "/admin/plantillas", label: "Plantillas" },
+      { id: "comunicacion.campanas", href: "/admin/campanas", label: "Campañas" },
+      { id: "comunicacion.conexion", href: "/admin/whatsapp", label: "Conexión" },
     ],
   },
   { label: "Zonas de entrega", section: "zonas", icon: Hexagon, href: "/admin/zonas", tabs: [] },
   {
     label: "Configuración", section: "configuracion", icon: Settings, href: "/admin/configuracion",
     tabs: [
-      { href: "/admin/configuracion", label: "General" },
-      { href: "/admin/carta", label: "Carta" },
-      { href: "/admin/fudo", label: "Fudo" },
-      { href: "/admin/sitio", label: "Sitio web" },
-      { href: "/admin/promos", label: "Promos del día" },
-      { href: "/admin/notificaciones", label: "Notificaciones" },
-      { href: "/admin/usuarios", label: "Usuarios" },
-      { href: "/admin/saldo", label: "Saldo a favor" },
-      { href: "/admin/legal", label: "Documentos legales" },
-      { href: "/admin/eliminar-datos", label: "Eliminar usuarios", superOwnerOnly: true },
+      { id: "configuracion.general", href: "/admin/configuracion", label: "General" },
+      { id: "configuracion.carta", href: "/admin/carta", label: "Carta" },
+      { id: "configuracion.fudo", href: "/admin/fudo", label: "Fudo" },
+      { id: "configuracion.sitio", href: "/admin/sitio", label: "Sitio web" },
+      { id: "configuracion.promos", href: "/admin/promos", label: "Promos del día" },
+      { id: "configuracion.notificaciones", href: "/admin/notificaciones", label: "Notificaciones" },
+      { id: "configuracion.usuarios", href: "/admin/usuarios", label: "Usuarios" },
+      { id: "configuracion.saldo", href: "/admin/saldo", label: "Saldo a favor" },
+      { id: "configuracion.legal", href: "/admin/legal", label: "Documentos legales" },
+      { id: "configuracion.eliminar-datos", href: "/admin/eliminar-datos", label: "Eliminar usuarios", superOwnerOnly: true },
     ],
   },
 ];

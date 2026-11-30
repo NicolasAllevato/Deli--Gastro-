@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { SectionTabs } from "@/components/ui/SectionTabs";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Copyright } from "@/components/Copyright";
-import { canAccessPath, levelFor, sectionForPath, type StaffAccess } from "@/lib/auth/permissions";
+import { canAccessPath, levelFor, tabForPath, type StaffAccess } from "@/lib/auth/permissions";
 import { findSection, isTabActive, visibleNavSections } from "../_nav";
 import { AdminAccessProvider } from "./AdminAccess";
 import { CourierShiftAlerts } from "./CourierShifts";
@@ -33,8 +33,8 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
   const canSeeReclamos = canAccessPath(access, "/api/admin/reclamos/resumen");
   const reclamos = useReclamosResumen(canSeeReclamos);
   const canSeeDerivadas = canAccessPath(access, "/api/admin/conversaciones/derivadas");
-  const currentSection = pathname ? sectionForPath(pathname) : null;
-  const readOnly = currentSection !== null && levelFor(access, currentSection) === "view";
+  const currentTab = pathname ? tabForPath(pathname) : null;
+  const readOnly = currentTab !== null && levelFor(access, currentTab) === "view";
 
   const closeSidebar = () => setSidebarOpen(false);
 

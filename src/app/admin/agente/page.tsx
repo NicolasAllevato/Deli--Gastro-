@@ -248,7 +248,7 @@ function AgentePageContent() {
 /** Con acceso de solo lectura la pantalla se ve completa, pero sus campos y botones quedan deshabilitados. */
 export default function AgentePage() {
   return (
-    <EditableArea section="comunicacion">
+    <EditableArea section="comunicacion.agente">
       <AgentePageContent />
     </EditableArea>
   );

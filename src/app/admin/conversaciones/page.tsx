@@ -36,7 +36,7 @@ const send = (method: string, body: unknown): RequestInit => ({
 const CLOCK_TICK_MS = 30_000;
 
 export default function ConversacionesPage() {
-  const canReply = useCanEdit("comunicacion");
+  const canReply = useCanEdit("comunicacion.conversaciones");
   const [list, setList] = useState<ConversationItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);

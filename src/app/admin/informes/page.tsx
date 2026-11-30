@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { BarChart3, Download, Send, Users } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { hasCapability } from "@/lib/auth/permissions";
 import { formatMoney } from "@/lib/orders";
+import { useAdminAccess } from "../_components/AdminAccess";
 import type {
   DeliveryTimes, NewVsReturning, RecurringCustomer, ReviewsSummary, SalesGroup, SalesSummary, SalesRow,
 } from "@/lib/reports/analytics";
@@ -61,6 +63,7 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 const Empty = ({ text }: { text: string }) => <p className="text-xs text-gray-500">{text}</p>;
 
 export default function InformesPage() {
+  const canExportClients = hasCapability(useAdminAccess(), "exportar_clientes");
   const [range, setRange] = useState<RangeKey>("last_7_days");
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -133,13 +136,15 @@ export default function InformesPage() {
         >
           <Download size={14} aria-hidden /> CSV
         </a>
-        <a
-          href={`/api/admin/clients/export?range=${range}`}
-          download
-          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl neumorphic text-sm font-bold text-brand-orange"
-        >
-          <Users size={14} aria-hidden /> Exportar clientes
-        </a>
+        {canExportClients && (
+          <a
+            href={`/api/admin/clients/export?range=${range}`}
+            download
+            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl neumorphic text-sm font-bold text-brand-orange"
+          >
+            <Users size={14} aria-hidden /> Exportar clientes
+          </a>
+        )}
       </div>
 
       {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}

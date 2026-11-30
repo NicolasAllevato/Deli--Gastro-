@@ -96,7 +96,7 @@ export default async function AdminPuntosPage({ searchParams }: { searchParams: 
 
   return (
     <div className="space-y-5">
-      <EditableArea section="catalogo">
+      <EditableArea section="catalogo.puntos">
         <PuntosCatalogo categorias={categorias} productos={productos} />
       </EditableArea>
       <PuntosClient clientes={clientes} initialClientId={clienteId.success ? clienteId.data : null} />
