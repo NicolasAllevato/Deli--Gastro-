@@ -48,7 +48,7 @@ function normalizeRow(r: Partial<DeliveredRow> & Pick<DeliveredRow, "id" | "stat
  * Se pide por separado delivery de Fudo y pedidos sin tipo (web, WhatsApp): el take away es la mayoría de las ventas
  * y filtrarlo en la base evita traer miles de filas que el Worker después descarta.
  */
-async function readRows(db: Db, filters: DeliveredFilters): Promise<{ rows: DeliveredRow[]; truncated: boolean }> {
+export async function readRows(db: Db, filters: DeliveredFilters): Promise<{ rows: DeliveredRow[]; truncated: boolean }> {
   const [delivery, untyped] = await Promise.all([readScope(db, filters, "delivery"), readScope(db, filters, "untyped")]);
   return { rows: [...delivery.rows, ...untyped.rows], truncated: delivery.truncated || untyped.truncated };
 }

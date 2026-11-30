@@ -94,3 +94,26 @@
 .inf-grid { display: grid; grid-template-columns: 1fr; gap: 1.25rem; }
 @media (min-width: 900px) { .inf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1536px) { .inf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Mapa de entregas: colores de zona por token (Leaflet pinta por clase, no por hex). */
+.inf-theme {
+  --inf-zone-0: var(--inf-brand);
+  --inf-zone-1: var(--inf-good);
+  --inf-zone-2: var(--inf-warn);
+  --inf-zone-3: var(--inf-bad);
+  --inf-zone-4: var(--inf-accent);
+  --inf-zone-5: color-mix(in srgb, var(--inf-text) 55%, var(--inf-brand));
+  --inf-zone-none: var(--inf-muted);
+}
+.inf-map-body { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.9rem 1.1rem 1.1rem; }
+.inf-map { width: 100%; height: 22rem; border-radius: 0.7rem; border: 1px solid var(--inf-border); z-index: 0; }
+@media (min-width: 900px) { .inf-map { height: 28rem; } }
+.inf-zone-chips { flex-wrap: wrap; overflow-x: visible; }
+.inf-chip[aria-pressed="true"] { background: var(--inf-brand); color: var(--inf-brand-ink); border-color: var(--inf-brand); }
+.inf-dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 999px; margin-right: 0.4rem; border: 1px solid var(--inf-surface); background: var(--z, var(--inf-zone-none)); }
+.inf-map-note { margin: 0; font-size: 0.75rem; color: var(--inf-muted); }
+.inf-zone-0 { --z: var(--inf-zone-0); } .inf-zone-1 { --z: var(--inf-zone-1); } .inf-zone-2 { --z: var(--inf-zone-2); }
+.inf-zone-3 { --z: var(--inf-zone-3); } .inf-zone-4 { --z: var(--inf-zone-4); } .inf-zone-5 { --z: var(--inf-zone-5); }
+.inf-zone-none { --z: var(--inf-zone-none); }
+path.inf-zone, path.inf-pt { stroke: var(--z); fill: var(--z); }
+path.inf-pt { stroke: var(--inf-surface); }
