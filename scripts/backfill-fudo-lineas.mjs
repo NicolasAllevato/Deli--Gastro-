@@ -11,8 +11,9 @@
 // vuelve a aparecer (el filtro busca "Producto Fudo #"). Con --aplicar reemplaza las order_items del pedido de forma
 // segura (scripts/lib/replace-order-lines.mjs: inserta las nuevas y recién después borra las viejas por id) y antes
 // guarda las filas viejas en un respaldo JSON local (la ruta se imprime al final; restaurable a mano).
-// Si la migración 031 no está aplicada, escribe las líneas sin las columnas de Fudo y lo avisa.
-// Env: NEXT_PUBLIC_SUPABASE_URL (o SUPABASE_URL), SUPABASE_SERVICE_ROLE_KEY, FUDO_AUTH_URL,
+// Si las columnas de Fudo de order_items no existen, escribe las líneas sin ellas y lo avisa.
+// Lee y escribe en D1 (base `deli-gastro`, cuenta Opsyn-La gambeta Dely) por la API HTTP de Cloudflare; no usa Supabase.
+// Env: CLOUDFLARE_API_TOKEN (permiso D1 Edit; ver scripts/lib/d1-http.mjs), FUDO_AUTH_URL,
 //      FUDO_PUBLIC_API_URL, FUDO_API_KEY, FUDO_API_SECRET. No imprime secretos ni datos de clientes.
 
 import { parseFudoCategories, parseFudoProducts } from "../workers/fudo-gateway/src/catalog.ts";
@@ -21,6 +22,7 @@ import { appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { replaceOrderLines } from "./lib/replace-order-lines.mjs";
+import { createD1Rest } from "./lib/d1-http.mjs";
 import { buildCatalogIndex, buildSaleLines, saleItemsDesc } from "../workers/fudo-gateway/src/sale-lines.ts";
 
 const PAGE = 1000;
@@ -37,18 +39,6 @@ function need(name) {
   const v = (process.env[name] ?? "").trim();
   if (!v) throw new Error(`Falta la variable de entorno ${name}.`);
   return v;
-}
-
-function createRest(url, key) {
-  return async (path, init = {}) => {
-    const res = await fetch(`${url}/rest/v1/${path}`, {
-      ...init,
-      headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json", prefer: "return=minimal", ...init.headers },
-    });
-    if (!res.ok) throw new Error(`Supabase ${init.method ?? "GET"} ${path.split("?")[0]} → ${res.status}`);
-    const text = await res.text();
-    return text ? JSON.parse(text) : null;
-  };
 }
 
 /** Cliente mínimo de la API pública de Fudo (fudo.ts usa sintaxis que node no puede ejecutar sin compilar). */
@@ -89,9 +79,7 @@ function createFudo(env) {
 
 async function main() {
   const { apply, limit, verbose } = parseArgs(process.argv.slice(2));
-  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "").trim().replace(/\/$/, "");
-  if (!url) throw new Error("Falta NEXT_PUBLIC_SUPABASE_URL o SUPABASE_URL.");
-  const rest = createRest(url, need("SUPABASE_SERVICE_ROLE_KEY"));
+  const rest = createD1Rest();
   const env = {
     FUDO_AUTH_URL: need("FUDO_AUTH_URL"),
     FUDO_PUBLIC_API_URL: need("FUDO_PUBLIC_API_URL").replace(/\/$/, ""),
@@ -103,7 +91,7 @@ async function main() {
   const orders = [];
   for (let offset = 0; ; offset += PAGE) {
     const rows = await rest(
-      `orders?channel=eq.fudo&fudo_order_id=not.is.null&items_desc=like.*${encodeURIComponent("Producto Fudo #")}*&select=id,fudo_order_id,items_desc&order=created_at.desc&limit=${PAGE}&offset=${offset}`,
+      `orders?channel=eq.fudo&fudo_order_id=not.is.null&items_desc=like.${encodeURIComponent("%Producto Fudo #%")}&select=id,fudo_order_id,items_desc&order=created_at.desc&limit=${PAGE}&offset=${offset}`,
     );
     orders.push(...rows);
     if (rows.length < PAGE) break;
