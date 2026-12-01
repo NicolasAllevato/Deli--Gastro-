@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Download, Link2, Link2Off, Loader2, Plus, Save, Search, Trash2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { readProductoParam, resolveProductoTarget, productoAnchorId } from "@/lib/gambeta/producto-enlace";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { formatPesos, isNewId, removedItems, type EditProduct } from "@/lib/gambeta/products-model";
@@ -118,6 +120,26 @@ export function ProductsSection({ onChanged }: { onChanged: () => void }) {
     return () => { alive = false; };
   }, []);
 
+  // `?producto=<id>`: abre el editor de ese producto, lo resalta y lo lleva a la vista (una sola vez).
+  const requested = readProductoParam(useSearchParams());
+  const handled = useRef<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const target = state ? resolveProductoTarget(state.products, requested) : null;
+  const targetId = target?.siteId ?? null;
+  useEffect(() => {
+    if (!target || handled.current === target.siteId) return;
+    handled.current = target.siteId;
+    setHighlight(target.siteId);
+    setOpen(target.siteId);
+    setDraft(toDraft(target));
+    setQuery("");
+    const timer = window.setTimeout(() => {
+      document.getElementById(productoAnchorId(target.siteId))?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 50);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambia el producto pedido
+  }, [targetId]);
+
   const groups = useMemo(() => {
     if (!state) return [];
     const q = query.trim().toLowerCase();
@@ -232,7 +254,8 @@ export function ProductsSection({ onChanged }: { onChanged: () => void }) {
                   const isOpen = open === p.siteId;
                   const dirty = isOpen && draft ? JSON.stringify(draft) !== JSON.stringify(toDraft(p)) : false;
                   return (
-                    <li key={p.siteId} className="rounded-xl neumorphic-inset p-3">
+                    <li key={p.siteId} id={productoAnchorId(p.siteId)}
+                      className={`rounded-xl neumorphic-inset p-3 scroll-mt-24 ${highlight === p.siteId ? "ring-2 ring-brand-orange" : ""}`}>
                       <button type="button" className="w-full flex items-center gap-2 text-left" aria-expanded={isOpen}
                         onClick={() => { setOpen(isOpen ? null : p.siteId); setDraft(isOpen ? null : toDraft(p)); }}>
                         {isOpen ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}

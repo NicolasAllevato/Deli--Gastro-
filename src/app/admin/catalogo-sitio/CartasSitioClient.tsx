@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/orders";
 import { canAccessPath } from "@/lib/auth/permissions";
 import { filterCarta, type Carta, type CartaChannel, type CartaRow, type StateFilter } from "@/lib/gambeta/cartas";
+import { sitioProductoHref } from "@/lib/gambeta/producto-enlace";
 import { useAdminAccess } from "../_components/AdminAccess";
 
 type Cartas = Record<CartaChannel, Carta>;
@@ -51,10 +52,10 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: str
   );
 }
 
-function Detail({ row, canLink }: { row: CartaRow; canLink: boolean }) {
+function Detail({ row, canLink, siteProductId }: { row: CartaRow; canLink: boolean; siteProductId: string | null }) {
   if (row.state === "unlinked") {
     return canLink ? (
-      <Link href="/admin/sitio" className="text-xs font-bold text-brand-orange underline">Vincular en Configuración → Sitio web</Link>
+      <Link href={sitioProductoHref(siteProductId)} className="text-xs font-bold text-brand-orange underline">Vincular en Configuración → Sitio web</Link>
     ) : (
       <span className="text-xs text-gray-500">Sin producto de Fudo asociado</span>
     );
@@ -225,7 +226,7 @@ export default function CartasSitioClient() {
                               {row.sitePrice === null ? <span className="font-medium text-gray-400">Sin precio</span> : formatMoney(row.sitePrice)}
                             </td>
                             <td className="px-4 py-3"><StateBadge row={row} /></td>
-                            <td className="px-4 py-3"><Detail row={row} canLink={canLink} /></td>
+                            <td className="px-4 py-3"><Detail row={row} canLink={canLink} siteProductId={tab === "promos" ? null : item.id} /></td>
                           </tr>
                         )),
                       )}
