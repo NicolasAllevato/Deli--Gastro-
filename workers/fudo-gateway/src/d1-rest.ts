@@ -2,7 +2,7 @@
  * Etapa 2 del corte: con DATA_BACKEND=d1 el gateway escribe directo en D1. rest() sigue recibiendo
  * paths de PostgREST (`orders?id=eq.x&select=…`); acá se traducen al plan del motor de la app
  * (src/lib/data/plan-sql.ts), que valida tablas y columnas y liga todos los valores.
- * Subconjunto soportado (el que usa el gateway): select, order, limit, on_conflict, filtros
+ * Subconjunto soportado (el que usa el gateway): select, order, limit, offset, on_conflict, filtros
  * eq/neq/gt/gte/lt/lte/like/ilike/in.(…)/is.(null|true|false) y su negación not.<op>.
  */
 import { executeD1Plan, type Plan, type PlanFilter, type PlanFilterOp } from "../../../src/lib/data/plan-sql.ts";
@@ -70,6 +70,7 @@ export function postgrestToPlan(path: string, init: RequestInit = {}): Plan {
     return { column, ascending: dir !== "desc" };
   });
   const limit = params.get("limit");
+  const offset = params.get("offset");
   const action: Plan["action"] =
     method === "GET" ? "select" : method === "PATCH" ? "update" : method === "DELETE" ? "delete"
       : /resolution=merge-duplicates/.test(prefer) || params.has("on_conflict") ? "upsert" : "insert";
@@ -80,6 +81,7 @@ export function postgrestToPlan(path: string, init: RequestInit = {}): Plan {
     filters,
     order,
     limit: limit ? Number(limit) : null,
+    offset: offset ? Number(offset) : 0,
     payload: init.body ? JSON.parse(String(init.body)) : null,
     onConflict: params.get("on_conflict") ?? "",
     returning: method !== "GET",

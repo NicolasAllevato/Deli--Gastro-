@@ -1,8 +1,10 @@
 // Completa la ubicación de los pedidos de delivery viejos de Fudo: copia la dirección de `clients.address`
-// y geocodifica (Georef CABA y provincia, luego Nominatim) a 1 pedido por segundo. Requiere la migración 027.
+// y geocodifica (Georef CABA y provincia, luego Nominatim) a 1 pedido por segundo.
+// Lee y escribe en D1 (base `deli-gastro`, cuenta Opsyn-La gambeta Dely) por la API HTTP de Cloudflare; no usa Supabase.
+// Requiere CLOUDFLARE_API_TOKEN con permiso D1 Edit (ver scripts/lib/d1-http.mjs).
 //
 //   node --env-file=.env.local scripts/geocodificar-historico.mjs                 -> dry-run: solo cuenta, no escribe ni llama a Nominatim
-//   node --env-file=.env.local scripts/geocodificar-historico.mjs --aplicar       -> escribe en la base que indique el entorno
+//   node --env-file=.env.local scripts/geocodificar-historico.mjs --aplicar       -> escribe en D1 (producción)
 //   ... --aplicar --limite=20                                                     -> prueba con pocos pedidos
 //
 // No imprime direcciones ni nombres, solo cantidades.
@@ -11,6 +13,7 @@ import { runGeocodeBackfill } from "../src/lib/geocode-backfill.ts";
 import { GEOCODE_MAX_ATTEMPTS } from "../src/lib/geocode-match.ts";
 import { defaultSearch } from "../workers/fudo-gateway/src/geocode.ts";
 import { RESTAURANT_LOCATION } from "../src/lib/restaurant.ts";
+import { createD1Rest } from "./lib/d1-http.mjs";
 
 const PAGE = 1000;
 const ID_BATCH = 100;
@@ -20,18 +23,6 @@ function parseArgs(argv) {
   const limit = limitArg ? Number(limitArg.slice("--limite=".length)) : null;
   if (limit !== null && (!Number.isInteger(limit) || limit <= 0)) throw new Error("--limite tiene que ser un entero positivo.");
   return { apply: argv.includes("--aplicar"), limit };
-}
-
-function createRest(url, key) {
-  return async (path, init = {}) => {
-    const res = await fetch(`${url}/rest/v1/${path}`, {
-      ...init,
-      headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json", prefer: "return=minimal", ...init.headers },
-    });
-    if (!res.ok) throw new Error(`Supabase ${path.split("?")[0]} ${res.status}: ${(await res.text()).slice(0, 200)}`);
-    const text = await res.text();
-    return text ? JSON.parse(text) : undefined;
-  };
 }
 
 async function loadOrders(rest) {
@@ -65,11 +56,7 @@ async function loadLocal(rest) {
 
 async function main() {
   const { apply, limit } = parseArgs(process.argv.slice(2));
-  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "").trim().replace(/\/$/, "");
-  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
-  if (!url || !key) throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL (o SUPABASE_URL) y SUPABASE_SERVICE_ROLE_KEY.");
-
-  const rest = createRest(url, key);
+  const rest = createD1Rest();
   const near = await loadLocal(rest);
   const summary = await runGeocodeBackfill(
     {
