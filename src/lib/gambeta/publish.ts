@@ -249,6 +249,11 @@ async function pushOp(deps: PublishDeps, op: PublishOp, nowIso: string): Promise
   return finish(photoError, true);
 }
 
+/** Corrida sin efecto: ok, sin operaciones, sin publicaciones secundarias, sin errores ni pendientes ni avisos de edición. */
+export function isIdleRun(status: string, s: PublishSummary): boolean {
+  return status === "ok" && s.ops === 0 && s.ok === 0 && s.errors === 0 && s.pending === 0 && !s.products && !s.failure;
+}
+
 export async function runPublish(deps: PublishDeps, opts: PublishOptions): Promise<PublishOutcome> {
   if (!deps.client.hasKey) return { status: "sin_clave" };
   const now = deps.now ?? (() => new Date());
@@ -360,6 +365,11 @@ export async function runPublish(deps: PublishDeps, opts: PublishOptions): Promi
     summary.failure = shortError(err);
   }
   const status = summary.failure ? "error" : summary.errors > 0 ? "con_errores" : "ok";
+  // El cron corre cada 15 min: si no hubo nada que publicar ni errores, no deja fila (eran ~100 por día).
+  if (opts.trigger === "cron" && isIdleRun(status, summary)) {
+    await store.discardRun(runId);
+    return { status, runId, summary };
+  }
   await store.finishRun(runId, status === "ok", { ...summary }, now().toISOString());
   return { status, runId, summary };
 }

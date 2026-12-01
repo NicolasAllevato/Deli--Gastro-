@@ -431,6 +431,7 @@ const API_RULES: readonly ApiRule[] = [
   { prefix: "/api/admin/conversaciones", tabs: ["comunicacion.conversaciones"] },
   { prefix: "/api/admin/courier-shifts", tabs: ["pedidos.repartidores", "pedidos.tablero"] },
   { prefix: "/api/admin/couriers", tabs: ["pedidos.repartidores"] },
+  { prefix: "/api/admin/cron-runs", tabs: ["configuracion.fudo"] },
   { prefix: "/api/admin/daily-summary", tabs: ["configuracion.notificaciones"] },
   { prefix: "/api/admin/executive", tabs: ["dashboard.resumen"] },
   { prefix: "/api/admin/fudo-map", tabs: ["configuracion.fudo"] },
