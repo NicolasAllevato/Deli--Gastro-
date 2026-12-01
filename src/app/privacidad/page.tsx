@@ -69,7 +69,6 @@ export default function PrivacidadPage() {
               </p>
               <ul className="list-disc pl-5 flex flex-col gap-1">
                 <li>Cloudflare: alojamiento de la aplicación, base de datos, almacenamiento de archivos y modelos de inteligencia artificial.</li>
-                <li>Supabase: copia de respaldo de la base de datos.</li>
                 <li>OpenAI: procesa el texto de los mensajes del asistente de WhatsApp para generar las respuestas.</li>
                 <li>Meta (WhatsApp Business): envío y recepción de mensajes.</li>
                 <li>Fudo: sistema de gestión del comercio, al que se informan los pedidos.</li>
@@ -85,8 +84,8 @@ export default function PrivacidadPage() {
           title: "Dónde se procesan los datos",
           body: (
             <p>
-              Nuestros proveedores procesan los datos fuera de Argentina, principalmente en Estados Unidos (base de datos
-              y respaldo) y en la red global de Cloudflare. Al usar el servicio aceptás esa transferencia internacional;
+              Nuestros proveedores procesan los datos fuera de Argentina, principalmente en Estados Unidos y en la red
+              global de Cloudflare, donde se aloja la base de datos. Al usar el servicio aceptás esa transferencia internacional;
               exigimos a los proveedores medidas de seguridad adecuadas.
             </p>
           ),

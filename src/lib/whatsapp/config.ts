@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { isDemoMode } from "@/lib/demo/mode";
 import { createWhatsAppClient, type TemplateInfo, type WhatsAppClient } from "./client.ts";
 import { getAllowedBusinessId, isCoexistenceValue } from "./embedded-signup.ts";
@@ -37,7 +37,7 @@ export type SettingName = keyof WhatsAppSettings;
 
 /**
  * Clave guardada y variable de entorno equivalente.
- * Supabase: el entorno gana sobre `integration_secrets`. D1: lo guardado (cifrado en `integration_settings`)
+ * Demo: el entorno gana sobre `integration_secrets`. D1: lo guardado (cifrado en `integration_settings`)
  * gana y el entorno queda de respaldo, así un número conectado desde el panel no queda tapado.
  */
 const SOURCES: Record<SettingName, { key: string; env: string }> = {
@@ -58,14 +58,14 @@ function fromEnv(name: SettingName): string | null {
   return value ? value : null;
 }
 
-/** Lee filas guardadas: D1 cifrado o `integration_secrets` de Supabase según el backend. */
+/** Lee filas guardadas: D1 cifrado (en demo, `integration_secrets` de la base en memoria). */
 export async function readStoredSecrets(db: Db, keys: readonly string[], d1?: SqlDatabase): Promise<Map<string, string>> {
   if (usesD1()) return readAppSettings(keys, d1);
   const { data } = await db.from("integration_secrets").select("key, value").in("key", [...keys]);
   return new Map((data ?? []).map((r) => [r.key, r.value]));
 }
 
-/** Guarda filas: D1 cifrado o `integration_secrets` de Supabase según el backend. Lanza si falla. */
+/** Guarda filas: D1 cifrado (en demo, `integration_secrets` en memoria). Lanza si falla. */
 export async function writeStoredSecrets(
   db: Db,
   rows: Array<{ key: string; value: string }>,

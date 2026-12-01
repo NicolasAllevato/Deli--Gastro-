@@ -199,11 +199,8 @@ describe("completeSignup: demo", () => {
 });
 
 describe("isDemoSafe", () => {
-  it("solo es seguro con demo activo y sin credenciales reales de Supabase", () => {
+  it("solo es seguro con el modo demo activo", () => {
     assert.equal(isDemoSafe({ demoMode: true }), true);
-    assert.equal(isDemoSafe({ demoMode: true, supabaseUrl: "", serviceRoleKey: "  " }), true);
-    assert.equal(isDemoSafe({ demoMode: true, supabaseUrl: "https://x.supabase.co" }), false);
-    assert.equal(isDemoSafe({ demoMode: true, serviceRoleKey: "key" }), false);
     assert.equal(isDemoSafe({ demoMode: false }), false);
   });
 });

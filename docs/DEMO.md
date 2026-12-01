@@ -72,7 +72,7 @@ sesiones a la vez.
 La lógica de negocio (validación de pedidos, recálculo de precios y envío,
 transiciones de estado, puntos y niveles, permisos por rol) es **la misma** en
 demo y en producción: sólo cambia el cliente de base de datos
-(`src/utils/supabase/*`).
+(`src/utils/db/*`).
 
 ## Cosas a tener en cuenta
 

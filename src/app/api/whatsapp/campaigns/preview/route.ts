@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { guardAdmin } from "@/lib/auth/adminGuard";
 import { MAX_CAMPAIGNS_PER_DAY, MAX_RECIPIENTS, campaignsToday, resolveRecipients } from "@/lib/whatsapp/campaigns";
 import { segmentSchema } from "@/lib/whatsapp/segment-schema";

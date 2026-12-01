@@ -83,17 +83,17 @@ describe("reports_daily (D1)", () => {
   }
 });
 
-describe("rutas del área: con DATA_BACKEND=d1 no tocan Supabase", () => {
+describe("rutas del área: acceden a D1 por createAdminClient o la capa de datos", () => {
   const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
-  it("/api/zones escribe por la capa (dualWrite) y no usa supabase-js directo", () => {
+  it("/api/zones escribe por la capa (demoOrD1) y no usa supabase-js directo", () => {
     const src = read("src/app/api/zones/route.ts");
-    assert.match(src, /dualWrite/);
+    assert.match(src, /demoOrD1/);
     assert.match(src, /\.zones\.(create|update|remove)/);
     assert.doesNotMatch(src, /@supabase\//);
   });
-  it("createAdminClient enruta a D1 con DATA_BACKEND=d1", () => {
-    const src = read("src/utils/supabase/admin.ts");
-    assert.match(src, /dataBackend\(\) === "d1"\) return createD1AdminClient\(\)/);
+  it("createAdminClient enruta a D1", () => {
+    const src = read("src/utils/db/admin.ts");
+    assert.match(src, /return createD1AdminClient\(\)/);
   });
   const area = [
     "src/app/api/products/route.ts", "src/app/api/categories/route.ts", "src/app/api/config/route.ts",

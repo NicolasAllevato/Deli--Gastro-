@@ -73,11 +73,10 @@ export class SignupValidationError extends Error {
 }
 
 /**
- * El modo demo solo es seguro con la base en memoria: si hay credenciales reales de Supabase no se usa,
- * para no escribir jamás «demo-token» en una base real.
+ * El modo demo solo corre con la base en memoria (nunca con D1), así que «demo-token» jamás llega a una base real.
  */
-export function isDemoSafe(env: { demoMode: boolean; supabaseUrl?: string; serviceRoleKey?: string }): boolean {
-  return env.demoMode && !env.supabaseUrl?.trim() && !env.serviceRoleKey?.trim();
+export function isDemoSafe(env: { demoMode: boolean }): boolean {
+  return env.demoMode;
 }
 
 /**

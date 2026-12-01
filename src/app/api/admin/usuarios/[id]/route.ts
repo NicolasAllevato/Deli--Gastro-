@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guardOwner } from "@/lib/auth/adminGuard";
 import { isDemoMode } from "@/lib/demo/mode";
-import { actorFromSession, dataBackend, staffUsersApp } from "@/lib/data";
+import { actorFromSession, usesD1, staffUsersApp } from "@/lib/data";
 import { updateStaffUserApi } from "@/lib/staff-users/api";
 
 // Edita a un usuario del personal: nombre, rol, permisos, bloqueo y restablecer contraseña. Solo el dueño.
@@ -10,7 +10,7 @@ import { updateStaffUserApi } from "@/lib/staff-users/api";
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const guard = await guardOwner(req, 30);
   if ("error" in guard) return guard.error;
-  if (dataBackend() !== "d1" || isDemoMode()) {
+  if (!usesD1() || isDemoMode()) {
     return NextResponse.json({ error: "La gestión de usuarios solo está disponible con la base D1." }, { status: 501 });
   }
   const { id } = await params;

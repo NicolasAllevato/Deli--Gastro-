@@ -1,19 +1,14 @@
+import { isDemoMode } from "../demo/mode.ts";
+
 /**
- * Interruptor de backend de datos (fases de la migración a D1).
- * - supabase (default): comportamiento actual, D1 no se usa.
- * - dual: escribe en ambos, lee de Supabase (fase 2, aún no implementada).
- * - d1: D1 es la fuente de verdad (solo tras el corte, con OK del usuario).
- * Cualquier valor desconocido cae en `supabase`: fallar hacia lo seguro.
+ * D1 es la única base de datos de la app. La única excepción es el modo demo (`npm run demo`),
+ * que corre contra una base en memoria y no tiene binding D1.
  */
-export type DataBackend = "supabase" | "dual" | "d1";
-
-const VALID: readonly DataBackend[] = ["supabase", "dual", "d1"];
-
-export function dataBackend(env: Record<string, string | undefined> = process.env): DataBackend {
-  const raw = env.DATA_BACKEND?.trim().toLowerCase();
-  return (VALID as readonly string[]).includes(raw ?? "") ? (raw as DataBackend) : "supabase";
+export function usesD1(): boolean {
+  return !isDemoMode();
 }
 
-export function usesD1(env?: Record<string, string | undefined>): boolean {
-  return dataBackend(env) !== "supabase";
+/** Corre la versión D1, o la del modo demo (base en memoria) cuando no hay D1. */
+export function demoOrD1<T, U>(demo: () => Promise<T>, d1: () => Promise<U>): Promise<T | U> {
+  return usesD1() ? d1() : demo();
 }

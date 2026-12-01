@@ -12,7 +12,6 @@
     "start": "next start",
     "lint": "eslint src",
     "test": "node --no-warnings --test \"tests/**/*.test.ts\"",
-    "seed:admin": "node --env-file=.env.local scripts/create-admin-user.mjs",
     "coverage": "node scripts/coverage.mjs",
     "e2e": "playwright test",
     "e2e:visual": "playwright test -c playwright.visual.config.ts --project=visual",
@@ -26,8 +25,6 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1120.0",
-    "@supabase/ssr": "^0.10.3",
-    "@supabase/supabase-js": "^2.105.1",
     "@types/leaflet": "^1.9.21",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.38.0",
@@ -46,6 +43,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "^2.105.1",
     "@axe-core/playwright": "4.14.0",
     "@opennextjs/cloudflare": "^1.20.16",
     "@playwright/test": "1.59.1",

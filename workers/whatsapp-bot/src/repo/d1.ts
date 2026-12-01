@@ -1,5 +1,5 @@
 /**
- * Etapa 2 del corte: repos del bot sobre D1 (DATA_BACKEND=d1), con el mismo contrato que los de
+ * Etapa 2 del corte: repos del bot sobre D1, con el mismo contrato que los de
  * Postgres (repo/bot.ts y repo/inbound.ts). SQLite: fechas ISO en UTC comparadas como texto, montos
  * en centavos, phone_digits (últimos 10 dígitos, lo mantiene la app) en vez de regexp_replace.
  * Todos los valores van con bind(); no se arma SQL con datos.

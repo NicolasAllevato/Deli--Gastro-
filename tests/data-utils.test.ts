@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { argentinaDay, argentinaDayRangeUtc, toUtcIso } from "../src/lib/data/time.ts";
 import { toCents, fromCents, assertCents } from "../src/lib/data/money.ts";
-import { dataBackend, usesD1 } from "../src/lib/data/backend.ts";
+import { usesD1 } from "../src/lib/data/backend.ts";
 
 describe("time: UTC ↔ día argentino", () => {
   it("02:59 UTC es el día anterior en Argentina", () => {
@@ -44,12 +44,18 @@ describe("money: centavos enteros", () => {
   });
 });
 
-describe("DATA_BACKEND", () => {
-  it("default supabase y valores desconocidos caen en supabase", () => {
-    assert.equal(dataBackend({}), "supabase");
-    assert.equal(dataBackend({ DATA_BACKEND: "postgres" }), "supabase");
-    assert.equal(dataBackend({ DATA_BACKEND: " D1 " }), "d1");
-    assert.equal(dataBackend({ DATA_BACKEND: "dual" }), "dual");
-    assert.equal(usesD1({}), false);
+describe("backend de datos", () => {
+  it("D1 salvo en el modo demo", () => {
+    const saved = { demo: process.env.NEXT_PUBLIC_DEMO_MODE, vercel: process.env.VERCEL_ENV };
+    try {
+      delete process.env.VERCEL_ENV;
+      delete process.env.NEXT_PUBLIC_DEMO_MODE;
+      assert.equal(usesD1(), true);
+      process.env.NEXT_PUBLIC_DEMO_MODE = "true";
+      assert.equal(usesD1(), false);
+    } finally {
+      if (saved.demo === undefined) delete process.env.NEXT_PUBLIC_DEMO_MODE; else process.env.NEXT_PUBLIC_DEMO_MODE = saved.demo;
+      if (saved.vercel === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = saved.vercel;
+    }
   });
 });

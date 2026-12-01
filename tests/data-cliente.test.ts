@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 import { createTestDb, seed, actors } from "./helpers/sqlite-d1.ts";
 import { ForbiddenError } from "../src/lib/data/actor.ts";
 import * as cv from "../src/lib/data/client-views.ts";
-import { compareRows } from "../src/lib/data/shadow.ts";
 
 const plain = <T>(rows: T[]): T[] => rows.map((r) => ({ ...r }));
 let db: ReturnType<typeof createTestDb>;
@@ -72,17 +71,5 @@ describe("G6 puntos propios", () => {
   it("acreditados por pedido: suma solo positivos", async () => {
     assert.deepEqual(plain(await cv.listOwnEarnedByOrder(db, actors.ana)), [{ id: "o-ana-1", delta: 35 }]);
     assert.deepEqual(plain(await cv.listOwnEarnedByOrder(db, actors.beto)), [{ id: "o-beto-1", delta: 70 }]);
-  });
-});
-
-describe("comparación Supabase vs D1", () => {
-  it("el mismo pedido en pesos (Supabase, todas las columnas) y en D1 no difiere", async () => {
-    const d1 = await cv.getOwnOrder(db, actors.ana, "o-ana-1");
-    assert.ok(d1);
-    const supa = { ...d1, total: "12500.50", delivery_fee: "0", client_id: "c-ana", fudo_error: null, created_at: "otro" };
-    assert.equal(
-      await compareRows("t", [cv.comparableClientOrder(supa)], [cv.comparableClientOrder(d1 as never)], (r) => String(r.id)),
-      null,
-    );
   });
 });

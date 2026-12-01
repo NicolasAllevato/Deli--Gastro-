@@ -33,11 +33,7 @@ eval "$(grep -E '^(NEXT_PUBLIC_|R2_PUBLIC_BASE_URL=)' "$ENV_FILE" | grep -v '^NE
 set +a
 export NEXT_PUBLIC_APP_URL="https://opsyndely.la-gambeta.com"
 export NEXT_PUBLIC_SITE_URL="https://opsyndely.la-gambeta.com"
-# NEXT_PUBLIC_DATA_BACKEND sale siempre de DATA_BACKEND de wrangler.jsonc para que nunca queden distintos.
-NEXT_PUBLIC_DATA_BACKEND="$(node -e 'const t=require("fs").readFileSync("wrangler.jsonc","utf8");const m=t.match(/"DATA_BACKEND"\s*:\s*"([a-z0-9]+)"/);if(!m){process.exit(1)}console.log(m[1])')"
-export NEXT_PUBLIC_DATA_BACKEND
 export __NEXT_PROCESSED_ENV=true
-echo "Build con DATA_BACKEND=$NEXT_PUBLIC_DATA_BACKEND"
 
 # Sin token en local (el de .env.local es de otra cuenta); en CI el token es el de esta cuenta.
 if [ "${CI:-}" = "true" ]; then

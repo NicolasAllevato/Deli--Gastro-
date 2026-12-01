@@ -1,6 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
+import { createClient } from "@/utils/db/server";
 import { getUserRole, type UserRole } from "@/lib/auth/roles";
 import { isSameOriginRequest } from "@/lib/auth/origin-guard";
 import { configKeysDenial, staffAccessDenial } from "@/lib/auth/staff-guard";

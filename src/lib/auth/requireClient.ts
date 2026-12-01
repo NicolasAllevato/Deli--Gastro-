@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { requireRole, isAuthorizationError, type AuthorizedRequest } from "@/lib/auth/requireRole";
 import { getClientByUserId } from "@/lib/orders-server";
 

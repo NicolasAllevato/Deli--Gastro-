@@ -1,6 +1,6 @@
 /**
  * Etapa 1 del corte: motor que ejecuta en D1 los "planes" del cliente compatible con supabase-js
- * (el mismo QueryPlan del modo demo). Con DATA_BACKEND=d1, createAdminClient() usa este motor y las
+ * (el mismo QueryPlan del modo demo). createAdminClient() usa este motor y las
  * rutas dejan de tocar Supabase sin reescribir cada una.
  *
  * Seguridad:

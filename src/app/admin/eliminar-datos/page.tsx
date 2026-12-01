@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
+import { createClient } from "@/utils/db/server";
 import { staffAccessOf } from "@/lib/auth/permissions";
 import { isSuperOwnerEmail, superOwnerEmailFrom } from "@/lib/auth/owner-rules";
 import { EliminarDatosClient } from "./EliminarDatosClient";

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { numberConfig, readConfig } from "@/lib/orders-server";
 import { RESTAURANT_LOCATION } from "@/lib/restaurant";
 import type { DeliveryZone, GeoPoint } from "@/lib/zones";

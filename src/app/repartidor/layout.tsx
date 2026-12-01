@@ -1,6 +1,6 @@
 import { Bike } from "lucide-react";
 import { redirect } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
+import { createClient } from "@/utils/db/server";
 import { courierDisplayName } from "@/lib/auth/courier";
 import { getUserRole } from "@/lib/auth/roles";
 import { SignOutButton } from "@/components/ui/SignOutButton";

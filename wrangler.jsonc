@@ -21,12 +21,9 @@
     "BETTER_AUTH_URL": "https://opsyndely.la-gambeta.com",
     // Base pública del bucket de fotos (la misma que PUBLIC_BASE_URL de workers/uploads). No es secreta:
     // la publicación al sitio web solo manda fotos de este host.
-    "R2_PUBLIC_BASE_URL": "https://pub-1a87d533a23045f6aea2a654db3fa6b6.r2.dev",
-    // Migración D1 (docs/migracion-supabase-d1.md). supabase = comportamiento actual.
-    // Cambiar a dual/d1 SOLO con OK explícito del usuario.
-    "DATA_BACKEND": "d1"
+    "R2_PUBLIC_BASE_URL": "https://pub-1a87d533a23045f6aea2a654db3fa6b6.r2.dev"
   },
-  // Base D1 de la migración. Solo la usa src/lib/data/db.ts y solo si DATA_BACKEND != supabase.
+  // Base D1 (única fuente de datos; historia en docs/migracion-supabase-d1.md). Solo la usa src/lib/data/db.ts.
   "d1_databases": [
     { "binding": "DB", "database_name": "deli-gastro", "database_id": "8e293f66-d614-4519-8514-be4dd6a3ac44" }
   ],

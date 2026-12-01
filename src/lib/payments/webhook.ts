@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import type { PaymentGateway } from "./gateway.ts";
 import { settlePayment } from "./intents.ts";
 import { verifyWebhookSignature } from "./mercadopago.ts";

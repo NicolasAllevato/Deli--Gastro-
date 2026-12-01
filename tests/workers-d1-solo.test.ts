@@ -1,6 +1,6 @@
 /**
- * D1 como única fuente: con DATA_BACKEND=d1 los Workers leen y escriben solo en el binding D1
- * (sin PostgREST, sin Hyperdrive, sin SUPABASE_*). Los triggers de live_versions (0006) se disparan.
+ * D1 como única fuente: los Workers leen y escriben solo en el binding D1
+ * (sin PostgREST ni Hyperdrive). Los triggers de live_versions (0006) se disparan.
  */
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -13,14 +13,14 @@ const { rest, claimOrder, markSent } = await import("../workers/fudo-gateway/src
 
 let db: ReturnType<typeof createTestDb>;
 const realFetch = globalThis.fetch;
-const noSupabase = (async () => { throw new Error("no debería llamar a Supabase"); }) as typeof fetch;
+const noNetwork = (async () => { throw new Error("no debería salir a la red"); }) as typeof fetch;
 const version = (topic: string) =>
   (db.raw.prepare("SELECT version FROM live_versions WHERE topic = ?").get(topic) as { version: number } | undefined)?.version ?? 0;
 
 beforeEach(() => {
   db = createTestDb();
   seed(db);
-  globalThis.fetch = noSupabase;
+  globalThis.fetch = noNetwork;
 });
 afterEach(() => { globalThis.fetch = realFetch; });
 
@@ -29,7 +29,7 @@ describe("finanzas-sync en modo d1", () => {
     const now = new Date("2026-11-14T15:00:00.000Z");
     db.raw.prepare("UPDATE orders SET created_at = '2026-11-14T10:00:00.000Z'").run();
     db.raw.prepare("UPDATE orders SET status = 'Cancelado' WHERE id = 'o-libre'").run();
-    const env = { DATA_BACKEND: "d1", DB: db };
+    const env = { DB: db };
     await syncDailyReport(env, now);
     const row = db.raw.prepare("SELECT * FROM reports_daily WHERE report_date = '2026-11-14'").get() as Record<string, number>;
     assert.equal(row.total_orders, 4);
@@ -42,8 +42,8 @@ describe("finanzas-sync en modo d1", () => {
     assert.equal(rows[0].orders_cancelled, 2);
   });
 
-  it("d1 sin binding falla cerrado (no cae a Supabase)", async () => {
-    await assert.rejects(syncDailyReport({ DATA_BACKEND: "d1" }, new Date()), /binding/);
+  it("d1 sin binding falla cerrado ", async () => {
+    await assert.rejects(syncDailyReport({}, new Date()), /binding/);
   });
 });
 
@@ -52,7 +52,7 @@ describe("pedidos-webhook en modo d1", () => {
   const sign = (body: string) => createHmac("sha256", SECRET).update(body).digest("hex");
   const req = (body: string, signature: string | null) =>
     new Request("https://x/", { method: "POST", body, headers: signature ? { "x-webhook-signature": signature } : {} });
-  const env = () => ({ DATA_BACKEND: "d1", DB: db, WEBHOOK_SECRET: SECRET });
+  const env = () => ({ DB: db, WEBHOOK_SECRET: SECRET });
   const count = () => (db.raw.prepare("SELECT count(*) AS n FROM orders").get() as { n: number }).n;
 
   it("autorización: sin firma o con firma inválida responde 401 y no escribe", async () => {
@@ -94,7 +94,7 @@ describe("pedidos-webhook en modo d1", () => {
 describe("fudo-gateway en modo d1: pedido completo y triggers", () => {
   it("claimOrder lee el pedido con cliente e ítems desde D1 y markSent sube live_versions", async () => {
     db.raw.prepare("UPDATE orders SET fudo_sync_status = 'pending' WHERE id = 'o-ana-1'").run();
-    const env = { SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", DATA_BACKEND: "d1", DB: db };
+    const env = { DB: db };
     const claimed = await claimOrder(env, "o-ana-1");
     assert.ok(claimed);
     assert.equal(claimed.attempts, 1);

@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { User, Phone, MapPin, Star, ShoppingBag, LogOut, ChevronRight, Bell } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/utils/supabase/client";
+import { createClient } from "@/utils/db/client";
 import { DeleteAccountCard } from "@/components/account/DeleteAccountCard";
 import { formatDateAR } from "@/lib/time-ar";
 

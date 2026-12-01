@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, LogIn, Loader2 } from "lucide-react";
-import { createClient } from "@/utils/supabase/client";
+import { createClient } from "@/utils/db/client";
 import { isDemoMode } from "@/lib/demo/mode";
 import { DemoAccessPanel } from "@/components/demo/DemoAccessPanel";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -112,8 +112,8 @@ function LoginContent() {
         }
       </button>
 
-      {/* Better Auth (corte a D1): cada usuario define su contraseña por este link la primera vez. */}
-      {process.env.NEXT_PUBLIC_DATA_BACKEND?.trim().toLowerCase() === "d1" ? (
+      {/* Better Auth: cada usuario define su contraseña por este link la primera vez. En demo no hay cuentas reales. */}
+      {!isDemoMode() ? (
         <a href="/recuperar" className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">
           ¿Primera vez u olvidaste tu contraseña?
         </a>

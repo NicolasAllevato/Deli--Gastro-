@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
 import { isDemoMode } from "@/lib/demo/mode";
@@ -64,11 +64,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Cargá el App ID y el App Secret primero." }, { status: 400 });
   }
 
-  const demo = isDemoSafe({
-    demoMode: isDemoMode(),
-    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-  });
+  const demo = isDemoSafe({ demoMode: isDemoMode() });
 
   try {
     const { client } = await completeSignup(request.body, {

@@ -1,5 +1,5 @@
 import { safeError } from "./privacy.ts";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import type { Database } from "@/types/database";
 import type { InboundMessage, OutboundEcho, WebhookEvent } from "./payload.ts";
 import { normalizePhone, samePhone } from "./phone.ts";

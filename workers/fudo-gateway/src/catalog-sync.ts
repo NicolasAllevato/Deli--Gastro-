@@ -189,7 +189,7 @@ async function applyModifiersSafely(env: DbEnv, plan: ModifierSyncPlan): Promise
   try {
     await applyModifiers(env, plan);
   } catch (e) {
-    // Modo Supabase heredado: las tablas nuevas solo existen en D1 (migración 0023).
+    // Los modificadores son opcionales: si faltan las tablas (migración 0023) el catálogo igual se sincroniza.
     console.warn("[fudo.catalog] no se pudieron guardar los modificadores:", e instanceof Error ? e.message : String(e));
   }
 }

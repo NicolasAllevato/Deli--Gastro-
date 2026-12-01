@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
 import { stripFudoManaged } from "@/lib/fudo/catalog-lock";
-import { actorFromSession, comparableCategory, comparableProduct, dataFor, dualWrite, shadowRead } from "@/lib/data";
+import { actorFromSession, dataFor, demoOrD1 } from "@/lib/data";
 import { type Outcome, isSuccess, respond, serverError } from "@/lib/catalog/outcome";
 import { publishProductChange } from "@/lib/gambeta/publish-server";
 
@@ -35,7 +35,7 @@ const productFields = {
   points_per_100: z.number().finite().min(0).max(1000).nullable(),
 };
 
-/** Supabase (congelado desde el corte a D1) no tiene la columna show_in_portal: no se le manda. */
+/** El modo demo no tiene la columna show_in_portal: no se le manda. */
 function withoutPortalFlag<T extends { show_in_portal?: boolean; show_in_site?: boolean }>(row: T): Omit<T, "show_in_portal" | "show_in_site"> {
   const { show_in_portal: _omit, show_in_site: _omitSite, ...rest } = row;
   void _omit;
@@ -71,8 +71,7 @@ function fail(error: z.ZodError) {
 }
 
 /**
- * Catálogo completo (incluye inactivos) para el panel admin. Con DATA_BACKEND=dual
- * compara productos y categorías con D1 (sombra) sin cambiar la respuesta.
+ * Catálogo completo (incluye inactivos) para el panel admin.
  */
 export async function GET(req: NextRequest) {
   if (!(await limited(req, 120))) return NextResponse.json({ error: "Demasiadas solicitudes." }, { status: 429 });
@@ -82,23 +81,21 @@ export async function GET(req: NextRequest) {
 
   try {
     const [products, categories] = await Promise.all([
-      shadowRead(
+      demoOrD1(
         async () => {
           const { data, error } = await createAdminClient().from("products").select("*").order("created_at", { ascending: false });
           if (error) throw new Error(error.message);
           return data ?? [];
         },
-        async () => (await dataFor(actor)).catalogAdmin.products(),
-        { op: "products.list", normalize: comparableProduct, normalizeShadow: comparableProduct, key: (r) => String(r.id) },
+        async () => (await dataFor(actor)).catalogAdmin.products()
       ),
-      shadowRead(
+      demoOrD1(
         async () => {
           const { data, error } = await createAdminClient().from("categories").select("*").order("created_at", { ascending: true });
           if (error) throw new Error(error.message);
           return data ?? [];
         },
-        async () => (await dataFor(actor)).catalogAdmin.categories(),
-        { op: "categories.list", normalize: comparableCategory, normalizeShadow: comparableCategory, key: (r) => String(r.id) },
+        async () => (await dataFor(actor)).catalogAdmin.categories()
       ),
     ]);
     return NextResponse.json({ products, categories });
@@ -116,18 +113,16 @@ export async function POST(req: NextRequest) {
   const parsed = productSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail(parsed.error);
 
-  // El id se genera acá para que Supabase y D1 guarden la misma fila.
+  // El id se genera acá, antes de escribir.
   const id = crypto.randomUUID();
   try {
-    const outcome = await dualWrite<Outcome>(
-      "products.create",
+    const outcome = await demoOrD1<Outcome, Outcome>(
       async () => {
         const { data, error } = await createAdminClient().from("products").insert({ id, ...withoutPortalFlag(parsed.data) }).select().single();
         if (error) throw new Error(error.message);
         return { status: 201, body: data };
       },
       async () => ({ status: 201, body: await (await dataFor(actor)).catalogAdmin.createProduct(id, parsed.data) }),
-      { shouldMirror: isSuccess },
     );
     return respond(outcome);
   } catch (err) {
@@ -146,8 +141,7 @@ export async function PATCH(req: NextRequest) {
   const { id, ...requested } = parsed.data;
 
   try {
-    const outcome = await dualWrite<Outcome>(
-      "products.update",
+    const outcome = await demoOrD1<Outcome, Outcome>(
       async () => {
         const db = createAdminClient();
         const current = await db.from("products").select("fudo_id").eq("id", id).maybeSingle();
@@ -166,7 +160,6 @@ export async function PATCH(req: NextRequest) {
         if (r.status === "fudo_locked") return { status: 409, body: { error: FUDO_LOCKED_MSG(r.ignored) } };
         return { status: 200, body: { ...r.row, ignored_fudo_fields: r.ignored } };
       },
-      { shouldMirror: isSuccess },
     );
     // Si el producto está vinculado con el sitio web, el cambio se publica en segundo plano (no demora la respuesta).
     if (outcome && isSuccess(outcome)) publishProductChange(id);
@@ -186,8 +179,7 @@ export async function DELETE(req: NextRequest) {
   if (!id.success) return NextResponse.json({ error: "id inválido." }, { status: 400 });
 
   try {
-    const outcome = await dualWrite<Outcome>(
-      "products.delete",
+    const outcome = await demoOrD1<Outcome, Outcome>(
       async () => {
         const db = createAdminClient();
         const current = await db.from("products").select("fudo_id").eq("id", id.data).maybeSingle();
@@ -205,7 +197,6 @@ export async function DELETE(req: NextRequest) {
         // Borrar algo que no existe es idempotente, igual que en Supabase.
         return { status: 200, body: { ok: true } };
       },
-      { shouldMirror: isSuccess },
     );
     return respond(outcome);
   } catch (err) {

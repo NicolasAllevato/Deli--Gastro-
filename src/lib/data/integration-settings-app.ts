@@ -1,4 +1,4 @@
-/** `integration_settings` desde la app (DATA_BACKEND=d1): binding D1 único (getDb) + SETTINGS_ENC_KEY del entorno. */
+/** `integration_settings` desde la app: binding D1 único (getDb) + SETTINGS_ENC_KEY del entorno. */
 import { readIntegrationSettings, writeIntegrationSettings } from "./integration-settings.ts";
 import type { SqlDatabase } from "./sql.ts";
 

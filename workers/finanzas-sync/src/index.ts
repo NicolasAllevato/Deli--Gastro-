@@ -4,8 +4,7 @@ export type Env = ReportEnv;
 
 /**
  * Worker cron (cada hora): agrega ingresos del día desde `orders` a `reports_daily`.
- * DATA_BACKEND="d1" → binding D1 `DB` únicamente. Otro valor → Supabase (secrets
- * SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY), ruta legada.
+ * Usa únicamente el binding D1 `DB`.
  */
 export default {
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {

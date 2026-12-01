@@ -1,13 +1,11 @@
 /**
- * Fase 2, tanda 2: ABM del catálogo en D1 (solo staff, centavos, candado de Fudo)
- * y dualWrite con shouldMirror / modo d1.
+ * ABM del catálogo en D1 (solo staff, centavos, candado de Fudo).
  */
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createTestDb, seed, actors } from "./helpers/sqlite-d1.ts";
 import { ForbiddenError } from "../src/lib/data/actor.ts";
 import * as cat from "../src/lib/data/catalog-admin.ts";
-import { dualWrite, compareRows } from "../src/lib/data/shadow.ts";
 
 const UUID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const base = { name: "Fugazza", description: "", price: 12500.5, image_url: "", category_id: "cat-1", is_active: true, points_per_100: null };
@@ -104,28 +102,5 @@ describe("categorías", () => {
     assert.equal(n.n, 0);
     const p = db.raw.prepare("SELECT category_id FROM products WHERE id = 'p-on'").get() as { category_id: string | null };
     assert.equal(p.category_id, null);
-  });
-});
-
-describe("comparación Supabase vs D1", () => {
-  it("la misma fila en pesos (Supabase) y en D1 no genera diferencias", async () => {
-    const d1 = await cat.createProduct(db, actors.admin, UUID(5), base);
-    const supa = { ...d1, price: "12500.50", created_at: "otro", updated_at: "otro" };
-    assert.equal(await compareRows("t", [cat.comparableProduct(supa)], [cat.comparableProduct(d1)], (r) => String(r.id)), null);
-  });
-});
-
-describe("dualWrite con shouldMirror y modo d1", () => {
-  it("dual: un 404/409 de Supabase no se refleja en D1", async () => {
-    let mirrored = false;
-    const r = await dualWrite("t", async () => ({ status: 409, body: {} }), async () => { mirrored = true; return { status: 200, body: {} }; }, {
-      backend: "dual", shouldMirror: (o) => o.status < 300,
-    });
-    assert.equal(r?.status, 409);
-    assert.equal(mirrored, false);
-  });
-  it("d1: la respuesta es la de D1", async () => {
-    const r = await dualWrite("t", async () => ({ status: 500, body: "no" }), async () => ({ status: 201, body: "d1" }), { backend: "d1" });
-    assert.deepEqual(r, { status: 201, body: "d1" });
   });
 });

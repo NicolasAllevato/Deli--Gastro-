@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isPortalVisible } from "@/lib/catalog/visibility";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import type { Database } from "@/types/database";
 import { PAYMENT_METHODS } from "@/lib/orders";
 import { getGateway } from "@/lib/payments/gateway";

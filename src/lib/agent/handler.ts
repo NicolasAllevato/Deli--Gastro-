@@ -1,5 +1,5 @@
 import { isBotSilenced } from "@/lib/whatsapp/pause";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import type { InboundContext, InboundHandler } from "@/lib/whatsapp/inbound";
 import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
 import type { WhatsAppClient } from "@/lib/whatsapp/client";

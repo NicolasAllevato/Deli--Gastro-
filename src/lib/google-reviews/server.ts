@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { readConfig } from "@/lib/orders-server";
 import { getGoogleReviews } from "./service";
 import { PLACE_ID_KEY, type GoogleReviewsResult } from "./types";

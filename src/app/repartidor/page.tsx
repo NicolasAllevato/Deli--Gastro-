@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
-import { createClient } from "@/utils/supabase/server";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createClient } from "@/utils/db/server";
+import { createAdminClient } from "@/utils/db/admin";
 import { courierDisplayName } from "@/lib/auth/courier";
 import { requestShift } from "@/lib/courier-shifts";
 import type { ShiftStatus } from "@/lib/courier-shift-day";

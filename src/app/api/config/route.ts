@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireRole, isAuthorizationError, denyConfigKeys } from "@/lib/auth/requireRole";
 import type { Json } from "@/types/database";
-import { actorFromSession, dataFor, dualWrite, shadowRead } from "@/lib/data";
+import { actorFromSession, dataFor, demoOrD1 } from "@/lib/data";
 import { promoListSchema } from "@/lib/promos";
 import { PROMO_SCHEDULE_KEY, promoScheduleSchema } from "@/lib/promos-schedule";
 import { COURIER_ASSIGN_MODES, COURIER_ASSIGN_MODE_KEY } from "@/lib/courier-assign";
@@ -80,15 +80,13 @@ export async function GET(req: NextRequest) {
 
   const actor = actorFromSession({ userId: auth.user.id, role: auth.role });
   try {
-    // DATA_BACKEND=supabase (default): solo Supabase. dual: además compara con D1 sin afectar la respuesta.
-    const rows = await shadowRead(
+    const rows = await demoOrD1(
       async () => {
         const { data, error } = await createAdminClient().from("global_config").select("key, value");
         if (error) throw new Error(error.message);
         return data ?? [];
       },
-      async () => (await dataFor(actor)).catalog.listConfig(),
-      { op: "config.list", normalize: (r) => ({ key: r.key, value: r.value }), normalizeShadow: (r) => r, key: (r) => String(r.key) },
+      async () => (await dataFor(actor)).catalog.listConfig()
     );
     return NextResponse.json(Object.fromEntries(rows.map((r) => [r.key, r.value])));
   } catch (err) {
@@ -133,8 +131,7 @@ export async function PATCH(req: NextRequest) {
 
   const actor = actorFromSession({ userId: auth.user.id, role: auth.role });
   try {
-    await dualWrite(
-      "config.upsert",
+    await demoOrD1(
       async () => {
         const { error } = await createAdminClient().from("global_config").upsert(rows, { onConflict: "key" });
         if (error) throw new Error(error.message);

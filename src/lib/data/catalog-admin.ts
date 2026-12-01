@@ -62,22 +62,6 @@ export function categoryToApi(r: CategoryDbRow): ApiCategory {
   return { ...rest, is_active: is_active === 1 };
 }
 
-/** Forma comparable para la lectura sombra (Supabase y D1 por igual). Sin timestamps: difieren por precisión. */
-export function comparableProduct(p: { id: string; price: number | string; [k: string]: unknown }): Record<string, unknown> {
-  return {
-    id: p.id, category_id: p.category_id ?? null, name: p.name, description: p.description ?? "",
-    price_cents: toCents(p.price), image_url: p.image_url ?? "", is_active: Boolean(p.is_active),
-    points_per_100: p.points_per_100 == null ? null : Number(p.points_per_100), fudo_id: p.fudo_id ?? null,
-  };
-}
-
-export function comparableCategory(c: { id: string; [k: string]: unknown }): Record<string, unknown> {
-  return {
-    id: c.id, name: c.name, description: c.description ?? "", is_active: Boolean(c.is_active),
-    points_per_100: c.points_per_100 == null ? null : Number(c.points_per_100), fudo_id: c.fudo_id ?? null,
-  };
-}
-
 const PRODUCT_COLS =
   "id, category_id, name, description, price_cents, image_url, is_active, show_in_portal, show_in_site, points_per_100, created_at, updated_at, fudo_id, source, fudo_synced_at";
 const CATEGORY_COLS = "id, name, description, is_active, points_per_100, created_at, updated_at, fudo_id, source, fudo_synced_at";

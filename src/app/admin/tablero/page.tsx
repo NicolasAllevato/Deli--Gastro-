@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { listOrders, numberConfig, readConfig } from "@/lib/orders-server";
 import TableroClient from "./TableroClient";
 

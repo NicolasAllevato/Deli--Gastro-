@@ -1,5 +1,5 @@
 /**
- * Sesiones con DATA_BACKEND=d1 (etapa 3): Better Auth reemplaza a Supabase Auth.
+ * Sesiones (etapa 3): Better Auth reemplaza a Supabase Auth.
  * El resto de la app sigue viendo un usuario con forma de Supabase (`app_metadata.role`,
  * `app_metadata.legal_version`), así que guards, proxy y páginas no cambian de contrato.
  *
@@ -10,8 +10,10 @@
 import { randomUUID } from "node:crypto";
 import { createAuth, type Auth } from "./auth.ts";
 import { normalizeStaffRole, type StaffRole } from "../auth/permissions.ts";
-import { AUTH_ROLES } from "./mirror.ts";
 import type { SqlDatabase } from "./sql.ts";
+
+/** Roles de la app (src/lib/auth/roles.ts). No existe "staff": cualquier otro valor queda como cliente. */
+const AUTH_ROLES = new Set(["admin", "cliente", "repartidor"]);
 
 export interface SessionUser {
   id: string;

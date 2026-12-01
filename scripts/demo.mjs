@@ -18,9 +18,6 @@ const DIST_DIR = ".next-demo";
 // Variables de servicios externos en blanco: Next no pisa las que ya existen en
 // el proceso, así que `.env.local` no puede reactivar ninguna conexión cloud.
 const EXTERNAL = [
-  "NEXT_PUBLIC_SUPABASE_URL",
-  "NEXT_PUBLIC_SUPABASE_ANON_KEY",
-  "SUPABASE_SERVICE_ROLE_KEY",
   "UPSTASH_REDIS_REST_URL",
   "UPSTASH_REDIS_REST_TOKEN",
   "N8N_WEBHOOK_URL_CHATBOT",

@@ -9,7 +9,7 @@ const { buildSeed } = await import("../../src/lib/demo/seed.ts");
 
 import type { Filter, FilterOp, QueryPlan, QueryResult } from "../../src/lib/demo/query.ts";
 import type { Tables as SeedTables, TableName } from "../../src/lib/demo/seed.ts";
-import type { createAdminClient } from "../../src/utils/supabase/admin.ts";
+import type { createAdminClient } from "../../src/utils/db/admin.ts";
 
 export type Tables = SeedTables;
 export type TestDb = ReturnType<typeof createAdminClient>;

@@ -1,8 +1,7 @@
 /**
  * D1 como única fuente: pedidos, eventos, habilitaciones, ubicaciones y PIN de repartidores
  * corren con la lógica real de src/lib contra el cliente compatible con supabase-js que
- * ejecuta en D1 (el mismo que usa createAdminClient() con DATA_BACKEND=d1). Cualquier
- * llamada de red (Supabase) hace fallar el test.
+ * ejecuta en D1 (el mismo que usa createAdminClient()). Cualquier llamada de red hace fallar el test.
  */
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -19,13 +18,12 @@ const NOW = new Date("2026-11-10T12:00:00Z");
 
 let sqlite: ReturnType<typeof createTestDb>;
 let client: ReturnType<typeof createFakeClient>;
-const saved = { backend: process.env.DATA_BACKEND, fetch: globalThis.fetch, secret: process.env.COURIER_PIN_SECRET };
+const saved = { fetch: globalThis.fetch, secret: process.env.COURIER_PIN_SECRET };
 
 beforeEach(() => {
-  process.env.DATA_BACKEND = "d1";
   process.env.COURIER_PIN_SECRET = "secreto-de-test-con-largo-suficiente";
   globalThis.fetch = (() => {
-    throw new Error("Con DATA_BACKEND=d1 no se sale a la red (Supabase)");
+    throw new Error("D1 no sale a la red");
   }) as typeof fetch;
   sqlite = createTestDb();
   seed(sqlite);
@@ -38,7 +36,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env.DATA_BACKEND = saved.backend;
   process.env.COURIER_PIN_SECRET = saved.secret;
   globalThis.fetch = saved.fetch;
 });

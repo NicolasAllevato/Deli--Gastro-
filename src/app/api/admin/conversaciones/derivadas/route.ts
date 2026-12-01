@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { guardAdmin } from "@/lib/auth/adminGuard";
 import { TEST_PHONE } from "@/lib/agent/settings";
 import { nombreSeguro, recortarTexto, type DerivacionAviso } from "@/lib/conversaciones/aviso-derivacion";

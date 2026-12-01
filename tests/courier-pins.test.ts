@@ -114,9 +114,9 @@ describe("PIN de repartidores", () => {
     assert.equal(store.couriers[0]?.pin_hash, hashPin(DEMO_COURIER_PIN, DEMO_PIN_SECRET));
   });
 
-  it("PIN guardado con la clave vieja (service role): entra y se re-hashea con la nueva", async () => {
-    const prev = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    process.env.SUPABASE_SERVICE_ROLE_KEY = "clave-vieja";
+  it("PIN guardado con la clave vieja (COURIER_PIN_LEGACY_KEY): entra y se re-hashea con la nueva", async () => {
+    const prev = process.env.COURIER_PIN_LEGACY_KEY;
+    process.env.COURIER_PIN_LEGACY_KEY = "clave-vieja";
     try {
       const { db, store } = createDemoDb();
       const { auth } = fakeAuth();
@@ -130,14 +130,14 @@ describe("PIN de repartidores", () => {
       assert.equal((await findCourierByPin(db, "731055"))?.name, "Legado", "sigue entrando ya migrado");
       assert.equal(await findCourierByPin(db, "000000"), null);
     } finally {
-      if (prev === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-      else process.env.SUPABASE_SERVICE_ROLE_KEY = prev;
+      if (prev === undefined) delete process.env.COURIER_PIN_LEGACY_KEY;
+      else process.env.COURIER_PIN_LEGACY_KEY = prev;
     }
   });
 
   it("un PIN con hash viejo cuenta como ocupado para otro repartidor", async () => {
-    const prev = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    process.env.SUPABASE_SERVICE_ROLE_KEY = "clave-vieja";
+    const prev = process.env.COURIER_PIN_LEGACY_KEY;
+    process.env.COURIER_PIN_LEGACY_KEY = "clave-vieja";
     try {
       const { db, store } = createDemoDb();
       const { auth } = fakeAuth();
@@ -146,24 +146,26 @@ describe("PIN de repartidores", () => {
       const dup = await createCourier(db, auth, { name: "Dos", pin: "555555" });
       assert.equal(dup.ok, false);
     } finally {
-      if (prev === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-      else process.env.SUPABASE_SERVICE_ROLE_KEY = prev;
+      if (prev === undefined) delete process.env.COURIER_PIN_LEGACY_KEY;
+      else process.env.COURIER_PIN_LEGACY_KEY = prev;
     }
   });
 
-  it("sin clave propia no hay claves viejas que probar", () => {
-    assert.deepEqual(legacyPinSecrets({ SUPABASE_SERVICE_ROLE_KEY: "b" } as unknown as NodeJS.ProcessEnv), []);
-    assert.deepEqual(legacyPinSecrets({ COURIER_PIN_SECRET: "a", SUPABASE_SERVICE_ROLE_KEY: "b" } as unknown as NodeJS.ProcessEnv), ["b"]);
-    assert.deepEqual(legacyPinSecrets({ COURIER_PIN_SECRET: "a", SUPABASE_SERVICE_ROLE_KEY: "a" } as unknown as NodeJS.ProcessEnv), []);
+  it("la clave vieja es opcional: solo existe si se define COURIER_PIN_LEGACY_KEY", () => {
+    assert.deepEqual(legacyPinSecrets({ COURIER_PIN_SECRET: "a" } as unknown as NodeJS.ProcessEnv), []);
+    assert.deepEqual(legacyPinSecrets({ COURIER_PIN_SECRET: "a", COURIER_PIN_LEGACY_KEY: "b" } as unknown as NodeJS.ProcessEnv), ["b"]);
+    assert.deepEqual(legacyPinSecrets({ COURIER_PIN_SECRET: "a", COURIER_PIN_LEGACY_KEY: "a" } as unknown as NodeJS.ProcessEnv), []);
+    // La service role de Supabase ya no se usa como clave ni como clave vieja.
+    assert.deepEqual(legacyPinSecrets({ COURIER_PIN_SECRET: "a", SUPABASE_SERVICE_ROLE_KEY: "b" } as unknown as NodeJS.ProcessEnv), []);
   });
 
   it("la clave sale del entorno y no hay clave por defecto fuera de la demo", () => {
     assert.equal(pinSecret({ COURIER_PIN_SECRET: "a", SUPABASE_SERVICE_ROLE_KEY: "b" } as unknown as NodeJS.ProcessEnv), "a");
-    assert.equal(pinSecret({ SUPABASE_SERVICE_ROLE_KEY: "b" } as unknown as NodeJS.ProcessEnv), "b");
+    assert.throws(() => pinSecret({ SUPABASE_SERVICE_ROLE_KEY: "b" } as unknown as NodeJS.ProcessEnv));
     assert.equal(pinSecret({ NEXT_PUBLIC_DEMO_MODE: "true" } as unknown as NodeJS.ProcessEnv), DEMO_PIN_SECRET);
     assert.throws(() => pinSecret({} as unknown as NodeJS.ProcessEnv));
     // Vercel puede guardar la clave con BOM: el hash tiene que ser el mismo que sin él.
-    assert.equal(pinSecret({ SUPABASE_SERVICE_ROLE_KEY: "﻿b\n" } as unknown as NodeJS.ProcessEnv), "b");
+    assert.equal(pinSecret({ COURIER_PIN_SECRET: "﻿b\n" } as unknown as NodeJS.ProcessEnv), "b");
     assert.notEqual(hashPin("1234", "a"), hashPin("1234", "b"));
   });
 });

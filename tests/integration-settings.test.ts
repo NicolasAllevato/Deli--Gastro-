@@ -1,6 +1,6 @@
 /**
  * Credenciales en D1 cifradas (integration_settings): cifrado, precedencia D1 > entorno,
- * guardado del alta con DATA_BACKEND=d1 y lectura del Worker whatsapp-bot.
+ * guardado del alta en D1 y lectura del Worker whatsapp-bot.
  */
 import "./helpers/alias.ts";
 import { describe, it, beforeEach, afterEach } from "node:test";
@@ -18,10 +18,10 @@ const config = await import("../src/lib/whatsapp/config.ts");
 const agent = await import("../src/lib/agent/settings.ts");
 const connectedBy = await import("../src/lib/whatsapp/connected-by-store.ts");
 
-/** Cliente Supabase que no debe usarse con D1. */
-const noSupabase = new Proxy({}, { get: () => { throw new Error("no debería tocar Supabase"); } }) as never;
+/** Cliente de tablas que no debe usarse con D1. */
+const noDb = new Proxy({}, { get: () => { throw new Error("no debería tocar las tablas del cliente"); } }) as never;
 
-const ENV_NAMES = ["DATA_BACKEND", "SETTINGS_ENC_KEY", "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_WABA_ID", "OPENAI_API_KEY"];
+const ENV_NAMES = ["NEXT_PUBLIC_DEMO_MODE", "SETTINGS_ENC_KEY", "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_WABA_ID", "OPENAI_API_KEY"];
 let saved: Record<string, string | undefined> = {};
 beforeEach(() => {
   saved = Object.fromEntries(ENV_NAMES.map((n) => [n, process.env[n]]));
@@ -92,22 +92,22 @@ describe("integration_settings en D1", () => {
   });
 });
 
-describe("config de WhatsApp con DATA_BACKEND=d1", () => {
+describe("config de WhatsApp con D1", () => {
   it("lo guardado en D1 gana sobre el entorno; el entorno es respaldo", async () => {
-    process.env.DATA_BACKEND = "d1";
     process.env.SETTINGS_ENC_KEY = KEY;
     process.env.WHATSAPP_ACCESS_TOKEN = "token-env";
     process.env.WHATSAPP_WABA_ID = "waba-env";
     const db = createTestDb();
-    await config.saveWhatsAppSettings(noSupabase, { accessToken: "token-panel", phoneNumberId: "123" }, db);
-    const s = await config.loadWhatsAppSettings(noSupabase, db);
+    await config.saveWhatsAppSettings(noDb, { accessToken: "token-panel", phoneNumberId: "123" }, db);
+    const s = await config.loadWhatsAppSettings(noDb, db);
     assert.equal(s.accessToken, "token-panel");
     assert.equal(s.phoneNumberId, "123");
     assert.equal(s.wabaId, "waba-env");
     assert.deepEqual(config.envOverrides(["accessToken"]), []);
   });
 
-  it("supabase: el entorno sigue ganando (sin cambios)", async () => {
+  it("demo (sin D1): el entorno sigue ganando", async () => {
+    process.env.NEXT_PUBLIC_DEMO_MODE = "true";
     process.env.WHATSAPP_ACCESS_TOKEN = "token-env";
     const fake = {
       from: () => ({ select: () => ({ in: async () => ({ data: [{ key: "whatsapp_access_token", value: "token-db" }] }) }) }),
@@ -117,12 +117,10 @@ describe("config de WhatsApp con DATA_BACKEND=d1", () => {
   });
 
   it("sin SETTINGS_ENC_KEY el guardado falla con mensaje claro", async () => {
-    process.env.DATA_BACKEND = "d1";
-    await assert.rejects(config.saveWhatsAppSettings(noSupabase, { accessToken: "x" }, createTestDb()), /SETTINGS_ENC_KEY/);
+    await assert.rejects(config.saveWhatsAppSettings(noDb, { accessToken: "x" }, createTestDb()), /SETTINGS_ENC_KEY/);
   });
 
   it("alta completa: token/ids y quién conectó quedan en D1", async () => {
-    process.env.DATA_BACKEND = "d1";
     process.env.SETTINGS_ENC_KEY = KEY;
     const db = createTestDb();
     const { completeSignup } = await import("../src/lib/whatsapp/signup-flow.ts");
@@ -132,24 +130,23 @@ describe("config de WhatsApp con DATA_BACKEND=d1", () => {
     } as never;
     await completeSignup(
       { mode: "coexistence", code: "C", wabaId: "2220002", phoneNumberId: "1110001" } as never,
-      { appId: "1", appSecret: "s", demo: true, hasWorkingConfig: false, save: (p) => config.saveWhatsAppSettings(noSupabase, p, db), buildClient: () => fakeClient },
+      { appId: "1", appSecret: "s", demo: true, hasWorkingConfig: false, save: (p) => config.saveWhatsAppSettings(noDb, p, db), buildClient: () => fakeClient },
     );
-    await connectedBy.saveConnectedBy(noSupabase, { admin: { id: "u-admin", email: "a@x.test" } }, db);
-    const s = await config.loadWhatsAppSettings(noSupabase, db);
+    await connectedBy.saveConnectedBy(noDb, { admin: { id: "u-admin", email: "a@x.test" } }, db);
+    const s = await config.loadWhatsAppSettings(noDb, db);
     assert.equal(s.wabaId, "2220002");
     assert.equal(s.phoneNumberId, "1110001");
     assert.ok(s.accessToken);
-    assert.ok(await connectedBy.loadConnectedBy(noSupabase, db));
+    assert.ok(await connectedBy.loadConnectedBy(noDb, db));
   });
 
   it("clave de OpenAI: D1 gana sobre el entorno", async () => {
-    process.env.DATA_BACKEND = "d1";
     process.env.SETTINGS_ENC_KEY = KEY;
     process.env.OPENAI_API_KEY = "sk-env";
     const db = createTestDb();
-    assert.equal(await agent.loadOpenAIKey(noSupabase, db), "sk-env");
-    await agent.saveOpenAIKey(noSupabase, "sk-panel", db);
-    assert.equal(await agent.loadOpenAIKey(noSupabase, db), "sk-panel");
+    assert.equal(await agent.loadOpenAIKey(noDb, db), "sk-env");
+    await agent.saveOpenAIKey(noDb, "sk-panel", db);
+    assert.equal(await agent.loadOpenAIKey(noDb, db), "sk-panel");
   });
 });
 

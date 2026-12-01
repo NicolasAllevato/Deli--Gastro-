@@ -73,12 +73,14 @@ npx wrangler d1 execute deli-gastro --remote --file <out>/verificar.sql
 
 ## Rollback
 
-- Desde `dual` o `d1`: volver `DATA_BACKEND="supabase"` y desplegar. Supabase siguió recibiendo todas las escrituras, así que no se pierde nada.
-- D1 tiene Time Travel (30 días) para volver la base a un minuto anterior si una copia salió mal.
-- Después de apagar Supabase (cuando se complete el "Bloqueante"): mantener 2 semanas el modo dual invertido (D1 primario, Supabase espejo) o un script inverso antes de dar de baja nada.
+> **Supabase se retiró** (PR `chore/retirar-supabase`): el código ya no tiene modo `supabase`, `dual` ni espejo, y `DATA_BACKEND` dejó de existir. **Ya no hay vuelta a Supabase.**
+
+- El rollback de datos es **D1 Time Travel** (30 días): `npx wrangler d1 time-travel info deli-gastro` muestra el bookmark actual y `npx wrangler d1 time-travel restore deli-gastro --timestamp=<ISO>` (o `--bookmark=<id>`) devuelve la base a ese minuto. Anotar el bookmark antes de cualquier cambio riesgoso.
+- El rollback de código es volver al deploy anterior del Worker (`npx wrangler rollback`, o re-desplegar el commit previo de `main`); no depende de la base.
+- Lo que quedó de Supabase (migraciones viejas y el esquema) está en `docs/archivo/supabase/` solo como referencia histórica.
 
 ## Después del corte
 
 - Borrar la carpeta de salida de los scripts.
-- Quitar el fallback de `SUPABASE_SERVICE_ROLE_KEY` en `legacyPinSecrets` cuando todos los PIN estén migrados, y el código de PIN de 4 dígitos después del 1/1/2027.
-- Rotar los secretos de Supabase que se usaron en la copia.
+- Quitar `COURIER_PIN_LEGACY_KEY` (verificación de PIN con la clave vieja) cuando todos los PIN estén re-firmados, y el código de PIN de 4 dígitos después del 1/1/2027.
+- Rotar los secretos de Supabase que se usaron en la copia y dar de baja el proyecto.

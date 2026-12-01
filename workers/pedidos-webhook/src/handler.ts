@@ -3,11 +3,8 @@ import { executeD1Plan } from "../../../src/lib/data/plan-sql.ts";
 import type { SqlDatabase } from "../../../src/lib/data/sql.ts";
 
 export interface Env {
-  /** "d1" → escribe solo en el binding DB. Otro valor → Supabase (legado). */
-  DATA_BACKEND?: string;
+  /** Base D1 `deli-gastro`. */
   DB?: SqlDatabase;
-  SUPABASE_URL?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string;
   /** Secreto compartido para firmar el body (HMAC-SHA256, header `x-webhook-signature`). */
   WEBHOOK_SECRET?: string;
 }
@@ -52,24 +49,7 @@ async function writeD1(db: SqlDatabase, order: OrderPayload): Promise<{ data: un
   return result.error ? { error: `${result.error.code}` } : { data: result.data };
 }
 
-async function writeSupabase(env: Env, order: OrderPayload): Promise<{ data: unknown } | { error: string }> {
-  const url = (env.SUPABASE_URL ?? "").trim();
-  const key = (env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
-  if (!url || !key) return { error: "sin configuración" };
-  const res = await fetch(`${url}/rest/v1/orders`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      apikey: key,
-      authorization: `Bearer ${key}`,
-      prefer: "resolution=merge-duplicates,return=representation",
-    },
-    body: JSON.stringify(order),
-  });
-  return res.ok ? { data: await res.json() } : { error: (await res.text()).slice(0, 200) };
-}
-
-/** Recibe eventos de pedidos firmados y los guarda (D1 o Supabase según DATA_BACKEND). */
+/** Recibe eventos de pedidos firmados y los guarda en D1. */
 export async function handleOrderWebhook(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST") return json({ error: "Método no permitido." }, 405);
 
@@ -87,9 +67,8 @@ export async function handleOrderWebhook(request: Request, env: Env): Promise<Re
   const parsed = orderPayloadSchema.safeParse(body);
   if (!parsed.success) return json({ error: "Payload inválido.", details: parsed.error.flatten() }, 400);
 
-  const d1 = env.DATA_BACKEND?.trim().toLowerCase() === "d1";
-  if (d1 && !env.DB) return json({ error: "Configuración incompleta." }, 500);
-  const out = d1 ? await writeD1(env.DB!, parsed.data) : await writeSupabase(env, parsed.data);
+  if (!env.DB) return json({ error: "Configuración incompleta." }, 500);
+  const out = await writeD1(env.DB, parsed.data);
   if ("error" in out) {
     console.error("[pedidos-webhook] escritura", out.error);
     return json({ error: "Error al guardar el pedido." }, 502);

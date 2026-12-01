@@ -30,10 +30,10 @@ let sent: Sent[];
 let breakReads = false;
 const readsBaja = (plan: { table: string; columns: string; filters: { column: string }[] }) =>
   plan.table === "clients" && (plan.columns.includes("unsubscribed_at") || plan.filters.some((f) => f.column === "unsubscribed_at"));
-const saved = { fetch: globalThis.fetch, token: process.env.WHATSAPP_ACCESS_TOKEN, phone: process.env.WHATSAPP_PHONE_NUMBER_ID, backend: process.env.DATA_BACKEND };
+const CF_CONTEXT = Symbol.for("__cloudflare-context__");
+const saved = { fetch: globalThis.fetch, token: process.env.WHATSAPP_ACCESS_TOKEN, phone: process.env.WHATSAPP_PHONE_NUMBER_ID };
 
 beforeEach(() => {
-  delete process.env.DATA_BACKEND;
   process.env.WHATSAPP_ACCESS_TOKEN = "token-de-prueba";
   process.env.WHATSAPP_PHONE_NUMBER_ID = "111222333";
   sent = [];
@@ -47,6 +47,8 @@ beforeEach(() => {
     return new Response(JSON.stringify({ messages: [{ id: `wamid.${sent.length}` }] }), { status: 200, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   sqlite = createTestDb();
+  // La config de WhatsApp se lee de D1 (binding de Cloudflare simulado); sin filas guardadas gana el entorno.
+  (globalThis as Record<symbol, unknown>)[CF_CONTEXT] = { env: { DB: sqlite }, ctx: {}, cf: {} };
   db = createFakeClient({
     execute: async (plan) => {
       if (breakReads && readsBaja(plan as unknown as Parameters<typeof readsBaja>[0])) return { data: null, error: { message: "la base no responde", code: "XX000" }, count: null };
@@ -59,8 +61,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete (globalThis as Record<symbol, unknown>)[CF_CONTEXT];
   globalThis.fetch = saved.fetch;
-  for (const [key, value] of [["WHATSAPP_ACCESS_TOKEN", saved.token], ["WHATSAPP_PHONE_NUMBER_ID", saved.phone], ["DATA_BACKEND", saved.backend]] as const) {
+  for (const [key, value] of [["WHATSAPP_ACCESS_TOKEN", saved.token], ["WHATSAPP_PHONE_NUMBER_ID", saved.phone]] as const) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }

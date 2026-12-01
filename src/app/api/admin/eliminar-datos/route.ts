@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guardSuperOwner } from "@/lib/auth/adminGuard";
 import { isDemoMode } from "@/lib/demo/mode";
-import { actorFromSession, dataBackend, dataDeletionApp, type Actor } from "@/lib/data";
+import { actorFromSession, usesD1, dataDeletionApp, type Actor } from "@/lib/data";
 import { executeApi, listApi, type DeletionPort } from "@/lib/deletion/api";
 import { accountDeletedNotifier } from "@/lib/deletion/notify";
 
@@ -13,7 +13,7 @@ import { accountDeletedNotifier } from "@/lib/deletion/notify";
 // La vista previa y su código de un solo uso están en ./vista-previa.
 
 const UNAVAILABLE = "La eliminación de usuarios solo está disponible con la base D1.";
-const available = () => dataBackend() === "d1" && !isDemoMode();
+const available = () => usesD1() && !isDemoMode();
 const port: DeletionPort<Actor> = dataDeletionApp;
 const NO_STORE = { "cache-control": "no-store" };
 

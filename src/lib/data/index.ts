@@ -23,7 +23,6 @@ import * as payments from "./payments.ts";
 import * as couriers from "./couriers.ts";
 import * as pins from "./pin-attempts.ts";
 import * as restricted from "./restricted.ts";
-import * as mirror from "./mirror.ts";
 import * as live from "./live.ts";
 import * as session from "./session.ts";
 import * as fudoSales from "./fudo-sales.ts";
@@ -33,9 +32,7 @@ import { executeD1Plan, type Plan, type PlanResult } from "./plan-sql.ts";
 import { systemActor as sysActor } from "./actor.ts";
 
 export { anon, systemActor, actorFromSession, ForbiddenError, type Actor } from "./actor.ts";
-export { type SupabaseAuthUser, authUserRow } from "./mirror.ts";
-export { shadowRead, dualWrite, mirrorToD1, type DiffLogger, type ShadowDiff } from "./shadow.ts";
-export { dataBackend, usesD1, type DataBackend } from "./backend.ts";
+export { usesD1, demoOrD1 } from "./backend.ts";
 /** Configuración sensible cifrada (`integration_settings`). Solo para código de servidor que ya validó al admin. */
 export { readAppSettings, writeAppSettings } from "./integration-settings-app.ts";
 /** Base inyectable en tests (node:sqlite); en producción se usa el binding único. */
@@ -43,8 +40,8 @@ export type { SqlDatabase as IntegrationSettingsDb } from "./sql.ts";
 export { argentinaDay, argentinaDayRangeUtc, toUtcIso } from "./time.ts";
 export { toCents, fromCents } from "./money.ts";
 export { CLIENT_ORDER_FIELDS, CLIENT_ORDER_SELECT, type ClientOrderField } from "./client-order-fields.ts";
-export { comparableClientOrder, type ClientOrder, type ClientLedgerEntry } from "./client-views.ts";
-export { comparableProduct, comparableCategory, type ApiProduct, type ApiCategory, type UpdateResult, type DeleteResult } from "./catalog-admin.ts";
+export { type ClientOrder, type ClientLedgerEntry } from "./client-views.ts";
+export { type ApiProduct, type ApiCategory, type UpdateResult, type DeleteResult } from "./catalog-admin.ts";
 
 type Bound<F> = F extends (db: SqlDatabase, actor: Actor, ...rest: infer A) => infer R ? (...rest: A) => R : never;
 const bind = <F extends (db: SqlDatabase, actor: Actor, ...rest: never[]) => unknown>(f: F, db: SqlDatabase, actor: Actor) =>
@@ -134,16 +131,6 @@ export function bindRepos(db: SqlDatabase, actor: Actor) {
       clear: bind(pins.clearPinFailures, db, actor),
     },
     staffTable: bind(restricted.listStaffTable, db, actor),
-    mirror: {
-      order: bind(mirror.mirrorOrderRow, db, actor),
-      orderEvents: bind(mirror.mirrorOrderEvents, db, actor),
-      courier: bind(mirror.mirrorCourierRow, db, actor),
-      shift: bind(mirror.mirrorShiftRow, db, actor),
-      location: bind(mirror.mirrorLocationRow, db, actor),
-      locationDelete: bind(mirror.mirrorLocationDelete, db, actor),
-      rows: bind(mirror.mirrorRows, db, actor),
-      authUsers: bind(mirror.mirrorAuthUsers, db, actor),
-    },
     // Ventas en Fudo al confirmar/cobrar/cancelar pedidos (solo staff/sistema). El gateway se inyecta.
     fudoSales: {
       onStatus: bind(fudoSales.onOrderStatusChange, db, actor),
@@ -161,13 +148,13 @@ export type { FudoWriteGateway, GatewayResult, PendingSale, SaleSyncResult } fro
 
 export type DataApi = ReturnType<typeof bindRepos>;
 
-/** Requiere DATA_BACKEND=dual|d1; con el default (supabase) lanza. */
+/** Capa de datos sobre D1 (lanza fuera de Cloudflare, p. ej. en el modo demo). */
 export async function dataFor(actor: Actor): Promise<DataApi> {
   return bindRepos(await getDb(), actor);
 }
 
 /**
- * Etapa 1 del corte (DATA_BACKEND=d1): ejecuta en D1 un plan del cliente compatible con supabase-js.
+ * Ejecuta en D1 un plan del cliente compatible con supabase-js.
  * Equivale al service-role: la autorización sigue en cada ruta. Ver plan-sql.ts.
  */
 export async function executePlanInD1(plan: Plan): Promise<PlanResult> {
@@ -175,7 +162,7 @@ export async function executePlanInD1(plan: Plan): Promise<PlanResult> {
 }
 export type { Plan as D1Plan, PlanResult as D1PlanResult } from "./plan-sql.ts";
 
-// --- Etapa 3: sesiones de Better Auth (solo DATA_BACKEND=d1) -------------------------------
+// --- Sesiones de Better Auth -------------------------------
 export type { SessionUser } from "./session.ts";
 
 /** Better Auth sobre D1. `sendResetPassword` lo inyecta la ruta /api/auth (correo del local). */

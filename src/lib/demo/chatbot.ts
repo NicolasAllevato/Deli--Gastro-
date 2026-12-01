@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { formatMoney, formatOrderId, isActiveStatus, minutesSince, REWARDS } from "@/lib/orders";
 import { getClientByUserId, numberConfig, readConfig } from "@/lib/orders-server";
 

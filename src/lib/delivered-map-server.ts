@@ -1,4 +1,4 @@
-import type { createAdminClient } from "@/utils/supabase/admin";
+import type { createAdminClient } from "@/utils/db/admin";
 import { deliveredPoint } from "@/lib/delivery-metrics";
 import {
   LIST_LIMIT,

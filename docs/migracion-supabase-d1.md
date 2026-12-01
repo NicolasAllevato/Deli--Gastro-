@@ -1,5 +1,7 @@
 # Migración Supabase → Cloudflare D1
 
+> **Documento histórico.** Supabase se retiró del código (rama `chore/retirar-supabase`): ya no existen `DATA_BACKEND`, el modo `dual`, el espejo ni los clientes de Supabase. Las migraciones viejas y el esquema están en `docs/archivo/supabase/`; los scripts de la copia de datos, en `scripts/archivo/` (dependen de código que se borró: sirven solo de referencia, están en el historial de git).
+
 Cuenta destino única: **Opsyn-La gambeta Dely** (`e7351dd776e005da826ba6f2a5aae4c1`).
 
 ## Estado (2026-11-12): fase 1 — fundamentos
