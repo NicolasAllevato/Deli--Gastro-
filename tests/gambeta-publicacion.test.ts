@@ -92,7 +92,7 @@ describe("planPublish: precios", () => {
   });
 
   it("precio 0 en la app no se toca", () => {
-    const { ops } = planPublish({ appProducts: [app("a", 0)], links: [link("a", "muzza", "muzza-e")], catalog: site, promotions: promos });
+    const { ops } = planPublish({ appProducts: [app("a", 0, { imageUrl: `${BASE}/a.png` })], links: [link("a", "muzza", "muzza-e", { pushed: `${BASE}/a.png` })], catalog: site, promotions: promos });
     assert.deepEqual(ops, []);
   });
 
@@ -106,13 +106,13 @@ describe("planPublish: precios", () => {
 describe("planPublish: activo, fotos, promos y guardarraíl", () => {
   it("oculta si todos los vinculados están inactivos y muestra si alguno está activo", () => {
     const off = planPublish({
-      appProducts: [app("a", 2_500_000, { isActive: false }), app("b", 400_000, { isActive: false })],
+      appProducts: [app("a", 2_500_000, { isActive: false, imageUrl: `${BASE}/a.png` }), app("b", 400_000, { isActive: false })],
       links: [link("a", "muzza", "muzza-e"), link("b", "muzza", "muzza-p")], catalog: site, promotions: promos,
     });
     assert.equal(off.ops[0].body.active, false);
     assert.ok(off.ops[0].changes.includes("Ocultar: Muzzarella"));
     const mixed = planPublish({
-      appProducts: [app("a", 2_500_000, { isActive: false }), app("b", 400_000)],
+      appProducts: [app("a", 2_500_000, { isActive: false }), app("b", 400_000, { imageUrl: `${BASE}/b.png` })],
       links: [link("a", "muzza", "muzza-e"), link("b", "muzza", "muzza-p")], catalog: siteCatalog({ muzzaActive: false }), promotions: promos,
     });
     assert.equal(mixed.ops[0].body.active, true);

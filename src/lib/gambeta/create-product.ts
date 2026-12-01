@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { PublishStore } from "../data/site-publish.ts";
 import type { GambetaClient } from "./client.ts";
 import { parseAppName } from "./match.ts";
+import { photoAllowsShowing } from "./photo-rule.ts";
 import { channelsFor } from "./publish-plan.ts";
 import { shortError, uploadAppPhoto, type PublishDeps } from "./publish.ts";
 import type { SiteCategory } from "./schemas.ts";
@@ -42,8 +43,10 @@ const HINT_VARIANT = {
 /** Cuerpo del `POST /products`: nombre limpio, una variante si el nombre la indica y los precios del canal de la categoría. */
 export function buildCreateBody(
   app: { name: string; priceCents: number },
-  category: Pick<SiteCategory, "id" | "channel_visibility">,
+  category: Pick<SiteCategory, "id" | "channel_visibility"> & { name?: string },
   imageUrl?: string,
+  /** Categoría de la app del producto (para la regla de bebidas sin foto). */
+  appCategoryName?: string | null,
 ): Record<string, unknown> {
   const hint = parseAppName(app.name).hint;
   const variant = hint ? { id: "new:a", ...HINT_VARIANT[hint] } : null;
@@ -51,7 +54,8 @@ export function buildCreateBody(
   return {
     category_id: category.id,
     name: cleanProductName(app.name),
-    active: true,
+    // Sin foto no se muestra en el sitio (salvo bebidas): se crea oculto.
+    active: photoAllowsShowing(!!imageUrl, category.name, appCategoryName),
     ...(imageUrl ? { image_url: imageUrl } : {}),
     ...(variant ? { variants: [variant] } : {}),
     prices: channelsFor(category.channel_visibility).map((channel) => ({ ...(variant ? { variant_id: variant.id } : {}), channel, amount, active: true })),
@@ -100,7 +104,7 @@ export async function createProductOnSite(deps: CreateProductDeps, input: z.infe
   }
   let created;
   try {
-    created = await deps.client.createProduct(buildCreateBody(app, category, imageUrl));
+    created = await deps.client.createProduct(buildCreateBody(app, category, imageUrl, app.categoryName));
   } catch (err) {
     throw new CreateProductError(shortError(err), 502);
   }

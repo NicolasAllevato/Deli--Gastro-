@@ -16,6 +16,8 @@ export interface PublishAppProduct {
   isActive: boolean;
   /** products.show_in_site: interruptor «Mostrar en el sitio web» (el sitio solo muestra lo activo Y con esto prendido). */
   showInSite: boolean;
+  /** Nombre de la categoría de la app (para la regla de bebidas sin foto). */
+  categoryName?: string | null;
 }
 
 export interface PublishLink {
@@ -77,6 +79,7 @@ interface RunRow { id: string; trigger: PublishTrigger; started_at: string; fini
 const toProduct = (r: ProductRow): PublishAppProduct => ({
   id: r.id, name: r.name, priceCents: r.price_cents, imageUrl: (r.image_url ?? "").trim(), isActive: r.is_active === 1,
   showInSite: r.show_in_site !== 0,
+  categoryName: r.category_name ?? null,
 });
 
 function parseSummary(raw: string | null): Record<string, unknown> | null {
@@ -96,10 +99,20 @@ export function createPublishStore(db: SqlDatabase, actor: Actor): PublishStore 
       if (ids && ids.length === 0) return [];
       const { results } = ids
         ? await db
-            .prepare("SELECT id, name, price_cents, image_url, is_active, show_in_site FROM products WHERE id IN (SELECT value FROM json_each(?))")
+            .prepare(
+              `SELECT p.id AS id, p.name AS name, p.price_cents AS price_cents, p.image_url AS image_url, p.is_active AS is_active, p.show_in_site AS show_in_site,
+                      c.name AS category_name
+                 FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id IN (SELECT value FROM json_each(?))`,
+            )
             .bind(JSON.stringify(ids))
             .all<ProductRow>()
-        : await db.prepare("SELECT id, name, price_cents, image_url, is_active, show_in_site FROM products").all<ProductRow>();
+        : await db
+            .prepare(
+              `SELECT p.id AS id, p.name AS name, p.price_cents AS price_cents, p.image_url AS image_url, p.is_active AS is_active, p.show_in_site AS show_in_site,
+                      c.name AS category_name
+                 FROM products p LEFT JOIN categories c ON c.id = p.category_id`,
+            )
+            .all<ProductRow>();
       return results.map(toProduct);
     },
 
