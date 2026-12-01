@@ -68,7 +68,7 @@ export function Modal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] bg-gray-900/60 backdrop-blur-sm fade-in flex items-center justify-center p-4"
+      className="fixed inset-0 z-[100] bg-gray-900/60 backdrop-blur-sm fade-in flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
@@ -78,14 +78,15 @@ export function Modal({
         aria-labelledby={titleId}
         aria-describedby={description !== undefined ? descriptionId : undefined}
         className={cn(
-          "neumorphic rounded-[2.5rem] p-8 w-full relative",
+          "neumorphic rounded-t-[2rem] sm:rounded-[2.5rem] p-5 sm:p-8 w-full relative flex flex-col",
+          "max-h-[calc(100dvh-1rem)] sm:max-h-[90dvh]",
           "animate-pop-in",
           SIZE_CLASSES[size]
         )}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex justify-between items-start mb-6">
+        <div className="flex justify-between items-start mb-6 shrink-0">
           <div>
             <h2
               id={titleId}
@@ -106,18 +107,18 @@ export function Modal({
             type="button"
             aria-label="Cerrar"
             onClick={onClose}
-            className="ml-4 flex-shrink-0 rounded-full w-9 h-9 flex items-center justify-center text-gray-500 hover:text-gray-600 neumorphic neumorphic-hover transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60"
+            className="ml-4 flex-shrink-0 rounded-full w-11 h-11 sm:w-9 sm:h-9 flex items-center justify-center text-gray-500 hover:text-gray-600 neumorphic neumorphic-hover transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60"
           >
             <X size={20} />
           </button>
         </div>
 
         {/* Body */}
-        <div>{children}</div>
+        <div className="overflow-y-auto min-h-0 flex-1">{children}</div>
 
         {/* Footer */}
         {footer !== undefined && (
-          <div className="border-t border-gray-200/50 mt-6 pt-6 flex justify-end gap-3">
+          <div className="border-t border-gray-200/50 mt-6 pt-6 flex justify-end gap-3 shrink-0">
             {footer}
           </div>
         )}

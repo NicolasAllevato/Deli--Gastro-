@@ -35,7 +35,7 @@ export const DEFAULT_SALES_WINDOW_HOURS = 48;
 const MAX_CLIENT_UPDATES_PER_RUN = 300;
 /** Tope de pedidos viejos a los que se les completa el detalle de pagos por corrida: cada uno es un PATCH. */
 const MAX_PAYMENT_FILLS_PER_RUN = 10;
-const ID_BATCH = 100;
+const ID_BATCH = 80; // D1: in() admite hasta 90 valores (MAX_IN en plan-sql.ts)
 const IMPORTED_SALE_TYPES = ["DELIVERY", "TAKEAWAY"] as const;
 
 const fudoDate = (d: Date): string => d.toISOString().slice(0, 19);

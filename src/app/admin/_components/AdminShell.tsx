@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
-import { Eye, Menu, UserRound, X } from "lucide-react";
+import { Eye, Menu, User, UserRound, X } from "lucide-react";
 import { SignOutButton } from "@/components/ui/SignOutButton";
 import { cn } from "@/lib/cn";
 import { SectionTabs } from "@/components/ui/SectionTabs";
@@ -66,15 +65,15 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
         <button
           onClick={closeSidebar}
           aria-label="Cerrar menú"
-          className="absolute top-4 right-4 p-1.5 rounded-xl text-gray-500 hover:text-brand-orange transition-colors md:hidden"
+          className="absolute top-3 right-3 min-w-11 min-h-11 inline-flex items-center justify-center rounded-xl text-gray-500 hover:text-brand-orange transition-colors md:hidden"
         >
           <X size={18} />
         </button>
 
         {/* Brand */}
         <div className="flex items-center gap-3 mb-4 pr-8 md:pr-0 shrink-0">
-          <div className="w-9 h-9 rounded-full neumorphic overflow-hidden relative flex-shrink-0">
-            <Image alt="Admin" fill sizes="36px" className="object-cover" src="https://picsum.photos/seed/admin-avatar/72/72" />
+          <div aria-hidden className="w-9 h-9 rounded-full neumorphic flex items-center justify-center text-gray-500 flex-shrink-0">
+            <User size={18} />
           </div>
           <div className="min-w-0">
             <p className="text-gray-800 font-bold text-sm truncate">Admin Central</p>
@@ -114,25 +113,11 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
           })}
         </nav>
 
-        {/* Footer: tema y plan */}
+        {/* Footer: tema */}
         <div className="mt-2 pt-3 border-t border-gray-200/50 shrink-0">
           <div className="px-2 mb-3">
             <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Apariencia</p>
             <ThemeToggle />
-          </div>
-          <div className="px-2">
-            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Uso del plan</p>
-            <div
-              role="progressbar"
-              aria-valuenow={66}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Uso del plan: 66%"
-              className="h-1.5 w-full neumorphic-inset rounded-full overflow-hidden"
-            >
-              <div className="h-full bg-brand-orange rounded-full" style={{ width: "66%" }} />
-            </div>
-            <p className="text-[10px] text-gray-500 mt-1.5">66% utilizado</p>
           </div>
           <Copyright className="mt-3 px-1" />
         </div>
@@ -148,7 +133,7 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
             <button
               onClick={() => setSidebarOpen(true)}
               aria-label="Abrir menú"
-              className="p-2 rounded-xl text-gray-600 hover:text-brand-orange neumorphic neumorphic-hover transition-colors md:hidden"
+              className="min-w-11 min-h-11 inline-flex items-center justify-center rounded-xl text-gray-600 hover:text-brand-orange neumorphic neumorphic-hover transition-colors md:hidden"
             >
               <Menu size={20} />
             </button>
@@ -169,7 +154,7 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
               href="/admin/mi-cuenta"
               aria-label="Mi cuenta"
               title="Mi cuenta"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-full neumorphic neumorphic-hover text-gray-600 hover:text-brand-orange transition-colors"
+              className="inline-flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-full neumorphic neumorphic-hover text-gray-600 hover:text-brand-orange transition-colors"
             >
               <UserRound size={16} aria-hidden />
             </Link>

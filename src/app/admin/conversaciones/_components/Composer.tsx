@@ -41,7 +41,9 @@ export function Composer({ lastInboundAt, now, busy, onSend }: ComposerProps) {
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    // Con mouse/teclado Enter envía; en pantalla táctil Enter es salto de línea (se envía con el botón).
+    const fine = typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches;
+    if (fine && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void submit();
     }
@@ -57,7 +59,7 @@ export function Composer({ lastInboundAt, now, busy, onSend }: ComposerProps) {
           rows={2}
           maxLength={MAX_LENGTH}
           aria-label="Respuesta manual"
-          placeholder="Escribir como el local (Enter envía, Shift+Enter salta de línea)"
+          placeholder="Escribir como el local (en compu: Enter envía, Shift+Enter salta de línea)"
           className="flex-1 min-w-0 resize-none px-4 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-500 outline-none focus:ring-2 focus:ring-brand-orange/40"
         />
         <Button type="submit" size="sm" aria-label="Enviar respuesta" disabled={busy || !text.trim()} leftIcon={<Send size={14} aria-hidden />}>
