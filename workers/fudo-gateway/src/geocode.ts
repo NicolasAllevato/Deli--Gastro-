@@ -1,5 +1,5 @@
-import type { GeocodeResult } from "../../../src/lib/geocode.ts";
-import { GEOCODE_MAX_ATTEMPTS, geocodeOutcome, type GeocodeTarget } from "../../../src/lib/geocode-match.ts";
+import { geocodeAddress, type GeocodeResult } from "../../../src/lib/geocode.ts";
+import { GEOCODE_MAX_ATTEMPTS, geocodeOutcome, searchWithFallback, type GeocodeTarget } from "../../../src/lib/geocode-match.ts";
 import { RESTAURANT_LOCATION } from "../../../src/lib/restaurant.ts";
 import type { GeoPoint } from "../../../src/lib/zones.ts";
 import { rest, type DbEnv } from "./db.ts";
@@ -17,8 +17,8 @@ export const MAX_PRIOR_WRITES = 10;
 const GEOCODER_GAP_MS = 1100;
 const GEOREF_URL = "https://apis.datos.gob.ar/georef/api/direcciones";
 const GEOREF_TIMEOUT_MS = 6000;
-/** Código de la Ciudad de Buenos Aires en Georef. */
-const GEOREF_PROVINCE_CABA = "02";
+/** Provincias de Georef donde se busca, en orden: Ciudad de Buenos Aires y provincia de Buenos Aires. */
+const GEOREF_PROVINCES = ["02", "06"] as const;
 const NEW_ORDERS_WINDOW_HOURS = 72;
 
 interface PendingOrder extends GeocodeTarget {
@@ -54,11 +54,24 @@ export function parseGeoref(raw: unknown): GeocodeResult[] {
 }
 
 /** Georef calcula la posición por cuadra: ubica muchas alturas que OpenStreetMap no tiene. Solo recibe calle y altura. */
-export async function georefSearch(query: string): Promise<GeocodeResult[]> {
-  const params = new URLSearchParams({ direccion: query.split(",")[0] ?? query, provincia: GEOREF_PROVINCE_CABA, max: "3" });
+export async function georefSearch(query: string, province: string = GEOREF_PROVINCES[0]): Promise<GeocodeResult[]> {
+  const params = new URLSearchParams({ direccion: query.split(",")[0] ?? query, provincia: province, max: "3" });
   const res = await fetch(`${GEOREF_URL}?${params}`, { signal: AbortSignal.timeout(GEOREF_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Georef ${res.status}`);
   return parseGeoref(await res.json());
+}
+
+/**
+ * Georef en CABA, luego Georef en provincia de Buenos Aires y por último Nominatim (1 consulta por pedido; entre
+ * pedidos ya hay una pausa de más de 1 s). Cada resultado se valida con `chooseGeocodeMatch` (15 km del local, altura exacta).
+ */
+export function defaultSearch(near: GeoPoint): (query: string) => Promise<GeocodeResult[]> {
+  const providers = [
+    ...GEOREF_PROVINCES.map((province) => (query: string) => georefSearch(query, province)),
+    (query: string, point: GeoPoint) => geocodeAddress(query, point),
+  ];
+  const search = searchWithFallback(providers, near);
+  return (query) => search(query, near);
 }
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -82,7 +95,6 @@ export async function geocodeNewOrders(env: DbEnv, priorWrites: number, deps: Ge
   const summary: GeocodeRunSummary = { located: 0, rejected: 0, errors: 0 };
   const quota = geocodeQuota(priorWrites);
   if (quota === 0) return summary;
-  const search = deps.search ?? georefSearch;
   const sleep = deps.sleep ?? wait;
   const since = new Date((deps.now ?? new Date()).getTime() - NEW_ORDERS_WINDOW_HOURS * 3_600_000).toISOString();
 
@@ -95,6 +107,7 @@ export async function geocodeNewOrders(env: DbEnv, priorWrites: number, deps: Ge
     const config = await rest<Array<{ key: string; value: unknown }>>(env, "global_config?key=in.(local_lat,local_lng)&select=key,value");
     const near = { lat: configNumber(config, "local_lat", RESTAURANT_LOCATION.lat), lng: configNumber(config, "local_lng", RESTAURANT_LOCATION.lng) };
 
+    const search = deps.search ?? defaultSearch(near);
     for (const [index, order] of pending.entries()) {
       if (index > 0) await sleep(GEOCODER_GAP_MS);
       const outcome = await geocodeOutcome(order, near, search);

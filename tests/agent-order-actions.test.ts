@@ -9,8 +9,8 @@ import type { OrderActionDeps } from "../src/lib/agent/order-actions.ts";
 // Fija el comportamiento actual de las acciones de pedido con dependencias inyectadas:
 // base en memoria, geocodificador falso, reloj fijo y pasarela falsa (sin red ni env).
 const T0 = new Date("2026-10-20T15:00:00.000Z");
-const NEAR = { label: "Av. Corrientes 1234, CABA", lat: -34.6037, lng: -58.3816 };
-const FAR = { label: "Lejos 1, Rosario", lat: -33, lng: -60.6 };
+const NEAR = { label: "1234, Avenida Corrientes, San Nicolás, CABA", lat: -34.6037, lng: -58.3816 };
+const FAR = { label: "1, Lejos, Rosario", lat: -33, lng: -60.6 };
 
 const fakeGateway = {
   createCheckout: async () => ({ id: "pref-1", url: "https://pago.test/abc" }),
@@ -135,7 +135,7 @@ describe("quoteOrder", () => {
   it("pedido por debajo del mínimo de la zona: error y sin borrador", async () => {
     const demo = newDemo();
     // Z3 (demo) exige $8000 de mínimo.
-    const z3 = { label: "Z3 1, CABA", lat: -34.605, lng: -58.265 };
+    const z3 = { label: "1, Z3, CABA", lat: -34.605, lng: -58.265 };
     const out = await quoteOrder(depsFor(demo, "m1", { geocode: async () => [z3] }), {
       items: [{ product_id: productId(demo, "Limonada con Menta"), qty: 1 }],
       address: "Z3 1, CABA",
@@ -149,6 +149,15 @@ describe("quoteOrder", () => {
     const out = await quoteOrder(depsFor(demo, "m1", { geocode: async () => [] }), {
       items: [{ product_id: productId(demo, "Hamburguesa Clásica"), qty: 1 }],
       address: "Calle inexistente 99999",
+    });
+    assert.deepEqual(out, { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?" });
+  });
+
+  it("un resultado sin la altura pedida no se usa: no se cotiza con un punto dudoso", async () => {
+    const demo = newDemo();
+    const out = await quoteOrder(depsFor(demo, "m1", { geocode: async () => [{ ...NEAR, label: "Avenida Corrientes, San Nicolás, CABA" }] }), {
+      items: [{ product_id: productId(demo, "Hamburguesa Clásica"), qty: 1 }],
+      address: "Av. Corrientes 1234",
     });
     assert.deepEqual(out, { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?" });
   });

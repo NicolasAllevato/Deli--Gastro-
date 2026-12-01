@@ -66,3 +66,25 @@ export async function geocodeOutcome(order: GeocodeTarget, near: GeoPoint, searc
     return { kind: "error", patch: { geocode_attempts: order.geocode_attempts + 1 } };
   }
 }
+
+/**
+ * Prueba los proveedores en orden y se queda con el primero cuyo resultado pasa `chooseGeocodeMatch`.
+ * Si ninguno pasa devuelve lo último que respondió; si todos fallan lanza, para que cuente como error de red.
+ */
+export function searchWithFallback(providers: readonly Search[], near: GeoPoint): Search {
+  return async (query) => {
+    let last: GeocodeResult[] = [];
+    let failures = 0;
+    for (const provider of providers) {
+      try {
+        const results = await provider(query, near);
+        if (chooseGeocodeMatch(query, results, near)) return results;
+        last = results;
+      } catch {
+        failures += 1;
+      }
+    }
+    if (failures === providers.length) throw new Error("Todos los geocodificadores fallaron");
+    return last;
+  };
+}
