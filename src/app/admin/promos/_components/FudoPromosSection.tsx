@@ -1,17 +1,21 @@
 "use client";
 
+import { useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { Switch } from "@/components/ui/Switch";
 import { formatMoney } from "@/lib/orders";
+import { VisibilityBulkBar, type VisibilityKey } from "../../_components/VisibilityBulkBar";
 import { DIAS_SEMANA } from "@/lib/promos";
 import { MAX_PROMO_DESCRIPTION, heuristicDefaults, type PromoSchedule, type PromoScheduleEntry } from "@/lib/promos-schedule";
 
-export interface FudoPromo { id: string; name: string; price: number }
+export interface FudoPromo { id: string; name: string; price: number; showInPortal: boolean; showInSite: boolean }
 
 interface Props {
   promos: readonly FudoPromo[];
   schedule: PromoSchedule;
   onChange: (next: PromoSchedule) => void;
+  /** Guarda �Mostrar en el portal / sitio web� de uno o varios combos (API de productos). Lanza si falla. */
+  onVisibility: (ids: readonly string[], key: VisibilityKey, next: boolean) => Promise<void>;
 }
 
 const inputClass = "rounded-2xl px-3 py-2 text-sm text-gray-800 bg-white border border-gray-300";
@@ -20,7 +24,32 @@ const inputClass = "rounded-2xl px-3 py-2 text-sm text-gray-800 bg-white border 
  * Promos que vienen de Fudo (categoría «Promos»): nombre y precio de solo lectura, y su programación. Sin programación
  * guardada rige la heurística por nombre; al tocar cualquier campo se parte de lo que ella sugiere.
  */
-export function FudoPromosSection({ promos, schedule, onChange }: Props) {
+export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: Props) {
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+
+  const apply = async (ids: readonly string[], key: VisibilityKey, next: boolean) => {
+    setError(null);
+    setBusy(true);
+    setSavingIds(new Set(ids));
+    try {
+      await onVisibility(ids, key, next);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "No se pudo completar la acci�n.");
+    } finally {
+      setSavingIds(new Set());
+      setBusy(false);
+    }
+  };
+  const toggleSelected = (id: string) =>
+    setSelected((prev) => {
+      const out = new Set(prev);
+      if (!out.delete(id)) out.add(id);
+      return out;
+    });
+
   const patch = (promo: FudoPromo, change: Partial<PromoScheduleEntry>) => {
     const base = schedule[promo.id] ?? heuristicDefaults(promo.name);
     onChange({ ...schedule, [promo.id]: { ...base, ...change } });
@@ -40,6 +69,22 @@ export function FudoPromosSection({ promos, schedule, onChange }: Props) {
           sin programación guardada se usa el nombre (días, almuerzo o cena).
         </p>
       </div>
+
+      {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
+
+      {promos.length > 0 && (
+        <VisibilityBulkBar
+          selectedCount={promos.filter((p) => selected.has(p.id)).length}
+          totalCount={promos.length}
+          busy={busy}
+          onSelectAll={() => setSelected(new Set(promos.map((p) => p.id)))}
+          onClear={() => setSelected(new Set())}
+          onApply={(key, next) => {
+            const ids = promos.filter((p) => selected.has(p.id)).map((p) => p.id);
+            void apply(ids, key, next).then(() => setSelected(new Set()));
+          }}
+        />
+      )}
 
       {promos.length === 0 && (
         <p className="neumorphic-inset rounded-2xl p-6 text-sm text-gray-500 text-center">No hay productos activos en la categoría Promos.</p>
@@ -61,7 +106,29 @@ export function FudoPromosSection({ promos, schedule, onChange }: Props) {
                 </span>
               </div>
 
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-600">
+                <input type="checkbox" checked={selected.has(promo.id)} onChange={() => toggleSelected(promo.id)} aria-label={`Seleccionar ${promo.name}`} />
+                Seleccionar
+              </label>
+
               <Switch checked={entry.activa} onChange={(activa) => patch(promo, { activa })} label="Activa" />
+
+              <Switch
+                checked={promo.showInSite}
+                onChange={(next) => void apply([promo.id], "show_in_site", next)}
+                disabled={busy || savingIds.has(promo.id)}
+                label="Mostrar en el sitio web"
+                aria-label={`Mostrar en el sitio web: ${promo.name}`}
+                hint={promo.showInSite ? undefined : "Oculto en el sitio de la pizzer�a."}
+              />
+              <Switch
+                checked={promo.showInPortal}
+                onChange={(next) => void apply([promo.id], "show_in_portal", next)}
+                disabled={busy || savingIds.has(promo.id)}
+                label="Mostrar en el portal del cliente"
+                aria-label={`Mostrar en el portal del cliente: ${promo.name}`}
+                hint={promo.showInPortal ? undefined : "Oculto: el cliente y el agente no lo ven."}
+              />
 
               <fieldset>
                 <legend className="text-xs font-bold text-gray-600 uppercase tracking-widest">Días</legend>

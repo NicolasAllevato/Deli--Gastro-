@@ -11,17 +11,24 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
 import { useCanEdit } from "../_components/AdminAccess";
+import { VisibilityBulkBar, patchVisibility, type VisibilityKey } from "../_components/VisibilityBulkBar";
+import { hasComboWord } from "@/lib/promo-names";
 
-type ProductFilter = "all" | "visible" | "hidden" | "no_photo";
+type ProductFilter = "all" | "visible" | "hidden" | "no_photo" | "combos";
 const FILTERS: { id: ProductFilter; label: string }[] = [
   { id: "all", label: "Todos" },
   { id: "visible", label: "Visibles" },
   { id: "hidden", label: "Ocultos" },
   { id: "no_photo", label: "Sin foto" },
+  { id: "combos", label: "Combos y promos" },
 ];
 
-const matchesFilter = (p: Product, f: ProductFilter): boolean =>
+/** Combo o promo: «combo»/«promo» en el nombre o en la categoría (misma regla que el sync de Fudo y los informes). */
+const isComboLike = (p: Product, categoryName: string | undefined): boolean => hasComboWord(p.name) || hasComboWord(categoryName);
+
+const matchesFilter = (p: Product, f: ProductFilter, categoryName?: string): boolean =>
   f === "all" ? true
+  : f === "combos" ? isComboLike(p, categoryName)
   : f === "visible" ? p.show_in_portal !== false
   : f === "hidden" ? p.show_in_portal === false
   : !p.image_url;
@@ -68,11 +75,52 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
   const [filter, setFilter]         = useState<ProductFilter>("all");
   const [savingPortal, setSavingPortal] = useState<ReadonlySet<string>>(new Set());
   const [savingSite, setSavingSite] = useState<ReadonlySet<string>>(new Set());
-  const shown = useMemo(() => products.filter((p) => matchesFilter(p, filter)), [products, filter]);
-  const counts = useMemo(
-    () => Object.fromEntries(FILTERS.map((f) => [f.id, products.filter((p) => matchesFilter(p, f.id)).length])) as Record<ProductFilter, number>,
-    [products],
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const categoryNameOf = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+  const shown = useMemo(
+    () => products.filter((p) => matchesFilter(p, filter, categoryNameOf.get(p.category_id))),
+    [products, filter, categoryNameOf],
   );
+  const counts = useMemo(
+    () => Object.fromEntries(FILTERS.map((f) => [f.id, products.filter((p) => matchesFilter(p, f.id, categoryNameOf.get(p.category_id))).length])) as Record<ProductFilter, number>,
+    [products, categoryNameOf],
+  );
+
+  const toggleSelected = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  // Acción masiva sobre los seleccionados (de a MAX por pedido; el servidor publica una sola vez).
+  const applyBulk = (key: VisibilityKey, next: boolean) => {
+    const ids = shown.filter((p) => selected.has(p.id)).map((p) => p.id);
+    if (ids.length === 0) return;
+    const where = key === "show_in_portal" ? "el portal" : "el sitio web";
+    if (!confirm(`${next ? "Mostrar" : "Ocultar"} ${ids.length} producto(s) en ${where}?`)) return;
+    setError(null);
+    setNotice(null);
+    setBulkBusy(true);
+    void (async () => {
+      try {
+        const saved: Array<Product & { category_id: string | null; price: number | string }> = [];
+        for (let i = 0; i < ids.length; i += 100) {
+          saved.push(...(await patchVisibility<Product & { category_id: string | null; price: number | string }>(ids.slice(i, i + 100), key, next)));
+        }
+        const byId = new Map(saved.map((row) => [row.id, toProduct(row)]));
+        setProducts((prev) => prev.map((p) => byId.get(p.id) ?? p));
+        setNotice(`${byId.size} producto(s) ${next ? "visibles" : "ocultos"} en ${where}.`);
+        setSelected(new Set());
+      } catch (e: unknown) {
+        setError(`No se pudo cambiar la visibilidad: ${e instanceof Error ? e.message : "Error desconocido."}`);
+      } finally {
+        setBulkBusy(false);
+      }
+    })();
+  };
 
   // Ejecuta una acciÃ³n contra la API y muestra el error si falla.
   const run = async (action: () => Promise<void>) => {
@@ -209,6 +257,10 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
         </p>
       )}
 
+      {notice && (
+        <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100 shrink-0">{notice}</p>
+      )}
+
       <div role="group" aria-label="Filtrar productos" className="flex gap-2 flex-wrap shrink-0">
         {FILTERS.map((f) => (
           <button
@@ -225,6 +277,17 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
         ))}
       </div>
 
+      {canEdit && (
+        <VisibilityBulkBar
+          selectedCount={shown.filter((p) => selected.has(p.id)).length}
+          totalCount={shown.length}
+          busy={bulkBusy}
+          onSelectAll={() => setSelected(new Set(shown.map((p) => p.id)))}
+          onClear={() => setSelected(new Set())}
+          onApply={applyBulk}
+        />
+      )}
+
       {/* Products + Sidebar */}
       <div className="flex h-full gap-8 relative overflow-hidden">
 
@@ -238,6 +301,12 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
               const category = categories.find((c) => c.id === product.category_id);
               return (
                 <div key={product.id} className="neumorphic p-5 rounded-3xl flex flex-col gap-4 relative group hover:-translate-y-1 transition-transform duration-300">
+                  {canEdit && (
+                    <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-600">
+                      <input type="checkbox" checked={selected.has(product.id)} onChange={() => toggleSelected(product.id)} aria-label={`Seleccionar ${product.name}`} />
+                      Seleccionar
+                    </label>
+                  )}
                   <div className="h-40 neumorphic-inset rounded-2xl flex items-center justify-center overflow-hidden relative">
                     {product.image_url ? (
                       <NextImage src={product.image_url} alt={product.name} fill sizes="300px" className="object-cover" />

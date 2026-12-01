@@ -6,7 +6,8 @@ import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
 import { stripFudoManaged } from "@/lib/fudo/catalog-lock";
 import { actorFromSession, dataFor, demoOrD1 } from "@/lib/data";
 import { type Outcome, isSuccess, respond, serverError } from "@/lib/catalog/outcome";
-import { publishProductChange } from "@/lib/gambeta/publish-server";
+import { publishAfterCatalogSync, publishProductChange } from "@/lib/gambeta/publish-server";
+import { bulkPatch, bulkVisibilitySchema } from "@/lib/catalog/bulk-visibility";
 
 // Imagen: vacÃ­a, URL https (R2) o data URL (modo demo, sin R2).
 const MAX_DATA_URL_LENGTH = 7_000_000;
@@ -136,7 +137,10 @@ export async function PATCH(req: NextRequest) {
   if (isAuthorizationError(auth)) return auth.error;
   const actor = actorFromSession({ userId: auth.user.id, role: auth.role });
 
-  const parsed = updateSchema.safeParse(await req.json().catch(() => null));
+  const raw: unknown = await req.json().catch(() => null);
+  if (raw && typeof raw === "object" && "ids" in raw) return patchMany(raw, actor);
+
+  const parsed = updateSchema.safeParse(raw);
   if (!parsed.success) return fail(parsed.error);
   const { id, ...requested } = parsed.data;
 
@@ -166,6 +170,32 @@ export async function PATCH(req: NextRequest) {
     return respond(outcome);
   } catch (err) {
     return serverError("products.update", err);
+  }
+}
+
+/**
+ * Cambio masivo de «Mostrar en el portal» / «Mostrar en el sitio web» (combos, promos). Solo esos dos campos. Si cambia
+ * el del sitio, se publica UNA corrida completa en segundo plano (no una por producto).
+ */
+async function patchMany(raw: object, actor: ReturnType<typeof actorFromSession>) {
+  const parsed = bulkVisibilitySchema.safeParse(raw);
+  if (!parsed.success) return fail(parsed.error);
+  const patch = bulkPatch(parsed.data);
+  const ids = [...new Set(parsed.data.ids)];
+  try {
+    const results = await demoOrD1(
+      async () => null,
+      async () => {
+        const catalog = (await dataFor(actor)).catalogAdmin;
+        return Promise.all(ids.map((id) => catalog.updateProduct(id, patch)));
+      },
+    );
+    if (!results) return NextResponse.json({ error: "El cambio masivo no está disponible en el modo demo." }, { status: 400 });
+    const updated = results.flatMap((r) => (r.status === "ok" ? [r.row] : []));
+    if (updated.length > 0 && patch.show_in_site !== undefined) publishAfterCatalogSync();
+    return NextResponse.json({ success: true, updated: updated.length, missing: results.length - updated.length, products: updated });
+  } catch (err) {
+    return serverError("products.bulk", err);
   }
 }
 

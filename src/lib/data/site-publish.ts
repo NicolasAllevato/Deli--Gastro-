@@ -47,6 +47,8 @@ export interface PublishRun {
 
 export interface NewLink {
   appProductId: string;
+  /** Por defecto «product». Los combos se vinculan a una promoción del sitio. */
+  kind?: "product" | "promotion";
   siteId: string;
   siteVariantId: string | null;
   linkedBy: string | null;
@@ -57,6 +59,8 @@ export interface NewLink {
 export interface PublishStore {
   listAppProducts(ids?: readonly string[]): Promise<PublishAppProduct[]>;
   getAppProduct(id: string): Promise<(PublishAppProduct & { categoryName: string | null }) | null>;
+  /** Todos los productos de la app con el nombre de su categoría (para detectar combos y promos). */
+  listAppProductsWithCategory(): Promise<Array<PublishAppProduct & { categoryName: string | null }>>;
   listLinks(): Promise<PublishLink[]>;
   recordPushes(results: readonly PushResult[]): Promise<void>;
   clearErrors(appProductIds: readonly string[]): Promise<void>;
@@ -115,6 +119,17 @@ export function createPublishStore(db: SqlDatabase, actor: Actor): PublishStore 
       return r ? { ...toProduct(r), categoryName: r.category_name ?? null } : null;
     },
 
+    async listAppProductsWithCategory() {
+      const { results } = await db
+        .prepare(
+          `SELECT p.id AS id, p.name AS name, p.price_cents AS price_cents, p.image_url AS image_url, p.is_active AS is_active, p.show_in_site AS show_in_site,
+                  c.name AS category_name
+             FROM products p LEFT JOIN categories c ON c.id = p.category_id`,
+        )
+        .all<ProductRow>();
+      return results.map((r) => ({ ...toProduct(r), categoryName: r.category_name ?? null }));
+    },
+
     async listLinks() {
       const { results } = await db
         .prepare("SELECT app_product_id, kind, site_id, site_variant_id, pushed_image_url, last_push_error FROM site_links ORDER BY linked_at")
@@ -151,9 +166,9 @@ export function createPublishStore(db: SqlDatabase, actor: Actor): PublishStore 
       const r = await db
         .prepare(
           `INSERT OR IGNORE INTO site_links (app_product_id, kind, site_id, site_variant_id, linked_by, linked_at, last_pushed_at, pushed_image_url)
-           VALUES (?, 'product', ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(l.appProductId, l.siteId, l.siteVariantId, l.linkedBy, nowIso(), l.pushedAt, l.pushedImageUrl)
+        .bind(l.appProductId, l.kind ?? "product", l.siteId, l.siteVariantId, l.linkedBy, nowIso(), l.pushedAt, l.pushedImageUrl)
         .run();
       return r.meta.changes === 1;
     },
