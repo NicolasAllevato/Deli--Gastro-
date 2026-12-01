@@ -10,3 +10,12 @@
 @import "../styles/base.css";
 @import "../styles/ejecutivo.css";
 @import "../styles/informes.css";
+
+/* iOS: con font-size < 16px Safari hace zoom al enfocar un campo. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import { Manrope, Inter } from "next/font/google";
 import "./globals.css";
@@ -25,6 +25,12 @@ export const metadata: Metadata = {
   authors: [{ name: "Opsyn Soluciones" }],
   creator: "Opsyn Soluciones",
   publisher: "Opsyn Soluciones",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

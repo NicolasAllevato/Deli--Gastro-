@@ -176,7 +176,7 @@ export function NotificacionesCampana() {
         aria-controls="panel-notificaciones"
         onClick={alternar}
         className={cn(
-          "relative p-2.5 rounded-xl neumorphic-hover transition-colors",
+          "relative min-w-11 min-h-11 inline-flex items-center justify-center rounded-xl neumorphic-hover transition-colors",
           abierto ? "text-brand-orange" : "text-gray-500 hover:text-brand-orange",
         )}
       >

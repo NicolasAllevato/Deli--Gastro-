@@ -33,7 +33,7 @@ export function SignOutButton({ compact = false, className = "" }: Props) {
       disabled={busy}
       aria-label={compact ? "Cerrar sesión" : undefined}
       title="Cerrar sesión"
-      className={`inline-flex items-center gap-2 rounded-full neumorphic neumorphic-hover px-3 py-2 text-xs font-bold text-gray-600 hover:text-red-500 transition-colors disabled:opacity-60 ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-full neumorphic neumorphic-hover px-3 py-2 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 text-xs font-bold text-gray-600 hover:text-red-500 transition-colors disabled:opacity-60 ${className}`}
     >
       {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <LogOut size={16} aria-hidden />}
       {compact ? null : "Cerrar sesión"}

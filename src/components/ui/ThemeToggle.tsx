@@ -32,7 +32,7 @@ export function ThemeToggle({ className = "", compact = false }: Props) {
           aria-label={compact ? `Tema ${label.toLowerCase()}` : undefined}
           title={`Tema ${label.toLowerCase()}`}
           onClick={() => setTheme(value)}
-          className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-bold text-gray-600 transition-colors aria-pressed:bg-brand-olive aria-pressed:text-white"
+          className="inline-flex min-h-11 sm:min-h-8 min-w-11 sm:min-w-0 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-bold text-gray-600 transition-colors aria-pressed:bg-brand-olive aria-pressed:text-white"
         >
           <Icon size={14} aria-hidden="true" />
           {compact ? null : label}
