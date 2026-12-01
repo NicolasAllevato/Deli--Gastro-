@@ -31,6 +31,7 @@ import * as reports from "./reports.ts";
 import { executeD1Plan, type Plan, type PlanResult } from "./plan-sql.ts";
 import { systemActor as sysActor } from "./actor.ts";
 
+export { readCronStatus, type CronRun } from "./cron-runs.ts";
 export { anon, systemActor, actorFromSession, ForbiddenError, type Actor } from "./actor.ts";
 export { usesD1, demoOrD1 } from "./backend.ts";
 /** Configuración sensible cifrada (`integration_settings`). Solo para código de servidor que ya validó al admin. */
