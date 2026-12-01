@@ -221,7 +221,7 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
                     value={order.courier_name ?? ""}
                     disabled={busy}
                     onChange={(e) => onAssign(order.id, e.target.value || null)}
-                    className="flex-1 min-w-0 rounded-lg neumorphic-inset px-2 py-1 text-[11px] text-gray-700 bg-transparent disabled:opacity-50"
+                    className="flex-1 min-w-0 rounded-lg neumorphic-inset px-2 py-1 min-h-11 sm:min-h-0 text-[11px] text-gray-700 bg-transparent disabled:opacity-50"
                   >
                     <option value="">Sin asignar</option>
                     {order.courier_name && !couriers.includes(order.courier_name) && (
@@ -241,7 +241,7 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
                     disabled={busy}
                     onClick={() => onMove(order.id, config.action!.next)}
                     className={cn(
-                      "flex-1 min-h-9 py-1.5 rounded-lg transition-colors font-bold text-xs disabled:opacity-50",
+                      "flex-1 min-h-11 sm:min-h-9 py-1.5 rounded-lg transition-colors font-bold text-xs disabled:opacity-50",
                       config.action.className,
                     )}
                   >
@@ -253,7 +253,7 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
                       disabled={busy}
                       onClick={() => onMove(order.id, "Cancelado")}
                       aria-label={`Cancelar pedido ${formatOrderId(order.id)}`}
-                      className="min-h-9 px-2.5 rounded-lg border border-[var(--app-border)] text-red-500 hover:text-red-600 hover:bg-red-500/10 transition-colors disabled:opacity-50"
+                      className="min-h-11 sm:min-h-9 min-w-11 sm:min-w-0 px-2.5 rounded-lg border border-[var(--app-border)] text-red-500 hover:text-red-600 hover:bg-red-500/10 transition-colors disabled:opacity-50"
                     >
                       <XCircle size={16} aria-hidden />
                     </button>

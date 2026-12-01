@@ -16,7 +16,7 @@ export default async function RepartidorLayout({ children }: { children: React.R
 
   return (
     <div className="bg-surface text-on-surface font-body min-h-screen">
-      <header className="bg-white/80 backdrop-blur-md sticky top-0 z-50 border-b border-gray-100/80">
+      <header className="bg-white/80 backdrop-blur-md sticky top-0 z-50 border-b border-gray-100/80 pt-[env(safe-area-inset-top)]">
         <div className="max-w-2xl mx-auto flex items-center justify-between px-5 py-3">
           <div className="flex items-center gap-3">
             <span className="w-9 h-9 rounded-xl neumorphic-inset flex items-center justify-center text-brand-orange">
@@ -35,7 +35,7 @@ export default async function RepartidorLayout({ children }: { children: React.R
           </div>
         </div>
       </header>
-      <main className="max-w-2xl mx-auto px-4 py-6 pb-16">{children}</main>
+      <main className="max-w-2xl mx-auto px-4 py-6 pb-[calc(4rem+env(safe-area-inset-bottom))]">{children}</main>
     </div>
   );
 }
