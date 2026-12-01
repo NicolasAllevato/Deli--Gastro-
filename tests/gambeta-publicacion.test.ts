@@ -426,6 +426,18 @@ describe("crear producto en el sitio", () => {
     assert.deepEqual([row.site_id, row.pushed_image_url, row.linked_by], ["nuevo", `${BASE}/a.jpg`, "u1"]);
     await assert.rejects(createProductOnSite(deps, { appProductId: "a", siteCategoryId: "c-pizzas" }), (e: unknown) => e instanceof CreateProductError && e.status === 409);
   });
+
+  it("un producto sin foto se crea igual (activo); con show_in_site apagado no se crea", async () => {
+    const t = setup();
+    t.addProduct("sf", 1_500_000, "");
+    t.addProduct("off", 1_500_000, "");
+    t.db.raw.prepare("UPDATE products SET show_in_site = 0 WHERE id = 'off'").run();
+    const deps = { store: t.store, client: t.site.client, fetchImpl: photoFetch, publicBaseUrl: BASE, linkedBy: "u1" };
+    const r = await createProductOnSite(deps, { appProductId: "sf", siteCategoryId: "c-pizzas" });
+    assert.equal(r.photo, "sin_foto");
+    assert.equal(buildCreateBody({ name: "X", priceCents: 100000 }, { id: "c", channel_visibility: "ambos" }).active, true);
+    await assert.rejects(createProductOnSite(deps, { appProductId: "off", siteCategoryId: "c-pizzas" }), (e: unknown) => e instanceof CreateProductError && /no mostrar/.test(e.message));
+  });
 });
 
 describe("rutas", () => {

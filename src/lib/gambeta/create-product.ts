@@ -99,6 +99,7 @@ async function findCreatedByRereading(deps: CreateProductDeps, categoryId: strin
 export async function createProductOnSite(deps: CreateProductDeps, input: z.infer<typeof createProductSchema>): Promise<CreateProductResult> {
   const app = await deps.store.getAppProduct(input.appProductId);
   if (!app) throw new CreateProductError("El producto de la app no existe.", 404);
+  if (!app.showInSite) throw new CreateProductError("El producto está marcado como «no mostrar en el sitio web»: prendé el interruptor en la app antes de publicarlo.");
   if (app.priceCents <= 0) throw new CreateProductError("El producto no tiene precio: cargalo en Fudo antes de publicarlo.");
   if ((await deps.store.listLinks()).some((l) => l.appProductId === app.id)) {
     throw new CreateProductError("Este producto ya está vinculado con el sitio.", 409);
