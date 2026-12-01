@@ -1,5 +1,5 @@
 /**
- * Etapa 2 del corte: con DATA_BACKEND=d1 el gateway escribe directo en D1. rest() sigue recibiendo
+ * El gateway escribe directo en D1 (única fuente de datos). rest() sigue recibiendo
  * paths de PostgREST (`orders?id=eq.x&select=…`); acá se traducen al plan del motor de la app
  * (src/lib/data/plan-sql.ts), que valida tablas y columnas y liga todos los valores.
  * Subconjunto soportado (el que usa el gateway): select, order, limit, offset, on_conflict, filtros

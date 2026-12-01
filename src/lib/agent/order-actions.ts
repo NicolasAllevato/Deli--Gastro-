@@ -1,4 +1,4 @@
-import type { createAdminClient } from "@/utils/supabase/admin";
+import type { createAdminClient } from "@/utils/db/admin";
 import type { Database, Json } from "@/types/database";
 import { isDemoMode } from "@/lib/demo/mode";
 import { geocodeAddress, type GeocodeResult } from "@/lib/geocode";

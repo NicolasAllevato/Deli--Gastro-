@@ -1,11 +1,12 @@
 "use client";
 
-import { createClient } from "@/utils/supabase/client";
+import { createClient } from "@/utils/db/client";
+import { isDemoMode } from "@/lib/demo/mode";
 import { createVersionPollers, fetchLiveVersion } from "@/lib/live-poll";
 
-/** NEXT_PUBLIC_DATA_BACKEND se fija en el build e iguala a DATA_BACKEND (runbook del corte). */
+/** Con D1 no hay Realtime: se consulta la versión de cada topic. Solo el modo demo (NEXT_PUBLIC_DEMO_MODE) usa el canal en memoria. */
 function usesVersionPolling(): boolean {
-  return process.env.NEXT_PUBLIC_DATA_BACKEND?.trim().toLowerCase() === "d1";
+  return !isDemoMode();
 }
 
 let pollers: ReturnType<typeof createVersionPollers> | null = null;

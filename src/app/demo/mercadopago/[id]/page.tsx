@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { isDemoMode } from "@/lib/demo/mode";
 import { formatMoney } from "@/lib/orders";
 import DemoCheckout from "./DemoCheckout";

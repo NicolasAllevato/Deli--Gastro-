@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { guardAdmin } from "@/lib/auth/adminGuard";
 import { readConfig } from "@/lib/orders-server";
 import { EXECUTIVE_SETTINGS_KEY, parseSettings, readLimitedJson, settingsFromStored } from "@/lib/reports/executiveSettings";

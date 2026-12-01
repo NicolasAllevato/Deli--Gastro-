@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createClient } from "@/utils/db/server";
+import { createAdminClient } from "@/utils/db/admin";
 import { getClientByUserId } from "@/lib/orders-server";
 
 /**

@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { Eye } from "lucide-react";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { listOrdersPage, type EnrichedOrder } from "@/lib/orders-server";
 import { fudoOriginLabel, fudoSourceBadge } from "@/lib/fudo/origin";
 import { formatMoney, formatOrderId } from "@/lib/orders";

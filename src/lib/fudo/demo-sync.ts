@@ -1,7 +1,7 @@
 import { parseFudoCategories, parseFudoProducts, planCatalogSync, type CatalogPlan, type ExistingCategory, type ExistingProduct } from "@workers/fudo-gateway/src/catalog";
 import { demoFudoCategoriesPayload, demoFudoProductsPayload } from "@/lib/demo/fudo-fixture";
 import type { CatalogSyncSummary } from "@/lib/fudo/gateway";
-import type { createAdminClient } from "@/utils/supabase/admin";
+import type { createAdminClient } from "@/utils/db/admin";
 
 type Db = ReturnType<typeof createAdminClient>;
 

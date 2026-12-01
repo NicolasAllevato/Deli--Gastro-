@@ -26,7 +26,7 @@ export async function resolve(specifier, context, nextResolve) {
 
   const rest = specifier.slice(2);
   // El cliente real de Supabase no se necesita: los tests inyectan su propia base.
-  if (rest === "utils/supabase/admin") return { url: ADMIN_STUB, shortCircuit: true };
+  if (rest === "utils/db/admin") return { url: ADMIN_STUB, shortCircuit: true };
 
   for (const candidate of candidates(rest)) {
     const url = new URL(candidate, SRC);

@@ -128,6 +128,4 @@ jobs:
         run: npx next build
         env:
           # Valores de relleno para que el build no falle por variables faltantes.
-          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder
           NEXT_PUBLIC_APP_URL: http://localhost:3000

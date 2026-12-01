@@ -1,4 +1,4 @@
-import type { createAdminClient } from "@/utils/supabase/admin";
+import type { createAdminClient } from "@/utils/db/admin";
 import { shiftDay } from "@/lib/courier-shift-day";
 import { COURIER_ASSIGN_MODE_KEY, buildCandidates, parseAssignMode, pickCourier, type CourierAssignMode } from "@/lib/courier-assign";
 

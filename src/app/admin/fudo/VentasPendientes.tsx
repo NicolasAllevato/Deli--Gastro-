@@ -29,7 +29,7 @@ export function VentasPendientes() {
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/admin/fudo-ventas", { cache: "no-store" });
-      // 409: la app todavía usa Supabase; el panel no aplica.
+      // 409: el panel no aplica (modo demo).
       if (!res.ok) return setRows(res.status === 409 ? [] : null);
       const json = (await res.json()) as { pending?: PendingSale[] };
       setRows(json.pending ?? []);

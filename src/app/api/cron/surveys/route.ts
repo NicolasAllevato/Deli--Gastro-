@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { isCronAuthorized } from "@/lib/whatsapp/cron-auth";
 import { sendDueSurveys } from "@/lib/whatsapp/notify";
 

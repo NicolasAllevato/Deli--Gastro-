@@ -1,6 +1,5 @@
 import { z } from "zod";
-import type { createAdminClient } from "@/utils/supabase/admin";
-import { mirrorLocation, mirrorLocationDelete } from "@/lib/d1-mirror";
+import type { createAdminClient } from "@/utils/db/admin";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -39,14 +38,12 @@ export async function saveCourierLocation(db: Db, userId: string, courierName: s
     updated_at: new Date().toISOString(),
   };
   const { error } = await db.from("courier_locations").upsert(row, { onConflict: "user_id" });
-  if (!error) await mirrorLocation("location.save", row);
   return error?.message ?? null;
 }
 
 /** Sin entregas en curso no hay por qué seguir guardando dónde está la persona. */
 export async function clearCourierLocation(db: Db, userId: string): Promise<void> {
   await db.from("courier_locations").delete().eq("user_id", userId);
-  await mirrorLocationDelete("location.clear", userId);
 }
 
 export async function listCourierLocations(db: Db, now: Date = new Date()): Promise<CourierLocation[]> {

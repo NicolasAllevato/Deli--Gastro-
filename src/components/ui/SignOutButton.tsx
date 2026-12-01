@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, LogOut } from "lucide-react";
-import { createClient } from "@/utils/supabase/client";
+import { createClient } from "@/utils/db/client";
 
 interface Props {
   /** Solo ícono (cabeceras angostas en móvil). El texto queda para lectores de pantalla. */

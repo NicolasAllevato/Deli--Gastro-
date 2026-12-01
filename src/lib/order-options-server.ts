@@ -1,4 +1,4 @@
-import type { createAdminClient } from "@/utils/supabase/admin";
+import type { createAdminClient } from "@/utils/db/admin";
 import { buildPackContext, type PackContext } from "@/lib/agent/empanadas";
 import {
   buildModifierCatalog,

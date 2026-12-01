@@ -1,9 +1,8 @@
 import { createHmac, randomInt } from "node:crypto";
 import { z } from "zod";
 import { cleanEnv } from "@/lib/clean-env";
-import type { createAdminClient } from "@/utils/supabase/admin";
+import type { createAdminClient } from "@/utils/db/admin";
 import { decryptPin, encryptPin, pinKeyB64 } from "@/lib/courier-pin-crypto";
-import { mirrorCourier } from "@/lib/d1-mirror";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -45,9 +44,9 @@ export interface Courier {
   updatedAt: string;
 }
 
-/** Lo que hace falta de Supabase Auth: se inyecta para poder probarlo sin la nube. */
+/** Lo que hace falta del sistema de usuarios (Better Auth): se inyecta para poder probarlo sin la nube. */
 export interface CourierAuth {
-  /** Crea el usuario de Auth con rol repartidor; devuelve su id. */
+  /** Crea el usuario con rol repartidor; devuelve su id. */
   createUser(name: string): Promise<{ id: string } | { error: string }>;
   /** Bloquea o habilita el usuario (al desactivar, se cortan también las sesiones abiertas). */
   setBlocked(userId: string, blocked: boolean): Promise<string | null>;
@@ -55,30 +54,29 @@ export interface CourierAuth {
 
 export type CourierResult = { ok: true; courier: Courier; pin: string } | { ok: false; status: number; error: string };
 
-/** Clave fija del modo demo (sin service role). El repartidor de ejemplo entra con DEMO_COURIER_PIN. */
+/** Clave fija del modo demo. El repartidor de ejemplo entra con DEMO_COURIER_PIN. */
 export const DEMO_PIN_SECRET = "demo-courier-pin";
 export const DEMO_COURIER_PIN = "123456";
 
 const PIN_TAKEN = "Ese PIN ya lo usa otro repartidor. Elegí otro o generá uno.";
 
-/** Clave del HMAC. Sin COURIER_PIN_SECRET usa la service role (solo existe en el servidor). */
+/** Clave del HMAC de los PIN: COURIER_PIN_SECRET (solo existe en el servidor). */
 export function pinSecret(env: NodeJS.ProcessEnv = process.env): string {
-  const secret = cleanEnv(env.COURIER_PIN_SECRET) || cleanEnv(env.SUPABASE_SERVICE_ROLE_KEY);
+  const secret = cleanEnv(env.COURIER_PIN_SECRET);
   if (secret) return secret;
   if (env.NEXT_PUBLIC_DEMO_MODE === "true") return DEMO_PIN_SECRET;
-  throw new Error("Falta COURIER_PIN_SECRET o SUPABASE_SERVICE_ROLE_KEY para los PIN de repartidores.");
+  throw new Error("Falta COURIER_PIN_SECRET para los PIN de repartidores.");
 }
 
 /**
- * Claves anteriores con las que pueden estar los hashes guardados. Hoy, si se define
- * COURIER_PIN_SECRET, los PIN hechos con la service role (la clave por defecto de antes)
- * siguen entrando y se re-hashean con la clave nueva en el próximo ingreso. Así se puede
- * pasar a una clave propia (necesario para el corte a D1, donde no habrá service role)
- * sin regenerar los PIN de nadie.
+ * Clave anterior con la que pueden estar los hashes guardados. Si se define COURIER_PIN_LEGACY_KEY
+ * (opcional; era la service role de Supabase con que se firmaban los PIN antes de tener
+ * COURIER_PIN_SECRET), los PIN hechos con ella siguen entrando y se re-hashean con la clave
+ * actual en el próximo ingreso. Sin la variable no hay verificación legacy.
  */
 export function legacyPinSecrets(env: NodeJS.ProcessEnv = process.env): string[] {
   const current = pinSecret(env);
-  const legacy = cleanEnv(env.SUPABASE_SERVICE_ROLE_KEY);
+  const legacy = cleanEnv(env.COURIER_PIN_LEGACY_KEY);
   return legacy && legacy !== current ? [legacy] : [];
 }
 
@@ -175,7 +173,6 @@ export async function createCourier(
       ? { ok: false, status: 409, error: PIN_TAKEN }
       : { ok: false, status: 500, error: "No se pudo guardar el repartidor." };
   }
-  await mirrorCourier("couriers.create", db, created.id);
   return { ok: true, courier: toCourier(data as CourierRow), pin };
 }
 
@@ -196,7 +193,6 @@ export async function changeCourierPin(db: Db, userId: string, requested?: strin
   if (isUniqueViolation(error)) return { ok: false, status: 409, error: PIN_TAKEN };
   if (error) return { ok: false, status: 500, error: "No se pudo cambiar el PIN." };
   if (!data) return { ok: false, status: 404, error: "Repartidor no encontrado." };
-  await mirrorCourier("couriers.pin", db, userId);
   return { ok: true, courier: toCourier(data as CourierRow), pin };
 }
 
@@ -215,7 +211,6 @@ export async function setCourierActive(
   if (error) return { ok: false, status: 500, error: "No se pudo actualizar el repartidor." };
   if (!data) return { ok: false, status: 404, error: "Repartidor no encontrado." };
 
-  await mirrorCourier("couriers.active", db, userId);
   const blockError = await auth.setBlocked(userId, !active);
   if (blockError) return { ok: false, status: 502, error: blockError };
   return { ok: true, courier: toCourier(data as CourierRow) };
@@ -248,7 +243,6 @@ export async function findCourierByPin(db: Db, pin: string, now: Date = new Date
         .eq("pin_hash", candidate);
       // Si falla, el ingreso sigue: se reintenta en el próximo.
       if (upgrade.error) console.error("[couriers] migrando el hash del PIN", upgrade.error.message);
-      else await mirrorCourier("couriers.pin-upgrade", db, courier.userId);
     }
     return courier;
   }
@@ -268,7 +262,6 @@ export async function renameCourier(
     .maybeSingle();
   if (error) return { ok: false, status: 500, error: "No se pudo actualizar el repartidor." };
   if (!data) return { ok: false, status: 404, error: "Repartidor no encontrado." };
-  await mirrorCourier("couriers.rename", db, userId);
   return { ok: true, courier: toCourier(data as CourierRow) };
 }
 

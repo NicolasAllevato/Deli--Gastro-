@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { sendAcceptanceToPanel } from "@/lib/legal/panel";
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { requireAuth, isAuthorizationError } from "@/lib/auth/requireRole";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { isDemoMode } from "@/lib/demo/mode";
-import { actorFromSession, dataBackend, dataFor, setLegalVersion, usesD1 } from "@/lib/data";
+import { actorFromSession, dataFor, setLegalVersion, usesD1 } from "@/lib/data";
 import {
   DEMO_LEGAL_COOKIE,
   LEGAL_BUNDLE_VERSION,
@@ -40,7 +40,7 @@ async function markComplete(res: NextResponse, db: Db, userId: string, appMetada
     res.cookies.set(DEMO_LEGAL_COOKIE, LEGAL_BUNDLE_VERSION, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
     return;
   }
-  if (dataBackend() === "d1") {
+  if (usesD1()) {
     // Etapa 3: columna legal_version de "user" (input:false; solo el servidor la escribe).
     if (!(await setLegalVersion(userId, LEGAL_BUNDLE_VERSION))) throw new Error("No se pudo registrar la aceptación en la sesión");
     return;

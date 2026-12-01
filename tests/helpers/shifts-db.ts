@@ -1,4 +1,4 @@
-import type { createAdminClient } from "../../src/utils/supabase/admin.ts";
+import type { createAdminClient } from "../../src/utils/db/admin.ts";
 
 // Base falsa mínima para `courier_shifts`: imita solo lo que usa `src/lib/courier-shifts.ts`
 // (`from().select/update/upsert().eq().order().maybeSingle()`), sin red ni Supabase.

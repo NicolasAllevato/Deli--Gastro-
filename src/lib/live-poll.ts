@@ -1,5 +1,5 @@
 /**
- * Etapa 4 del corte (DATA_BACKEND=d1): reemplazo de Supabase Realtime por consulta de versión
+ * Etapa 4 del corte: reemplazo de Supabase Realtime por consulta de versión
  * cada 5 s (opción 1 elegida por el usuario). Un único poller por topic, compartido por todas
  * las pantallas que lo escuchan, con la misma interfaz que el canal de Broadcast:
  * - onPing: la versión cambió (como el aviso "changed").

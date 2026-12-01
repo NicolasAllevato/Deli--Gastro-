@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
 import { FUDO_MANAGED_CATEGORY_FIELDS, stripFudoManaged } from "@/lib/fudo/catalog-lock";
-import { actorFromSession, dataFor, dualWrite } from "@/lib/data";
-import { type Outcome, isSuccess, respond, serverError } from "@/lib/catalog/outcome";
+import { actorFromSession, dataFor, demoOrD1 } from "@/lib/data";
+import { type Outcome, respond, serverError } from "@/lib/catalog/outcome";
 
 const categoryFields = {
   name: z.string().trim().min(1, "El nombre es requerido").max(80),
@@ -45,18 +45,16 @@ export async function POST(req: NextRequest) {
   const parsed = categorySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail(parsed.error);
 
-  // El id se genera acá para que Supabase y D1 guarden la misma fila.
+  // El id se genera acá, antes de escribir.
   const id = crypto.randomUUID();
   try {
-    const outcome = await dualWrite<Outcome>(
-      "categories.create",
+    const outcome = await demoOrD1<Outcome, Outcome>(
       async () => {
         const { data, error } = await createAdminClient().from("categories").insert({ id, ...parsed.data }).select().single();
         if (error) throw new Error(error.message);
         return { status: 201, body: data };
       },
       async () => ({ status: 201, body: await (await dataFor(actor)).catalogAdmin.createCategory(id, parsed.data) }),
-      { shouldMirror: isSuccess },
     );
     return respond(outcome);
   } catch (err) {
@@ -75,8 +73,7 @@ export async function PATCH(req: NextRequest) {
   const { id, ...requested } = parsed.data;
 
   try {
-    const outcome = await dualWrite<Outcome>(
-      "categories.update",
+    const outcome = await demoOrD1<Outcome, Outcome>(
       async () => {
         const db = createAdminClient();
         const current = await db.from("categories").select("fudo_id").eq("id", id).maybeSingle();
@@ -95,7 +92,6 @@ export async function PATCH(req: NextRequest) {
         if (r.status === "fudo_locked") return { status: 409, body: { error: FUDO_LOCKED_MSG(r.ignored) } };
         return { status: 200, body: { ...r.row, ignored_fudo_fields: r.ignored } };
       },
-      { shouldMirror: isSuccess },
     );
     return respond(outcome);
   } catch (err) {
@@ -114,8 +110,7 @@ export async function DELETE(req: NextRequest) {
   if (!id.success) return NextResponse.json({ error: "id inválido." }, { status: 400 });
 
   try {
-    const outcome = await dualWrite<Outcome>(
-      "categories.delete",
+    const outcome = await demoOrD1<Outcome, Outcome>(
       async () => {
         const db = createAdminClient();
         const current = await db.from("categories").select("fudo_id").eq("id", id.data).maybeSingle();
@@ -132,7 +127,6 @@ export async function DELETE(req: NextRequest) {
         if (r === "fudo_locked") return { status: 409, body: { error: FUDO_DELETE_MSG } };
         return { status: 200, body: { ok: true } };
       },
-      { shouldMirror: isSuccess },
     );
     return respond(outcome);
   } catch (err) {

@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { readConfig } from "@/lib/orders-server";
 import { DEFAULT_MODEL } from "./openai.ts";
 import { usesD1, type IntegrationSettingsDb as SqlDatabase } from "@/lib/data";
@@ -56,7 +56,7 @@ export async function loadAgentSettings(db: Db): Promise<AgentSettings> {
   };
 }
 
-/** Clave de OpenAI. Supabase: el entorno gana. D1: la guardada desde el panel (cifrada) gana y el entorno es respaldo. */
+/** Clave de OpenAI. Demo: el entorno gana. D1: la guardada desde el panel (cifrada) gana y el entorno es respaldo. */
 export async function loadOpenAIKey(db: Db, d1?: SqlDatabase): Promise<string | null> {
   const fromEnv = process.env.OPENAI_API_KEY?.trim() || null;
   if (fromEnv && !usesD1()) return fromEnv;

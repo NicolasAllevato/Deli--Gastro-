@@ -1,5 +1,5 @@
 /**
- * Etapa 2 del corte: con DATA_BACKEND=d1 los Workers escriben directo en D1.
+ * Los Workers escriben directo en D1.
  * fudo-gateway: rest() traduce PostgREST → plan del motor. whatsapp-bot: repos sobre D1.
  */
 import { describe, it, beforeEach, afterEach } from "node:test";
@@ -39,9 +39,9 @@ describe("fudo-gateway en modo d1", () => {
     assert.equal(up.onConflict, "fudo_id");
   });
 
-  it("rest() con DATA_BACKEND=d1 lee y escribe en D1 sin llamar a Supabase", async () => {
-    globalThis.fetch = (async () => { throw new Error("no debería llamar a Supabase"); }) as typeof fetch;
-    const env = { SUPABASE_URL: "https://x", SUPABASE_SERVICE_ROLE_KEY: "k", DATA_BACKEND: "d1", DB: db };
+  it("rest() lee y escribe en D1 sin salir a la red", async () => {
+    globalThis.fetch = (async () => { throw new Error("no debería salir a la red"); }) as typeof fetch;
+    const env = { DB: db };
     const rows = await rest<{ id: string; total: number }[]>(env, "orders?id=eq.o-ana-1&select=id,total");
     assert.deepEqual(rows.map((r) => ({ ...r })), [{ id: "o-ana-1", total: 12500.5 }]);
     await rest(env, "orders?id=eq.o-ana-1", { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify({ fudo_sync_status: "sent", fudo_order_id: 77 }) });

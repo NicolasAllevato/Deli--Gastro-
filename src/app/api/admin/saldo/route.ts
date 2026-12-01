@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guardOwner } from "@/lib/auth/adminGuard";
 import { isDemoMode } from "@/lib/demo/mode";
-import { actorFromSession, creditAdminApp, dataBackend } from "@/lib/data";
+import { actorFromSession, creditAdminApp, usesD1 } from "@/lib/data";
 import { readSaldo, saveConfig } from "@/lib/credit-admin/api";
 
 // Saldo a favor: configuración (tope por reclamo, vencimiento), búsqueda de clientes e historial. Solo el dueño, solo D1.
 const UNAVAILABLE = "El saldo a favor solo está disponible con la base D1.";
-const available = () => dataBackend() === "d1" && !isDemoMode();
+const available = () => usesD1() && !isDemoMode();
 
 export async function GET(req: NextRequest) {
   const guard = await guardOwner(req, 60);

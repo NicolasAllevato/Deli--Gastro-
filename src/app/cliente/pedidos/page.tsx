@@ -47,7 +47,7 @@ export default async function ClientePedidosPage() {
   const { user, client, db } = await requireClientPage();
   const ctx = client ? { db, userId: user.id, clientId: client.id } : null;
 
-  // Pedidos, reseñados y puntos acreditados por pedido (con sombra D1 si DATA_BACKEND=dual).
+  // Pedidos, reseñados y puntos acreditados por pedido.
   const [pedidos, reviewed, earned] = ctx
     ? await Promise.all([
         // Igual que antes: si una consulta falla, la página muestra vacío en vez de romperse.

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { guardAdmin } from "@/lib/auth/adminGuard";
 import { applyImportPlan, loadCatalog } from "@/lib/catalog/apply";
 import { parseCatalogRows, planImport } from "@/lib/catalog/sheet";

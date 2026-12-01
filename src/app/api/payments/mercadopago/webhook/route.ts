@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { mercadoPagoGateway } from "@/lib/payments/gateway";
 import { readMpConfig } from "@/lib/payments/mp-api";

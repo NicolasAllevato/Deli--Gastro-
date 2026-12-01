@@ -1,4 +1,4 @@
-import type { createAdminClient } from "@/utils/supabase/admin";
+import type { createAdminClient } from "@/utils/db/admin";
 import type { Database, OrderStatus } from "@/types/database";
 import { stagePatch, type StagePatch } from "@/lib/tracking";
 import { awardPointsForOrder } from "@/lib/orders-server";

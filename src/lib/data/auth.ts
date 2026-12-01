@@ -1,6 +1,6 @@
 /**
  * Better Auth sobre D1 (decisión D2). NO está activo: nada lo importa fuera
- * de la capa y solo se usará con DATA_BACKEND=d1 tras el corte (fase 3).
+ * de la capa y solo se usará tras el corte (fase 3).
  *
  * Seguridad:
  * - Cookies HttpOnly + Secure + SameSite=Lax, prefijo propio.

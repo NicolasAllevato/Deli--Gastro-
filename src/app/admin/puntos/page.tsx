@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic';
 
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import PuntosClient, { type ClientePuntos } from "./PuntosClient";
 import PuntosCatalogo, { type CategoriaPuntos, type ProductoPuntos } from "./PuntosCatalogo";
 import { EditableArea } from "../_components/AdminAccess";

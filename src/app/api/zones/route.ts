@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
-import { actorFromSession, dataFor, dualWrite } from "@/lib/data";
-import { type Outcome, isSuccess, respond, serverError } from "@/lib/catalog/outcome";
+import { actorFromSession, dataFor, demoOrD1 } from "@/lib/data";
+import { type Outcome, respond, serverError } from "@/lib/catalog/outcome";
 import { readConfig } from "@/lib/orders-server";
 import { listZones, localFromConfig, zoneInputSchema } from "@/lib/zones-server";
 
@@ -39,18 +39,16 @@ export async function POST(req: NextRequest) {
   const parsed = zoneInputSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: firstIssue(parsed.error) }, { status: 400 });
 
-  // El id se genera acá para que Supabase y D1 guarden la misma fila.
+  // El id se genera acá, antes de escribir.
   const id = crypto.randomUUID();
   try {
-    const outcome = await dualWrite<Outcome>(
-      "zones.create",
+    const outcome = await demoOrD1<Outcome, Outcome>(
       async () => {
         const { data, error } = await createAdminClient().from("delivery_zones").insert({ id, ...parsed.data }).select().single();
         if (error) throw new Error(error.message);
         return { status: 201, body: data };
       },
       async () => ({ status: 201, body: await (await dataFor(actor)).zones.create(id, parsed.data) }),
-      { shouldMirror: isSuccess },
     );
     return respond(outcome);
   } catch (err) {
@@ -71,8 +69,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   try {
-    const outcome = await dualWrite<Outcome>(
-      "zones.update",
+    const outcome = await demoOrD1<Outcome, Outcome>(
       async () => {
         const { data, error } = await createAdminClient().from("delivery_zones").update(changes).eq("id", id).select().maybeSingle();
         if (error) throw new Error(error.message);
@@ -83,7 +80,6 @@ export async function PATCH(req: NextRequest) {
         const row = await (await dataFor(actor)).zones.update(id, changes);
         return row ? { status: 200, body: row } : { status: 404, body: { error: "Zona no encontrada." } };
       },
-      { shouldMirror: isSuccess },
     );
     return respond(outcome);
   } catch (err) {
@@ -99,8 +95,7 @@ export async function DELETE(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: firstIssue(parsed.error) }, { status: 400 });
 
   try {
-    const outcome = await dualWrite<Outcome>(
-      "zones.delete",
+    const outcome = await demoOrD1<Outcome, Outcome>(
       async () => {
         const { error } = await createAdminClient().from("delivery_zones").delete().eq("id", parsed.data.id);
         if (error) throw new Error(error.message);
@@ -110,7 +105,6 @@ export async function DELETE(req: NextRequest) {
         await (await dataFor(actor)).zones.remove(parsed.data.id);
         return { status: 200, body: { ok: true } };
       },
-      { shouldMirror: isSuccess },
     );
     return respond(outcome);
   } catch (err) {

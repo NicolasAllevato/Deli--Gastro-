@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { rejectCrossOrigin } from "@/lib/auth/requireRole";
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { isDemoMode } from "@/lib/demo/mode";
 import { demoGateway } from "@/lib/payments/gateway";
 import { settlePayment } from "@/lib/payments/intents";

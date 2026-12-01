@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import type { Json } from "@/types/database";
 import type { ReportOrder } from "@/lib/reports/analytics";
 import type { Bounds } from "@/lib/reports/range";

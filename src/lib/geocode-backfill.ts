@@ -2,7 +2,7 @@ import { GEOCODE_MAX_ATTEMPTS, geocodeOutcome } from "./geocode-match.ts";
 import type { GeocodeResult } from "./geocode.ts";
 import type { GeoPoint } from "./zones.ts";
 
-/** Lógica del script `scripts/geocodificar-historico.mjs`. El acceso a la base y a Nominatim llega inyectado. */
+/** Lógica del geocodificado histórico (el script se retiró con Supabase). El acceso a la base y a Nominatim llega inyectado. */
 
 export interface HistoricOrder {
   id: string;

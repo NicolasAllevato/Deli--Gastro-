@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { getClientIp, rateLimit } from "@/utils/rate-limit";
 import { cleanEnv } from "@/lib/clean-env";
-import { claimBotNonce, dataBackend } from "@/lib/data";
+import { claimBotNonce, usesD1 } from "@/lib/data";
 import { avisarReclamo } from "@/lib/reclamos/server";
 import { handleBot } from "./handlers.ts";
 import { readLimited } from "./read-body.ts";
@@ -36,9 +36,9 @@ export async function runBotRoute(op: BotOperation, req: NextRequest): Promise<N
       },
       rateLimit,
       // El registro de nonces vive en D1: con otro backend (demo, Supabase) no hay tabla.
-      claimNonce: dataBackend() === "d1" ? claimBotNonce : undefined,
+      claimNonce: usesD1() ? claimBotNonce : undefined,
       // Los reclamos viven en D1: con otro backend no hay tabla.
-      notifyReclamo: dataBackend() === "d1" ? avisarReclamo : undefined,
+      notifyReclamo: usesD1() ? avisarReclamo : undefined,
     },
   );
   return NextResponse.json(result.body, { status: result.status });

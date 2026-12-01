@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { canAssignCourier, isFudoDelivery, isFudoOrigin } from "@/lib/fudo/origin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireRole, requireAnyRole, isAuthorizationError } from "@/lib/auth/requireRole";
@@ -16,7 +16,6 @@ import { isCourierApproved } from "@/lib/courier-shifts";
 import { courierToVerify } from "@/lib/courier-gate";
 import { courierMayActOn, courierMaySelfAssign, needsAutoAssign } from "@/lib/courier-assign";
 import { autoPickCourier, getAssignMode } from "@/lib/courier-assign-server";
-import { mirrorOrder, mirrorOrderEvents } from "@/lib/d1-mirror";
 import { syncFudoSaleAfterStatus } from "@/lib/fudo/sales-sync-server";
 
 const VALID_STATUSES: OrderStatus[] = [
@@ -105,7 +104,6 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  await mirrorOrder("orders.create", data);
   return NextResponse.json(data, { status: 201 });
 }
 
@@ -236,7 +234,6 @@ export async function PATCH(req: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   if (!data) return NextResponse.json({ error: "El pedido cambió mientras lo editabas. Actualizá e intentá de nuevo." }, { status: 409 });
-  await mirrorOrder("orders.patch", data);
 
   // Bitácora: no debe tumbar el cambio de estado si falla.
   const events: Array<{ event: string; detail?: string }> = [];
@@ -246,14 +243,12 @@ export async function PATCH(req: NextRequest) {
     events.push({ event: "assigned", detail: patch.courier_name });
   }
   if (events.length > 0) {
-    const { data: eventRows } = await supabase
+    await supabase
       .from("order_events")
-      .insert(events.map((e) => ({ order_id: data.id, actor: auth.role, ...e })))
-      .select();
-    await mirrorOrderEvents("orders.events", eventRows ?? []);
+      .insert(events.map((e) => ({ order_id: data.id, actor: auth.role, ...e })));
   }
 
-  // Venta en Fudo (solo DATA_BACKEND=d1): confirmar la crea, finalizar cobra y cierra, cancelar anula.
+  // Venta en Fudo (solo con D1): confirmar la crea, finalizar cobra y cierra, cancelar anula.
   // Después de responder y sin tumbar el pedido: si Fudo falla queda pendiente para reintentar desde el admin.
   if (patch.status) {
     const status = patch.status;

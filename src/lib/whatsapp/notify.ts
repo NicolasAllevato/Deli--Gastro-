@@ -1,7 +1,7 @@
 import { templateFirstName } from "@/lib/customer-name";
 import { safeError } from "./privacy.ts";
 import { isFudoOrigin } from "@/lib/fudo/origin";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import type { Database } from "@/types/database";
 import { isPickupOrder } from "@/lib/fulfillment";
 import { formatMoney, formatOrderId } from "@/lib/orders";

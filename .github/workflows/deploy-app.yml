@@ -4,8 +4,7 @@ name: Deploy app
 # Solo se lanza a mano (Actions → Deploy app → Run workflow) o con: gh workflow run deploy-app.yml
 # Requisitos (una sola vez), en Settings → Environments → produccion:
 #   - secreto CLOUDFLARE_API_TOKEN: token de la cuenta e7351dd776e005da826ba6f2a5aae4c1 con «Workers Scripts: Edit».
-#   - variables NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, NEXT_PUBLIC_TURNSTILE_SITE_KEY y
-#     R2_PUBLIC_BASE_URL (son públicas: se hornean en el build).
+#   - variables NEXT_PUBLIC_TURNSTILE_SITE_KEY y R2_PUBLIC_BASE_URL (son públicas: se hornean en el build).
 #   - Deployment branches: solo `main`; opcional, reviewer requerido.
 # Los secretos de runtime (claves de Meta, OpenAI, sitio web, etc.) siguen en el Worker: este workflow no los toca.
 
@@ -47,14 +46,10 @@ jobs:
 
       - name: Archivo env de build (solo valores públicos)
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
           R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
         run: |
           {
-            echo "NEXT_PUBLIC_SUPABASE_URL=\"$NEXT_PUBLIC_SUPABASE_URL\""
-            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=\"$NEXT_PUBLIC_SUPABASE_ANON_KEY\""
             echo "NEXT_PUBLIC_TURNSTILE_SITE_KEY=\"$NEXT_PUBLIC_TURNSTILE_SITE_KEY\""
             echo "R2_PUBLIC_BASE_URL=\"$R2_PUBLIC_BASE_URL\""
           } > .env.ci

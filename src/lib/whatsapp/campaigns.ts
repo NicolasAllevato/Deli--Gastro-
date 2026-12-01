@@ -1,6 +1,6 @@
 import { templateFirstName } from "@/lib/customer-name";
 import { safeError } from "./privacy.ts";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { clientFor, loadWhatsAppSettings } from "./config.ts";
 import { normalizePhone } from "./phone.ts";
 import { selectRecipients, type Recipient, type Segment } from "./segments.ts";

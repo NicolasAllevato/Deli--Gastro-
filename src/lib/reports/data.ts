@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import type { ReportOrder } from "./analytics.ts";
 import { buildComboRules, type ComboRules } from "./product-sales.ts";
 import type { ExportClient } from "./clientExport.ts";

@@ -2,7 +2,7 @@
  * Piezas de servidor del flujo de reclamos: aviso por mail, mensajes de WhatsApp al cliente y fotos en R2.
  * Datos SOLO por `@/lib/data`; los bindings que no son D1 (EMAIL, RECLAMOS) se leen del contexto de Cloudflare.
  */
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { reclamosApp, systemActor, type Actor } from "@/lib/data";
 import { getEmailBinding } from "@/lib/daily-summary/email-binding";
 import { resolveEmailSender } from "@/lib/daily-summary/email";

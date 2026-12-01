@@ -20,15 +20,13 @@ id = "a5d6ac94d9144d949badfd510690ae5e"
 [triggers]
 crons = ["*/5 * * * *"]
 
-# Migración a D1 (docs/migracion-supabase-d1.md): base deli-gastro. Solo se usa si DATA_BACKEND es "dual" o "d1".
+# Base D1 deli-gastro (única fuente de datos).
 [[d1_databases]]
 binding = "DB"
 database_name = "deli-gastro"
 database_id = "8e293f66-d614-4519-8514-be4dd6a3ac44"
 
 [vars]
-# "supabase" (default): no copia nada a D1. Cambiar a "dual" solo con OK del usuario.
-DATA_BACKEND = "d1"
 FUDO_API_URL = "https://integrations.fu.do/fudo"
 # API pública de Fudo (catálogo y ventas): token en FUDO_AUTH_URL, datos en FUDO_PUBLIC_API_URL.
 FUDO_AUTH_URL = "https://auth.fu.do/api"
@@ -49,7 +47,6 @@ ENABLE_WRITES = "false"
 #   FUDO_CLIENT_ID, FUDO_CLIENT_SECRET   credenciales de la API de integraciones (pedidos); llegan con el integrator token
 #   FUDO_INTEGRATOR_TOKEN                lo asigna Fudo al aprobar la integración
 #   FUDO_GATEWAY_SECRET                  compartido con la app (misma variable en Vercel)
-#   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 
 # Rate limit de escrituras (POST /sales, /payments, PATCH /sales/:id/state).
 [[ratelimits]]

@@ -7,7 +7,7 @@
  * Montos en centavos en la base; la vista del cliente sigue en pesos.
  */
 import { ForbiddenError, type Actor } from "./actor.ts";
-import { fromCents, toCents } from "./money.ts";
+import { fromCents } from "./money.ts";
 import type { SqlDatabase } from "./sql.ts";
 import { CLIENT_ORDER_D1_COLUMNS } from "./client-order-fields.ts";
 
@@ -50,16 +50,6 @@ export type ClientOrder = Omit<ClientOrderDbRow, "total_cents" | "delivery_fee_c
 function toClientOrder(r: ClientOrderDbRow): ClientOrder {
   const { total_cents, delivery_fee_cents, ...rest } = r;
   return { ...rest, total: fromCents(total_cents), delivery_fee: fromCents(delivery_fee_cents) };
-}
-
-/** Forma comparable (Supabase en pesos vs D1): solo las columnas de la vista del cliente, sin timestamps. */
-export function comparableClientOrder(o: { id: string; [k: string]: unknown }): Record<string, unknown> {
-  return {
-    id: o.id, status: o.status, items_desc: o.items_desc,
-    total_cents: toCents(o.total as number | string), delivery_fee_cents: toCents((o.delivery_fee as number | string | undefined) ?? 0),
-    delivery_address: o.delivery_address ?? null, payment_method: o.payment_method ?? null,
-    courier_name: o.courier_name ?? null, channel: o.channel, points_earned: o.points_earned ?? null,
-  };
 }
 
 export async function listOwnOrders(db: SqlDatabase, actor: Actor, limit = 50): Promise<ClientOrder[]> {

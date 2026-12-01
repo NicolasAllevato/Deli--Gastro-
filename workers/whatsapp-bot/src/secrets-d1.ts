@@ -38,7 +38,7 @@ function envValue(x: string | undefined): string | null {
 }
 
 /**
- * Credenciales del bot con DATA_BACKEND=d1: lo guardado desde el panel (D1 cifrado) gana; cada campo
+ * Credenciales del bot: lo guardado desde el panel (D1 cifrado) gana; cada campo
  * vacío cae al Worker secret. Caché por instancia de 60 s: un cambio en el panel llega en ≤ 1 minuto.
  * Si D1 o la clave fallan, se usa el entorno (se avisa sin datos sensibles).
  */

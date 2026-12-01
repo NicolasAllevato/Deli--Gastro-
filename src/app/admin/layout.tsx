@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import { createClient } from "@/utils/supabase/server";
+import { createClient } from "@/utils/db/server";
 import { NO_ACCESS, staffAccessOf } from "@/lib/auth/permissions";
 import { isSuperOwnerEmail, superOwnerEmailFrom } from "@/lib/auth/owner-rules";
 import { AdminShell } from "./_components/AdminShell";
 
 /**
  * Layout del panel (servidor): resuelve quién es el usuario y qué secciones puede abrir, y se lo pasa
- * al marco del panel para armar el menú. Funciona con las tres sesiones (D1, Supabase y demo): donde no
+ * al marco del panel para armar el menú. Funciona con las tres sesiones (D1 y demo): donde no
  * hay `staff_role` el usuario es dueño. El proxy ya redirigió a quien no tiene acceso a la página; esto
  * solo evita mostrar enlaces que no puede usar. `superOwner` (el email de SUPER_OWNER_EMAIL, siendo dueño) habilita la
  * pestaña de eliminación de datos; la ruta y la capa de datos lo exigen igual.

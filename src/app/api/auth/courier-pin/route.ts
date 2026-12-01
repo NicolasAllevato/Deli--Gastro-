@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rejectCrossOrigin } from "@/lib/auth/requireRole";
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { startCourierSession } from "@/lib/courier-auth";
 import { findCourierByPin, loginPinSchema } from "@/lib/courier-pins";

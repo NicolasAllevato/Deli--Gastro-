@@ -1,4 +1,5 @@
-import { afterEach, describe, it } from "node:test";
+import { beforeEach, describe, it } from "node:test";
+import { createTestDb } from "./helpers/sqlite-d1.ts";
 import assert from "node:assert/strict";
 
 const { chooseGeocodeMatch, geocodeOutcome, prepareGeocodeQuery, GEOCODE_MAX_ATTEMPTS } = await import("../src/lib/geocode-match.ts");
@@ -55,53 +56,54 @@ describe("geocodeOutcome", () => {
 });
 
 describe("Worker: geocodeNewOrders", () => {
-  const env = { SUPABASE_URL: "https://x.test", SUPABASE_SERVICE_ROLE_KEY: "k" };
-  const realFetch = globalThis.fetch;
-  afterEach(() => { globalThis.fetch = realFetch; });
-
-  function mockDb(pending: number) {
-    const calls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      calls.push(`${init?.method ?? "GET"} ${url}`);
-      if (url.includes("/orders?channel")) return new Response(JSON.stringify(Array.from({ length: pending }, (_, i) => ({ id: `o${i}`, delivery_address: "Thames 856", geocode_attempts: 0 }))));
-      if (url.includes("global_config")) return new Response("[]");
-      return new Response(null, { status: 204 });
-    }) as typeof fetch;
-    return calls;
-  }
+  let db: ReturnType<typeof createTestDb>;
+  const env = () => ({ DB: db });
   const noSleep = async () => {};
 
+  /** Pedidos de delivery de Fudo con dirección y sin ubicar, en D1. */
+  function seedPending(n: number) {
+    const ins = db.raw.prepare(
+      "INSERT INTO orders (id, items_desc, total_cents, channel, fudo_sale_type, delivery_address, geocode_attempts, created_at) VALUES (?, 'x', 100, 'fudo', 'DELIVERY', 'Thames 856', 0, ?)",
+    );
+    for (let i = 0; i < n; i++) ins.run(`o${i}`, new Date().toISOString());
+  }
+  const located = () => (db.raw.prepare("SELECT count(*) AS n FROM orders WHERE delivery_lat IS NOT NULL").get() as { n: number }).n;
+
+  beforeEach(() => {
+    db = createTestDb();
+  });
+
   it("consulta con tope, marca lo resuelto y respeta el segundo entre llamadas", async () => {
-    const calls = mockDb(MAX_GEOCODES_PER_RUN);
+    seedPending(MAX_GEOCODES_PER_RUN + 3);
     let searches = 0;
     let sleeps = 0;
-    const out = await geocodeNewOrders(env, 0, { search: async () => { searches += 1; return [hit("856, Thames")]; }, sleep: async () => { sleeps += 1; } });
+    const out = await geocodeNewOrders(env(), 0, { search: async () => { searches += 1; return [hit("856, Thames")]; }, sleep: async () => { sleeps += 1; } });
     assert.equal(out.located, MAX_GEOCODES_PER_RUN);
     assert.equal(searches, MAX_GEOCODES_PER_RUN);
     assert.equal(sleeps, MAX_GEOCODES_PER_RUN - 1);
-    assert.ok(calls[0]!.includes(`limit=${MAX_GEOCODES_PER_RUN}`));
-    assert.ok(calls.length <= 2 + MAX_GEOCODES_PER_RUN);
+    assert.equal(located(), MAX_GEOCODES_PER_RUN);
   });
 
   it("corta la tanda al primer error de Nominatim", async () => {
-    mockDb(5);
+    seedPending(5);
     let searches = 0;
-    const out = await geocodeNewOrders(env, 0, { search: async () => { searches += 1; throw new Error("429"); }, sleep: noSleep });
+    const out = await geocodeNewOrders(env(), 0, { search: async () => { searches += 1; throw new Error("429"); }, sleep: noSleep });
     assert.equal(searches, 1);
     assert.equal(out.errors, 1);
   });
 
   it("no lanza si la base falla (por ejemplo, sin la migración 027)", async () => {
-    globalThis.fetch = (async () => new Response("column does not exist", { status: 400 })) as typeof fetch;
-    const out = await geocodeNewOrders(env, 0, { search: async () => [], sleep: noSleep });
+    db.raw.exec("DROP INDEX IF EXISTS orders_geocode_pendiente_idx; ALTER TABLE orders DROP COLUMN geocode_attempts;");
+    const out = await geocodeNewOrders(env(), 0, { search: async () => [], sleep: noSleep });
     assert.equal(out.errors, 1);
   });
 
   it("no hace nada si la corrida ya gastó sus subrequests", async () => {
-    const calls = mockDb(5);
-    await geocodeNewOrders(env, 21, { search: async () => [], sleep: noSleep });
-    assert.equal(calls.length, 0);
+    seedPending(5);
+    let searches = 0;
+    await geocodeNewOrders(env(), 21, { search: async () => { searches += 1; return []; }, sleep: noSleep });
+    assert.equal(searches, 0);
+    assert.equal(located(), 0);
     assert.equal(geocodeQuota(10), MAX_GEOCODES_PER_RUN);
   });
 });

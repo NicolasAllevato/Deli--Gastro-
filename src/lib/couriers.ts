@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { isDemoMode } from "@/lib/demo/mode";
 import { DEMO_ACCOUNTS } from "@/lib/demo/users";
 import { approvedCourierNames } from "@/lib/courier-shifts";

@@ -1,9 +1,6 @@
 import { NextResponse } from "next/server";
 
-/**
- * Resultado de una escritura del catálogo, igual para Supabase y D1, para que
- * `dualWrite` pueda devolver cualquiera de los dos según DATA_BACKEND.
- */
+/** Resultado de una escritura del catálogo, igual para D1 y para el modo demo. */
 export interface Outcome {
   status: number;
   body: unknown;

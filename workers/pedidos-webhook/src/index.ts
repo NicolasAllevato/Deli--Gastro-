@@ -4,7 +4,7 @@ export type { Env };
 
 /**
  * Worker de baja latencia: recibe eventos de pedidos firmados (HMAC) y los guarda.
- * DATA_BACKEND="d1" → binding D1 `DB` únicamente. Otro valor → Supabase vía PostgREST (legado).
+ * Escribe solo en el binding D1 `DB`.
  */
 export default {
   fetch: (request: Request, env: Env): Promise<Response> => handleOrderWebhook(request, env),

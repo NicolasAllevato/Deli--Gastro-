@@ -2,7 +2,7 @@ import { z } from "zod";
 import { PAYMENT_METHODS } from "@/lib/orders";
 import { paymentShares } from "@/lib/reports/analytics";
 import { fetchAllExact, type Page } from "@/lib/reports/paginate";
-import type { createAdminClient } from "@/utils/supabase/admin";
+import type { createAdminClient } from "@/utils/db/admin";
 
 type Db = ReturnType<typeof createAdminClient>;
 

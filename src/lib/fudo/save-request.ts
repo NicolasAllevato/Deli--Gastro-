@@ -1,4 +1,4 @@
-import type { createAdminClient } from "@/utils/supabase/admin";
+import type { createAdminClient } from "@/utils/db/admin";
 import { decideSave, loadMapping, saveMapping, saveSchema, type FudoCatalogItem, type MappingState } from "@/lib/fudo/mapping";
 
 type Db = ReturnType<typeof createAdminClient>;

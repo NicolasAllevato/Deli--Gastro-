@@ -11,8 +11,5 @@
     "@types/node": "20.19.39",
     "typescript": "^5.7.0",
     "wrangler": "4.136.0"
-  },
-  "dependencies": {
-    "postgres": "3.4.7"
   }
 }

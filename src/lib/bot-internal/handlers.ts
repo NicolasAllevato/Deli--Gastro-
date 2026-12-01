@@ -1,5 +1,5 @@
 import { isBotSilenced } from "@/lib/whatsapp/pause";
-import type { createAdminClient } from "@/utils/supabase/admin";
+import type { createAdminClient } from "@/utils/db/admin";
 import type { Database } from "@/types/database";
 import { ACTIVE_STATUSES } from "@/lib/orders";
 import { numberConfig } from "@/lib/orders-server";

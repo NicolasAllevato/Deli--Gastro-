@@ -7,7 +7,7 @@ import { sessionUser } from "@/lib/data";
 import { rejectTableAccess } from "@/lib/session-no-tables";
 
 /**
- * Cliente "de sesión" del servidor con DATA_BACKEND=d1 (etapa 3). `auth.getUser()` lee la
+ * Cliente "de sesión" del servidor (etapa 3). `auth.getUser()` lee la
  * cookie de Better Auth y devuelve el usuario con forma de Supabase (rol en app_metadata),
  * así requireAuth, el proxy y las páginas no cambian. El ingreso y la salida van por
  * /api/auth (Better Auth); acá no se abren sesiones.

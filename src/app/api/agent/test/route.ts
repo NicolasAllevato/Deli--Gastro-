@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import { guardAdmin } from "@/lib/auth/adminGuard";
 import { generateReply, loadAgentSettings, resolveLlm } from "@/lib/agent/reply";
 import { TEST_PHONE } from "@/lib/agent/settings";

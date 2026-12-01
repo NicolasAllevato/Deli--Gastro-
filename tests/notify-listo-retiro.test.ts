@@ -19,10 +19,10 @@ let sqlite: ReturnType<typeof createTestDb>;
 let db: ReturnType<typeof createFakeClient>;
 let sent: Sent[];
 let metaStatus = 200;
-const saved = { fetch: globalThis.fetch, token: process.env.WHATSAPP_ACCESS_TOKEN, phone: process.env.WHATSAPP_PHONE_NUMBER_ID, backend: process.env.DATA_BACKEND };
+const CF_CONTEXT = Symbol.for("__cloudflare-context__");
+const saved = { fetch: globalThis.fetch, token: process.env.WHATSAPP_ACCESS_TOKEN, phone: process.env.WHATSAPP_PHONE_NUMBER_ID };
 
 beforeEach(() => {
-  delete process.env.DATA_BACKEND;
   process.env.WHATSAPP_ACCESS_TOKEN = "token-de-prueba";
   process.env.WHATSAPP_PHONE_NUMBER_ID = "111222333";
   sent = [];
@@ -35,6 +35,8 @@ beforeEach(() => {
     return new Response(JSON.stringify({ messages: [{ id: `wamid.${sent.length}` }] }), { status: metaStatus, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   sqlite = createTestDb();
+  // La config de WhatsApp se lee de D1 (binding de Cloudflare simulado); sin filas guardadas gana el entorno.
+  (globalThis as Record<symbol, unknown>)[CF_CONTEXT] = { env: { DB: sqlite }, ctx: {}, cf: {} };
   db = createFakeClient({
     execute: async (plan) => executeD1Plan(sqlite, actors.system, plan as unknown as Plan),
     getUser: async () => null,
@@ -44,8 +46,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete (globalThis as Record<symbol, unknown>)[CF_CONTEXT];
   globalThis.fetch = saved.fetch;
-  for (const [key, value] of [["WHATSAPP_ACCESS_TOKEN", saved.token], ["WHATSAPP_PHONE_NUMBER_ID", saved.phone], ["DATA_BACKEND", saved.backend]] as const) {
+  for (const [key, value] of [["WHATSAPP_ACCESS_TOKEN", saved.token], ["WHATSAPP_PHONE_NUMBER_ID", saved.phone]] as const) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }

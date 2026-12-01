@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 import type { Database } from "@/types/database";
 import { samePhone } from "./phone.ts";
 

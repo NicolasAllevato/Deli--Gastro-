@@ -638,7 +638,7 @@ describe("fase 5: aviso al cliente tras pagar con Mercado Pago (app)", () => {
 // ---------- dependencias ----------
 
 describe("el Worker no depende de Next ni de Supabase", () => {
-  it("ningún import de next/* ni @/utils/supabase/* en workers/whatsapp-bot/src", () => {
+  it("ningún import de next/* ni @/utils/db/* en workers/whatsapp-bot/src", () => {
     const files: string[] = [];
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {

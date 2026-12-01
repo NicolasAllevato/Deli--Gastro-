@@ -7,7 +7,7 @@ import type { QueryPlan } from "@/lib/demo/query";
 import { executePlanInD1, type D1Plan } from "@/lib/data";
 
 /**
- * Cliente "admin" con la forma de supabase-js que ejecuta en D1 (etapa 1 del corte, DATA_BACKEND=d1).
+ * Cliente "admin" con la forma de supabase-js que ejecuta en D1.
  * Reusa el constructor de consultas del modo demo; el motor (src/lib/data/plan-sql.ts) traduce cada
  * plan a SQL parametrizado sobre las tablas de la app. Equivale al service-role de hoy: la
  * autorización sigue en cada ruta. La parte de Auth (usuarios, sesiones) pasa a Better Auth en la etapa 3.

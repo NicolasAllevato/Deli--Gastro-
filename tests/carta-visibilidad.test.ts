@@ -18,7 +18,7 @@ const UUID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0
 const PHOTO = "https://pub-test.r2.dev/productos/a.webp";
 
 let db: ReturnType<typeof createTestDb>;
-const env = () => ({ SUPABASE_URL: "https://x", SUPABASE_SERVICE_ROLE_KEY: "k", DATA_BACKEND: "d1", DB: db });
+const env = () => ({ DB: db });
 
 type Row = { id: string; name: string; price_cents: number; is_active: number; show_in_portal: number; image_url: string; description: string; fudo_id: number | null };
 const product = (where: string, ...args: (string | number)[]) =>

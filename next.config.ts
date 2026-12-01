@@ -38,7 +38,7 @@ const buildSecurityHeaders = (embebible: boolean) => [
       "style-src 'self' 'unsafe-inline'",
       `img-src 'self' data: blob: https://picsum.photos https://lh3.googleusercontent.com https://*.tile.openstreetmap.org${r2Host ? ` https://${r2Host}` : ""}`,
       "font-src 'self'",
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://va.vercel-scripts.com https://vitals.vercel-insights.com https://*.facebook.com https://graph.facebook.com",
+      "connect-src 'self' https://va.vercel-scripts.com https://vitals.vercel-insights.com https://*.facebook.com https://graph.facebook.com",
       embebible ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
       "form-action 'self'",
       "base-uri 'self'",

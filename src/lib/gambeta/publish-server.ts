@@ -1,6 +1,6 @@
 /** Armado de dependencias reales del ejecutor (D1, clave del sitio, bucket público) y disparo en segundo plano. */
-import { dataFor, dualWrite, siteCategoriesApp, siteProductsApp, sitePublishApp, systemActor, type Actor } from "@/lib/data";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { dataFor, demoOrD1, siteCategoriesApp, siteProductsApp, sitePublishApp, systemActor, type Actor } from "@/lib/data";
+import { createAdminClient } from "@/utils/db/admin";
 import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
 import type { Json } from "@/types/database";
 import type { BusinessSource } from "./business";
@@ -41,8 +41,7 @@ export async function categoriesSource(actor: Actor): Promise<CategoriesSource> 
 
 export async function writeConfigRows(actor: Actor, rows: Array<{ key: string; value: unknown }>): Promise<void> {
   const typed = rows.map((r) => ({ key: r.key, value: r.value as Json }));
-  await dualWrite(
-    "config.upsert",
+  await demoOrD1(
     async () => {
       const { error } = await createAdminClient().from("global_config").upsert(typed, { onConflict: "key" });
       if (error) throw new Error(error.message);

@@ -1,4 +1,4 @@
-import type { createAdminClient } from "@/utils/supabase/admin";
+import type { createAdminClient } from "@/utils/db/admin";
 
 /**
  * Saldo a favor (migración 0024) sobre el cliente compatible con supabase-js: lo usan el cobro, la cancelación,
@@ -8,7 +8,7 @@ import type { createAdminClient } from "@/utils/supabase/admin";
  * Atomicidad: el asiento en `credit_ledger` es una sola sentencia; el trigger de D1 suma el delta al saldo y el
  * CHECK `credit_cents >= 0` hace fallar el INSERT si no alcanza, así que dos compras concurrentes no pueden gastar
  * el mismo saldo. Cada asiento lleva `idempotency_key` única (ON CONFLICT DO NOTHING): repetirlo no mueve el saldo.
- * Con DATA_BACKEND=supabase (sin la migración) no existe la columna ni la tabla: el saldo se lee como 0.
+ * En el modo demo (sin la migración) no existe la columna ni la tabla: el saldo se lee como 0.
  */
 type Db = ReturnType<typeof createAdminClient>;
 

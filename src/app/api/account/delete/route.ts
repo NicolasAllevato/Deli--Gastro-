@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireAuth, isAuthorizationError } from "@/lib/auth/requireRole";
 import { isDemoMode } from "@/lib/demo/mode";
-import { dataBackend, dataDeletionApp, type Actor } from "@/lib/data";
+import { usesD1, dataDeletionApp, type Actor } from "@/lib/data";
 import { authCookiesToExpire, deleteOwnApi, eligibilityApi, type DeletionPort } from "@/lib/deletion/api";
 import { accountDeletedNotifier } from "@/lib/deletion/notify";
 
@@ -15,7 +15,7 @@ import { accountDeletedNotifier } from "@/lib/deletion/notify";
 //   POST → { password | confirmEmail, confirm: "ELIMINAR" }
 
 const UNAVAILABLE = "La eliminación de la cuenta solo está disponible con la base D1.";
-const available = () => dataBackend() === "d1" && !isDemoMode();
+const available = () => usesD1() && !isDemoMode();
 const port: DeletionPort<Actor> = dataDeletionApp;
 const NO_STORE = { "cache-control": "no-store" };
 

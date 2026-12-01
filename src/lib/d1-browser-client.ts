@@ -4,7 +4,7 @@ import { createFakeClient, type DemoTransport } from "@/lib/demo/fake-client";
 import { rejectTableAccess } from "@/lib/session-no-tables";
 
 /**
- * Cliente del navegador con DATA_BACKEND=d1 (etapa 3): solo sesión, contra Better Auth en
+ * Cliente del navegador (etapa 3): solo sesión, contra Better Auth en
  * /api/auth. Los datos se piden a las rutas /api de la app: no accede a tablas (sin RLS en D1). Lo que devuelve getUser es para mostrar: la autorización la
  * decide siempre el servidor.
  */

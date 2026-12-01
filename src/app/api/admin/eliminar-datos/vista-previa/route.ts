@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guardSuperOwner } from "@/lib/auth/adminGuard";
 import { isDemoMode } from "@/lib/demo/mode";
-import { actorFromSession, dataBackend, dataDeletionApp, type Actor } from "@/lib/data";
+import { actorFromSession, usesD1, dataDeletionApp, type Actor } from "@/lib/data";
 import { previewApi, type DeletionPort } from "@/lib/deletion/api";
 
 // Vista previa de la eliminación de un usuario del personal: nombre, email, rol, qué se borra (con conteos) y qué se conserva, más el
 // código de un solo uso (HMAC, 5 minutos, atado al dueño y a ese usuario) que exige la ejecución. SOLO el dueño principal. No cambia nada.
 //   POST { userId }
 
-const available = () => dataBackend() === "d1" && !isDemoMode();
+const available = () => usesD1() && !isDemoMode();
 const port: DeletionPort<Actor> = dataDeletionApp;
 
 export async function POST(req: NextRequest) {

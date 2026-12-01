@@ -3,7 +3,7 @@ import { demoFudoPaymentMethodsPayload, demoFudoProductsPayload } from "@/lib/de
 import { isDemoMode } from "@/lib/demo/mode";
 import { runDemoCatalogSync } from "@/lib/fudo/demo-sync";
 import { parseFudoCatalog, type FudoCatalogItem } from "@/lib/fudo/mapping";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/utils/db/admin";
 
 /**
  * Enlace con el Worker `fudo-gateway` (workers/fudo-gateway), que es quien habla con la API de Fudo.

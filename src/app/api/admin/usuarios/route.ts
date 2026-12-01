@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guardOwner } from "@/lib/auth/adminGuard";
 import { isDemoMode } from "@/lib/demo/mode";
-import { actorFromSession, dataBackend, staffUsersApp } from "@/lib/data";
+import { actorFromSession, usesD1, staffUsersApp } from "@/lib/data";
 import { createStaffUserApi, listStaffUsersApi } from "@/lib/staff-users/api";
 
 // Usuarios del personal (admin, gerente, cajero) y lista de repartidores en solo lectura.
@@ -9,7 +9,7 @@ import { createStaffUserApi, listStaffUsersApi } from "@/lib/staff-users/api";
 
 const UNAVAILABLE = "La gestión de usuarios solo está disponible con la base D1.";
 
-const available = () => dataBackend() === "d1" && !isDemoMode();
+const available = () => usesD1() && !isDemoMode();
 
 export async function GET(req: NextRequest) {
   const guard = await guardOwner(req, 60);
