@@ -26,12 +26,10 @@ const siteOf = (n: number, active = true) =>
     },
   ]);
 const noPromos = promotionsSchema.parse([]);
-// Con foto: sin foto el sitio oculta el producto (regla de fotos obligatorias).
-const PHOTO = "https://pub-app.r2.dev/products/a.jpg";
 const app = (i: number, extra: Partial<{ isActive: boolean; showInSite: boolean }> = {}) => ({
-  id: `a${i}`, name: `Prod ${i}`, priceCents: 0, imageUrl: PHOTO, isActive: extra.isActive ?? true, showInSite: extra.showInSite,
+  id: `a${i}`, name: `Prod ${i}`, priceCents: 0, imageUrl: "", isActive: extra.isActive ?? true, showInSite: extra.showInSite,
 });
-const link = (i: number) => ({ appProductId: `a${i}`, siteId: `s${i}`, siteVariantId: null, kind: "product" as const, pushedImageUrl: PHOTO });
+const link = (i: number) => ({ appProductId: `a${i}`, siteId: `s${i}`, siteVariantId: null, kind: "product" as const, pushedImageUrl: null });
 
 describe("límite compartido", () => {
   it("el sitio usa la misma constante que el sync de Fudo (50 %)", () => {

@@ -92,7 +92,7 @@ describe("planPublish: precios", () => {
   });
 
   it("precio 0 en la app no se toca", () => {
-    const { ops } = planPublish({ appProducts: [app("a", 0, { imageUrl: `${BASE}/a.png` })], links: [link("a", "muzza", "muzza-e", { pushed: `${BASE}/a.png` })], catalog: site, promotions: promos });
+    const { ops } = planPublish({ appProducts: [app("a", 0)], links: [link("a", "muzza", "muzza-e")], catalog: site, promotions: promos });
     assert.deepEqual(ops, []);
   });
 
@@ -106,13 +106,13 @@ describe("planPublish: precios", () => {
 describe("planPublish: activo, fotos, promos y guardarraíl", () => {
   it("oculta si todos los vinculados están inactivos y muestra si alguno está activo", () => {
     const off = planPublish({
-      appProducts: [app("a", 2_500_000, { isActive: false, imageUrl: `${BASE}/a.png` }), app("b", 400_000, { isActive: false })],
+      appProducts: [app("a", 2_500_000, { isActive: false }), app("b", 400_000, { isActive: false })],
       links: [link("a", "muzza", "muzza-e"), link("b", "muzza", "muzza-p")], catalog: site, promotions: promos,
     });
     assert.equal(off.ops[0].body.active, false);
     assert.ok(off.ops[0].changes.includes("Ocultar: Muzzarella"));
     const mixed = planPublish({
-      appProducts: [app("a", 2_500_000, { isActive: false }), app("b", 400_000, { imageUrl: `${BASE}/b.png` })],
+      appProducts: [app("a", 2_500_000, { isActive: false }), app("b", 400_000)],
       links: [link("a", "muzza", "muzza-e"), link("b", "muzza", "muzza-p")], catalog: siteCatalog({ muzzaActive: false }), promotions: promos,
     });
     assert.equal(mixed.ops[0].body.active, true);
@@ -396,6 +396,18 @@ describe("crear producto en el sitio", () => {
     const row = t.db.raw.prepare("SELECT site_id, pushed_image_url, linked_by FROM site_links WHERE app_product_id = 'a'").get() as Record<string, string>;
     assert.deepEqual([row.site_id, row.pushed_image_url, row.linked_by], ["nuevo", `${BASE}/a.jpg`, "u1"]);
     await assert.rejects(createProductOnSite(deps, { appProductId: "a", siteCategoryId: "c-pizzas" }), (e: unknown) => e instanceof CreateProductError && e.status === 409);
+  });
+
+  it("un producto sin foto se crea igual (activo); con show_in_site apagado no se crea", async () => {
+    const t = setup();
+    t.addProduct("sf", 1_500_000, "");
+    t.addProduct("off", 1_500_000, "");
+    t.db.raw.prepare("UPDATE products SET show_in_site = 0 WHERE id = 'off'").run();
+    const deps = { store: t.store, client: t.site.client, fetchImpl: photoFetch, publicBaseUrl: BASE, linkedBy: "u1" };
+    const r = await createProductOnSite(deps, { appProductId: "sf", siteCategoryId: "c-pizzas" });
+    assert.equal(r.photo, "sin_foto");
+    assert.equal(buildCreateBody({ name: "X", priceCents: 100000 }, { id: "c", channel_visibility: "ambos" }).active, true);
+    await assert.rejects(createProductOnSite(deps, { appProductId: "off", siteCategoryId: "c-pizzas" }), (e: unknown) => e instanceof CreateProductError && /no mostrar/.test(e.message));
   });
 });
 

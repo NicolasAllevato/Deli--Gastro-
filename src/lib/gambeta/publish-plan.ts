@@ -4,7 +4,6 @@
  */
 import { MAX_DEACTIVATION_RATIO } from "../shared/deactivation-guard.ts";
 import { formatPesos, identityOutcome, isNewId, resolveEdit, type EditPrice, type EditProduct, type EditVariant } from "./products-model.ts";
-import { photoAllowsShowing } from "./photo-rule.ts";
 import type { SiteCategory, SiteProduct, SitePromotion } from "./schemas.ts";
 
 export { formatPesos, MAX_DEACTIVATION_RATIO };
@@ -17,8 +16,6 @@ export interface PlanAppProduct {
   isActive: boolean;
   /** Interruptor «Mostrar en el sitio web» (products.show_in_site). Ausente = se muestra. */
   showInSite?: boolean;
-  /** Categoría de la app: las bebidas se muestran aunque no tengan foto. */
-  categoryName?: string | null;
 }
 
 /** Lo que el sitio debe mostrar: activo en la app (Fudo) Y con el interruptor del sitio prendido. */
@@ -264,8 +261,8 @@ function planProducts(input: PlanInput, apps: ReadonlyMap<string, PlanAppProduct
   const ops: PublishOp[] = [];
   const pending: PendingRemoval[] = [];
   const warnings: string[] = [];
-  const bySite = new Map<string, { product: SiteProduct; visibility: string; categoryId: string; categoryName: string }>();
-  for (const c of input.catalog) for (const p of c.products) bySite.set(p.id, { product: p, visibility: c.channel_visibility, categoryId: c.id, categoryName: c.name });
+  const bySite = new Map<string, { product: SiteProduct; visibility: string; categoryId: string }>();
+  for (const c of input.catalog) for (const p of c.products) bySite.set(p.id, { product: p, visibility: c.channel_visibility, categoryId: c.id });
   const linksBySite = groupBySite(input.links, "product");
   const edits = new Map((input.edits ?? []).map((e) => [e.siteId, e]));
   const confirm = new Set(input.confirmDeletes ?? []);
@@ -273,7 +270,7 @@ function planProducts(input: PlanInput, apps: ReadonlyMap<string, PlanAppProduct
   for (const siteId of new Set([...linksBySite.keys(), ...edits.keys()])) {
     const found = bySite.get(siteId);
     if (!found) continue; // el producto ya no existe en el sitio
-    const { product, visibility, categoryName } = found;
+    const { product, visibility } = found;
     const linked = (linksBySite.get(siteId) ?? []).filter((l) => apps.has(l.appProductId));
     const local = edits.get(siteId);
     if (linked.length === 0 && !local) continue;
@@ -318,18 +315,11 @@ function planProducts(input: PlanInput, apps: ReadonlyMap<string, PlanAppProduct
 
     let deactivates = false;
     if (linked.length > 0) {
-      const sells = linked.some((l) => sellsOnSite(apps.get(l.appProductId)!));
-      // Sin foto en la app no se muestra (salvo bebidas). Un inactivo en Fudo sigue oculto por su propia regla.
-      const linkedApps = linked.map((l) => apps.get(l.appProductId)!);
-      const hasPhoto = linkedApps.some((a) => a.imageUrl !== "");
-      const photoOk = photoAllowsShowing(hasPhoto, categoryName, ...linkedApps.map((a) => a.categoryName));
-      const shouldBeActive = sells && photoOk;
-      const hiddenForPhoto = sells && !photoOk;
+      const shouldBeActive = linked.some((l) => sellsOnSite(apps.get(l.appProductId)!));
       deactivates = !shouldBeActive && isOn(product.active);
-      if (hiddenForPhoto) warnings.push(`${product.name}: no se muestra en el sitio porque no tiene foto en la app.`);
       if (shouldBeActive !== isOn(product.active)) {
         body.active = shouldBeActive;
-        changes.push(shouldBeActive ? `Mostrar: ${product.name}` : `Ocultar: ${product.name}${hiddenForPhoto ? " (sin foto)" : ""}`);
+        changes.push(shouldBeActive ? `Mostrar: ${product.name}` : `Ocultar: ${product.name}`);
       }
     }
     if (outcome.removalsApplied) changes.push(...outcome.removals.map((r) => `Eliminar: ${r}`));
