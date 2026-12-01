@@ -168,3 +168,38 @@ describe("Georef", async () => {
     assert.deepEqual(parseGeoref(null), []);
   });
 });
+
+describe("searchWithFallback", async () => {
+  const { searchWithFallback } = await import("../src/lib/geocode-match.ts");
+  const near = { lat: -34.6, lng: -58.39 };
+  const good = [{ label: "856, Thames, Palermo", lat: -34.61, lng: -58.4 }];
+  const far = [{ label: "856, Thames, Córdoba", lat: -31.4, lng: -64.2 }];
+
+  it("pasa al siguiente proveedor cuando el primero no da un resultado válido", async () => {
+    const order: string[] = [];
+    const search = searchWithFallback([async () => { order.push("a"); return far; }, async () => { order.push("b"); return good; }], near);
+    assert.deepEqual(await search("Thames 856", near), good);
+    assert.deepEqual(order, ["a", "b"]);
+  });
+  it("no consulta al siguiente si el primero ya sirve", async () => {
+    let second = 0;
+    const search = searchWithFallback([async () => good, async () => { second += 1; return good; }], near);
+    await search("Thames 856", near);
+    assert.equal(second, 0);
+  });
+  it("sigue con el segundo si el primero falla", async () => {
+    const search = searchWithFallback([async () => { throw new Error("429"); }, async () => good], near);
+    assert.deepEqual(await search("Thames 856", near), good);
+  });
+  it("lanza solo si todos fallan; si responden sin servir, devuelve lo último", async () => {
+    await assert.rejects(searchWithFallback([async () => { throw new Error("x"); }], near)("Thames 856", near));
+    assert.deepEqual(await searchWithFallback([async () => [], async () => far], near)("Thames 856", near), far);
+  });
+});
+
+describe("bot: quoteOrder rechaza ubicaciones dudosas", () => {
+  it("la regla que usa el bot descarta lejanía y calle sin altura", () => {
+    assert.equal(chooseGeocodeMatch("Thames 856", [{ label: "Thames, Palermo", lat: -34.61, lng: -58.4 }], near), null);
+    assert.equal(chooseGeocodeMatch("Thames 856", [{ label: "856, Thames, Córdoba", lat: -31.4, lng: -64.2 }], near), null);
+  });
+});

@@ -14,7 +14,7 @@ const T0 = new Date("2026-10-20T15:00:00.000Z");
 const SECRET = "secreto-de-prueba-de-al-menos-32-caracteres";
 const CONV = "11111111-1111-4111-8111-111111111111";
 const PHONE = "5491155550101";
-const NEAR = { label: "Av. Corrientes 1234, CABA", lat: -34.6037, lng: -58.3816 };
+const NEAR = { label: "1234, Avenida Corrientes, San Nicolás, CABA", lat: -34.6037, lng: -58.3816 };
 const fakeGateway = { createCheckout: async () => ({ id: "pref-1", url: "https://pago.test/abc" }) } as never;
 const iso = (offsetSeconds: number) => new Date(T0.getTime() + offsetSeconds * 1000).toISOString();
 

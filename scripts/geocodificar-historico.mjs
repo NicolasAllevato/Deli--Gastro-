@@ -1,5 +1,5 @@
 // Completa la ubicación de los pedidos de delivery viejos de Fudo: copia la dirección de `clients.address`
-// y geocodifica con Nominatim a 1 pedido por segundo. Requiere la migración 027.
+// y geocodifica (Georef CABA y provincia, luego Nominatim) a 1 pedido por segundo. Requiere la migración 027.
 //
 //   node --env-file=.env.local scripts/geocodificar-historico.mjs                 -> dry-run: solo cuenta, no escribe ni llama a Nominatim
 //   node --env-file=.env.local scripts/geocodificar-historico.mjs --aplicar       -> escribe en la base que indique el entorno
@@ -9,7 +9,7 @@
 
 import { runGeocodeBackfill } from "../src/lib/geocode-backfill.ts";
 import { GEOCODE_MAX_ATTEMPTS } from "../src/lib/geocode-match.ts";
-import { geocodeAddress } from "../src/lib/geocode.ts";
+import { defaultSearch } from "../workers/fudo-gateway/src/geocode.ts";
 import { RESTAURANT_LOCATION } from "../src/lib/restaurant.ts";
 
 const PAGE = 1000;
@@ -77,7 +77,7 @@ async function main() {
       loadClientAddresses: (ids) => loadClientAddresses(rest, ids),
       patchOrder: (id, patch, onlyIfNoAddress) =>
         rest(`orders?id=eq.${id}${onlyIfNoAddress ? "&delivery_address=is.null" : "&delivery_lat=is.null"}`, { method: "PATCH", body: JSON.stringify(patch) }),
-      search: (query, point) => geocodeAddress(query, point),
+      search: defaultSearch(near),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     },
     { apply, limit, near },

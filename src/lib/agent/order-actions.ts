@@ -2,6 +2,7 @@ import type { createAdminClient } from "@/utils/supabase/admin";
 import type { Database, Json } from "@/types/database";
 import { isDemoMode } from "@/lib/demo/mode";
 import { geocodeAddress, type GeocodeResult } from "@/lib/geocode";
+import { chooseGeocodeMatch } from "@/lib/geocode-match";
 import { minutesSince, pointsForLines, type PAYMENT_METHODS } from "@/lib/orders";
 import { availableCredit } from "@/lib/credit-server";
 import { cancelOrderForClient, createDeliveryOrder, priceOrder } from "@/lib/orders-create";
@@ -144,13 +145,20 @@ export type CustomerResult =
   | { known: false; name: string | null }
   | { known: true; name: string | null; saved_address: string | null; recent_orders: unknown[] };
 
+/** Pone la altura primero («1234, Av. Corrientes, CABA»), como la devuelve Nominatim y exige `chooseGeocodeMatch`. */
+function numberFirst(address: string): string {
+  const [head = "", ...rest] = address.split(",");
+  const m = head.trim().match(/^(.*?)\s+(\d{1,5})$/);
+  return m ? [m[2], m[1], ...rest.map((r) => r.trim())].join(", ") : address;
+}
+
 /** En el demo no hay internet: se busca entre las direcciones de ejemplo. */
 function demoGeocode(query: string): GeocodeResult[] {
   const words = query.toLowerCase().split(/[\s,]+/).filter((w) => w.length >= 4);
   return SAMPLE_ADDRESSES.filter((a) => {
     const haystack = `${a.label} ${a.address}`.toLowerCase();
     return haystack.includes(query.toLowerCase()) || words.some((w) => haystack.includes(w));
-  }).map((a) => ({ label: a.address, lat: a.lat, lng: a.lng }));
+  }).map((a) => ({ label: numberFirst(a.address), lat: a.lat, lng: a.lng }));
 }
 
 const clock = (deps: OrderActionDeps): Date => (deps.now ?? (() => new Date()))();
@@ -241,7 +249,9 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
       : isDemoMode()
         ? demoGeocode(street)
         : await geocodeAddress(street, local).catch(() => []);
-    place = found[0] ?? null;
+    // Mismas reglas que el portal: cerca del local, inequívoco y con la altura pedida. Un punto dudoso
+    // cobraría una zona y un envío equivocados, así que ante la duda se pide una dirección más precisa.
+    place = chooseGeocodeMatch(street, found, local);
     if (!place) return { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?" };
     // La dirección del pedido lleva el piso/depto para el repartidor.
     deliveryAddress = (extra ? `${place.label} — ${extra}` : place.label).slice(0, 200);

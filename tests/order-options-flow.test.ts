@@ -7,7 +7,7 @@ const { parseDraft } = await import("../src/lib/agent/draft.ts");
 
 const T0 = new Date("2026-10-20T15:00:00.000Z");
 const CONV = "11111111-1111-4111-8111-111111111111";
-const NEAR = { label: "Av. Corrientes 1234, CABA", lat: -34.6037, lng: -58.3816 };
+const NEAR = { label: "1234, Avenida Corrientes, San Nicolás, CABA", lat: -34.6037, lng: -58.3816 };
 const CARNE = "c0000000-0000-4000-8000-000000000001";
 const JAMON = "c0000000-0000-4000-8000-000000000002";
 const DOCENA = "d0000000-0000-4000-8000-000000000000";
