@@ -48,7 +48,7 @@ export function PinReveal({ courier, revision }: { courier: Courier; revision: s
         disabled={busy}
         aria-label={visible ? `Ocultar clave de ${courier.name}` : `Mostrar clave de ${courier.name}`}
         aria-pressed={visible}
-        className="w-7 h-7 rounded-lg neumorphic-inset flex items-center justify-center text-gray-600 disabled:opacity-50"
+        className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 sm:w-7 sm:h-7 rounded-lg neumorphic-inset flex items-center justify-center text-gray-600 disabled:opacity-50"
       >
         {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : visible ? <EyeOff size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
       </button>
