@@ -137,7 +137,7 @@ async function runSpecialist(task: PlannedTask, run: TeamRun, pool: Budget, cap:
   try {
     const result = await withTimeout(
       runAgent({
-        llm: withBudget(run.specialistLlm, budget),
+        llm: withBudget(run.specialistLlm, budget, { at: started + timeoutMs, clock }),
         system: specialistPrompt(spec, run.todayLabel),
         history: [{ role: "user", content: task.task }],
         tools: spec.tools(run.env),
@@ -205,7 +205,7 @@ export async function runAnalystTeam(run: TeamRun): Promise<TeamResult> {
   const material = reports.map((r) => `## ${r.label} (${r.status})\n${r.report}`).join("\n\n");
   try {
     const { message } = await withTimeout(
-      withBudget(run.orchestratorLlm, global).chat(
+      withBudget(run.orchestratorLlm, global, { at: started + totalMs, clock }).chat(
         [
           { role: "system", content: synthesisPrompt(run.todayLabel) },
           { role: "user", content: `Pregunta del dueño: ${lastUserText(run.history)}\n\nInformes de los especialistas:\n\n${material}` },

@@ -8,6 +8,9 @@ import { createOpenAI } from "@/lib/agent/openai";
 import { loadOpenAIKey } from "@/lib/agent/settings";
 import { readConfig } from "@/lib/orders-server";
 import { TtlCache } from "@/lib/analyst/cache";
+import { USAGE_KEY, addUsage, checkDailyCap, type UsageStore } from "@/lib/analyst/dailyCap";
+import { isAuthorizationError, requireRole } from "@/lib/auth/requireRole";
+import { rateLimit } from "@/utils/rate-limit";
 import { runAnalystTeam } from "@/lib/analyst/orchestrator";
 import { createServerSource } from "@/lib/analyst/serverSource";
 import { analystSettingsFrom } from "@/lib/analyst/settings";
@@ -30,6 +33,18 @@ const chatSchema = z.object({
     .min(1)
     .max(30),
 });
+
+const QUESTIONS_PER_MINUTE = 5;
+
+function usageStore(db: ReturnType<typeof createAdminClient>): UsageStore {
+  return {
+    read: async () => (await readConfig(db))[USAGE_KEY],
+    write: async (value) => {
+      const { error } = await db.from("global_config").upsert([{ key: USAGE_KEY, value: { day: value.day, usd: value.usd } }], { onConflict: "key" });
+      if (error) throw new Error(error.message);
+    },
+  };
+}
 
 const ORCHESTRATOR_REPLY_TOKENS = 900;
 const SPECIALIST_REPLY_TOKENS = 600;
@@ -87,6 +102,13 @@ export async function POST(req: NextRequest) {
   const denied = await guardAdmin(req, 20);
   if (denied) return denied;
 
+  // Límite propio por usuario: cada pregunta mueve varios modelos, así que es más estricto que el general.
+  const auth = await requireRole("admin", req);
+  const userKey = isAuthorizationError(auth) ? "anon" : auth.user.id;
+  if (!(await rateLimit(`analista:${userKey}`, QUESTIONS_PER_MINUTE, 60_000))) {
+    return NextResponse.json({ error: "Hiciste muchas preguntas seguidas. Esperá un minuto y volvé a probar." }, { status: 429 });
+  }
+
   const parsed = chatSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success || parsed.data.history.at(-1)?.role !== "user") {
     return NextResponse.json({ error: "Escribí tu pregunta." }, { status: 400 });
@@ -95,6 +117,17 @@ export async function POST(req: NextRequest) {
   const db = createAdminClient();
   const llms = await resolveLlms(db);
   if (!llms) return NextResponse.json({ error: "Cargá la clave de OpenAI en Agente IA para usar el analista." }, { status: 400 });
+
+  const usage = usageStore(db);
+  if (!llms.demo) {
+    const cap = await checkDailyCap(usage, llms.settings.dailyCapUsd, new Date());
+    if (!cap.allowed) {
+      return NextResponse.json(
+        { error: `El analista llegó al tope de gasto diario (US$${llms.settings.dailyCapUsd}). Vuelve a estar disponible mañana, o el dueño puede subir el tope en la configuración.` },
+        { status: 429 },
+      );
+    }
+  }
 
   try {
     const now = new Date();
@@ -118,6 +151,7 @@ export async function POST(req: NextRequest) {
       history,
       todayLabel,
     });
+    await addUsage(usage, team.estimatedCostUsd, now).catch((e: unknown) => console.error("[analista] no se pudo registrar el gasto", e instanceof Error ? e.message : e));
     console.info(JSON.stringify({
       evt: "analista_uso", tokens: team.tokens, estimatedCostUsd: team.estimatedCostUsd, ms: team.ms, routedBy: team.routedBy,
       specialists: team.specialists.map((s) => ({ id: s.id, status: s.status, ms: s.ms, tokens: s.tokens })),

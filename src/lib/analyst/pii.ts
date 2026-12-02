@@ -12,15 +12,24 @@ const PII_KEYS = new Set([
 export const REDACTED = "[dato personal]";
 
 const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
-const PHONE_RE = /\+?\d[\d\s().-]{6,}\d/g;
+// Candidato a teléfono: corrida de dígitos con separadores, que no sigue a un "$", a otro dígito ni a un separador decimal.
+const PHONE_RE = /(?<![\w$.,])\+?\d[\d\s().-]{6,}\d(?!\d|[.,]\d)/g;
 const DATE_LIKE = /^\d{4}-\d{2}-\d{2}/;
+// Monto con separador de miles (10.250.000 o 10,250,000): nunca es un teléfono.
+const THOUSANDS = /^\d{1,3}(?:[.,]\d{3})+$/;
 
-/** Quita emails y teléfonos (8 o más dígitos) de un texto; deja intactas las fechas y las cifras cortas. */
+function looksLikePhone(candidate: string): boolean {
+  const m = candidate.trim();
+  const digits = m.replace(/\D/g, "").length;
+  if (digits < 8 || digits > 15 || DATE_LIKE.test(m) || THOUSANDS.test(m)) return false;
+  const spaced = /[\s()-]/.test(m) || m.startsWith("+");
+  // Sin separadores (o solo con puntos) hace falta largo de teléfono para no confundirlo con un monto o un id.
+  return spaced || digits >= 10;
+}
+
+/** Quita emails y teléfonos de un texto; deja intactas las fechas, los montos ($10.250.000) y las cifras cortas. */
 export function scrubText(text: string): string {
-  return text.replace(EMAIL_RE, REDACTED).replace(PHONE_RE, (m) => {
-    const digits = m.replace(/\D/g, "").length;
-    return digits >= 8 && !DATE_LIKE.test(m.trim()) ? REDACTED : m;
-  });
+  return text.replace(EMAIL_RE, REDACTED).replace(PHONE_RE, (m) => (looksLikePhone(m) ? REDACTED : m));
 }
 
 /** Copia del valor sin claves personales y con los textos depurados. No muta la entrada. */

@@ -14,6 +14,22 @@ export interface Window {
   to: string;
 }
 
+/** Categoría normalizada de un error: al modelo nunca le llega el texto libre (puede traer datos de clientes). */
+export type ErrorCategory = "timeout" | "autenticacion" | "limite_de_uso" | "limite_in_d1" | "conexion" | "conexion_sitio" | "error_remoto" | "sin_detalle" | "otro";
+
+export function classifyError(raw: string | null | undefined, connection: "conexion" | "conexion_sitio" = "conexion"): ErrorCategory {
+  const t = (raw ?? "").toLowerCase();
+  if (!t.trim()) return "sin_detalle";
+  if (/too many sql variables|too many (parameters|bound)|limite_in|in \(/.test(t)) return "limite_in_d1";
+  if (/timeout|timed out|abort|tiempo/.test(t)) return "timeout";
+  if (/(401|403)|unauthor|forbidden|token|credenc|permiso|api key/.test(t)) return "autenticacion";
+  if (/429|rate limit|too many requests|cuota|quota/.test(t)) return "limite_de_uso";
+  if (/econn|enotfound|fetch failed|network|dns|socket|conexi|connection/.test(t)) return connection;
+  if (/5\d\d|server error|bad gateway|unavailable/.test(t)) return "error_remoto";
+  return "otro";
+}
+
+const HOUR_MS = 3_600_000;
 const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 const countMap = (rows: Array<{ k: string | null; n: number }>): Record<string, number> =>
@@ -63,19 +79,21 @@ export interface SyncKindStats {
 export interface FudoSyncStats {
   kinds: SyncKindStats[];
   /** Últimos errores (texto del sistema, sin datos de clientes), recortados. */
-  recentErrors: Array<{ kind: string; at: string; error: string }>;
+  recentErrors: Array<{ kind: string; at: string; categoria: ErrorCategory }>;
 }
 
 export async function fudoSyncStats(db: SqlDatabase, actor: Actor, w: Window): Promise<FudoSyncStats> {
   requireStaff(actor);
+  // Acota el escaneo: la ventana pedida o, si es más corta, los 7 días previos a su fin (para saber la última corrida OK).
+  const lookback = new Date(Math.min(Date.parse(w.from), Date.parse(w.to) - 7 * 24 * HOUR_MS)).toISOString();
   const [byKind, errors] = await Promise.all([
     db
       .prepare(
         `SELECT kind, sum(ran_at >= ? AND ran_at < ?) AS runs, sum(ok = 0 AND ran_at >= ? AND ran_at < ?) AS failed,
                 max(ran_at) AS last_run, max(CASE WHEN ok = 1 THEN ran_at END) AS last_ok
-         FROM fudo_sync_runs GROUP BY kind`,
+         FROM fudo_sync_runs WHERE ran_at >= ? GROUP BY kind`,
       )
-      .bind(w.from, w.to, w.from, w.to)
+      .bind(w.from, w.to, w.from, w.to, lookback)
       .all<{ kind: string; runs: number; failed: number; last_run: string | null; last_ok: string | null }>(),
     db
       .prepare("SELECT kind, ran_at, error FROM fudo_sync_runs WHERE ok = 0 AND ran_at >= ? AND ran_at < ? ORDER BY ran_at DESC LIMIT 5")
@@ -84,7 +102,7 @@ export async function fudoSyncStats(db: SqlDatabase, actor: Actor, w: Window): P
   ]);
   return {
     kinds: byKind.results.map((r) => ({ kind: r.kind, runs: num(r.runs), failed: num(r.failed), lastRunAt: r.last_run, lastOkAt: r.last_ok })),
-    recentErrors: errors.results.map((r) => ({ kind: r.kind, at: r.ran_at, error: (r.error ?? "sin detalle").slice(0, 160) })),
+    recentErrors: errors.results.map((r) => ({ kind: r.kind, at: r.ran_at, categoria: classifyError(r.error) })),
   };
 }
 
@@ -94,7 +112,7 @@ export interface SitePublishStats {
   porDisparador: Record<string, number>;
   lastRunAt: string | null;
   lastOkAt: string | null;
-  recentErrors: Array<{ at: string; summary: string }>;
+  recentErrors: Array<{ at: string; categoria: ErrorCategory }>;
 }
 
 export async function sitePublishStats(db: SqlDatabase, actor: Actor, w: Window): Promise<SitePublishStats> {
@@ -121,7 +139,7 @@ export async function sitePublishStats(db: SqlDatabase, actor: Actor, w: Window)
     porDisparador: countMap(by.results),
     lastRunAt: tot?.last_run ?? null,
     lastOkAt: tot?.last_ok ?? null,
-    recentErrors: errs.results.map((r) => ({ at: r.started_at, summary: (r.summary ?? "sin detalle").slice(0, 200) })),
+    recentErrors: errs.results.map((r) => ({ at: r.started_at, categoria: classifyError(r.summary, "conexion_sitio") })),
   };
 }
 
@@ -137,7 +155,6 @@ export interface OrderHealth {
   surveyPending: number;
 }
 
-const HOUR_MS = 3_600_000;
 const STUCK_HOURS = 3;
 
 export async function orderHealth(db: SqlDatabase, actor: Actor, w: Window, now: Date): Promise<OrderHealth> {

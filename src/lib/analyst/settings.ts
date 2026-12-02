@@ -7,7 +7,15 @@ export interface AnalystSettings {
   maxSeconds: number;
   maxSpecialists: number;
   cacheSeconds: number;
+  /** Tope de gasto estimado por día (USD) para todas las consultas del analista. */
+  dailyCapUsd: number;
 }
+
+const usd = (value: unknown, min: number, max: number, fallback: number): number => {
+  if (value === null || value === undefined || value === "") return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+};
 
 const clamp = (value: unknown, min: number, max: number, fallback: number): number => {
   if (value === null || value === undefined || value === "") return fallback;
@@ -27,5 +35,6 @@ export function analystSettingsFrom(config: Record<string, unknown>): AnalystSet
     maxSeconds: clamp(config.analista_max_segundos, 10, 120, 50),
     maxSpecialists: clamp(config.analista_max_especialistas, 1, 5, 5),
     cacheSeconds: clamp(config.analista_cache_segundos, 0, 600, 90),
+    dailyCapUsd: usd(config.analista_tope_diario_usd, 0.05, 100, 1),
   };
 }

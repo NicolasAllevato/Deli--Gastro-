@@ -81,7 +81,8 @@ export function deliveryTools(env: ToolEnv): AgentTool[] {
           zones: byZone(exec.orders, p.bounds, settings, zoneOf, zoneNames, now.getTime()),
           kpis: snap.kpis.current,
           previousKpis: snap.kpis.previous,
-          insights: snap.insights,
+          // `text` es una clave que el filtro de datos personales descarta: se renombra para no perder el hallazgo.
+          insights: snap.insights.map((i) => ({ severidad: i.severity, hallazgo: i.text, accion: i.action })),
           truncated: snap.truncated,
         };
       },

@@ -32,11 +32,13 @@ export class BudgetExceededError extends Error {
   }
 }
 
-/** Envuelve un modelo: cuenta tokens y corta antes de la próxima llamada si ya se pasó del tope. */
-export function withBudget(llm: LLM, budget: Budget): LLM {
+/** Envuelve un modelo: cuenta tokens y corta antes de la próxima llamada si ya se pasó del tope o del plazo. */
+export function withBudget(llm: LLM, budget: Budget, deadline?: { at: number; clock?: () => number }): LLM {
   return {
     async chat(messages: readonly ChatMessage[], tools: readonly ToolSpec[]): Promise<LLMResult> {
       if (budget.exceeded()) throw new BudgetExceededError();
+      // Un especialista vencido no vuelve a llamar al modelo: corta el bucle de herramientas.
+      if (deadline && (deadline.clock ?? Date.now)() >= deadline.at) throw new TimeoutError();
       const result = await llm.chat(messages, tools);
       budget.add(result.tokens);
       return result;

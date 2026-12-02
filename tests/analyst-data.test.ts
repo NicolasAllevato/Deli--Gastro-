@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { anon, systemActor, ForbiddenError } from "../src/lib/data/actor.ts";
 import {
-  botStats, courierStats, fudoSyncStats, inactiveCustomers, loyaltyStats, orderHealth, reclamosStats, sitePublishStats,
+  classifyError, botStats, courierStats, fudoSyncStats, inactiveCustomers, loyaltyStats, orderHealth, reclamosStats, sitePublishStats,
 } from "../src/lib/data/analyst.ts";
 import { createTestDb } from "./helpers/sqlite-d1.ts";
 
@@ -41,10 +41,11 @@ describe("lecturas agregadas del analista (D1 real)", () => {
     assert.equal(sync.kinds[0].runs, 2);
     assert.equal(sync.kinds[0].failed, 1);
     assert.equal(sync.kinds[0].lastOkAt, "2026-10-10T10:00:00.000Z");
-    assert.equal(sync.recentErrors[0].error, "timeout de Fudo");
+    assert.deepEqual(sync.recentErrors[0], { kind: "sales", at: "2026-10-11T10:00:00.000Z", categoria: "timeout" });
 
     const site = await sitePublishStats(db, actor, W);
     assert.deepEqual([site.runs, site.failed, site.porDisparador.cron], [2, 1, 1]);
+    assert.deepEqual(site.recentErrors, [{ at: "2026-10-11T10:00:00.000Z", categoria: "otro" }]);
 
     const bot = await botStats(db, actor, W);
     assert.deepEqual([bot.conversationsActive, bot.handedToHuman, bot.messagesIn, bot.messagesOut, bot.tokens], [1, 1, 1, 1, 250]);
@@ -72,6 +73,22 @@ describe("lecturas agregadas del analista (D1 real)", () => {
       ('x1', 'k1', 'Finalizados', 'p', '2026-10-01T10:00:00.000Z'), ('x2', 'k2', 'Finalizados', 'p', '2026-06-01T10:00:00.000Z')`);
     const inactive = await inactiveCustomers(db, actor, NOW);
     assert.deepEqual([inactive.withOrders, inactive.inactive30, inactive.inactive90], [2, 1, 1]);
+  });
+
+  it("clasifica los errores en categorías sin pasar el texto libre", () => {
+    assert.equal(classifyError("D1_ERROR: too many SQL variables"), "limite_in_d1");
+    assert.equal(classifyError("fetch failed ECONNRESET", "conexion_sitio"), "conexion_sitio");
+    assert.equal(classifyError("HTTP 401 Unauthorized"), "autenticacion");
+    assert.equal(classifyError("Juana Perez 11 5555 1234 rompio algo"), "otro");
+    assert.equal(classifyError(null), "sin_detalle");
+  });
+
+  it("la ultima corrida OK se ve aunque la ventana pedida sea corta (hasta 7 dias antes)", async () => {
+    const db = createTestDb();
+    db.raw.exec("INSERT INTO fudo_sync_runs (id, ran_at, ok, kind) VALUES ('old', '2026-10-08T10:00:00.000Z', 1, 'sales'), ('older', '2026-08-01T10:00:00.000Z', 1, 'sales')");
+    const today = { from: "2026-10-11T03:00:00.000Z", to: "2026-10-12T03:00:00.000Z" };
+    const s = await fudoSyncStats(db, actor, today);
+    assert.deepEqual([s.kinds[0].runs, s.kinds[0].lastOkAt], [0, "2026-10-08T10:00:00.000Z"]);
   });
 
   it("exige personal o sistema", async () => {
