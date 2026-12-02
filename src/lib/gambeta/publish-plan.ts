@@ -114,6 +114,9 @@ export interface PlanInput {
   allowMassDeactivation?: boolean;
 }
 
+/** Canal de las promos del sitio que cubre salón y delivery. */
+export const PROMO_CHANNEL = "ambos";
+
 const isOn = (flag: boolean | number | null | undefined): boolean => flag !== false && flag !== 0;
 
 /** Canales de precio que corresponden a la visibilidad de una categoría del sitio. */
@@ -408,6 +411,11 @@ function planPromotions(input: PlanInput, apps: ReadonlyMap<string, PlanAppProdu
         body.price = amount;
         changes.push(`Promo ${promo.name}: ${formatPesos(promo.price ?? 0)} → ${formatPesos(amount)}`);
       }
+    }
+    // Las promos vinculadas (combos) se muestran en salón Y delivery.
+    if ((promo.channel ?? "").trim().toLowerCase() !== PROMO_CHANNEL) {
+      body.channel = PROMO_CHANNEL;
+      changes.push(`Promo ${promo.name}: canal ${promo.channel ?? "sin definir"} → salón y delivery`);
     }
     const shouldBeActive = linked.some((l) => sellsOnSite(apps.get(l.appProductId)!));
     const deactivates = !shouldBeActive && isOn(promo.active);
