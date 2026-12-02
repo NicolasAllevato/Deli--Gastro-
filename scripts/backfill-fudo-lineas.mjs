@@ -79,14 +79,31 @@ function createFudo(env) {
   return { get, list };
 }
 
+/**
+ * Lee pedidos paginando por cursor estable (created_at, id) en vez de offset: si entra o cambia un pedido mientras
+ * se lee, no se saltean ni se repiten filas. El borde usa `created_at <= último` y descarta los ids ya vistos
+ * (los empates de created_at caen en la página siguiente sin perderse).
+ */
+async function pagedOrders(rest, filter, select) {
+  const out = [];
+  const seen = new Set();
+  let cursor = null;
+  for (;;) {
+    const after = cursor ? `&created_at=lte.${encodeURIComponent(cursor)}` : "";
+    const rows = await rest(`orders?${filter}${after}&select=${select},created_at&order=created_at.desc,id.desc&limit=${PAGE}`);
+    const fresh = rows.filter((r) => !seen.has(r.id));
+    for (const r of fresh) seen.add(r.id);
+    out.push(...fresh);
+    if (rows.length < PAGE) return out;
+    if (fresh.length === 0) throw new Error("Paginación sin avance: demasiados pedidos con el mismo created_at.");
+    cursor = rows[rows.length - 1].created_at;
+  }
+}
+
 /** Pedidos de Fudo sin ninguna order_item (se pagina por pedidos y se consultan las líneas por lotes de ids). */
 async function ordersWithoutItems(rest) {
   const all = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const rows = await rest(`orders?channel=eq.fudo&fudo_order_id=not.is.null&select=id,fudo_order_id,items_desc&order=created_at.desc&limit=${PAGE}&offset=${offset}`);
-    all.push(...rows);
-    if (rows.length < PAGE) break;
-  }
+  all.push(...(await pagedOrders(rest, "channel=eq.fudo&fudo_order_id=not.is.null", "id,fudo_order_id,items_desc")));
   const withItems = new Set();
   for (let i = 0; i < all.length; i += ID_BATCH) {
     const ids = all.slice(i, i + ID_BATCH).map((o) => encodeURIComponent(o.id));
@@ -107,14 +124,7 @@ async function main() {
   };
   const fudo = createFudo(env);
 
-  const orders = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const rows = await rest(
-      `orders?channel=eq.fudo&fudo_order_id=not.is.null&items_desc=like.${encodeURIComponent("%Producto Fudo #%")}&select=id,fudo_order_id,items_desc&order=created_at.desc&limit=${PAGE}&offset=${offset}`,
-    );
-    orders.push(...rows);
-    if (rows.length < PAGE) break;
-  }
+  const orders = await pagedOrders(rest, `channel=eq.fudo&fudo_order_id=not.is.null&items_desc=like.${encodeURIComponent("%Producto Fudo #%")}`, "id,fudo_order_id,items_desc");
   const emptyOrders = await ordersWithoutItems(rest);
   const withPlaceholder = new Set(orders.map((o) => o.id));
   const merged = [...orders, ...emptyOrders.filter((o) => !withPlaceholder.has(o.id))];

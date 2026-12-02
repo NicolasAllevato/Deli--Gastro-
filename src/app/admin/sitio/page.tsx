@@ -37,7 +37,7 @@ interface SitioState {
   site: SiteSummary | null;
 }
 interface PhotoOutcome { productId: string; name: string; reason?: string }
-interface PhotoResult { copied: PhotoOutcome[]; skipped: PhotoOutcome[]; failed: PhotoOutcome[]; pending?: number }
+interface PhotoResult { copied: PhotoOutcome[]; skipped: PhotoOutcome[]; failed: PhotoOutcome[] }
 
 const TRIGGER_LABEL: Record<string, string> = { manual: "a mano", cron: "automática", cambio: "por un cambio en la app" };
 
@@ -458,7 +458,6 @@ export default function SitioPage() {
                       <p className="flex items-center gap-2 font-bold"><CheckCheck size={14} aria-hidden />
                         {photos.copied.length} copiadas · {photos.skipped.length} salteadas · {photos.failed.length} con error
                       </p>
-                      {(photos.pending ?? 0) > 0 && <p className="text-xs text-gray-600">Quedan {photos.pending} fotos por traer: tocá «Traer fotos» otra vez.</p>}
                       {photos.failed.map((f) => <p key={f.productId} className="text-xs text-gray-600">{f.name}: {f.reason}</p>)}
                     </div>
                   )}

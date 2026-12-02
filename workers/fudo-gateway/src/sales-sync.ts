@@ -3,8 +3,7 @@ import { parseFudoCustomers, planCustomersImport, type ExistingClient } from "./
 import { rest, type DbEnv } from "./db";
 import { geocodeNewOrders } from "./geocode.ts";
 import { loadCatalogIndex } from "./catalog-index.ts";
-import { ordersNeedingLines, repairLineRows } from "./line-repair.ts";
-import { saleItemsDesc } from "./sale-lines.ts";
+import { ordersNeedingLines, repairOrderLines } from "./line-repair.ts";
 import { shiftDay, soleCourier } from "../../../src/lib/courier-shift-day.ts";
 import { COURIER_ASSIGN_MODE_KEY, buildCandidates, courierPicker, parseAssignMode } from "../../../src/lib/courier-assign.ts";
 import { listPublicResource, publicGet, type FudoEnv } from "./fudo";
@@ -76,58 +75,26 @@ async function automaticPicker(env: DbEnv, approvedNames: readonly string[]): Pr
   return courierPicker(buildCandidates(names, active.map((o) => o.courier_name), lastAssigned), new Date().toISOString());
 }
 
-/**
- * Arma las líneas de pedidos existentes sin ninguna. Usa los ítems que ya vinieron en el listado; si la venta no
- * los trajo, la pide sola con `include=items`. Solo inserta (nunca borra): el pedido no tenía líneas.
- */
-async function repairMissingLines(
-  env: FudoEnv & DbEnv,
-  repairs: ReadonlyArray<{ id: string; fudo_order_id: number }>,
-  sales: ReadonlyArray<{ id: number; itemIds: number[] }>,
+/** Ítems de la venta: los del listado si vinieron; si no, la pide sola con `include=items`. */
+async function saleItemsFor(
+  env: FudoEnv,
+  sale: { itemIds: number[] } | undefined,
+  fudoOrderId: number,
   itemsById: ReadonlyMap<number, FudoItem>,
-  productMap: ReadonlyArray<{ fudo_product_id: number; product_id: string; products: { name: string } | null }>,
-  catalog: Awaited<ReturnType<typeof loadCatalogIndex>> | undefined,
-  dryRun: boolean,
-): Promise<number> {
-  if (repairs.length === 0) return 0;
-  const saleById = new Map(sales.map((s) => [s.id, s]));
-  const mapped = new Map(productMap.map((m) => [m.fudo_product_id, { id: m.product_id, name: m.products?.name ?? `Producto Fudo #${m.fudo_product_id}` }]));
-  let repaired = 0;
-  for (const order of repairs) {
-    try {
-      const sale = saleById.get(order.fudo_order_id);
-      if (!sale) continue;
-      let items = sale.itemIds.map((id) => itemsById.get(id)).filter((i): i is FudoItem => i !== undefined);
-      if (items.length === 0) {
-        const res = await publicGet(env, `sales/${order.fudo_order_id}?include=items`);
-        if (!res.ok) continue;
-        const body = (await res.json()) as { data?: unknown; included?: unknown };
-        const [fresh] = parseFudoSales({ data: [body.data] });
-        const byId = new Map<number, FudoItem>();
-        for (const raw of Array.isArray(body.included) ? body.included : []) {
-          if ((raw as { type?: unknown }).type !== "Item") continue;
-          const item = parseFudoItem(raw);
-          if (item) byId.set(item.id, item);
-        }
-        items = (fresh?.itemIds ?? []).map((id) => byId.get(id)).filter((i): i is FudoItem => i !== undefined);
-      }
-      const rows = repairLineRows(order.id, items, mapped, catalog ?? (await loadCatalogIndex(env)));
-      if (rows.length === 0) continue;
-      repaired++;
-      if (dryRun) continue;
-      await rest(env, "order_items", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify(rows) });
-      // Solo si el texto sigue siendo el de relleno de una venta vacía.
-      await rest(env, `orders?id=eq.${order.id}&channel=eq.fudo&items_desc=like.${encodeURIComponent("Venta Fudo #%")}`, {
-        method: "PATCH",
-        headers: { prefer: "return=minimal" },
-        body: JSON.stringify({ items_desc: saleItemsDesc(rows) }),
-      });
-    } catch (e) {
-      // Una venta que no se puede reparar no frena el resto; se reintenta en la próxima corrida.
-      console.error("[sales-sync] reparar líneas", order.fudo_order_id, e instanceof Error ? e.message : e);
-    }
+): Promise<{ items: FudoItem[]; fetched: boolean }> {
+  const fromList = (sale?.itemIds ?? []).map((id) => itemsById.get(id)).filter((i): i is FudoItem => i !== undefined);
+  if (fromList.length > 0) return { items: fromList, fetched: false };
+  const res = await publicGet(env, `sales/${fudoOrderId}?include=items`);
+  if (!res.ok) return { items: [], fetched: true };
+  const body = (await res.json()) as { data?: unknown; included?: unknown };
+  const [fresh] = parseFudoSales({ data: [body.data] });
+  const byId = new Map<number, FudoItem>();
+  for (const raw of Array.isArray(body.included) ? body.included : []) {
+    if ((raw as { type?: unknown }).type !== "Item") continue;
+    const item = parseFudoItem(raw);
+    if (item) byId.set(item.id, item);
   }
-  return repaired;
+  return { items: (fresh?.itemIds ?? []).map((id) => byId.get(id)).filter((i): i is FudoItem => i !== undefined), fetched: true };
 }
 
 export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: SalesRange | null = null): Promise<SalesSyncSummary> {
@@ -180,7 +147,8 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       const rows = await rest<Array<{ order_id: string }>>(env, `order_items?order_id=in.(${ids.join(",")})&select=order_id`);
       for (const r of rows) orderIdsWithLines.add(r.order_id);
     }
-    const repairs = ordersNeedingLines(existing, orderIdsWithLines, saleIds);
+    // La franja de 10 minutos rota los cupos: los que siguen vacíos en Fudo no ocupan siempre los mismos.
+    const repairs = ordersNeedingLines(existing, orderIdsWithLines, saleIds, undefined, Math.floor(Date.now() / 600_000));
 
     const needsLines = itemsBySale.size > 0 || repairs.length > 0;
     const [productMap, clients, catalog] = await Promise.all([
@@ -232,6 +200,8 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       clientAddressById: new Map(clients.filter((c) => c.address).map((c) => [c.id, c.address as string])),
     });
 
+    let linesRepaired = 0;
+    let repairRequests = 0;
     if (!dryRun) {
       // En lotes: un POST de pedidos y otro de ítems por lote, para no agotar los subrequests del Worker.
       for (const rawBatch of chunk(plan.inserts, ID_BATCH)) {
@@ -311,12 +281,22 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
           body: JSON.stringify({ fudo_payments }),
         });
       }
+      const saleById = new Map(sales.map((x) => [x.id, x]));
+      const mappedProducts = new Map(productMap.map((m) => [m.fudo_product_id, { id: m.product_id, name: m.products?.name ?? `Producto Fudo #${m.fudo_product_id}` }]));
+      const repair = repairs.length
+        ? await repairOrderLines({
+            db: env.DB, orders: repairs, mapped: mappedProducts, catalog: catalog ?? (await loadCatalogIndex(env)), dryRun: false,
+            loadItems: (o) => saleItemsFor(env, saleById.get(o.fudo_order_id), o.fudo_order_id, itemsById),
+            onError: (o, e) => console.error("[sales-sync] reparar líneas", o.fudo_order_id, e instanceof Error ? e.message : e),
+          })
+        : { repaired: 0, subrequests: 0 };
+      linesRepaired = repair.repaired;
+      repairRequests = repair.subrequests;
       const relinked = plan.relinks.reduce((n, r) => n + r.orderIds.length, 0);
       if (plan.inserts.length || plan.updates.length || relinked) await logRun(env, "sales", plan.inserts.length, plan.updates.length + relinked, null);
-      const priorWrites = plan.updates.length + plan.relinks.length + groups.size + Math.min(plan.paymentFills.length, MAX_PAYMENT_FILLS_PER_RUN) + chunk(plan.inserts, ID_BATCH).length * 2;
+      const priorWrites = Math.ceil(existing.length / ID_BATCH) + repairRequests + plan.updates.length + plan.relinks.length + groups.size + Math.min(plan.paymentFills.length, MAX_PAYMENT_FILLS_PER_RUN) + chunk(plan.inserts, ID_BATCH).length * 2;
       await geocodeNewOrders(env, priorWrites);
     }
-    const linesRepaired = await repairMissingLines(env, repairs, sales, itemsById, productMap, catalog, dryRun);
     const ordersRelinked = plan.relinks.reduce((n, r) => n + r.orderIds.length, 0);
     return { salesSeen: sales.length, ordersCreated: plan.inserts.length, ordersUpdated: plan.updates.length, ordersRelinked, ordersEnriched: plan.enrich.length, linesRepaired, dryRun };
   } catch (e) {
