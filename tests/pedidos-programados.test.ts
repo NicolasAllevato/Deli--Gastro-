@@ -8,6 +8,7 @@ import {
   describeScheduledAbsolute,
   describeScheduledBadge,
   elapsedForLate,
+  isMissingScheduledColumn,
   isWaitingToStart,
   orderClockStart,
   parseScheduledInput,
@@ -19,6 +20,7 @@ import {
 import { dePedido, dePreparar } from "../src/lib/notificaciones/armado.ts";
 import { parseQuoteArgs, renderCashConfirmation, renderPaymentMessage, renderQuoteSummary } from "../workers/whatsapp-bot/src/orders/flow.ts";
 import { elapsedTone } from "../src/lib/orders.ts";
+import { createTestDb } from "./helpers/sqlite-d1.ts";
 
 const { confirmOrder, quoteOrder } = await import("../src/lib/agent/order-actions.ts");
 import type { OrderActionDeps } from "../src/lib/agent/order-actions.ts";
@@ -263,5 +265,121 @@ describe("quoteOrder / confirmOrder programados", () => {
     const out = await confirmOrder(later, { payment_method: "Efectivo" }) as { code?: string };
     assert.equal(out.code, "schedule_invalid");
     assert.equal(demo.store.orders.length, before);
+  });
+
+  it("Mercado Pago exige anticipación mínima + 30 min (el link dura 30); efectivo no", async () => {
+    const demo = newDemo("10:00", "23:00");
+    const item = { product_id: productId(demo), qty: 1 };
+    // 12:40 = 40 min adelante: alcanza para efectivo (30) pero no para Mercado Pago (30 + 30).
+    await quoteOrder(depsFor(demo, "m1"), { items: [item], address: "Av. Corrientes 1234", scheduled_for: "2026-10-20T12:40" });
+    const mp = await confirmOrder(depsFor(demo, "m2"), { payment_method: "Mercado Pago" }) as { code?: string; error?: string };
+    assert.equal(mp.code, "schedule_invalid");
+    assert.match(mp.error ?? "", /60 minutos/);
+    // El borrador sigue: puede pagar en efectivo con otro mensaje.
+    const cash = await confirmOrder(depsFor(demo, "m3"), { payment_method: "Efectivo" }) as { error?: string };
+    assert.equal(cash.error, undefined);
+    // 13:30 = 90 min adelante: Mercado Pago abre el link.
+    await quoteOrder(depsFor(demo, "m4"), { items: [item], address: "Av. Corrientes 1234", scheduled_for: "2026-10-20T13:30" });
+    const ok = await confirmOrder(depsFor(demo, "m5"), { payment_method: "Mercado Pago" }) as { awaiting_payment?: boolean; scheduled_text?: string };
+    assert.equal(ok.awaiting_payment, true);
+    assert.equal(ok.scheduled_text, "hoy a las 13:30");
+  });
+
+  it("un programado pagado con la hora ya vencida se crea igual, con nota de atención inmediata", async () => {
+    const { settlePayment } = await import("../src/lib/payments/intents.ts");
+    const demo = newDemo("10:00", "23:00");
+    const item = { product_id: productId(demo), qty: 1 };
+    // La hora (2026-10-20 13:30 AR) ya pasó respecto del reloj real: el pago llega «tarde».
+    await quoteOrder(depsFor(demo, "m1"), { items: [item], address: "Av. Corrientes 1234", scheduled_for: "2026-10-20T13:30" });
+    await confirmOrder(depsFor(demo, "m2"), { payment_method: "Mercado Pago" });
+    const intent = demo.store.payment_intents.at(-1) as { id: string; total: number };
+    const out = await settlePayment(demo.db, fakeGateway, intent.id, { id: 1, status: "approved", transaction_amount: Number(intent.total), currency_id: "ARS", external_reference: intent.id });
+    assert.equal(out.ok, true);
+    const row = demo.store.orders.at(-1) as { notes: string; scheduled_for: string };
+    assert.match(row.notes, /^ATENCIÓN INMEDIATA/);
+    assert.equal(row.scheduled_for, "2026-10-20T16:30:00.000Z");
+    assert.ok(demo.store.order_events.some((e) => (e as { event: string }).event === "programado_vencido"));
+  });
+
+  it("las notas de un pedido inmediato no se truncan; las de un programado conservan hora y pago con saldo", async () => {
+    const demo = newDemo("10:00", "23:00");
+    const item = { product_id: productId(demo), qty: 1 };
+    const long = "a".repeat(300);
+    await quoteOrder(depsFor(demo, "m1"), { items: [item], address: "Av. Corrientes 1234" });
+    await confirmOrder(depsFor(demo, "m2"), { payment_method: "Efectivo", notes: long });
+    assert.equal((demo.store.orders.at(-1) as { notes: string }).notes, long);
+
+    await quoteOrder(depsFor(demo, "m3"), { items: [item], address: "Av. Corrientes 1234", scheduled_for: "2026-10-20T21:30" });
+    await confirmOrder(depsFor(demo, "m4"), { payment_method: "Efectivo", notes: long });
+    const notes = (demo.store.orders.at(-1) as { notes: string }).notes;
+    assert.ok(notes.length <= 300);
+    assert.match(notes, /^PROGRAMADO mar 20\/10 21:30 · a+$/);
+  });
+});
+
+describe("tolerancia a que la migración 0036 todavía no esté aplicada", () => {
+  it("isMissingScheduledColumn reconoce los errores de columna ausente y nada más", () => {
+    assert.equal(isMissingScheduledColumn(new Error("no such column: scheduled_for")), true);
+    assert.equal(isMissingScheduledColumn(new Error("columna desconocida orders.scheduled_for")), true);
+    assert.equal(isMissingScheduledColumn({ message: "no such column: x" }), false);
+    assert.equal(isMissingScheduledColumn(new Error("database is locked")), false);
+    assert.equal(isMissingScheduledColumn(null), false);
+  });
+
+  it("parseScheduledInput limita las zonas a ±14 h", () => {
+    assert.equal(parseScheduledInput("2026-10-20T21:30+15:00"), null);
+    assert.equal(parseScheduledInput("2026-10-20T21:30-03:60"), null);
+    assert.equal(parseScheduledInput("2026-10-20T21:30+14:30"), null);
+    assert.ok(parseScheduledInput("2026-10-20T21:30+14:00"));
+    assert.equal(parseScheduledInput("26-10-20T21:30"), null);
+  });
+
+  it("listRetryable: sin la columna manda los pedidos inmediatos como antes", async () => {
+    const { listRetryable } = await import("../workers/fudo-gateway/src/db.ts");
+    const db = createTestDb();
+    db.raw.exec("DROP INDEX orders_scheduled_idx; ALTER TABLE orders DROP COLUMN scheduled_for;");
+    db.raw.prepare("INSERT INTO orders (id, status, items_desc, total_cents, created_at, fudo_sync_status) VALUES ('a', 'Recibidos', 'x', 100, '2026-10-20T10:00:00.000Z', 'pending')").run();
+    assert.deepEqual(await listRetryable({ DB: db }, 20, Date.parse("2026-10-20T14:00:00.000Z")), ["a"]);
+  });
+
+  it("listRetryable: 30 programados lejanos no tapan a un pedido inmediato más nuevo", async () => {
+    const { listRetryable } = await import("../workers/fudo-gateway/src/db.ts");
+    const db = createTestDb();
+    const insert = db.raw.prepare("INSERT INTO orders (id, status, items_desc, total_cents, created_at, fudo_sync_status, scheduled_for) VALUES (?, 'Recibidos', 'x', 100, ?, 'pending', ?)");
+    for (let i = 0; i < 30; i++) insert.run(`lejano${i}`, `2026-10-20T0${i % 9}:00:00.000Z`, "2026-10-25T20:00:00.000Z");
+    insert.run("inmediato", "2026-10-20T13:00:00.000Z", null);
+    assert.deepEqual(await listRetryable({ DB: db }, 5, Date.parse("2026-10-20T14:00:00.000Z")), ["inmediato"]);
+  });
+
+  it("analista: un programado que espera no cuenta como abierto hace mucho ni como pendiente de Fudo", async () => {
+    const { orderHealth } = await import("../src/lib/data/analyst.ts");
+    const { systemActor } = await import("../src/lib/data/actor.ts");
+    const db = createTestDb();
+    const insert = db.raw.prepare("INSERT INTO orders (id, status, items_desc, total_cents, created_at, fudo_sync_status, scheduled_for) VALUES (?, 'Recibidos', 'x', 100, ?, 'pending', ?)");
+    insert.run("espera", "2026-10-20T08:00:00.000Z", "2026-10-21T00:30:00.000Z");
+    insert.run("viejo", "2026-10-20T08:00:00.000Z", null);
+    const w = { from: "2026-10-19T03:00:00.000Z", to: "2026-10-21T03:00:00.000Z" };
+    const health = await orderHealth(db, systemActor("test"), w, NOW);
+    assert.equal(health.stuckOpen, 1);
+    assert.equal(health.fudoSync.pending, 1);
+    // Sin la columna el análisis sigue funcionando y cuenta ambos.
+    db.raw.exec("DROP INDEX orders_scheduled_idx; ALTER TABLE orders DROP COLUMN scheduled_for;");
+    const legacy = await orderHealth(db, systemActor("test"), w, NOW);
+    assert.equal(legacy.stuckOpen, 2);
+  });
+
+  it("mapeo Fudo: un programado que espera no es «trabado»", async () => {
+    const { countSkippedOrders } = await import("../src/lib/fudo/mapping.ts");
+    const { db, store } = createDemoDb();
+    store.orders.length = 0;
+    const base = { fudo_sync_status: "pending", fudo_error: null, fudo_order_id: null, fudo_attempts: 0, created_at: new Date(NOW.getTime() - 3 * 3600_000).toISOString() };
+    store.orders.push(
+      { ...base, id: "espera", scheduled_for: new Date(NOW.getTime() + 5 * 3600_000).toISOString() },
+      { ...base, id: "ventana", scheduled_for: new Date(NOW.getTime() + 10 * 60_000).toISOString() },
+      { ...base, id: "inmediato" },
+    );
+    const s = await countSkippedOrders(db, NOW.getTime());
+    // «espera» queda afuera; «ventana» (entra en los 45 min) e «inmediato» siguen trabados.
+    assert.equal(s.stuck, 2);
   });
 });

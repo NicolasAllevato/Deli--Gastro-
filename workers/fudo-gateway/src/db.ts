@@ -1,6 +1,7 @@
 import type { FudoMaps, OptionForFudo, OrderForFudo } from "./payload";
 import type { SqlDatabase } from "../../../src/lib/data/sql.ts";
 import { restD1 } from "./d1-rest.ts";
+import { isMissingScheduledColumn } from "../../../src/lib/scheduling.ts";
 
 /** Acceso a la base D1 `deli-gastro` (binding DB). */
 export interface DbEnv {
@@ -127,14 +128,23 @@ async function prepLeadMinutes(env: DbEnv): Promise<number> {
  */
 export async function listRetryable(env: DbEnv, limit = 20, now = Date.now()): Promise<string[]> {
   const before = new Date(now - 60_000).toISOString();
-  // Se piden de más: los programados todavía lejanos se descartan acá y no deben tapar a los demás.
-  const rows = await rest<Array<{ id: string; scheduled_for?: string | null }>>(
-    env,
-    `orders?fudo_sync_status=in.(pending,failed)&fudo_order_id=is.null&fudo_attempts=lt.${MAX_ATTEMPTS}&created_at=lt.${before}&select=id,scheduled_for&order=created_at.asc&limit=${limit * 5}`,
-  );
-  const lead = rows.some((r) => r.scheduled_for) ? await prepLeadMinutes(env) : 0;
-  return rows
-    .filter((r) => !r.scheduled_for || Date.parse(r.scheduled_for) - lead * 60_000 <= now)
-    .slice(0, limit)
-    .map((r) => r.id);
+  const base = `orders?fudo_sync_status=in.(pending,failed)&fudo_order_id=is.null&fudo_attempts=lt.${MAX_ATTEMPTS}&created_at=lt.${before}&select=id,created_at&order=created_at.asc&limit=${limit}`;
+  try {
+    // El filtro va en SQL (sin `or` en el traductor: dos consultas con límite exacto cada una), así los programados
+    // lejanos no ocupan lugar y no tapan a los pedidos inmediatos.
+    const dueBefore = new Date(now + (await prepLeadMinutes(env)) * 60_000).toISOString();
+    const [immediate, due] = await Promise.all([
+      rest<Array<{ id: string; created_at: string }>>(env, `${base}&scheduled_for=is.null`),
+      rest<Array<{ id: string; created_at: string }>>(env, `${base}&scheduled_for=lte.${dueBefore}`),
+    ]);
+    return [...immediate, ...due]
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .slice(0, limit)
+      .map((r) => r.id);
+  } catch (e: unknown) {
+    // Desplegado antes que la migración 0036: la columna no existe y todos los pedidos son inmediatos.
+    if (!isMissingScheduledColumn(e)) throw e;
+    const rows = await rest<Array<{ id: string }>>(env, base);
+    return rows.map((r) => r.id);
+  }
 }

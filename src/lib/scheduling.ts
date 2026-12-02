@@ -63,7 +63,11 @@ export function parseScheduledInput(raw: string): Date | null {
   else if (zone) {
     const sign = zone.startsWith("-") ? -1 : 1;
     const digits = zone.slice(1).replace(":", "");
-    offsetMs = sign * (Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2, 4))) * MINUTE_MS;
+    const offsetHours = Number(digits.slice(0, 2));
+    const offsetMinutes = Number(digits.slice(2, 4));
+    // Las zonas reales van de -12:00 a +14:00 y los minutos de 00 a 59.
+    if (offsetHours > 14 || offsetMinutes > 59 || (offsetHours === 14 && offsetMinutes > 0)) return null;
+    offsetMs = sign * (offsetHours * 60 + offsetMinutes) * MINUTE_MS;
   }
   return new Date(wall - offsetMs);
 }
@@ -211,4 +215,28 @@ export const isWaitingToStart = (order: SchedulableOrder, nowMs: number, prepLea
 export function elapsedForLate(order: SchedulableOrder, nowMs: number, prepLeadMin: number): number | null {
   if (isWaitingToStart(order, nowMs, prepLeadMin)) return null;
   return Math.max(0, nowMs - orderClockStart(order, prepLeadMin));
+}
+
+/** Minutos que dura el link de pago de Mercado Pago (`PAYMENT_WINDOW_MINUTES`): un programado tiene que seguir válido después de eso. */
+export const PAYMENT_LINK_MINUTES = 30;
+
+/** Anticipación mínima para pagar con Mercado Pago: la mínima del local más lo que dura el link. */
+export const mercadoPagoLeadMin = (settings: ScheduleSettings): number => settings.minLeadMin + PAYMENT_LINK_MINUTES;
+
+/** Un pago acreditado cuando faltan menos de estos minutos (o ya pasó la hora) pide atención inmediata del local. */
+export const IMMINENT_MINUTES = 15;
+
+/** Nota que se antepone a un programado cuyo pago se acreditó con la hora ya vencida o inminente. */
+export const URGENT_NOTE = "ATENCIÓN INMEDIATA: pago acreditado con la hora programada vencida o por vencer";
+
+/** ¿La hora programada ya pasó o está por pasar (menos de `IMMINENT_MINUTES`)? */
+export const isImminentOrPast = (scheduledFor: string, nowMs: number): boolean => Date.parse(scheduledFor) - nowMs < IMMINENT_MINUTES * MINUTE_MS;
+
+/**
+ * Error de «la columna scheduled_for no existe» (la migración 0036 todavía no se aplicó): permite que lo inmediato siga
+ * funcionando si se despliega antes que la migración. Cubre el mensaje de SQLite/D1 y el del motor de datos de la app.
+ */
+export function isMissingScheduledColumn(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : (error as { message?: unknown } | null)?.message;
+  return typeof message === "string" && /scheduled_for/i.test(message) && /(no such column|columna desconocida|unknown column|42703|does not exist)/i.test(message);
 }

@@ -48,6 +48,18 @@ La API de Fudo no tiene hora programada para una venta. Por eso:
    cuando faltan `programados_aviso_min` minutos para su hora. Así entra a Fudo cuando hay que prepararlo y no horas antes.
 3. Las ventas de la app en Fudo que se crean al aceptar el pedido (flujo existente) no cambian: el local acepta cuando empieza a prepararlo.
 
+## Mercado Pago y orden de despliegue
+
+- Un programado solo se puede pagar con Mercado Pago si faltan al menos `programados_anticipacion_min` + 30 min (lo que dura el link);
+  si no, el cliente ve el motivo y puede pagar en efectivo o elegir otra hora.
+- Si el pago se acredita igual con la hora ya vencida o a menos de 15 min, el pedido se crea (está pagado) con la nota
+  «ATENCIÓN INMEDIATA…» al principio, el evento `programado_vencido` en la bitácora, y la campana/tablero lo muestran como
+  «Ya es la hora» / rojo. El cron de Fudo lo manda enseguida (ya está dentro de la ventana).
+- Orden: **0036 → app + fudo-gateway → whatsapp-bot**. Aun así, lo inmediato no depende de la migración: `listRetryable` y el
+  analista reintentan sin `scheduled_for` si la columna no existe, el conteo de «trabados» de Fudo resta cero en ese caso, y el
+  seguimiento del cliente no lee la columna. Programar sí necesita la 0036 aplicada.
+- «Trabados» (mapeo Fudo y analista) excluyen programados que esperan su hora (hasta `programados_aviso_min` antes).
+
 ## No incluido / pendiente
 
 - Portal del cliente (checkout con «Programar para…»): no se hizo; el cambio pasa por el mismo `scheduled_for` de `NewDeliveryOrder`.

@@ -28,8 +28,6 @@ export const CLIENT_ORDER_FIELDS = [
   "delivered_at",
   // Modalidad (migración D1 0028): el seguimiento del cliente muestra «Listo para retirar» en un retiro.
   "fulfillment",
-  // Pedido programado (migración D1 0036): hora pedida; el cliente la ve en el seguimiento.
-  "scheduled_for",
 ] as const;
 
 export type ClientOrderField = (typeof CLIENT_ORDER_FIELDS)[number];
@@ -69,6 +67,8 @@ export const CLIENT_ORDER_EXCLUDED = [
   "fudo_sale_canceled_at",
   // Saldo a favor usado (migración D1 0024, solo D1): el cliente ya ve el total con el saldo descontado.
   "credit_applied",
+  // Pedido programado (migración D1 0036, solo D1): no se lee en el seguimiento, así lo inmediato no depende de la migración.
+  "scheduled_for",
 ] as const;
 
 /** Columnas de Supabase (montos en pesos): mismos nombres que la API. */

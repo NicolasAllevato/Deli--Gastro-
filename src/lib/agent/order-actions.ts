@@ -17,7 +17,7 @@ import type { Fulfillment } from "@/lib/fulfillment";
 import { describeScheduleInline, isOpenDayToday, isOpenNow } from "./hours.ts";
 import { splitAddressExtra } from "../address-extra.ts";
 import { loadAgentSettings } from "./settings.ts";
-import { describeScheduled, validateSchedule } from "../scheduling.ts";
+import { describeScheduled, mercadoPagoLeadMin, validateSchedule } from "../scheduling.ts";
 
 /**
  * Acciones de pedido del agente (cotizar, confirmar, cancelar, estado, datos del cliente).
@@ -340,6 +340,11 @@ export async function confirmOrder(deps: OrderActionDeps, input: ConfirmInput): 
     const settings = await loadAgentSettings(db);
     const again = validateSchedule(check.draft.scheduledFor, clock(deps), settings.hours, settings.schedule);
     if (!again.ok) return { error: again.message, code: "schedule_invalid" };
+    // El link de Mercado Pago dura 30 min: la hora tiene que seguir siendo válida (anticipación mínima) después de que venza.
+    const needed = mercadoPagoLeadMin(settings.schedule);
+    if (input.payment_method === "Mercado Pago" && Date.parse(check.draft.scheduledFor) - clock(deps).getTime() < needed * 60_000) {
+      return { error: `Para pagar con Mercado Pago un pedido programado necesitamos al menos ${needed} minutos de anticipación. Podés pagar en efectivo o elegir otra hora.`, code: "schedule_invalid" };
+    }
   }
   // Sobre el borrador que se va a reclamar (recién releído), no sobre uno leído antes.
   const rejected = await deps.checkDraft?.(check.draft);
