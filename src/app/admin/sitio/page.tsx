@@ -10,6 +10,7 @@ import { formatDateTimeAR } from "@/lib/time-ar";
 import { EditableArea } from "../_components/AdminAccess";
 import { CategoriesSection } from "./CategoriesSection";
 import { TextsSection } from "./TextsSection";
+import { FotosSection } from "./FotosSection";
 import { PromosSection } from "./PromosSection";
 import { CombosSection } from "./CombosSection";
 import { ProductsSection } from "./ProductsSection";
@@ -370,6 +371,7 @@ export default function SitioPage() {
                 </section>
 
                 <TextsSection onChanged={() => void loadPreview()} />
+                <FotosSection />
                 <PromosSection onChanged={() => void loadPreview()} />
                 <CombosSection onChanged={() => void loadPreview()} />
 

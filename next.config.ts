@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { SITE_PHOTO_HOST } from "./src/lib/gambeta/photos.ts";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -36,7 +37,7 @@ const buildSecurityHeaders = (embebible: boolean) => [
       `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://va.vercel-scripts.com https://connect.facebook.net https://challenges.cloudflare.com`,
       "frame-src 'self' https://*.facebook.com https://challenges.cloudflare.com",
       "style-src 'self' 'unsafe-inline'",
-      `img-src 'self' data: blob: https://picsum.photos https://lh3.googleusercontent.com https://*.tile.openstreetmap.org${r2Host ? ` https://${r2Host}` : ""}`,
+      `img-src 'self' data: blob: https://picsum.photos https://lh3.googleusercontent.com https://*.tile.openstreetmap.org${r2Host ? ` https://${r2Host}` : ""} https://${SITE_PHOTO_HOST}`,
       "font-src 'self'",
       "connect-src 'self' https://va.vercel-scripts.com https://vitals.vercel-insights.com https://*.facebook.com https://graph.facebook.com",
       embebible ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
