@@ -11,6 +11,7 @@ import { EditableArea } from "../_components/AdminAccess";
 import { CategoriesSection } from "./CategoriesSection";
 import { TextsSection } from "./TextsSection";
 import { PromosSection } from "./PromosSection";
+import { CombosSection } from "./CombosSection";
 import { ProductsSection } from "./ProductsSection";
 
 type Confidence = "alta" | "media" | "baja";
@@ -370,6 +371,7 @@ export default function SitioPage() {
 
                 <TextsSection onChanged={() => void loadPreview()} />
                 <PromosSection onChanged={() => void loadPreview()} />
+                <CombosSection onChanged={() => void loadPreview()} />
 
                 <CategoriesSection onChanged={() => void loadPreview()} />
                 <ProductsSection onChanged={() => void loadPreview()} />

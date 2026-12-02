@@ -7,8 +7,9 @@ import { Switch } from "@/components/ui/Switch";
 import { DIAS_SEMANA, MAX_PROMOS, PROMO_CONFIG_KEY, parsePromos, promoListSchema, type Promo } from "@/lib/promos";
 import { PROMO_SCHEDULE_KEY, isPromoCategory, parsePromoSchedule, promoScheduleSchema, type PromoSchedule } from "@/lib/promos-schedule";
 import { FudoPromosSection, type FudoPromo } from "./_components/FudoPromosSection";
+import { patchVisibility, type VisibilityKey } from "../_components/VisibilityBulkBar";
 
-interface ProductOption { id: string; name: string; is_active: boolean; price: number; category_id: string | null }
+interface ProductOption { id: string; name: string; is_active: boolean; price: number; category_id: string | null; show_in_portal?: boolean; show_in_site?: boolean }
 interface CategoryOption { id: string; name: string }
 
 const newPromo = (): Promo => ({
@@ -46,12 +47,20 @@ function PromosAdminPageContent() {
         setFudoPromos(
           active
             .filter((p) => p.category_id !== null && promoCategories.has(p.category_id))
-            .map((p) => ({ id: p.id, name: p.name, price: Number(p.price) }))
+            .map((p) => ({ id: p.id, name: p.name, price: Number(p.price), showInPortal: p.show_in_portal !== false, showInSite: p.show_in_site !== false }))
             .sort((a, b) => a.name.localeCompare(b.name, "es")),
         );
       })
       .catch(() => setError("No se pudo cargar la configuración."));
   }, []);
+
+  // Interruptores del combo: se guardan al instante por la API de productos (no pasan por el botón «Guardar»).
+  const setVisibility = async (ids: readonly string[], key: VisibilityKey, next: boolean) => {
+    await patchVisibility(ids, key, next);
+    const field = key === "show_in_portal" ? "showInPortal" : "showInSite";
+    const changed = new Set(ids);
+    setFudoPromos((prev) => prev.map((p) => (changed.has(p.id) ? { ...p, [field]: next } : p)));
+  };
 
   const update = (id: string, patch: Partial<Promo>) => {
     setNotice(null);
@@ -109,7 +118,7 @@ function PromosAdminPageContent() {
       {notice && <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100">{notice}</p>}
       {!promos && !error && <div className="h-40 rounded-2xl shimmer" aria-hidden />}
 
-      {promos && <FudoPromosSection promos={fudoPromos} schedule={schedule} onChange={(next) => { setNotice(null); setSchedule(next); }} />}
+      {promos && <FudoPromosSection promos={fudoPromos} schedule={schedule} onChange={(next) => { setNotice(null); setSchedule(next); }} onVisibility={setVisibility} />}
 
       {promos && (
         <>

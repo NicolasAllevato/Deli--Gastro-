@@ -8,20 +8,35 @@ interface Turn {
   role: "user" | "assistant";
   content: string;
   at: string;
+  /** Especialistas que participaron en la respuesta (solo en mensajes del analista). */
+  team?: TeamMember[];
 }
 
-const SUGGESTIONS = ["¿Cuánto vendí esta semana?", "¿Cuáles son los productos más vendidos?", "¿Qué clientes piden seguido?", "¿Cuál es la hora pico?"];
+interface TeamMember {
+  id: string;
+  label: string;
+  status: "ok" | "parcial" | "error" | "timeout";
+}
 
-async function askAnalyst(history: ReadonlyArray<Pick<Turn, "role" | "content">>): Promise<string> {
+interface AnalystAnswer {
+  reply: string;
+  team: TeamMember[];
+}
+
+const STATUS_NOTE: Record<TeamMember["status"], string> = { ok: "", parcial: " (parcial)", error: " (con error)", timeout: " (sin tiempo)" };
+
+const SUGGESTIONS = ["¿Cuánto vendí esta semana?", "Hacé una revisión general del negocio", "¿Qué productos están cayendo?", "¿Hay algo roto en la sincronización?", "¿Cómo están las demoras por zona?"];
+
+async function askAnalyst(history: ReadonlyArray<Pick<Turn, "role" | "content">>): Promise<AnalystAnswer> {
   const res = await fetch("/api/admin/reports", {
     method: "POST",
     cache: "no-store",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ history }),
   });
-  const json = (await res.json().catch(() => ({}))) as { reply?: string; error?: string };
+  const json = (await res.json().catch(() => ({}))) as { reply?: string; error?: string; specialists?: TeamMember[] };
   if (!res.ok || !json.reply) throw new Error(json.error ?? "El analista no pudo responder.");
-  return json.reply;
+  return { reply: json.reply, team: json.specialists ?? [] };
 }
 
 /** Chat del analista en columna angosta, al estilo de una conversación de mensajería. */
@@ -46,8 +61,8 @@ export function AnalystChat() {
     setThinking(true);
     setError(null);
     try {
-      const reply = await askAnalyst(history.map(({ role, content }) => ({ role, content })));
-      setTurns([...history, { role: "assistant", content: reply, at: clockTime(new Date()) }]);
+      const { reply, team } = await askAnalyst(history.map(({ role, content }) => ({ role, content })));
+      setTurns([...history, { role: "assistant", content: reply, at: clockTime(new Date()), team }]);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "El analista no pudo responder.");
     } finally {
@@ -76,15 +91,20 @@ export function AnalystChat() {
 
       <div ref={logRef} className="inf-chat-log" role="log" aria-live="polite" aria-label="Conversación con el analista">
         {turns.length === 0 && (
-          <p className="inf-bubble inf-bubble-bot">Hola, soy el analista. Preguntame por ventas, productos, clientes o tiempos de entrega.</p>
+          <p className="inf-bubble inf-bubble-bot">Hola, soy el analista. Tengo un equipo de especialistas (ventas, productos, delivery, clientes y salud del sistema) y consulto a los que hagan falta.</p>
         )}
         {turns.map((turn, i) => (
           <div key={`${i}-${turn.role}`} className={`inf-bubble ${turn.role === "user" ? "inf-bubble-user" : "inf-bubble-bot"}`}>
             {turn.content}
+            {turn.team && turn.team.length > 0 && (
+              <p className="mt-1 text-[11px]" style={{ color: "var(--inf-muted)" }}>
+                Participaron: {turn.team.map((m) => `${m.label}${STATUS_NOTE[m.status]}`).join(", ")}
+              </p>
+            )}
             <time>{turn.at}</time>
           </div>
         ))}
-        {thinking && <p className="inf-bubble inf-bubble-bot animate-pulse">Analizando...</p>}
+        {thinking && <p className="inf-bubble inf-bubble-bot animate-pulse">El equipo está analizando...</p>}
         {error && <p role="alert" className="text-xs font-bold" style={{ color: "var(--inf-bad)" }}>{error}</p>}
       </div>
 
@@ -108,7 +128,7 @@ export function AnalystChat() {
           </button>
         </form>
         <p className="text-[11px]" style={{ color: "var(--inf-muted)" }}>
-          Consulta tus datos con herramientas de solo lectura y envía a OpenAI cifras agregadas y los nombres de tus clientes recurrentes.
+          Consulta tus datos con herramientas de solo lectura y envía a OpenAI solo cifras agregadas: nunca nombres, teléfonos ni direcciones de clientes.
         </p>
       </div>
     </section>

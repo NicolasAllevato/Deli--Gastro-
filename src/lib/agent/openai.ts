@@ -22,6 +22,8 @@ export class OpenAIError extends Error {
 export interface OpenAIConfig {
   apiKey: string;
   model?: string;
+  /** Tope de tokens de la respuesta (500 por defecto: alcanza para un mensaje de WhatsApp). */
+  maxReplyTokens?: number;
 }
 
 interface ApiError {
@@ -53,7 +55,7 @@ export function createOpenAI(config: OpenAIConfig, fetchImpl: typeof fetch = fet
         model,
         messages,
         temperature: TEMPERATURE,
-        max_tokens: MAX_REPLY_TOKENS,
+        max_tokens: config.maxReplyTokens ?? MAX_REPLY_TOKENS,
       };
       if (tools.length > 0) {
         body.tools = tools.map((t) => ({
