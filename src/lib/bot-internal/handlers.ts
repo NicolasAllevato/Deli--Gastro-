@@ -89,6 +89,7 @@ const STATUS_BY_CODE: Record<ActionErrorCode, number> = {
   payment_not_supported: 400,
   forbidden: 403,
   human_takeover: 409,
+  schedule_invalid: 422,
   unavailable: 503,
 };
 
@@ -294,7 +295,7 @@ async function runQuote(ctx: Context, body: Parsed<"quote">): Promise<BotRespons
   // Los topes se evalúan antes de que quoteOrder guarde el borrador: uno fuera de tope nunca se persiste.
   const checkQuote: OrderActionDeps["checkQuote"] = (q) =>
     q.units > config.maxUnits || q.total > config.maxTotal ? { error: LIMIT_MESSAGE, code: "limit_exceeded" } : null;
-  const result = await quoteOrder({ ...actionDeps(ctx, body.inboundWamid), checkQuote }, { items: body.items, address: body.address, fulfillment: body.fulfillment, notes: body.notes || undefined });
+  const result = await quoteOrder({ ...actionDeps(ctx, body.inboundWamid), checkQuote }, { items: body.items, address: body.address, fulfillment: body.fulfillment, notes: body.notes || undefined, scheduled_for: body.scheduled_for });
   if (isActionError(result)) return fromActionError(result, 422);
   return reply(200, { ...result, ok: true });
 }

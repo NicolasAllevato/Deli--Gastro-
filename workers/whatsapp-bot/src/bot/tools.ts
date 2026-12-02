@@ -77,6 +77,7 @@ export function orderTools(order: OrderTurn, guard?: AddressGuard): BotTool[] {
         "CANTIDADES EN PALABRAS: «una docena y media de carne» = 18 de carne (UNA línea qty 18), «media docena de carne» = 6, «dos docenas y media» = 30: ya dijo el gusto, cotizá directo sin preguntar si quiere mezclar. " +
         "Nunca menciones al cliente límites o topes internos de las herramientas (cantidad máxima por línea, etc.) ni le pidas partir el pedido: cotizá la cantidad pedida y, si el sistema no la acepta, el resumen o el mensaje del sistema le explica. " +
         "Nunca rechaces ni cambies la cantidad porque no sea múltiplo de 12; si la herramienta falla, corregí los argumentos y volvé a llamarla sin inventar un motivo. " +
+        "PEDIDO PROGRAMADO: si el cliente pide para una hora puntual («para las 21:30», «mañana a las 13», «el sábado al mediodía»), mandá `scheduled_for` = \"AAAA-MM-DDTHH:mm\" en hora de Argentina, armada con la fecha y hora de «Ahora» del prompt (hoy, mañana o el próximo día de semana nombrado). Si dijo la hora sin el día, es hoy; si esa hora de hoy ya pasó, preguntale para qué día. Si no entendés la hora, preguntala: nunca la inventes. El sistema valida el horario del local, la anticipación mínima y el máximo de días; si la rechaza, el cliente ve el motivo y elige otra hora. El resumen muestra «Programado para» con la hora exacta: no la repitas vos. Si pide «lo antes posible» o no dice hora, NO mandes scheduled_for. " +
         "INDICACIONES: si el cliente pidió algo para el pedido («sin cebolla», «tocar timbre», «nota: ...», «PRUEBA»), mandalo textual en `notes` (sin la palabra «nota:»); llega al local y el resumen lo muestra. No lo omitas ni lo pongas en la dirección. " +
         "Productos con `grupos` en get_menu (ej. promos con bebida): preguntale al cliente qué elige y mandá `options` en esa línea con los option_id de `grupos_de_opciones` y su qty (por unidad de la línea; respetá el min/max del grupo).",
       parameters: OBJECT_NO_EXTRA(
@@ -95,6 +96,7 @@ export function orderTools(order: OrderTurn, guard?: AddressGuard): BotTool[] {
           fulfillment: { type: "string", enum: ["delivery", "pickup"] },
           address: { type: "string", minLength: 5, maxLength: 200 },
           notes: { type: "string", maxLength: 300 },
+          scheduled_for: { type: "string", minLength: 10, maxLength: 40, description: "Hora pedida en hora de Argentina, formato AAAA-MM-DDTHH:mm (ej.: 2026-12-02T21:30). Solo si el cliente pide una hora puntual." },
         },
         ["items"],
       ),
@@ -197,6 +199,8 @@ function allTools(
           estimated_minutes: settings.estimatedMinutes,
           zones: (await repo.zones()).map((z) => ({ name: z.name, delivery_fee: z.fee, delivery_fee_text: money(z.fee), min_order: z.minOrder, min_order_text: money(z.minOrder) })),
           payment_methods: PAYMENT_METHODS,
+          // Pedidos para una hora puntual: las reglas que aplica el servidor, para que el modelo las pueda explicar.
+          ...(order ? { scheduled_orders: { min_lead_minutes: settings.schedule.minLeadMin, max_days_ahead: settings.schedule.maxDays, note: "Se pueden programar pedidos para una hora dentro del horario de atención, aunque el local esté cerrado ahora." } } : {}),
           // Cobertura por distancia (si el local la cargó): el bot no puede prometer envíos más lejos ni otra tarifa por km.
           ...(settings.deliveryRadiusKm !== null ? { delivery_radius_km: settings.deliveryRadiusKm } : {}),
           ...(settings.deliveryCostPerKm !== null ? { delivery_cost_per_km_text: money(settings.deliveryCostPerKm) } : {}),

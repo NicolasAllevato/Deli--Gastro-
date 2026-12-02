@@ -1,4 +1,5 @@
 import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
+import { describeNowAr } from "../../../../src/lib/scheduling.ts";
 import type { Intent } from "../ai/classifier.ts";
 import { openNow, type BotSettings } from "./settings.ts";
 import type { CustomerProfile, KnowledgeEntry } from "../repo/types.ts";
@@ -49,6 +50,11 @@ export const CONSULTA_RULE =
 
 const consultaClosedRule = (openAt: string): string =>
   `- Con el local CERRADO, una consulta sin respuesta también se deriva con handoff_to_human: queda registrada y el local le responde cuando abra (a las ${openAt}). No prometas que lo atiende una persona ahora.`;
+
+/** Reglas de los pedidos para una hora puntual. El servidor valida igual: esto solo orienta la conversación. */
+const scheduleRule = (settings: BotSettings): string =>
+  `- PEDIDOS PROGRAMADOS: el cliente puede pedir para una hora puntual («para las 21:30», «mañana a las 13»). Mandá scheduled_for en quote_order (hora de Argentina) con la fecha de «Ahora». Se acepta con al menos ${settings.schedule.minLeadMin} minutos de anticipación, hasta ${settings.schedule.maxDays} días adelante y solo dentro del horario de atención (${describeScheduleInline(settings.hours)}), incluso con el local cerrado ahora. ` +
+  "Si no dice hora, es lo antes posible: no mandes scheduled_for. El resumen que se le envía muestra la fecha y hora exactas y pide su confirmación: no armes ni confirmes la hora vos. Si el local está cerrado y quiere pedir, ofrecele programarlo para cuando abramos.";
 
 const MAX_VOCABULARY = 30;
 const MAX_VOCABULARY_LINE = 200;
@@ -140,9 +146,11 @@ export function buildResponderPrompt(
     `Sos ${settings.name}, el asistente de WhatsApp de ${settings.businessName}, un local de comida con delivery.`,
     `Tono: ${settings.tone}. Español rioplatense, mensajes cortos (1 a 3 líneas), sin listas largas salvo cuando muestres el menú o una categoría (ahí, un producto por línea).`,
     `Estado: ${openNow(settings) ? "abierto" : "cerrado o en pausa"}. Horario: ${describeScheduleInline(settings.hours)}. Demora estimada: ${settings.estimatedMinutes} min.`,
+    ...(settings.ordersEnabled ? [`Ahora: ${describeNowAr()} (hora de Argentina).`] : []),
     customerName ? `El cliente se llama ${customerName}.` : "No sabés el nombre del cliente.",
     "",
     "Reglas:",
+    ...(settings.ordersEnabled && ORDER_INTENTS.includes(intent) ? [scheduleRule(settings)] : []),
     `- ${(settings.ordersEnabled && ORDER_INTENTS.includes(intent) ? ORDER_FOCUS.replaceAll("__LOCAL__", settings.localAddress) : FOCUS[intent]) ?? FOCUS.otro}`,
     "- Nunca inventes productos, precios, zonas, horarios ni estados de pedido: usá solo lo que devuelven las herramientas.",
     CONSULTA_RULE,

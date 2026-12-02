@@ -5,7 +5,8 @@ import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
 import { canAccessPath, staffAccessOf } from "@/lib/auth/permissions";
 import { TEST_PHONE } from "@/lib/agent/settings";
 import { nombreSeguro, recortarTexto } from "@/lib/conversaciones/aviso-derivacion";
-import { listOrders } from "@/lib/orders-server";
+import { listOrders, readConfig } from "@/lib/orders-server";
+import { describeScheduledBadge, scheduleSettingsFrom, scheduleState } from "@/lib/scheduling";
 import { listShifts } from "@/lib/courier-shifts";
 import { actorFromSession, reclamosApp } from "@/lib/data";
 import {
@@ -14,6 +15,7 @@ import {
   deDerivacion,
   deHabilitacion,
   dePedido,
+  dePreparar,
   deReclamo,
   type Notificacion,
 } from "@/lib/notificaciones/armado";
@@ -31,8 +33,19 @@ async function fuente(nombre: string, leer: () => Promise<Notificacion[]>): Prom
 }
 
 async function pedidos(db: Db): Promise<Notificacion[]> {
-  const list = await listOrders(db, { statuses: ["Recibidos"], limit: MAX_NOTIFICACIONES });
-  return list.map((o) => dePedido({ id: o.id, clientName: o.client_name, total: o.total, createdAt: o.created_at }));
+  const [list, config] = await Promise.all([listOrders(db, { statuses: ["Recibidos"], limit: MAX_NOTIFICACIONES }), readConfig(db)]);
+  const { prepLeadMin } = scheduleSettingsFrom(config);
+  const now = new Date();
+  return list.flatMap((o) => {
+    const programadoPara = o.scheduled_for ? describeScheduledBadge(o.scheduled_for, now) : null;
+    const nuevo = dePedido({ id: o.id, clientName: o.client_name, total: o.total, createdAt: o.created_at, programadoPara });
+    if (!o.scheduled_for) return [nuevo];
+    // Programado: además del aviso de «nuevo», uno cuando entra en la ventana de preparación (hay que empezar).
+    const estado = scheduleState(o, now.getTime(), prepLeadMin);
+    if (estado !== "prepare" && estado !== "due") return [nuevo];
+    const desde = new Date(Math.max(Date.parse(o.created_at), Date.parse(o.scheduled_for) - prepLeadMin * 60_000)).toISOString();
+    return [nuevo, dePreparar({ id: o.id, clientName: o.client_name, programadoPara: programadoPara ?? "", desde, vencido: estado === "due" })];
+  });
 }
 
 /** Misma consulta que /api/admin/conversaciones/derivadas. */

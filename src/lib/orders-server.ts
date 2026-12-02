@@ -21,6 +21,8 @@ export interface EnrichedOrder {
   delivery_lng: number | null;
   /** Envío o retiro en el local (migración 0028). Un retiro no va a repartidores ni al mapa. */
   fulfillment: Fulfillment;
+  /** Pedido programado (migración 0036): hora pedida, ISO UTC. null/ausente = lo antes posible. */
+  scheduled_for?: string | null;
   payment_method: string | null;
   notes: string | null;
   courier_name: string | null;
@@ -53,6 +55,7 @@ interface RawOrder {
   delivery_lat?: number | null;
   delivery_lng?: number | null;
   fulfillment?: string | null;
+  scheduled_for?: string | null;
   payment_method?: string | null;
   notes?: string | null;
   courier_name?: string | null;
@@ -105,6 +108,7 @@ export async function enrichOrders(db: Db, orders: RawOrder[]): Promise<Enriched
       delivery_lat: o.delivery_lat ?? null,
       delivery_lng: o.delivery_lng ?? null,
       fulfillment: parseFulfillment(o.fulfillment),
+      scheduled_for: o.scheduled_for ?? null,
       payment_method: o.payment_method ?? null,
       notes: o.notes ?? null,
       courier_name: o.courier_name ?? null,

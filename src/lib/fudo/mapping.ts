@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { scheduleSettingsFrom } from "@/lib/scheduling";
 import { PAYMENT_METHODS } from "@/lib/orders";
 import { paymentShares } from "@/lib/reports/analytics";
 import { fetchAllExact, type Page } from "@/lib/reports/paginate";
@@ -257,15 +258,21 @@ export const EMPTY_SKIPPED: SkippedSummary = { byMapping: { count: 0, oldestAt: 
 export async function countSkippedOrders(db: Db, now: number = Date.now()): Promise<SkippedSummary> {
   const since = new Date(now - SKIPPED_WINDOW_MS).toISOString();
   const head = { count: "exact" as const, head: true };
-  const [total, recent, oldest, other, stuck] = await Promise.all([
+  const leadMs = await prepLeadMs(db);
+  const stuckBase = () =>
+    db.from("orders").select("id", head)
+      .in("fudo_sync_status", ["pending", "failed"]).is("fudo_order_id", null)
+      .lt("fudo_attempts", GATEWAY_MAX_ATTEMPTS)
+      .gte("created_at", since).lt("created_at", new Date(now - STUCK_AFTER_MS).toISOString());
+  const [total, recent, oldest, other, stuck, waiting] = await Promise.all([
     onlySkippedByMapping(db.from("orders").select("id", head)).gte("created_at", since),
     onlySkippedByMapping(db.from("orders").select("id", head)).gte("created_at", requeueCutoff(now)),
     onlySkippedByMapping(db.from("orders").select("created_at")).gte("created_at", since).order("created_at", { ascending: true }).limit(1),
     onlySkipped(db.from("orders").select("id", head)).not("fudo_error", "like", `${UNMAPPED_ERROR_PREFIX}%`).gte("created_at", since),
-    db.from("orders").select("id", head)
-      .in("fudo_sync_status", ["pending", "failed"]).is("fudo_order_id", null)
-      .lt("fudo_attempts", GATEWAY_MAX_ATTEMPTS)
-      .gte("created_at", since).lt("created_at", new Date(now - STUCK_AFTER_MS).toISOString()),
+    stuckBase(),
+    // Programados que esperan su hora: el gateway los manda recién `programados_aviso_min` antes, no están trabados.
+    // Si la migración 0036 todavía no está aplicada esta consulta falla y simplemente no resta nada.
+    stuckBase().gt("scheduled_for", new Date(now + leadMs).toISOString()),
   ]);
   const failed = total.error ?? recent.error ?? oldest.error ?? other.error ?? stuck.error;
   if (failed) throw new Error(failed.message);
@@ -273,8 +280,14 @@ export async function countSkippedOrders(db: Db, now: number = Date.now()): Prom
   return {
     byMapping: { count: total.count ?? 0, oldestAt: first?.created_at ?? null, recentCount: recent.count ?? 0 },
     otherSkipped: other.count ?? 0,
-    stuck: stuck.count ?? 0,
+    stuck: Math.max(0, (stuck.count ?? 0) - (waiting.error ? 0 : waiting.count ?? 0)),
   };
+}
+
+/** `programados_aviso_min` de `global_config` en milisegundos (45 min por defecto). */
+async function prepLeadMs(db: Db): Promise<number> {
+  const { data } = await db.from("global_config").select("value").eq("key", "programados_aviso_min").maybeSingle();
+  return scheduleSettingsFrom({ programados_aviso_min: data?.value }).prepLeadMin * 60_000;
 }
 
 /** El aviso es accesorio: ante cualquier error se loguea (sin datos) y se devuelve el resumen vacío. */

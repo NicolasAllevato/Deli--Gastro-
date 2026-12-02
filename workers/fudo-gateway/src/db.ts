@@ -1,6 +1,7 @@
 import type { FudoMaps, OptionForFudo, OrderForFudo } from "./payload";
 import type { SqlDatabase } from "../../../src/lib/data/sql.ts";
 import { restD1 } from "./d1-rest.ts";
+import { isMissingScheduledColumn } from "../../../src/lib/scheduling.ts";
 
 /** Acceso a la base D1 `deli-gastro` (binding DB). */
 export interface DbEnv {
@@ -109,12 +110,41 @@ async function logEvent(env: DbEnv, orderId: string, event: string, detail: stri
   }
 }
 
-/** Pendientes y fallidos para el cron: los de más de 1 minuto (el envío directo ya tuvo su oportunidad). */
-export async function listRetryable(env: DbEnv, limit = 20): Promise<string[]> {
-  const before = new Date(Date.now() - 60_000).toISOString();
-  const rows = await rest<Array<{ id: string }>>(
-    env,
-    `orders?fudo_sync_status=in.(pending,failed)&fudo_order_id=is.null&fudo_attempts=lt.${MAX_ATTEMPTS}&created_at=lt.${before}&select=id&order=created_at.asc&limit=${limit}`,
-  );
-  return rows.map((r) => r.id);
+/** Minutos antes de la hora de un pedido programado en que se manda a Fudo (`global_config.programados_aviso_min`; 45 por defecto). */
+async function prepLeadMinutes(env: DbEnv): Promise<number> {
+  try {
+    const [row] = await rest<Array<{ value: unknown }>>(env, "global_config?key=eq.programados_aviso_min&select=value");
+    const n = Number(row?.value);
+    return Number.isFinite(n) && n >= 1 ? n : 45;
+  } catch {
+    return 45;
+  }
+}
+
+/**
+ * Pendientes y fallidos para el cron: los de más de 1 minuto (el envío directo ya tuvo su oportunidad).
+ * Un pedido programado (`scheduled_for`) se manda recién cuando falta `programados_aviso_min` para su hora:
+ * Fudo no tiene hora programada y el pedido tiene que entrar a la cocina cuando hay que prepararlo.
+ */
+export async function listRetryable(env: DbEnv, limit = 20, now = Date.now()): Promise<string[]> {
+  const before = new Date(now - 60_000).toISOString();
+  const base = `orders?fudo_sync_status=in.(pending,failed)&fudo_order_id=is.null&fudo_attempts=lt.${MAX_ATTEMPTS}&created_at=lt.${before}&select=id,created_at&order=created_at.asc&limit=${limit}`;
+  try {
+    // El filtro va en SQL (sin `or` en el traductor: dos consultas con límite exacto cada una), así los programados
+    // lejanos no ocupan lugar y no tapan a los pedidos inmediatos.
+    const dueBefore = new Date(now + (await prepLeadMinutes(env)) * 60_000).toISOString();
+    const [immediate, due] = await Promise.all([
+      rest<Array<{ id: string; created_at: string }>>(env, `${base}&scheduled_for=is.null`),
+      rest<Array<{ id: string; created_at: string }>>(env, `${base}&scheduled_for=lte.${dueBefore}`),
+    ]);
+    return [...immediate, ...due]
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .slice(0, limit)
+      .map((r) => r.id);
+  } catch (e: unknown) {
+    // Desplegado antes que la migración 0036: la columna no existe y todos los pedidos son inmediatos.
+    if (!isMissingScheduledColumn(e)) throw e;
+    const rows = await rest<Array<{ id: string }>>(env, base);
+    return rows.map((r) => r.id);
+  }
 }

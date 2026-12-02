@@ -29,6 +29,8 @@ const draftSchema = z.object({
   creditApplied: z.number().finite().nonnegative().optional(),
   /** Indicaciones del cliente dichas al armar el pedido («sin cebolla», «tocar timbre»): pasan a orders.notes al confirmar. */
   notes: z.string().min(1).max(300).optional(),
+  /** Pedido programado: hora pedida (ISO UTC), ya validada contra el horario y la anticipación. Ausente = lo antes posible. */
+  scheduledFor: z.string().min(1).max(40).optional(),
   /** Mensaje del cliente que disparó la cotización. */
   quotedByMessageId: z.string().min(1),
   /** Cuándo se cotizó (ISO): pasado el vencimiento hay que volver a cotizar. */

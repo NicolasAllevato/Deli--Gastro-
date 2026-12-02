@@ -6,6 +6,7 @@
 import { requireStaff, type Actor } from "./actor.ts";
 import { fromCents } from "./money.ts";
 import type { SqlDatabase } from "./sql.ts";
+import { isMissingScheduledColumn, scheduleSettingsFrom } from "../scheduling.ts";
 
 export interface Window {
   /** ISO UTC, inclusive. */
@@ -156,21 +157,56 @@ export interface OrderHealth {
 }
 
 const STUCK_HOURS = 3;
+const BASE_WHERE = "created_at >= ? AND created_at < ?";
+
+/** Corre la consulta con el filtro de `scheduled_for`; si la columna todavía no existe, la repite sin él. */
+async function withScheduleColumn<T>(run: (withColumn: boolean) => Promise<T>): Promise<T> {
+  try {
+    return await run(true);
+  } catch (error: unknown) {
+    if (!isMissingScheduledColumn(error)) throw error;
+    return run(false);
+  }
+}
+
+/** `programados_aviso_min` de `global_config` (JSON o número; 45 por defecto). */
+async function prepLeadMinutes(db: SqlDatabase): Promise<number> {
+  const row = await db.prepare("SELECT value FROM global_config WHERE key = 'programados_aviso_min'").first<{ value: unknown }>().catch(() => null);
+  let raw: unknown = row?.value;
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw); } catch { /* texto plano */ }
+  }
+  return scheduleSettingsFrom({ programados_aviso_min: raw }).prepLeadMin;
+}
 
 export async function orderHealth(db: SqlDatabase, actor: Actor, w: Window, now: Date): Promise<OrderHealth> {
   requireStaff(actor);
   const stuckBefore = new Date(now.getTime() - STUCK_HOURS * HOUR_MS).toISOString();
   const surveyBefore = new Date(now.getTime() - 24 * HOUR_MS).toISOString();
-  const where = "created_at >= ? AND created_at < ?";
+  const where = BASE_WHERE;
+  // Un pedido programado que espera su hora no está trabado: ni «abierto hace mucho» ni «pendiente de Fudo» (el gateway lo manda
+  // `programados_aviso_min` antes). Sin la migración 0036 (columna scheduled_for) se cuenta como antes.
+  const waitingFrom = new Date(now.getTime() + (await prepLeadMinutes(db)) * 60_000).toISOString();
   const [sync, stuck, geo, survey] = await Promise.all([
-    db
-      .prepare(`SELECT fudo_sync_status AS k, count(*) AS n FROM orders WHERE fudo_sync_status IS NOT NULL AND ${where} GROUP BY fudo_sync_status`)
-      .bind(w.from, w.to)
-      .all<{ k: string; n: number }>(),
-    db
-      .prepare("SELECT count(*) AS n FROM orders WHERE status NOT IN ('Finalizados', 'Cancelado') AND created_at >= ? AND created_at < ?")
-      .bind(w.from, stuckBefore)
-      .first<{ n: number }>(),
+    withScheduleColumn(
+      (on) => {
+        // Misma constante `where` de la capa (lista blanca del test de consultas parametrizadas), con el filtro si la columna existe.
+        const where = on ? `${BASE_WHERE} AND (scheduled_for IS NULL OR fudo_sync_status <> 'pending' OR scheduled_for <= ?)` : BASE_WHERE;
+        return db
+          .prepare(`SELECT fudo_sync_status AS k, count(*) AS n FROM orders WHERE fudo_sync_status IS NOT NULL AND ${where} GROUP BY fudo_sync_status`)
+          .bind(...(on ? [w.from, w.to, waitingFrom] : [w.from, w.to]))
+          .all<{ k: string; n: number }>();
+      },
+    ),
+    withScheduleColumn(
+      (on) => {
+        const where = on ? `${BASE_WHERE} AND (scheduled_for IS NULL OR scheduled_for <= ?)` : BASE_WHERE;
+        return db
+          .prepare(`SELECT count(*) AS n FROM orders WHERE status NOT IN ('Finalizados', 'Cancelado') AND ${where}`)
+          .bind(...(on ? [w.from, stuckBefore, now.toISOString()] : [w.from, stuckBefore]))
+          .first<{ n: number }>();
+      },
+    ),
     db
       .prepare(
         `SELECT count(*) AS n FROM orders WHERE delivery_lat IS NULL AND delivery_address IS NOT NULL AND channel = 'fudo'

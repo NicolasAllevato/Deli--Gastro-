@@ -2,6 +2,7 @@ import { createAdminClient } from "@/utils/db/admin";
 import type { Database, Json, OrderChannel } from "@/types/database";
 import { cancelOrderBySystem, placeOrder, prepareDeliveryOrder, type NewDeliveryOrder, type OrderSnapshot, type Outcome } from "@/lib/orders-create";
 import { formatMoney } from "@/lib/orders";
+import { isImminentOrPast, URGENT_NOTE } from "@/lib/scheduling";
 import type { PaymentGateway } from "./gateway.ts";
 import { classifyPaymentStatus, paymentMatchesIntent, PAYMENT_WINDOW_MINUTES, type MpPayment } from "./mercadopago.ts";
 
@@ -129,7 +130,12 @@ async function settleApproved(db: Db, gateway: PaymentGateway, intent: IntentRow
     .maybeSingle();
   if (!claimed) return { ok: true, value: { kind: "already_settled", orderId: null } };
 
-  const placed = await placeOrder(db, intent.snapshot as unknown as OrderSnapshot, "Recibidos");
+  const snapshot = intent.snapshot as unknown as OrderSnapshot;
+  // Programado cuyo pago se acreditó cuando la hora ya pasó o está por pasar: está pagado, así que se crea igual, pero con
+  // una nota de atención inmediata (la ve el local en el detalle y en Fudo) y el tablero/campana lo marcan «es la hora».
+  const urgent = Boolean(snapshot.scheduledFor) && isImminentOrPast(snapshot.scheduledFor as string, Date.now());
+  const toPlace: OrderSnapshot = urgent ? { ...snapshot, notes: [URGENT_NOTE, snapshot.notes].filter(Boolean).join(" · ").slice(0, 300) } : snapshot;
+  const placed = await placeOrder(db, toPlace, "Recibidos");
   if (!placed.ok) {
     // Sin pedido no hay nada cobrado "en firme": se reabre la intención para que el reintento de Mercado Pago lo cree.
     await db.from("payment_intents").update({ status: "pending", mp_payment_id: null }).eq("id", intent.id);
@@ -138,6 +144,7 @@ async function settleApproved(db: Db, gateway: PaymentGateway, intent: IntentRow
 
   await db.from("payment_intents").update({ order_id: placed.value.id }).eq("id", intent.id);
   await db.from("order_events").insert({ order_id: placed.value.id, event: "pago_aprobado", actor: "mercadopago" });
+  if (urgent) await db.from("order_events").insert({ order_id: placed.value.id, event: "programado_vencido", actor: "sistema", detail: "Pago acreditado con la hora programada vencida o por vencer" });
   return { ok: true, value: { kind: "order_created", order: placed.value } };
 }
 

@@ -1,6 +1,6 @@
 import { canAssignCourier } from "@/lib/fudo/origin";
 import Link from "next/link";
-import { Bike, CreditCard, Flame, History, MapPin, XCircle, type LucideIcon } from "lucide-react";
+import { Bike, CalendarClock, CreditCard, Flame, History, MapPin, XCircle, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { fudoOriginLabel } from "@/lib/fudo/origin";
 import { PICKUP_LABEL, isPickupOrder } from "@/lib/fulfillment";
@@ -8,6 +8,7 @@ import { elapsedTone, formatMoney, formatOrderId } from "@/lib/orders";
 import type { EnrichedOrder } from "@/lib/orders-server";
 import { completedAt } from "@/lib/reports/completion";
 import type { OrderStatus } from "@/types/database";
+import { DEFAULT_SCHEDULE_SETTINGS, describeScheduledBadge, elapsedForLate, isWaitingToStart, orderClockStart, scheduleState } from "@/lib/scheduling";
 import { OrderTimer } from "./OrderTimer";
 
 export interface ColumnConfig {
@@ -89,10 +90,20 @@ export const COLUMNS: readonly ColumnConfig[] = [
 ];
 
 /** Pedidos de la columna que superan el umbral de demora. */
-export function countLate(status: OrderStatus, orders: readonly EnrichedOrder[], now: number): number {
+export function countLate(status: OrderStatus, orders: readonly EnrichedOrder[], now: number, prepLeadMin: number = DEFAULT_SCHEDULE_SETTINGS.prepLeadMin): number {
   if (status === "Finalizados") return 0;
-  return orders.filter((o) => elapsedTone(now - new Date(o.created_at).getTime()) === "late").length;
+  // Un pedido programado cuenta la demora desde que hay que empezar a prepararlo, no desde que entró.
+  return orders.filter((o) => {
+    const elapsed = elapsedForLate(o, now, prepLeadMin);
+    return elapsed !== null && elapsedTone(elapsed) === "late";
+  }).length;
 }
+
+const SCHEDULE_BADGE: Record<"waiting" | "prepare" | "due", { classes: string; hint: string }> = {
+  waiting: { classes: "badge-blue", hint: "" },
+  prepare: { classes: "badge-orange", hint: " · preparar" },
+  due: { classes: "badge-red", hint: " · es la hora" },
+};
 
 interface Props {
   config: ColumnConfig;
@@ -105,10 +116,12 @@ interface Props {
   couriers?: readonly string[];
   onAssign?: (id: string, courierName: string | null) => void;
   className?: string;
+  /** Minutos antes de la hora programada en que el pedido pasa a «preparar» (`programados_aviso_min`). */
+  prepLeadMin?: number;
 }
 
-export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [], onAssign, className }: Props) {
-  const lateCount = countLate(config.status, orders, now);
+export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [], onAssign, className, prepLeadMin = DEFAULT_SCHEDULE_SETTINGS.prepLeadMin }: Props) {
+  const lateCount = countLate(config.status, orders, now, prepLeadMin);
   const done = config.status === "Finalizados";
 
   return (
@@ -169,8 +182,8 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
                 </Link>
                 {done && !closedAt ? (
                   <span className="shrink-0 text-[11px] font-bold text-gray-500">Sin hora de cierre</span>
-                ) : (
-                  <OrderTimer startedAt={order.created_at} endedAt={closedAt} now={now} />
+                ) : !done && isWaitingToStart(order, now, prepLeadMin) ? null : (
+                  <OrderTimer startedAt={new Date(orderClockStart(order, prepLeadMin)).toISOString()} endedAt={closedAt} now={now} />
                 )}
               </div>
 
@@ -182,6 +195,17 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
               {fudoOriginLabel(order) && (
                 <span className="badge-blue self-start px-2 py-0.5 rounded-full text-[10px] font-bold">{fudoOriginLabel(order)}</span>
               )}
+
+              {order.scheduled_for && !done && (() => {
+                const state = scheduleState(order, now, prepLeadMin);
+                const badge = SCHEDULE_BADGE[state === "none" ? "waiting" : state];
+                return (
+                  <span className={cn(badge.classes, "self-start inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold")}>
+                    <CalendarClock size={11} aria-hidden />
+                    Programado {describeScheduledBadge(order.scheduled_for, new Date(now))}{badge.hint}
+                  </span>
+                );
+              })()}
 
               {isPickupOrder(order) && (
                 <span className="badge-green self-start px-2 py-0.5 rounded-full text-[10px] font-bold">{PICKUP_LABEL}</span>
