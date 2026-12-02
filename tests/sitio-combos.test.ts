@@ -158,6 +158,7 @@ describe("canal salón y delivery", () => {
   it("sin canal definido también se completa, y con «ambos» no hay cambios", () => {
     assert.deepEqual(planPublish({ appProducts: app, links, catalog: [], promotions: promo(null) }).ops[0]?.body, { channel: "ambos" });
     assert.equal(planPublish({ appProducts: app, links, catalog: [], promotions: promo("ambos") }).ops.length, 0);
+    for (const v of ["AMBOS", " ambos ", "Ambos"]) assert.equal(planPublish({ appProducts: app, links, catalog: [], promotions: promo(v) }).ops.length, 0, v);
   });
 });
 

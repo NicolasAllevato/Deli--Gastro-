@@ -413,7 +413,7 @@ function planPromotions(input: PlanInput, apps: ReadonlyMap<string, PlanAppProdu
       }
     }
     // Las promos vinculadas (combos) se muestran en salón Y delivery.
-    if (promo.channel !== PROMO_CHANNEL) {
+    if ((promo.channel ?? "").trim().toLowerCase() !== PROMO_CHANNEL) {
       body.channel = PROMO_CHANNEL;
       changes.push(`Promo ${promo.name}: canal ${promo.channel ?? "sin definir"} → salón y delivery`);
     }
