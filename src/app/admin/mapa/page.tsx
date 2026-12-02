@@ -17,7 +17,7 @@ import { useDeliveredMap, type DeliveredFilterState } from "./useDeliveredMap";
 const MapComponent = dynamic(() => import("./MapComponent"), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-[360px] flex items-center justify-center rounded-2xl neumorphic-inset">
+    <div className="w-full h-[45dvh] min-h-[280px] md:h-[360px] flex items-center justify-center rounded-2xl neumorphic-inset">
       <div className="text-gray-500 flex flex-col items-center gap-2 animate-pulse">
         <MapPin className="w-8 h-8" />
         <p className="font-bold text-sm">Cargando mapa...</p>

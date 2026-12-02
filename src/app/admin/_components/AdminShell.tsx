@@ -2,27 +2,37 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Eye, Menu, User, UserRound, X } from "lucide-react";
 import { SignOutButton } from "@/components/ui/SignOutButton";
 import { cn } from "@/lib/cn";
 import { SectionTabs } from "@/components/ui/SectionTabs";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Copyright } from "@/components/Copyright";
-import { canAccessPath, levelFor, tabForPath, type StaffAccess } from "@/lib/auth/permissions";
+import { canAccessPath, levelFor, STAFF_ROLE_PANEL_LABELS, tabForPath, type StaffAccess } from "@/lib/auth/permissions";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import { findSection, isTabActive, visibleNavSections } from "../_nav";
 import { AdminAccessProvider } from "./AdminAccess";
+import { AdminBottomNav } from "./AdminBottomNav";
 import { CourierShiftAlerts } from "./CourierShifts";
 import { DerivacionAlert } from "./DerivacionAlert";
 import { NotificacionesCampana } from "./NotificacionesCampana";
 import { ReclamoNuevoModal, ReclamosAlert, useReclamosResumen } from "./ReclamosAlert";
+
+interface AdminShellProps {
+  access: StaffAccess;
+  superOwner?: boolean;
+  /** Nombre del usuario logueado (se muestra arriba del panel lateral). */
+  userName: string;
+  children: ReactNode;
+}
 
 /**
  * Marco del panel (menú, barra superior, pestañas). Recibe el acceso ya resuelto por el layout del servidor:
  * muestra solo lo que el usuario puede abrir y avisa cuando una sección es de solo lectura.
  * La autorización real la hacen el proxy y los guards de las rutas; esto es presentación.
  */
-export function AdminShell({ access, superOwner = false, children }: { access: StaffAccess; superOwner?: boolean; children: ReactNode }) {
+export function AdminShell({ access, superOwner = false, userName, children }: AdminShellProps) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sections = useMemo(() => visibleNavSections(access, { superOwner }), [access, superOwner]);
@@ -37,13 +47,44 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
 
   const closeSidebar = () => setSidebarOpen(false);
 
+  // En móvil el panel lateral es un cajón: cerrado queda inerte (ni foco ni lectores), abierto bloquea el fondo.
+  const isDesktop = useMediaQuery("(min-width: 768px)", true);
+  const drawerOpen = sidebarOpen && !isDesktop;
+  const sidebarInert = !isDesktop && !sidebarOpen;
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Al navegar se cierra (ajuste de estado durante el render, sin efecto).
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
+    setSidebarOpen(false);
+  }
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    // Quien abrió el panel (hamburguesa o «Más»): recupera el foco al cerrarse, sea cual sea la causa.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSidebarOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKey);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [drawerOpen]);
+
   return (
     // `fixed inset-0` + `overflow-clip`: el shell siempre ocupa todo el viewport y no se puede
     // desplazar por scrollIntoView/foco (con overflow-hidden sí, y la página quedaba cortada).
     <div className="fixed inset-0 flex bg-background overflow-clip">
 
       {/* Backdrop mobile */}
-      {sidebarOpen && (
+      {drawerOpen && (
         <div
           aria-hidden
           className="fixed inset-0 z-40 bg-gray-900/40 backdrop-blur-sm md:hidden"
@@ -53,6 +94,9 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
 
       {/* Sidebar — slide-over en mobile, fijo en desktop */}
       <aside
+        id="admin-sidebar"
+        aria-label="Panel lateral"
+        inert={sidebarInert}
         className={cn(
           "fixed inset-y-0 left-0 z-50 flex flex-col",
           "w-64 my-3 ml-3 p-4 neumorphic rounded-2xl",
@@ -63,6 +107,7 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
       >
         {/* Botón cerrar — solo mobile */}
         <button
+          ref={closeButtonRef}
           onClick={closeSidebar}
           aria-label="Cerrar menú"
           className="absolute top-3 right-3 min-w-11 min-h-11 inline-flex items-center justify-center rounded-xl text-gray-500 hover:text-brand-orange transition-colors md:hidden"
@@ -70,14 +115,14 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
           <X size={18} />
         </button>
 
-        {/* Brand */}
-        <div className="flex items-center gap-3 mb-4 pr-8 md:pr-0 shrink-0">
+        {/* Usuario: nombre y rol */}
+        <div className="flex items-center gap-3 mb-4 pr-10 md:pr-0 shrink-0">
           <div aria-hidden className="w-9 h-9 rounded-full neumorphic flex items-center justify-center text-gray-500 flex-shrink-0">
             <User size={18} />
           </div>
           <div className="min-w-0">
-            <p className="text-gray-800 font-bold text-sm truncate">Admin Central</p>
-            <p className="text-gray-500 text-[11px]">Maître D&apos;</p>
+            <p className="text-gray-800 font-bold text-sm truncate" title={userName}>{userName}</p>
+            <p className="text-gray-500 text-[11px] truncate">{STAFF_ROLE_PANEL_LABELS[access.staffRole]}</p>
           </div>
         </div>
 
@@ -92,7 +137,7 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
                 href={item.href}
                 onClick={closeSidebar}
                 className={cn(
-                  "flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all duration-200",
+                  "flex items-center gap-3 px-3 py-3 md:py-2 rounded-xl text-sm font-medium transition-all duration-200",
                   isActive
                     ? "neumorphic-inset text-brand-orange font-bold"
                     : "text-gray-500 hover:text-gray-800 hover:bg-white/40",
@@ -113,8 +158,19 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
           })}
         </nav>
 
-        {/* Footer: tema */}
+        {/* Footer: cuenta y sesión (solo móvil; en md+ van en la cabecera) y tema */}
         <div className="mt-2 pt-3 border-t border-gray-200/50 shrink-0">
+          <div className="md:hidden flex flex-col gap-2 px-1 mb-3">
+            <Link
+              href="/admin/mi-cuenta"
+              onClick={closeSidebar}
+              className="inline-flex items-center justify-center gap-2 rounded-full neumorphic neumorphic-hover px-3 py-2 min-h-11 text-xs font-bold text-gray-600 hover:text-brand-orange transition-colors"
+            >
+              <UserRound size={16} aria-hidden />
+              Mi cuenta
+            </Link>
+            <SignOutButton />
+          </div>
           <div className="px-2 mb-3">
             <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Apariencia</p>
             <ThemeToggle />
@@ -124,25 +180,24 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
       </aside>
 
       {/* Main */}
-      <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-clip">
+      <main inert={drawerOpen} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-clip">
 
         {/* TopBar */}
-        <header className="flex items-center justify-between px-4 md:px-5 py-3 m-3 mb-2 neumorphic rounded-2xl flex-shrink-0">
-          <div className="flex items-center gap-3">
-            {/* Hamburger — solo mobile */}
+        <header className="flex items-center justify-between gap-3 px-4 md:px-5 py-3 m-3 mb-2 neumorphic rounded-2xl flex-shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            {/* Hamburguesa — solo mobile */}
             <button
               onClick={() => setSidebarOpen(true)}
               aria-label="Abrir menú"
+              aria-expanded={sidebarOpen}
+              aria-controls="admin-sidebar"
               className="min-w-11 min-h-11 inline-flex items-center justify-center rounded-xl text-gray-600 hover:text-brand-orange neumorphic neumorphic-hover transition-colors md:hidden"
             >
               <Menu size={20} />
             </button>
-            <div>
-              <h1 className="font-bold text-lg text-gray-800">Hola, Admin</h1>
-              <p className="text-gray-500 text-xs mt-0.5">Centro de comando</p>
-            </div>
+            <h1 className="font-bold text-lg text-gray-800 truncate">{activeSection?.label ?? "Panel"}</h1>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <NotificacionesCampana />
             <div className="hidden lg:flex items-center gap-2.5 px-3 py-1.5 rounded-full neumorphic">
               <span className="text-xs font-bold text-gray-600">Gastronomic Excellence</span>
@@ -150,15 +205,17 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
                 GE
               </div>
             </div>
-            <Link
-              href="/admin/mi-cuenta"
-              aria-label="Mi cuenta"
-              title="Mi cuenta"
-              className="inline-flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-full neumorphic neumorphic-hover text-gray-600 hover:text-brand-orange transition-colors"
-            >
-              <UserRound size={16} aria-hidden />
-            </Link>
-            <SignOutButton />
+            <div className="hidden md:flex items-center gap-3">
+              <Link
+                href="/admin/mi-cuenta"
+                aria-label="Mi cuenta"
+                title="Mi cuenta"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full neumorphic neumorphic-hover text-gray-600 hover:text-brand-orange transition-colors"
+              >
+                <UserRound size={16} aria-hidden />
+              </Link>
+              <SignOutButton />
+            </div>
           </div>
         </header>
 
@@ -167,8 +224,8 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
         <ReclamosAlert resumen={reclamos} />
         <ReclamoNuevoModal resumen={reclamos} />
 
-        {/* Content */}
-        <div className="flex-1 min-h-0 px-3 pb-8">
+        {/* Content: en móvil reserva el alto de la barra inferior */}
+        <div className="flex-1 min-h-0 px-3 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8">
           <div className="neumorphic-inset rounded-2xl p-2 md:p-3 h-full overflow-y-auto overflow-x-hidden">
             {activeSection && activeSection.tabs.length > 0 && (
               <SectionTabs
@@ -186,6 +243,16 @@ export function AdminShell({ access, superOwner = false, children }: { access: S
           </div>
         </div>
       </main>
+
+      <AdminBottomNav
+        access={access}
+        pathname={pathname}
+        reclamosAbiertos={reclamos?.abiertos ?? 0}
+        reclamosVencidos={reclamos?.vencidos ?? 0}
+        menuOpen={sidebarOpen}
+        onOpenMenu={() => setSidebarOpen(true)}
+        inert={drawerOpen}
+      />
     </div>
   );
 }

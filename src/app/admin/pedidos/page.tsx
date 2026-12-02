@@ -114,7 +114,34 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
           </p>
         </div>
       ) : (
-        <div className="neumorphic rounded-2xl overflow-hidden">
+        <>
+        <ul className="md:hidden flex flex-col gap-2" aria-label="Pedidos">
+          {pedidos.map((pedido) => (
+            <li key={pedido.id} className="neumorphic rounded-2xl p-4 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-sm font-mono text-gray-700">{formatOrderId(pedido.id)}</span>
+                <Badge tone={STATUS_TONE[pedido.status] ?? "blue"}>{pedido.status}</Badge>
+              </div>
+              <p className="text-sm font-medium text-gray-700 truncate">{pedido.client_name}</p>
+              <div className="flex items-center justify-between gap-2 text-xs text-gray-500">
+                <span>{formatDateTime(pedido.created_at)}</span>
+                <ChannelTag order={pedido} />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-brand-orange">{formatMoney(pedido.total)}</span>
+                <Link
+                  href={`/admin/pedidos/${pedido.id}`}
+                  aria-label={`Ver pedido ${formatOrderId(pedido.id)}`}
+                  className={cn(buttonClasses("secondary", "sm"), "gap-1.5 min-h-11")}
+                >
+                  <Eye className="w-3.5 h-3.5" aria-hidden />
+                  Ver
+                </Link>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden md:block neumorphic rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -173,6 +200,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
             </table>
           </div>
         </div>
+        </>
       )}
 
       {pages > 1 && (
