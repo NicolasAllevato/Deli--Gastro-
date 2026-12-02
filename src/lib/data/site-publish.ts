@@ -68,6 +68,8 @@ export interface PublishStore {
   hasRunningSince(sinceIso: string): Promise<boolean>;
   startRun(id: string, trigger: PublishTrigger, startedAt: string): Promise<void>;
   finishRun(id: string, ok: boolean, summary: Record<string, unknown>, finishedAt: string): Promise<void>;
+  /** Borra una corrida que no hizo nada (el cron de 15 min sin cambios no deja historial). */
+  discardRun(id: string): Promise<void>;
   lastRun(): Promise<PublishRun | null>;
 }
 
@@ -190,6 +192,10 @@ export function createPublishStore(db: SqlDatabase, actor: Actor): PublishStore 
         .prepare("UPDATE site_publish_runs SET finished_at = ?, ok = ?, summary = ? WHERE id = ?")
         .bind(finishedAt, ok ? 1 : 0, JSON.stringify(summary).slice(0, 4000), id)
         .run();
+    },
+
+    async discardRun(id) {
+      await db.prepare("DELETE FROM site_publish_runs WHERE id = ?").bind(id).run();
     },
 
     async lastRun() {

@@ -1,10 +1,16 @@
+import type { SqlDatabase } from "../../../src/lib/data/sql.ts";
+import { recordCronRun } from "../../../src/lib/data/cron-runs.ts";
+
 export interface Env {
+  /** Base D1 deli-gastro: acá queda el registro de cada corrida (`cron_runs`). Opcional: sin binding solo se loguea. */
+  DB?: SqlDatabase;
   /** URL pública de la app Next.js, sin barra final. */
   BASE_URL: string;
   /** Mismo valor que CRON_SECRET en la app. */
   CRON_SECRET: string;
 }
 
+const WORKER = "encuestas-cron";
 const ENDPOINT = "/api/cron/surveys";
 const DAILY_SUMMARY_ENDPOINT = "/api/cron/daily-summary";
 const SITE_PUBLISH_ENDPOINT = "/api/cron/sitio-publish";
@@ -57,6 +63,18 @@ async function callApp(env: Env, url: string, fetchImpl: typeof fetch): Promise<
   }
 }
 
+/** Cuántas encuestas envió la app (`{ sent }`), o null si la respuesta no lo informa. */
+export function processedOf(result: unknown): number | null {
+  const sent = result && typeof result === "object" ? (result as { sent?: unknown }).sent : undefined;
+  return typeof sent === "number" ? sent : null;
+}
+
+/** Status HTTP que callApp deja en el mensaje ("La app respondió 500: ..."), o null si fue otro error (red, timeout). */
+export function statusOf(message: string): number | null {
+  const m = /^La app respondió (\d{3})/.exec(message);
+  return m ? Number(m[1]) : null;
+}
+
 /**
  * Worker cron (cada 15 min): dispara el envío de encuestas post-entrega de la app.
  * La app decide qué pedidos corresponden, la ventana horaria y evita los envíos dobles;
@@ -65,12 +83,19 @@ async function callApp(env: Env, url: string, fetchImpl: typeof fetch): Promise<
  * Deploy: ver README.md de este directorio.
  */
 export default {
-  async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
-    // Cada tarea va por su lado: si falla una, la otra igual corre y el error queda en los logs.
+  async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
+    // Cada tarea va por su lado: si falla una, la otra igual corre. Cada corrida queda en cron_runs (ok o error).
     const run = (name: string, task: Promise<unknown>) =>
       task.then(
-        (result) => console.log(`[encuestas-cron] ${name} ok`, JSON.stringify(result)),
-        (error: unknown) => console.error(`[encuestas-cron] ${name} falló`, error instanceof Error ? error.message : error),
+        async (result) => {
+          console.log(`[encuestas-cron] ${name} ok`, JSON.stringify(result));
+          await recordCronRun(env.DB, { worker: WORKER, job: name, ok: true, processed: processedOf(result), detail: result });
+        },
+        async (error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          console.error(`[encuestas-cron] ${name} falló`, message);
+          await recordCronRun(env.DB, { worker: WORKER, job: name, ok: false, error: message, detail: { status: statusOf(message) } });
+        },
       );
     ctx.waitUntil(Promise.all([run("encuestas", triggerSurveys(env)), run("resumen-diario", triggerDailySummary(env)), run("sitio-publish", triggerSitePublish(env))]));
   },

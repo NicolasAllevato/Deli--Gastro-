@@ -5,7 +5,8 @@ compatibility_date = "2026-08-27"
 compatibility_flags = ["nodejs_compat"]
 
 [triggers]
-crons = ["0 * * * *"] # cada hora, en punto
+# cada hora, en punto (reporte diario) + purga diaria 07:30 UTC (src/purge.ts; el valor tiene que coincidir con PURGE_CRON)
+crons = ["0 * * * *", "30 7 * * *"]
 
 # Sin secrets: usa solo el binding D1 (base deli-gastro, única fuente de datos).
 [[d1_databases]]

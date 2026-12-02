@@ -25,7 +25,8 @@
   },
   // Base D1 (única fuente de datos; historia en docs/migracion-supabase-d1.md). Solo la usa src/lib/data/db.ts.
   "d1_databases": [
-    { "binding": "DB", "database_name": "deli-gastro", "database_id": "8e293f66-d614-4519-8514-be4dd6a3ac44" }
+    // migrations_dir: `npx wrangler d1 migrations apply deli-gastro --remote` (ver docs/MIGRACIONES_D1.md).
+    { "binding": "DB", "database_name": "deli-gastro", "database_id": "8e293f66-d614-4519-8514-be4dd6a3ac44", "migrations_dir": "d1/migrations" }
   ],
   // Fotos de reclamos (privado, sin acceso público). Lo escribe el Worker whatsapp-bot; el panel las sirve por
   // /api/admin/reclamos/[id]/foto solo a admins. Crear antes del deploy: npx wrangler r2 bucket create deli-gastro-reclamos

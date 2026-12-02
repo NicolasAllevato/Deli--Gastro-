@@ -37,7 +37,8 @@ describe("finanzas-sync en modo d1", () => {
     assert.equal(row.total_income_cents, 1250050 + 500000 + 700000);
     db.raw.prepare("UPDATE orders SET status = 'Cancelado' WHERE id = 'o-ana-2'").run();
     await syncDailyReport(env, now);
-    const rows = db.raw.prepare("SELECT * FROM reports_daily").all() as Record<string, number>[];
+    // Cada corrida recalcula también ayer (los pedidos de anoche se siguen cerrando): hay una fila por día.
+    const rows = db.raw.prepare("SELECT * FROM reports_daily WHERE report_date = '2026-11-14'").all() as Record<string, number>[];
     assert.equal(rows.length, 1);
     assert.equal(rows[0].orders_cancelled, 2);
   });
