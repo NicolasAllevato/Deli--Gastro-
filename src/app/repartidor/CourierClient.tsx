@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, Bike, CheckCircle2, Clock, CreditCard, Download, MapPin, MapPinOff, Navigation, Phone, PackageCheck, Smartphone } from "lucide-react";
+import { Ban, Bike, CheckCircle2, Clock, CreditCard, Download, MapPin, MapPinOff, Navigation, Phone, PackageCheck, Smartphone, WifiOff } from "lucide-react";
 import type { ShiftStatus } from "@/lib/courier-shift-day";
 import { COURIER_APK_URL, COURIER_APK_VERSION } from "@/lib/courier-app";
 import { openNativeSettings } from "@/lib/native-location";
@@ -11,6 +11,7 @@ import { formatMoney, formatOrderId, minutesSince, parseItems } from "@/lib/orde
 import type { EnrichedOrder } from "@/lib/orders-server";
 import { TOPIC_ALL_ORDERS, TOPIC_COURIER_SHIFTS } from "@/lib/live-refresh";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
+import { InstallAppBanner } from "@/components/repartidor/InstallAppBanner";
 
 interface Props {
   initialOrders: EnrichedOrder[];
@@ -51,6 +52,8 @@ const TRACKING_COPY: Record<Exclude<TrackingState, "off">, { text: string; class
   denied: { text: "Activá el permiso de ubicación para que el local vea por dónde vas", className: "badge-red" },
   unavailable: { text: "No pudimos leer tu ubicación. Revisá el GPS.", className: "badge-red" },
 };
+
+const NETWORK_ERROR = "Sin conexión. Revisá tu internet y volvé a intentar.";
 
 const isAndroid = (): boolean => typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
 
@@ -126,15 +129,33 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
   const [orders, setOrders] = useState<EnrichedOrder[]>(initialOrders);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** La última actualización falló: la lista en pantalla puede estar vieja. */
+  const [stale, setStale] = useState(false);
+  /** Reloj en minutos para que "hace X min" avance sin recargar. */
+  const [, setTick] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/orders", { cache: "no-store" });
-      if (res.ok) setOrders((await res.json()) as EnrichedOrder[]);
+      if (!res.ok) throw new Error(String(res.status));
+      setOrders((await res.json()) as EnrichedOrder[]);
+      setStale(false);
     } catch {
-      /* sin red: se reintenta en el próximo ciclo */
+      // Sin red: se conserva la lista, se avisa y se reintenta en el próximo ciclo.
+      setStale(true);
     }
   }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick((t) => t + 1), 60_000);
+    // Al volver la conexión se actualiza sin esperar el próximo aviso.
+    const onOnline = () => void refresh();
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [refresh]);
 
   useLiveRefresh({ topic: TOPIC_ALL_ORDERS, refresh, demoPollMs: DEMO_POLL_MS });
   // Cuando el local responde, la página del servidor vuelve a leer la habilitación.
@@ -164,7 +185,8 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
       }
       await refresh();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "No se pudo actualizar la entrega.");
+      // fetch rechaza con TypeError ("Failed to fetch") cuando no hay red.
+      setError(e instanceof TypeError ? NETWORK_ERROR : e instanceof Error ? e.message : "No se pudo actualizar la entrega.");
     } finally {
       setBusyId(null);
     }
@@ -202,14 +224,14 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
             href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.delivery_address)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-start gap-2 text-sm font-bold text-blue-600 hover:underline"
+            className="flex items-start gap-2 min-h-11 py-2 text-sm font-bold text-blue-600 hover:underline"
           >
             <MapPin size={16} className="shrink-0 mt-0.5" aria-hidden />
             {order.delivery_address}
           </a>
         )}
         {order.client_phone && (
-          <a href={`tel:${order.client_phone.replace(/\s/g, "")}`} className="flex items-center gap-2 text-sm text-gray-600 hover:text-brand-orange">
+          <a href={`tel:${order.client_phone.replace(/\s/g, "")}`} className="flex items-center gap-2 min-h-11 py-2 text-sm text-gray-600 hover:text-brand-orange">
             <Phone size={14} aria-hidden /> {order.client_phone}
           </a>
         )}
@@ -269,6 +291,12 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
         {tracking !== "off" && <TrackingBadge state={tracking} />}
       </div>
 
+      {stale && (
+        <p role="status" className="flex items-center gap-2 text-xs font-bold text-gray-600 px-3 py-2 rounded-lg neumorphic-inset">
+          <WifiOff size={14} className="shrink-0" aria-hidden /> Sin conexión: la lista puede estar desactualizada. Se actualiza sola al volver.
+        </p>
+      )}
+      <InstallAppBanner />
       {!approved && <ShiftCard shift={shift} />}
       {native === false && <DownloadAppCard />}
       {native === true && tracking === "denied" && <LocationDeniedCard />}
@@ -283,7 +311,7 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
         </h3>
         {mine.length === 0 ? (
           <div className="neumorphic-inset rounded-2xl p-6 text-center text-sm text-gray-500">
-            No tenés entregas asignadas. Tomá un pedido de la lista.
+            {selfAssign ? "No tenés entregas asignadas. Tomá un pedido de la lista." : "No tenés entregas asignadas. Cuando el local te asigne una, aparece acá."}
           </div>
         ) : (
           mine.map(renderCard)

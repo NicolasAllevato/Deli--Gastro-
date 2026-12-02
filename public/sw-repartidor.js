@@ -1,0 +1,8 @@
+/*
+ * Service worker mínimo del portal del repartidor: existe solo para que el navegador ofrezca instalar la app.
+ * No cachea nada ni toca las respuestas: sin `respondWith`, cada pedido va directo a la red
+ * (los datos de entregas, la sesión y la API nunca quedan guardados en el teléfono).
+ */
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("fetch", () => {});

@@ -45,7 +45,7 @@ export function CourierPinLogin() {
       // Navegación completa: la sesión recién creada tiene que llegar al proxy (sin la caché del router).
       window.location.assign(json.home ?? "/repartidor");
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "No pudimos verificar el PIN.");
+      setError(e instanceof TypeError ? "Sin conexión. Revisá tu internet y probá de nuevo." : e instanceof Error ? e.message : "No pudimos verificar el PIN.");
       setPin("");
       setLoading(false);
     }

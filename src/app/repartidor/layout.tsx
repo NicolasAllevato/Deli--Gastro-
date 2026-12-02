@@ -1,3 +1,4 @@
+import type { Metadata, Viewport } from "next";
 import { Bike } from "lucide-react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/db/server";
@@ -5,6 +6,14 @@ import { courierDisplayName } from "@/lib/auth/courier";
 import { getUserRole } from "@/lib/auth/roles";
 import { SignOutButton } from "@/components/ui/SignOutButton";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+
+export const metadata: Metadata = {
+  // Manifest propio del portal: instalar desde acá abre /repartidor, no la app general.
+  manifest: "/manifest-repartidor.webmanifest",
+  appleWebApp: { capable: true, title: "Repartidor", statusBarStyle: "default" },
+};
+
+export const viewport: Viewport = { themeColor: "#0c0a1d" };
 
 export default async function RepartidorLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
