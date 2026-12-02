@@ -1,16 +1,26 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, Bike, CheckCircle2, Clock, CreditCard, Download, MapPin, MapPinOff, Navigation, Phone, PackageCheck, Smartphone } from "lucide-react";
+import { Ban, Bike, CheckCircle2, Clock, CreditCard, MapPin, MapPinOff, Navigation, Phone, PackageCheck, WifiOff } from "lucide-react";
 import type { ShiftStatus } from "@/lib/courier-shift-day";
-import { COURIER_APK_URL, COURIER_APK_VERSION } from "@/lib/courier-app";
 import { openNativeSettings } from "@/lib/native-location";
 import { useCourierTracking, type TrackingState } from "@/lib/useCourierTracking";
 import { formatMoney, formatOrderId, minutesSince, parseItems } from "@/lib/orders";
 import type { EnrichedOrder } from "@/lib/orders-server";
 import { TOPIC_ALL_ORDERS, TOPIC_COURIER_SHIFTS } from "@/lib/live-refresh";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
+import { Modal } from "@/components/ui/Modal";
+import {
+  GEO_HINT_KEY,
+  confirmDeliveryText,
+  confirmDeliveryTitle,
+  geoHintText,
+  requestBrowserPoint,
+  shouldShowGeoHint,
+  type GeoFailure,
+} from "@/lib/delivery-point";
+import { InstallAppBanner } from "@/components/repartidor/InstallAppBanner";
 
 interface Props {
   initialOrders: EnrichedOrder[];
@@ -52,42 +62,9 @@ const TRACKING_COPY: Record<Exclude<TrackingState, "off">, { text: string; class
   unavailable: { text: "No pudimos leer tu ubicación. Revisá el GPS.", className: "badge-red" },
 };
 
-const isAndroid = (): boolean => typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
+type ListIssue = "network" | "session" | "server";
 
-/** Desde el navegador no se toma la ubicación: se ofrece bajar la app Android, que la comparte en segundo plano. */
-function DownloadAppCard() {
-  const android = isAndroid();
-  return (
-    <section aria-labelledby="app-title" className="neumorphic rounded-2xl p-5 space-y-3">
-      <h3 id="app-title" className="flex items-center gap-2 font-black text-gray-800">
-        <Smartphone size={18} className="text-brand-orange" aria-hidden /> Bajá la app del repartidor
-      </h3>
-      <p className="text-sm text-gray-600">
-        La ubicación se comparte solo desde la app: sigue funcionando con la pantalla bloqueada y el local ve en el mapa
-        por dónde vas mientras tenés entregas.
-      </p>
-      {android ? (
-        <>
-          <a
-            href={COURIER_APK_URL}
-            download
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-full btn-glow text-white font-black text-sm"
-          >
-            <Download size={16} aria-hidden /> Descargar app para Android (v{COURIER_APK_VERSION})
-          </a>
-          <ol className="text-xs text-gray-500 list-decimal pl-5 space-y-1">
-            <li>Abrí el archivo descargado y aceptá &ldquo;Instalar apps desconocidas&rdquo; para el navegador.</li>
-            <li>Si aparece un aviso de Play Protect, tocá &ldquo;Más detalles&rdquo; → &ldquo;Instalar de todas formas&rdquo;.</li>
-            <li>En Samsung, si se bloquea, desactivá Ajustes → Seguridad → Bloqueador automático.</li>
-            <li>Abrí la app, iniciá sesión y aceptá la ubicación &ldquo;Permitir todo el tiempo&rdquo;.</li>
-          </ol>
-        </>
-      ) : (
-        <p className="text-sm text-gray-500">Abrí esta página desde un teléfono Android para descargar la app.</p>
-      )}
-    </section>
-  );
-}
+const NETWORK_ERROR = "Sin conexión. Revisá tu internet y volvé a intentar.";
 
 /** Dentro de la app, si el permiso de ubicación quedó denegado, se lleva a los ajustes para habilitarlo. */
 function LocationDeniedCard() {
@@ -126,15 +103,44 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
   const [orders, setOrders] = useState<EnrichedOrder[]>(initialOrders);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** La última actualización falló: la lista en pantalla puede estar vieja. Distingue red, sesión vencida y error del servidor. */
+  const [listIssue, setListIssue] = useState<ListIssue | null>(null);
+  /** Pedido que se está por marcar como entregado (diálogo de confirmación). */
+  const [confirmOrder, setConfirmOrder] = useState<EnrichedOrder | null>(null);
+  /** Aviso de una sola vez cuando se entregó sin ubicación. */
+  const [geoHint, setGeoHint] = useState<GeoFailure | null>(null);
+  /** Reloj en minutos para que "hace X min" avance sin recargar. */
+  const [, setTick] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/orders", { cache: "no-store" });
-      if (res.ok) setOrders((await res.json()) as EnrichedOrder[]);
+      if (res.status === 401) {
+        setListIssue("session");
+        return;
+      }
+      if (!res.ok) {
+        setListIssue("server");
+        return;
+      }
+      setOrders((await res.json()) as EnrichedOrder[]);
+      setListIssue(null);
     } catch {
-      /* sin red: se reintenta en el próximo ciclo */
+      // fetch solo rechaza cuando no hay red: se conserva la lista y se reintenta en el próximo ciclo.
+      setListIssue("network");
     }
   }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick((t) => t + 1), 60_000);
+    // Al volver la conexión se actualiza sin esperar el próximo aviso.
+    const onOnline = () => void refresh();
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [refresh]);
 
   useLiveRefresh({ topic: TOPIC_ALL_ORDERS, refresh, demoPollMs: DEMO_POLL_MS });
   // Cuando el local responde, la página del servidor vuelve a leer la habilitación.
@@ -144,6 +150,17 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
   const mine = orders.filter((o) => o.courier_name === courierName);
   const { state: tracking, native, deliveredPoint: lastPoint } = useCourierTracking(mine.length > 0);
 
+  const showGeoHintOnce = (failure: GeoFailure) => {
+    let seen = false;
+    try {
+      seen = window.localStorage.getItem(GEO_HINT_KEY) === "1";
+      window.localStorage.setItem(GEO_HINT_KEY, "1");
+    } catch {
+      /* sin almacenamiento: el aviso puede repetirse */
+    }
+    if (shouldShowGeoHint(failure, seen)) setGeoHint(failure);
+  };
+
   const act = async (
     id: string,
     body: { status: "Finalizados" } | { courier_name: string } | { picked_up: true },
@@ -152,19 +169,30 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
     setError(null);
     try {
       // Al entregar se guarda la última posición de la app: es el punto de entrega en el mapa del admin.
-      const deliveredPoint = "status" in body ? lastPoint() : null;
+      // Si la app nativa no tiene posición reciente, se pide la del navegador; sin permiso o GPS igual se entrega.
+      let deliveredPoint = "status" in body ? lastPoint() : null;
+      if ("status" in body && !deliveredPoint) {
+        const geo = await requestBrowserPoint(typeof navigator === "undefined" ? undefined : navigator.geolocation);
+        deliveredPoint = geo.point;
+        if (geo.failure) showGeoHintOnce(geo.failure);
+      }
       const res = await fetch("/api/orders", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, ...body, ...(deliveredPoint ? { delivered_point: deliveredPoint } : {}) }),
       });
+      if (res.status === 401) {
+        setListIssue("session");
+        throw new Error("Tu sesión venció, volvé a entrar.");
+      }
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(json.error ?? "No se pudo actualizar la entrega.");
       }
       await refresh();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "No se pudo actualizar la entrega.");
+      // fetch rechaza con TypeError ("Failed to fetch") cuando no hay red.
+      setError(e instanceof TypeError ? NETWORK_ERROR : e instanceof Error ? e.message : "No se pudo actualizar la entrega.");
     } finally {
       setBusyId(null);
     }
@@ -202,14 +230,14 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
             href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.delivery_address)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-start gap-2 text-sm font-bold text-blue-600 hover:underline"
+            className="flex items-start gap-2 min-h-11 py-2 text-sm font-bold text-blue-600 hover:underline"
           >
             <MapPin size={16} className="shrink-0 mt-0.5" aria-hidden />
             {order.delivery_address}
           </a>
         )}
         {order.client_phone && (
-          <a href={`tel:${order.client_phone.replace(/\s/g, "")}`} className="flex items-center gap-2 text-sm text-gray-600 hover:text-brand-orange">
+          <a href={`tel:${order.client_phone.replace(/\s/g, "")}`} className="flex items-center gap-2 min-h-11 py-2 text-sm text-gray-600 hover:text-brand-orange">
             <Phone size={14} aria-hidden /> {order.client_phone}
           </a>
         )}
@@ -248,7 +276,7 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
           <button
             type="button"
             disabled={busy}
-            onClick={() => act(order.id, { status: "Finalizados" })}
+            onClick={() => setConfirmOrder(order)}
             className="w-full flex items-center justify-center gap-2 py-3 rounded-full btn-glow text-white font-black text-sm disabled:opacity-50"
           >
             <CheckCircle2 size={16} aria-hidden /> Marcar como entregado
@@ -269,9 +297,65 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
         {tracking !== "off" && <TrackingBadge state={tracking} />}
       </div>
 
+      {listIssue === "network" && (
+        <p role="status" className="flex items-center gap-2 text-xs font-bold text-gray-600 px-3 py-2 rounded-lg neumorphic-inset">
+          <WifiOff size={14} className="shrink-0" aria-hidden /> Sin conexión: la lista puede estar desactualizada. Se actualiza sola al volver.
+        </p>
+      )}
+      {listIssue === "server" && (
+        <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">
+          No se pudo actualizar la lista. Se reintenta sola.
+        </p>
+      )}
+      {listIssue === "session" && (
+        <p role="alert" className="flex flex-wrap items-center gap-x-2 text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">
+          Tu sesión venció, volvé a entrar.
+          <a href="/login" className="inline-flex items-center min-h-11 underline">Ir a ingresar</a>
+        </p>
+      )}
+      <InstallAppBanner />
       {!approved && <ShiftCard shift={shift} />}
-      {native === false && <DownloadAppCard />}
       {native === true && tracking === "denied" && <LocationDeniedCard />}
+
+      {geoHint && (
+        <p role="status" className="flex items-start gap-2 text-xs font-bold text-gray-600 px-3 py-2 rounded-lg neumorphic-inset">
+          <MapPinOff size={14} className="shrink-0 mt-0.5" aria-hidden />
+          <span className="flex-1">{geoHintText(geoHint)}</span>
+          <button type="button" onClick={() => setGeoHint(null)} className="min-h-11 px-2 underline shrink-0">Entendido</button>
+        </p>
+      )}
+
+      <Modal
+        open={confirmOrder !== null}
+        onClose={() => setConfirmOrder(null)}
+        size="sm"
+        title={confirmOrder ? confirmDeliveryTitle(formatOrderId(confirmOrder.id)) : ""}
+        description={confirmOrder ? confirmDeliveryText(confirmOrder.delivery_address) : undefined}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setConfirmOrder(null)}
+              className="min-h-11 px-5 rounded-full neumorphic-inset text-gray-600 font-bold text-sm"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const id = confirmOrder?.id;
+                setConfirmOrder(null);
+                if (id) void act(id, { status: "Finalizados" });
+              }}
+              className="min-h-11 px-5 rounded-full btn-glow text-white font-black text-sm"
+            >
+              Sí, entregado
+            </button>
+          </>
+        }
+      >
+        <p className="sr-only">Confirmá que el pedido ya llegó al cliente.</p>
+      </Modal>
 
       {error && (
         <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>
@@ -283,7 +367,7 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
         </h3>
         {mine.length === 0 ? (
           <div className="neumorphic-inset rounded-2xl p-6 text-center text-sm text-gray-500">
-            No tenés entregas asignadas. Tomá un pedido de la lista.
+            {selfAssign ? "No tenés entregas asignadas. Tomá un pedido de la lista." : "No tenés entregas asignadas. Cuando el local te asigne una, aparece acá."}
           </div>
         ) : (
           mine.map(renderCard)

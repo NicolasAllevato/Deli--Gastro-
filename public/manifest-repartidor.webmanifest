@@ -1,0 +1,18 @@
+{
+  "id": "/repartidor",
+  "name": "Dely Repartidor",
+  "short_name": "Repartidor",
+  "description": "Entregas del día para repartidores de Opsyn Dely.",
+  "lang": "es-AR",
+  "start_url": "/repartidor",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c0a1d",
+  "theme_color": "#0c0a1d",
+  "icons": [
+    { "src": "/brand/repartidor-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/repartidor-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/repartidor-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
