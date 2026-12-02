@@ -46,14 +46,16 @@ test.describe("pedido de punta a punta", () => {
 
       // 5. El repartidor lo toma, sale con el pedido y lo entrega.
       await repartidor.page.goto("/repartidor");
-      // Desde el navegador no se toma la ubicación: se ofrece la app Android.
-      await expect(repartidor.page.getByRole("heading", { name: "Bajá la app del repartidor" })).toBeVisible();
+      // Al entregar se pide la ubicación del navegador: se concede una simulada para que no espere el tiempo máximo.
+      await repartidor.context.grantPermissions(["geolocation"]);
+      await repartidor.context.setGeolocation({ latitude: -34.6037, longitude: -58.3816, accuracy: 20 });
       const tarjetaRepartidor = repartidor.page.locator("article", { hasText: codigo });
       await expect(tarjetaRepartidor).toBeVisible();
       await tarjetaRepartidor.getByRole("button", { name: "Tomar pedido" }).click();
       await tarjetaRepartidor.getByRole("button", { name: "Salí con el pedido" }).click();
       await expect(tarjetaRepartidor.getByText(/Saliste hace \d+ min/)).toBeVisible();
       await tarjetaRepartidor.getByRole("button", { name: "Marcar como entregado" }).click();
+      await repartidor.page.getByRole("button", { name: "Sí, entregado" }).click();
 
       // 6. El cliente ve el pedido entregado sin recargar (el seguimiento se actualiza solo).
       await expect(cliente.page.getByText("Entregado", { exact: true })).toBeVisible({ timeout: 30_000 });
