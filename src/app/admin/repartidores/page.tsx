@@ -171,39 +171,43 @@ export default function CouriersAdminPage() {
       ) : (
         <ul className="grid gap-3" aria-label="Repartidores">
           {(couriers ?? []).map((c) => (
-            <li key={c.userId} className="neumorphic rounded-2xl p-4 flex flex-wrap items-center gap-3">
-              <span className="w-10 h-10 rounded-xl neumorphic-inset flex items-center justify-center text-brand-orange shrink-0">
-                <Bike size={18} aria-hidden />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="font-black text-gray-800 truncate">{c.name}</p>
-                <p className="text-xs text-gray-500">
-                  {c.active ? <span className="badge-green px-2 py-0.5 rounded-full font-bold">Activo</span>
-                    : <span className="badge-red px-2 py-0.5 rounded-full font-bold">Desactivado</span>}
-                  <span className="ml-2">Actualizado el {fmt(c.updatedAt)}</span>
-                </p>
-                {c.pinDigits === 4 && (
-                  <p className="mt-1 inline-flex items-center gap-1.5 badge-orange px-2 py-0.5 rounded-full text-xs font-bold">
-                    <AlertTriangle size={12} aria-hidden /> PIN de 4 dígitos, resetear
-                  </p>
-                )}
-                <PinReveal courier={c} revision={c.updatedAt} />
+            <li key={c.userId} className="neumorphic rounded-2xl p-4 flex flex-col gap-3 md:flex-row md:items-center">
+              <div className="flex items-start gap-3 min-w-0 md:flex-1">
+                <span className="w-10 h-10 rounded-xl neumorphic-inset flex items-center justify-center text-brand-orange shrink-0">
+                  <Bike size={18} aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <p className="font-black text-gray-800 break-words min-w-0">{c.name}</p>
+                    {c.active ? <span className="badge-green px-2 py-0.5 rounded-full text-xs font-bold">Activo</span>
+                      : <span className="badge-red px-2 py-0.5 rounded-full text-xs font-bold">Desactivado</span>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <p className="text-xs text-gray-500 whitespace-nowrap">Actualizado el {fmt(c.updatedAt)}</p>
+                    {c.pinDigits === 4 && (
+                      <p className="inline-flex items-center gap-1.5 badge-orange px-2 py-0.5 rounded-full text-xs font-bold">
+                        <AlertTriangle size={12} aria-hidden /> PIN de 4 dígitos, resetear
+                      </p>
+                    )}
+                  </div>
+                  <PinReveal courier={c} revision={c.updatedAt} />
+                </div>
               </div>
-              <div className="flex gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap md:shrink-0">
                 <button
                   type="button"
                   disabled={busyId === c.userId}
                   onClick={() => setEditing(c)}
                   aria-label={`Editar a ${c.name}`}
-                  className="w-9 h-9 rounded-xl neumorphic-inset flex items-center justify-center text-gray-600 disabled:opacity-50"
+                  className="col-span-2 min-h-11 min-w-11 px-3 rounded-xl neumorphic-inset flex items-center justify-center gap-1.5 text-xs font-black text-gray-600 disabled:opacity-50 sm:col-span-1"
                 >
-                  <Pencil size={14} aria-hidden />
+                  <Pencil size={14} aria-hidden /> <span className="sm:sr-only">Editar</span>
                 </button>
                 <button
                   type="button"
                   disabled={busyId === c.userId}
                   onClick={() => act(c, { action: "pin" })}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl neumorphic-inset text-xs font-black text-brand-orange disabled:opacity-50"
+                  className="min-h-11 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl neumorphic-inset text-xs font-black text-brand-orange disabled:opacity-50"
                 >
                   <Shuffle size={14} aria-hidden /> Resetear clave
                 </button>
@@ -211,7 +215,7 @@ export default function CouriersAdminPage() {
                   type="button"
                   disabled={busyId === c.userId}
                   onClick={() => act(c, { action: "active", active: !c.active })}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl neumorphic-inset text-xs font-black text-gray-600 disabled:opacity-50"
+                  className="min-h-11 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl neumorphic-inset text-xs font-black text-gray-600 disabled:opacity-50"
                 >
                   {c.active ? <Power size={14} aria-hidden /> : <KeyRound size={14} aria-hidden />}
                   {c.active ? "Desactivar" : "Activar"}
