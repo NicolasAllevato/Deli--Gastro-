@@ -46,7 +46,7 @@ export function AdminBottomNav({ access, pathname, reclamosAbiertos, reclamosVen
     >
       {items.map(({ href, label, icon: Icon, prefixes, badge }) => {
         const active = !!pathname && prefixes.some((p) => within(pathname, p));
-        const count = badge === "reclamos" ? reclamosAbiertos : 0;
+        const count = badge === "reclamos" && canAccessPath(access, "/admin/reclamos") ? reclamosAbiertos : 0;
         return (
           <Link
             key={href}

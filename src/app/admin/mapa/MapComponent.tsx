@@ -64,12 +64,19 @@ interface Props {
 }
 
 /** En móvil el arrastre con un dedo queda deshabilitado (la página sigue scrolleando); se activa al expandir. */
-function DragControl({ enabled }: { enabled: boolean }) {
+function DragControl({ enabled, layoutKey }: { enabled: boolean; layoutKey: string }) {
   const map = useMap();
   useEffect(() => {
     if (enabled) map.dragging.enable();
     else map.dragging.disable();
   }, [map, enabled]);
+  // El alto del contenedor cambia (expandir, móvil/escritorio, rotación): Leaflet debe recalcular su tamaño.
+  useEffect(() => {
+    const resize = () => requestAnimationFrame(() => map.invalidateSize());
+    resize();
+    window.addEventListener("orientationchange", resize);
+    return () => window.removeEventListener("orientationchange", resize);
+  }, [map, layoutKey]);
   return null;
 }
 
@@ -96,7 +103,7 @@ export default function MapComponent({ orders, zones = [], local = RESTAURANT_LO
         scrollWheelZoom
         className={cn("w-full z-0 md:h-[360px]", expanded ? "h-[75dvh]" : "h-[45dvh] min-h-[280px]")}
       >
-        <DragControl enabled={!isMobile || expanded} />
+        <DragControl enabled={!isMobile || expanded} layoutKey={`${isMobile}-${expanded}`} />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -157,15 +164,14 @@ export default function MapComponent({ orders, zones = [], local = RESTAURANT_LO
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          aria-pressed={expanded}
-          className="absolute bottom-3 left-3 z-[400] inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 text-xs font-bold text-gray-700 shadow-md"
+          className="absolute bottom-3 left-3 z-[400] inline-flex min-h-11 items-center gap-2 rounded-full bg-background px-4 text-xs font-bold text-gray-700 neumorphic"
         >
           {expanded ? <Shrink size={16} aria-hidden /> : <Expand size={16} aria-hidden />}
           {expanded ? "Contraer mapa" : "Expandir mapa"}
         </button>
       )}
       {isMobile && !expanded && (
-        <p className="pointer-events-none absolute top-2 left-1/2 z-[400] -translate-x-1/2 rounded-full bg-gray-900/70 px-3 py-1 text-[11px] font-medium text-white">
+        <p className="pointer-events-none absolute top-2 left-1/2 z-[400] -translate-x-1/2 rounded-full bg-background px-3 py-1 text-[11px] font-medium text-gray-700 neumorphic">
           Usá dos dedos para hacer zoom
         </p>
       )}

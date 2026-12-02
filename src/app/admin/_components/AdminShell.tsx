@@ -51,7 +51,6 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
   const isDesktop = useMediaQuery("(min-width: 768px)", true);
   const drawerOpen = sidebarOpen && !isDesktop;
   const sidebarInert = !isDesktop && !sidebarOpen;
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   // Al navegar se cierra (ajuste de estado durante el render, sin efecto).
@@ -64,17 +63,18 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
   useEffect(() => {
     if (!drawerOpen) return;
     const previousOverflow = document.body.style.overflow;
+    // Quien abrió el panel (hamburguesa o «Más»): recupera el foco al cerrarse, sea cual sea la causa.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = "hidden";
     closeButtonRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setSidebarOpen(false);
-      menuButtonRef.current?.focus();
+      if (e.key === "Escape") setSidebarOpen(false);
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onKey);
+      if (opener?.isConnected) opener.focus();
     };
   }, [drawerOpen]);
 
@@ -187,7 +187,6 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
           <div className="flex items-center gap-3 min-w-0">
             {/* Hamburguesa — solo mobile */}
             <button
-              ref={menuButtonRef}
               onClick={() => setSidebarOpen(true)}
               aria-label="Abrir menú"
               aria-expanded={sidebarOpen}

@@ -20,8 +20,9 @@ export function ClienteBottomNav() {
   return (
     <nav
       aria-label="Navegación"
-      className="fixed inset-x-0 bottom-0 z-50 flex items-stretch justify-around gap-1 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] bg-white/90 backdrop-blur-xl border-t border-gray-200/70"
+      className="fixed inset-x-0 bottom-0 z-50 bg-white/90 backdrop-blur-xl border-t border-gray-200/70"
     >
+      <div className="mx-auto flex max-w-2xl items-stretch justify-around gap-1 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]">
       {navItems.map(({ href, icon: Icon, label, exact }) => {
         const isActive = exact ? pathname === href : pathname.startsWith(href);
         return (
@@ -41,6 +42,7 @@ export function ClienteBottomNav() {
           </Link>
         );
       })}
+      </div>
     </nav>
   );
 }
