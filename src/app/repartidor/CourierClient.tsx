@@ -53,6 +53,8 @@ const TRACKING_COPY: Record<Exclude<TrackingState, "off">, { text: string; class
   unavailable: { text: "No pudimos leer tu ubicación. Revisá el GPS.", className: "badge-red" },
 };
 
+type ListIssue = "network" | "session" | "server";
+
 const NETWORK_ERROR = "Sin conexión. Revisá tu internet y volvé a intentar.";
 
 const isAndroid = (): boolean => typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
@@ -129,20 +131,27 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
   const [orders, setOrders] = useState<EnrichedOrder[]>(initialOrders);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** La última actualización falló: la lista en pantalla puede estar vieja. */
-  const [stale, setStale] = useState(false);
+  /** La última actualización falló: la lista en pantalla puede estar vieja. Distingue red, sesión vencida y error del servidor. */
+  const [listIssue, setListIssue] = useState<ListIssue | null>(null);
   /** Reloj en minutos para que "hace X min" avance sin recargar. */
   const [, setTick] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/orders", { cache: "no-store" });
-      if (!res.ok) throw new Error(String(res.status));
+      if (res.status === 401) {
+        setListIssue("session");
+        return;
+      }
+      if (!res.ok) {
+        setListIssue("server");
+        return;
+      }
       setOrders((await res.json()) as EnrichedOrder[]);
-      setStale(false);
+      setListIssue(null);
     } catch {
-      // Sin red: se conserva la lista, se avisa y se reintenta en el próximo ciclo.
-      setStale(true);
+      // fetch solo rechaza cuando no hay red: se conserva la lista y se reintenta en el próximo ciclo.
+      setListIssue("network");
     }
   }, []);
 
@@ -179,6 +188,10 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, ...body, ...(deliveredPoint ? { delivered_point: deliveredPoint } : {}) }),
       });
+      if (res.status === 401) {
+        setListIssue("session");
+        throw new Error("Tu sesión venció, volvé a entrar.");
+      }
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(json.error ?? "No se pudo actualizar la entrega.");
@@ -291,9 +304,20 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
         {tracking !== "off" && <TrackingBadge state={tracking} />}
       </div>
 
-      {stale && (
+      {listIssue === "network" && (
         <p role="status" className="flex items-center gap-2 text-xs font-bold text-gray-600 px-3 py-2 rounded-lg neumorphic-inset">
           <WifiOff size={14} className="shrink-0" aria-hidden /> Sin conexión: la lista puede estar desactualizada. Se actualiza sola al volver.
+        </p>
+      )}
+      {listIssue === "server" && (
+        <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">
+          No se pudo actualizar la lista. Se reintenta sola.
+        </p>
+      )}
+      {listIssue === "session" && (
+        <p role="alert" className="flex flex-wrap items-center gap-x-2 text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">
+          Tu sesión venció, volvé a entrar.
+          <a href="/login" className="inline-flex items-center min-h-11 underline">Ir a ingresar</a>
         </p>
       )}
       <InstallAppBanner />

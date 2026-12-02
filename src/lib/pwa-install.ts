@@ -13,6 +13,12 @@ export const INSTALL_SNOOZE_KEY = "courier-install-snooze-until";
 /** Días que el aviso queda oculto después de "Ahora no". */
 export const INSTALL_SNOOZE_DAYS = 7;
 
+/** Donde el script temprano deja el evento `beforeinstallprompt` para que el aviso lo recoja al montar. */
+export const INSTALL_PROMPT_GLOBAL = "__courierInstallPrompt";
+
+/** Texto fijo (sin datos del usuario) para inyectar inline en el layout del repartidor. */
+export const INSTALL_PROMPT_CAPTURE_SCRIPT = `window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.${INSTALL_PROMPT_GLOBAL}=e;window.dispatchEvent(new Event("courier-install-ready"));});`;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** iPadOS 13+ se presenta como "Macintosh": se distingue por la pantalla táctil. */

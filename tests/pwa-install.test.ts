@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  INSTALL_PROMPT_CAPTURE_SCRIPT,
+  INSTALL_PROMPT_GLOBAL,
   INSTALL_SNOOZE_DAYS,
   decideInstallBanner,
   detectPlatform,
@@ -104,5 +106,13 @@ describe("decideInstallBanner", () => {
 
   it("en escritorio no muestra nada", () => {
     assert.equal(decideInstallBanner({ ...base, platform: "other", hasInstallPrompt: false }), "hidden");
+  });
+});
+
+describe("script de captura temprana", () => {
+  it("guarda el evento en el global que lee el aviso y es JavaScript válido", () => {
+    assert.ok(INSTALL_PROMPT_CAPTURE_SCRIPT.includes(`window.${INSTALL_PROMPT_GLOBAL}=e`));
+    assert.ok(INSTALL_PROMPT_CAPTURE_SCRIPT.includes("preventDefault"));
+    assert.doesNotThrow(() => new Function(INSTALL_PROMPT_CAPTURE_SCRIPT));
   });
 });

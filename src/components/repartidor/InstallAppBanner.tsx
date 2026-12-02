@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Download, Plus, Share, Smartphone } from "lucide-react";
 import { isNativeApp } from "@/lib/native-location";
 import {
+  INSTALL_PROMPT_GLOBAL,
   INSTALL_SNOOZE_KEY,
   decideInstallBanner,
   detectPlatform,
@@ -70,12 +71,21 @@ export function InstallAppBanner() {
         iosInApp: isIosInAppBrowser(ua),
       });
 
+    const early = (window as unknown as Record<string, BeforeInstallPromptEvent | undefined>)[INSTALL_PROMPT_GLOBAL];
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setBanner(decide(false));
+    setBanner(decide(Boolean(early)));
+    if (early) setPromptEvent(early);
 
     const onPrompt = (e: Event) => {
       e.preventDefault();
       setPromptEvent(e as BeforeInstallPromptEvent);
+      setBanner(decide(true));
+    };
+    // Si el evento llega después de montar, el script del layout ya lo guardó y avisa con este evento.
+    const onReady = () => {
+      const saved = (window as unknown as Record<string, BeforeInstallPromptEvent | undefined>)[INSTALL_PROMPT_GLOBAL];
+      if (!saved) return;
+      setPromptEvent(saved);
       setBanner(decide(true));
     };
     const onInstalled = () => {
@@ -83,8 +93,10 @@ export function InstallAppBanner() {
       setBanner("hidden");
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("courier-install-ready", onReady);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
+      window.removeEventListener("courier-install-ready", onReady);
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
@@ -104,9 +116,10 @@ export function InstallAppBanner() {
       const { outcome } = await promptEvent.userChoice;
       if (outcome === "dismissed") writeSnooze(snoozeUntil(Date.now()));
     } catch {
-      /* el navegador rechazó el prompt: se deja el aviso para reintentar */
-      return;
+      /* el navegador rechazó el prompt: el evento ya no sirve, se oculta el aviso */
     }
+    // prompt() solo se puede usar una vez por evento.
+    (window as unknown as Record<string, unknown>)[INSTALL_PROMPT_GLOBAL] = undefined;
     setPromptEvent(null);
     setBanner("hidden");
   };

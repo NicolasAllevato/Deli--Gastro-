@@ -13,6 +13,6 @@
   "icons": [
     { "src": "/brand/repartidor-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/brand/repartidor-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/brand/repartidor-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/brand/repartidor-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
