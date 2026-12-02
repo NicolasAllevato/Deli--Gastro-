@@ -174,7 +174,7 @@ export async function PATCH(req: NextRequest) {
 }
 
 /**
- * Cambio masivo de «Mostrar en el portal» / «Mostrar en el sitio web» (combos, promos). Solo esos dos campos. Si cambia
+ * Cambio masivo de Â«Mostrar en el portalÂ» / Â«Mostrar en el sitio webÂ» (combos, promos). Solo esos dos campos. Si cambia
  * el del sitio, se publica UNA corrida completa en segundo plano (no una por producto).
  */
 async function patchMany(raw: object, actor: ReturnType<typeof actorFromSession>) {
@@ -190,7 +190,7 @@ async function patchMany(raw: object, actor: ReturnType<typeof actorFromSession>
         return Promise.all(ids.map((id) => catalog.updateProduct(id, patch)));
       },
     );
-    if (!results) return NextResponse.json({ error: "El cambio masivo no está disponible en el modo demo." }, { status: 400 });
+    if (!results) return NextResponse.json({ error: "El cambio masivo no estÃ¡ disponible en el modo demo." }, { status: 400 });
     const updated = results.flatMap((r) => (r.status === "ok" ? [r.row] : []));
     if (updated.length > 0 && patch.show_in_site !== undefined) publishAfterCatalogSync();
     return NextResponse.json({ success: true, updated: updated.length, missing: results.length - updated.length, products: updated });

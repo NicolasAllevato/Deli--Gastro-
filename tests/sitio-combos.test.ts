@@ -1,4 +1,5 @@
 import { describe, it } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createTestDb } from "./helpers/sqlite-d1.ts";
 import { systemActor } from "../src/lib/data/actor.ts";
@@ -112,7 +113,7 @@ describe("alta de combos en el sitio", () => {
     assert.equal(r.remaining, 5);
     assert.equal(r.status, "ok");
     assert.equal(s.posts.length, COMBOS_PER_RUN);
-    assert.deepEqual(s.posts[0], { name: "Promo 00", active: true, channel: "delivery", price: 15000 });
+    assert.deepEqual(s.posts[0], { name: "Promo 00", active: true, channel: "ambos", price: 15000 });
     assert.ok(t.links().every((l) => l.kind === "promotion"));
     const r2 = await publishCombos(deps(t, s.client), "u1");
     assert.equal(r2.created, 5);
@@ -139,10 +140,24 @@ describe("alta de combos en el sitio", () => {
       appProducts: [{ id: "p0", name: "Promo 00", priceCents: 1_500_000, imageUrl: "", isActive: true, showInSite: false }],
       links: [{ appProductId: "p0", kind: "promotion", siteId: "s1", siteVariantId: null, pushedImageUrl: null }],
       catalog: [],
-      promotions: [{ id: "s1", name: "Promo 00", price: 15000, active: true, items: [] } as never],
+      promotions: [{ id: "s1", name: "Promo 00", price: 15000, active: true, channel: "ambos", items: [] } as never],
       allowMassDeactivation: true,
     });
     assert.deepEqual(plan.ops[0]?.body, { active: false });
+  });
+});
+
+describe("canal salón y delivery", () => {
+  const app = [{ id: "p0", name: "Promo 00", priceCents: 1_500_000, imageUrl: "", isActive: true, showInSite: true }];
+  const links = [{ appProductId: "p0", kind: "promotion" as const, siteId: "s1", siteVariantId: null, pushedImageUrl: null }];
+  const promo = (channel: string | null) => [{ id: "s1", name: "Promo 00", price: 15000, active: true, channel, items: [] } as never];
+  it("una promo vinculada en delivery pasa a «ambos»", () => {
+    const plan = planPublish({ appProducts: app, links, catalog: [], promotions: promo("delivery") });
+    assert.deepEqual(plan.ops[0]?.body, { channel: "ambos" });
+  });
+  it("sin canal definido también se completa, y con «ambos» no hay cambios", () => {
+    assert.deepEqual(planPublish({ appProducts: app, links, catalog: [], promotions: promo(null) }).ops[0]?.body, { channel: "ambos" });
+    assert.equal(planPublish({ appProducts: app, links, catalog: [], promotions: promo("ambos") }).ops.length, 0);
   });
 });
 
@@ -159,5 +174,19 @@ describe("cambio masivo de visibilidad", () => {
     assert.ok(!bulkVisibilitySchema.safeParse({ ids: Array(101).fill(id), show_in_site: true }).success);
     assert.ok(!bulkVisibilitySchema.safeParse({ ids: [id], show_in_site: true, price: 1 }).success);
     assert.ok(!bulkVisibilitySchema.safeParse({ ids: [id], is_active: false }).success);
+  });
+});
+
+describe("ruta de combos (contrato)", () => {
+  const src = readFileSync(new URL("../src/app/api/admin/sitio/combos/route.ts", import.meta.url), "utf8");
+  it("el POST rechaza sin confirm=true (400) antes de publicar, con admin y tope de pedidos", () => {
+    const post = src.slice(src.indexOf("export async function POST"));
+    assert.match(post, /guard\(req, 5\)/);
+    assert.ok(post.indexOf("body?.confirm !== true") < post.indexOf("publishCombos("));
+    assert.match(post, /status: 400/);
+  });
+  it("el GET solo previsualiza", () => {
+    const get = src.slice(src.indexOf("export async function GET"), src.indexOf("export async function POST"));
+    assert.ok(!get.includes("publishCombos("));
   });
 });

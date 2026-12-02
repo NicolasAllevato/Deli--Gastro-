@@ -54,7 +54,7 @@ function PromosAdminPageContent() {
       .catch(() => setError("No se pudo cargar la configuraciÃ³n."));
   }, []);
 
-  // Interruptores del combo: se guardan al instante por la API de productos (no pasan por el botón «Guardar»).
+  // Interruptores del combo: se guardan al instante por la API de productos (no pasan por el botÃ³n Â«GuardarÂ»).
   const setVisibility = async (ids: readonly string[], key: VisibilityKey, next: boolean) => {
     await patchVisibility(ids, key, next);
     const field = key === "show_in_portal" ? "showInPortal" : "showInSite";

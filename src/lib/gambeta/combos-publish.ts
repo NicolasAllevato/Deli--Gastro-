@@ -14,13 +14,12 @@ import { z } from "zod";
 import type { PublishAppProduct, PublishLink } from "../data/site-publish.ts";
 import { isComboProduct, normalizeText } from "../promo-names.ts";
 import { GambetaError } from "./client.ts";
+import { PROMO_CHANNEL } from "./publish-plan.ts";
 import { OVERLAP_WINDOW_MS, shortError, uploadAppPhoto, type PublishDeps } from "./publish.ts";
 import type { SitePromotion } from "./schemas.ts";
 
 /** Altas por corrida: el resto queda para la próxima confirmación. */
 export const COMBOS_PER_RUN = 20;
-/** Canal de la promo nueva (el mismo que usan las promos creadas desde la app). */
-const DEFAULT_CHANNEL = "delivery";
 
 export type ComboCandidate = PublishAppProduct & { categoryName: string | null };
 
@@ -167,7 +166,7 @@ async function createOnSite(deps: PublishDeps, combo: ComboCreate): Promise<{ si
       warning = `${combo.name}: se creó sin foto (${shortError(err)}).`;
     }
   }
-  const body = { name: combo.name, active: true, channel: DEFAULT_CHANNEL, price: combo.price, ...(imageUrl ? { image_url: imageUrl } : {}) };
+  const body = { name: combo.name, active: true, channel: PROMO_CHANNEL, price: combo.price, ...(imageUrl ? { image_url: imageUrl } : {}) };
   let siteId: string;
   try {
     siteId = (await deps.client.request("POST", "/promotions", createdSchema, body)).id;

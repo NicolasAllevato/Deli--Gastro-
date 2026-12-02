@@ -14,7 +14,7 @@ interface Props {
   promos: readonly FudoPromo[];
   schedule: PromoSchedule;
   onChange: (next: PromoSchedule) => void;
-  /** Guarda «Mostrar en el portal / sitio web» de uno o varios combos (API de productos). Lanza si falla. */
+  /** Guarda Â«Mostrar en el portal / sitio webÂ» de uno o varios combos (API de productos). Lanza si falla. */
   onVisibility: (ids: readonly string[], key: VisibilityKey, next: boolean) => Promise<void>;
 }
 
@@ -37,7 +37,7 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
     try {
       await onVisibility(ids, key, next);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "No se pudo completar la acción.");
+      setError(e instanceof Error ? e.message : "No se pudo completar la acciÃ³n.");
     } finally {
       setSavingIds(new Set());
       setBusy(false);
@@ -119,7 +119,7 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
                 disabled={busy || savingIds.has(promo.id)}
                 label="Mostrar en el sitio web"
                 aria-label={`Mostrar en el sitio web: ${promo.name}`}
-                hint={promo.showInSite ? undefined : "Oculto en el sitio de la pizzería."}
+                hint={promo.showInSite ? undefined : "Oculto en el sitio de la pizzerÃ­a."}
               />
               <Switch
                 checked={promo.showInPortal}

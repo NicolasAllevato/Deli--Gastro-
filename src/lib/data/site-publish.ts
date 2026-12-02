@@ -47,7 +47,7 @@ export interface PublishRun {
 
 export interface NewLink {
   appProductId: string;
-  /** Por defecto «product». Los combos se vinculan a una promoción del sitio. */
+  /** Por defecto Â«productÂ». Los combos se vinculan a una promociÃ³n del sitio. */
   kind?: "product" | "promotion";
   siteId: string;
   siteVariantId: string | null;
@@ -59,7 +59,7 @@ export interface NewLink {
 export interface PublishStore {
   listAppProducts(ids?: readonly string[]): Promise<PublishAppProduct[]>;
   getAppProduct(id: string): Promise<(PublishAppProduct & { categoryName: string | null }) | null>;
-  /** Todos los productos de la app con el nombre de su categoría (para detectar combos y promos). */
+  /** Todos los productos de la app con el nombre de su categorÃ­a (para detectar combos y promos). */
   listAppProductsWithCategory(): Promise<Array<PublishAppProduct & { categoryName: string | null }>>;
   listLinks(): Promise<PublishLink[]>;
   recordPushes(results: readonly PushResult[]): Promise<void>;

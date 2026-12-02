@@ -23,7 +23,7 @@ const FILTERS: { id: ProductFilter; label: string }[] = [
   { id: "combos", label: "Combos y promos" },
 ];
 
-/** Combo o promo: «combo»/«promo» en el nombre o en la categoría (misma regla que el sync de Fudo y los informes). */
+/** Combo o promo: Â«comboÂ»/Â«promoÂ» en el nombre o en la categorÃ­a (misma regla que el sync de Fudo y los informes). */
 const isComboLike = (p: Product, categoryName: string | undefined): boolean => hasComboWord(p.name) || hasComboWord(categoryName);
 
 const matchesFilter = (p: Product, f: ProductFilter, categoryName?: string): boolean =>
@@ -95,7 +95,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
       return next;
     });
 
-  // Acción masiva sobre los seleccionados (de a MAX por pedido; el servidor publica una sola vez).
+  // AcciÃ³n masiva sobre los seleccionados (de a MAX por pedido; el servidor publica una sola vez).
   const applyBulk = (key: VisibilityKey, next: boolean) => {
     const ids = shown.filter((p) => selected.has(p.id)).map((p) => p.id);
     if (ids.length === 0) return;
