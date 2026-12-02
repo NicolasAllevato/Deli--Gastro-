@@ -1,3 +1,4 @@
+import { demoModeFor } from "@/lib/demo/mode";
 import { cleanEnv } from "@/lib/clean-env";
 
 /**
@@ -24,7 +25,7 @@ const fromB64 = (text: string): Uint8Array<ArrayBuffer> => {
 export function pinKeyB64(env: NodeJS.ProcessEnv = process.env): string | null {
   const key = cleanEnv(env.COURIER_PIN_KEY);
   if (key) return key;
-  return env.NEXT_PUBLIC_DEMO_MODE === "true" ? DEMO_KEY_B64 : null;
+  return demoModeFor(env) ? DEMO_KEY_B64 : null;
 }
 
 async function importKey(keyB64: string): Promise<CryptoKey> {

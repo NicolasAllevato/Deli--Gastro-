@@ -44,6 +44,14 @@ jobs:
       - name: Tests unitarios
         run: npm test
 
+      - name: Guard - sin modo demo en producción
+        run: |
+          if [ -n "${NEXT_PUBLIC_DEMO_MODE+x}" ] || [ -n "${NEXT_PUBLIC_DEMO_ALLOWED+x}" ]; then
+            echo "NEXT_PUBLIC_DEMO_MODE/NEXT_PUBLIC_DEMO_ALLOWED no pueden estar definidas en el deploy." >&2
+            exit 1
+          fi
+          bash scripts/guard-no-demo.sh
+
       - name: Archivo env de build (solo valores públicos)
         env:
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}

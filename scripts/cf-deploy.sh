@@ -21,6 +21,7 @@ cd "$(dirname "$0")/.."
 ENV_FILE="${ENV_FILE:-.env.local}"
 ACCOUNT_ID="e7351dd776e005da826ba6f2a5aae4c1"
 [ -f "$ENV_FILE" ] || { echo "No está $ENV_FILE; no despliego." >&2; exit 1; }
+bash scripts/guard-no-demo.sh "$ENV_FILE"
 grep -q "\"account_id\": \"$ACCOUNT_ID\"" wrangler.jsonc || { echo "wrangler.jsonc no apunta a la cuenta $ACCOUNT_ID." >&2; exit 1; }
 
 # Sin copias de respaldo: solo existe el original (decisión de la usuaria, 2026-11-20).

@@ -3,6 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2026-08-27"
 compatibility_flags = ["nodejs_compat"]
 account_id = "e7351dd776e005da826ba6f2a5aae4c1"
+# Se mantiene: FUDO_GATEWAY_URL (app y Fudo) apunta a *.workers.dev; no tiene dominio propio.
 workers_dev = true
 
 # Pasarela Deli-Gastro <-> Fudo (Integrations API v1). Ver docs/FUDO_INTEGRACION.md.

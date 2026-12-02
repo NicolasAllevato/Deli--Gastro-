@@ -1,6 +1,7 @@
 import { createHmac, randomInt } from "node:crypto";
 import { z } from "zod";
 import { cleanEnv } from "@/lib/clean-env";
+import { demoModeFor } from "@/lib/demo/mode";
 import type { createAdminClient } from "@/utils/db/admin";
 import { decryptPin, encryptPin, pinKeyB64 } from "@/lib/courier-pin-crypto";
 
@@ -64,7 +65,7 @@ const PIN_TAKEN = "Ese PIN ya lo usa otro repartidor. Elegí otro o generá uno.
 export function pinSecret(env: NodeJS.ProcessEnv = process.env): string {
   const secret = cleanEnv(env.COURIER_PIN_SECRET);
   if (secret) return secret;
-  if (env.NEXT_PUBLIC_DEMO_MODE === "true") return DEMO_PIN_SECRET;
+  if (demoModeFor(env)) return DEMO_PIN_SECRET;
   throw new Error("Falta COURIER_PIN_SECRET para los PIN de repartidores.");
 }
 

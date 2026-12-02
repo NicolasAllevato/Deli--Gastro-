@@ -89,6 +89,9 @@ export async function rateLimit(
 }
 
 export function getClientIp(req: Request): string {
+  // En Cloudflare, cf-connecting-ip lo pone el borde y el cliente no lo puede falsear.
+  const cf = req.headers.get("cf-connecting-ip")?.trim();
+  if (cf) return cf;
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
     const ips = forwarded.split(",").map(s => s.trim()).filter(Boolean);

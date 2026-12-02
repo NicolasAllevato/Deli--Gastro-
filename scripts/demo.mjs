@@ -37,6 +37,8 @@ const env = {
   ...process.env,
   ...Object.fromEntries(EXTERNAL.map((key) => [key, ""])),
   NEXT_PUBLIC_DEMO_MODE: "true",
+  // Autoriza el modo demo también en un build de producción (`demo:rapido`); ver src/lib/demo/mode.ts.
+  NEXT_PUBLIC_DEMO_ALLOWED: "1",
   ...(fast ? { NEXT_DIST_DIR: DIST_DIR } : {}),
 };
 

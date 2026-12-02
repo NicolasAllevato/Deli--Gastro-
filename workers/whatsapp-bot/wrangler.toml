@@ -5,6 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 account_id = "e7351dd776e005da826ba6f2a5aae4c1"
 
 # bot-dely.opsyn.app/webhook llega acá por el Worker dely-proxy (cuenta Opsyn wallet), no por una ruta de este Worker.
+# TODO(seguridad): pasar a false cuando dely-proxy deje de usarse y el webhook de Meta apunte a bot.la-gambeta.com.
 workers_dev = true
 routes = [{ pattern = "bot.la-gambeta.com", custom_domain = true }]
 

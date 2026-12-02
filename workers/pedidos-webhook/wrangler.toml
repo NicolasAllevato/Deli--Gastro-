@@ -2,6 +2,8 @@ name = "pedidos-webhook"
 account_id = "e7351dd776e005da826ba6f2a5aae4c1"
 main = "src/index.ts"
 compatibility_date = "2026-08-27"
+# Sin URL pública *.workers.dev: este Worker no recibe tráfico por esa vía.
+workers_dev = false
 compatibility_flags = ["nodejs_compat"]
 
 # Secrets requeridos (NO van acá, se setean con `npx wrangler secret put <NOMBRE>`
