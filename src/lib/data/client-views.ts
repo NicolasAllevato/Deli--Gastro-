@@ -43,6 +43,7 @@ interface ClientOrderDbRow {
   picked_up_at: string | null;
   delivered_at: string | null;
   fulfillment: string;
+  scheduled_for: string | null;
 }
 
 export type ClientOrder = Omit<ClientOrderDbRow, "total_cents" | "delivery_fee_cents"> & { total: number; delivery_fee: number };

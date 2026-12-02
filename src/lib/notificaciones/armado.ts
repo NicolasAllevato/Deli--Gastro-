@@ -1,6 +1,6 @@
 /** Notificaciones de la campana del panel: armado, orden, recorte y conteo de no vistas. Lógica pura. */
 
-export type NotificacionTipo = "pedido" | "derivacion" | "reclamo" | "habilitacion";
+export type NotificacionTipo = "pedido" | "derivacion" | "reclamo" | "habilitacion" | "programado";
 
 export interface Notificacion {
   id: string;
@@ -38,16 +38,41 @@ export interface PedidoFuente {
   /** Total en pesos. */
   total: number;
   createdAt: string;
+  /** Hora de un pedido programado (texto corto, ej. «21:30» o «mié 3/12 21:30»). */
+  programadoPara?: string | null;
 }
 
 export function dePedido(p: PedidoFuente): Notificacion {
   const cliente = (p.clientName ?? "").trim() || "Cliente";
+  const codigo = p.id.slice(0, 8).toUpperCase();
   return {
     id: `pedido-${p.id}`,
     tipo: "pedido",
-    titulo: `Pedido nuevo #${p.id.slice(0, 8).toUpperCase()}`,
+    titulo: p.programadoPara ? `Pedido programado #${codigo} para ${p.programadoPara}` : `Pedido nuevo #${codigo}`,
     detalle: `${cliente} · ${pesos.format(p.total).replace(/\s/g, "")}`,
     fecha: p.createdAt,
+    href: "/admin/tablero",
+  };
+}
+
+export interface PrepararFuente {
+  id: string;
+  clientName: string | null;
+  /** Hora programada (texto corto) y desde cuándo hay que empezar a prepararlo (ISO). */
+  programadoPara: string;
+  desde: string;
+  vencido: boolean;
+}
+
+/** Aviso al local: un pedido programado entró en su ventana de preparación (o ya es la hora) y sigue en Recibidos. */
+export function dePreparar(p: PrepararFuente): Notificacion {
+  const cliente = (p.clientName ?? "").trim() || "Cliente";
+  return {
+    id: `programado-${p.id}`,
+    tipo: "programado",
+    titulo: p.vencido ? `Ya es la hora del pedido #${p.id.slice(0, 8).toUpperCase()}` : `Empezá a preparar el pedido #${p.id.slice(0, 8).toUpperCase()}`,
+    detalle: `${cliente} · programado para ${p.programadoPara}`,
+    fecha: p.desde,
     href: "/admin/tablero",
   };
 }

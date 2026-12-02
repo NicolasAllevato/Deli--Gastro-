@@ -38,6 +38,7 @@ export const ORDER_TRACE_SECTIONS: readonly TraceSection[] = [
       { key: "points_earned", label: "Puntos acreditados", kind: "number" },
       { key: "credit_applied", label: "Saldo a favor usado", kind: "money" },
       { key: "fulfillment", label: "Modalidad (delivery o pickup = retiro en el local)", kind: "text" },
+      { key: "scheduled_for", label: "Programado para (hora pedida)", kind: "date" },
     ],
   },
   {

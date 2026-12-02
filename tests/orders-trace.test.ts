@@ -15,6 +15,8 @@ const D1_ONLY = new Set([
   "payment_intent_id",
   // Modalidad (migración D1 0028).
   "fulfillment",
+  // Pedido programado (migración D1 0036).
+  "scheduled_for",
   // Saldo a favor (migración D1 0024).
   "credit_applied",
   // Venta en Fudo (migración D1 0007): el admin la ve en /admin/fudo (ventas pendientes).

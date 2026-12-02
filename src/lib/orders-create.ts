@@ -13,6 +13,7 @@ import { fudoGatewayConfig, requestFudoSync } from "@/lib/fudo/gateway";
 import { packEmpanadas } from "@/lib/agent/empanadas";
 import { describeOptions, optionsKey, validateLineOptions, type LineOptionInput, type ResolvedOption } from "@/lib/order-options";
 import type { Fulfillment } from "@/lib/fulfillment";
+import { scheduleNote } from "@/lib/scheduling";
 import { docenaConfigFrom, loadModifierCatalog, loadPackContext } from "@/lib/order-options-server";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -162,6 +163,8 @@ export interface NewDeliveryOrder {
   fulfillment?: Fulfillment;
   paymentMethod: PaymentMethod;
   notes?: string | null;
+  /** Pedido programado: hora (ISO UTC) ya validada por quien llama. Ausente = lo antes posible. */
+  scheduledFor?: string;
   channel: OrderChannel;
   /** Quién lo crea, para la bitácora (cliente | agente). */
   actor: string;
@@ -252,6 +255,8 @@ export interface OrderSnapshot {
   /** `null` cuando el saldo a favor cubre todo el pedido: no hay nada que cobrar. */
   paymentMethod: PaymentMethod | null;
   notes: string | null;
+  /** Hora programada (ISO UTC); ausente = lo antes posible. */
+  scheduledFor?: string;
   channel: OrderChannel;
   actor: string;
   /** Canje de puntos aplicado: se cobra al crear el pedido. */
@@ -278,7 +283,8 @@ export async function prepareDeliveryOrder(db: Db, input: NewDeliveryOrder): Pro
   if (input.expectedTotal !== undefined && total !== input.expectedTotal) {
     return fail(409, "El precio cambió desde la cotización. Hay que volver a cotizar.", "total_changed");
   }
-  const notes = [input.notes?.trim(), applied && rewardNote(applied.reward, applied.discount), total === 0 && creditApplied > 0 ? "Pagado con saldo a favor" : null]
+  // La hora programada va primera en las notas: así llega a la cocina, al detalle del pedido y a Fudo (que no tiene hora programada).
+  const notes = [input.scheduledFor ? scheduleNote(input.scheduledFor) : null, input.notes?.trim(), applied && rewardNote(applied.reward, applied.discount), total === 0 && creditApplied > 0 ? "Pagado con saldo a favor" : null]
     .filter(Boolean)
     .join(" · ");
 
@@ -297,7 +303,8 @@ export async function prepareDeliveryOrder(db: Db, input: NewDeliveryOrder): Pro
       address: pickup ? null : input.address,
       ...(pickup ? { fulfillment: "pickup" as const } : {}),
       paymentMethod: total === 0 && creditApplied > 0 ? null : input.paymentMethod,
-      notes: notes || null,
+      notes: notes ? notes.slice(0, 300) : null,
+      ...(input.scheduledFor ? { scheduledFor: input.scheduledFor } : {}),
       channel: input.channel,
       actor: input.actor,
       reward: applied ? { id: applied.reward.id, nombre: applied.reward.nombre, puntos: applied.reward.puntosRequeridos } : null,
@@ -363,6 +370,8 @@ export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recib
       ...(snapshot.fulfillment === "pickup" ? { fulfillment: "pickup" as const } : {}),
       payment_method: snapshot.paymentMethod,
       notes: snapshot.notes,
+      // Solo si es programado: un pedido normal no depende de que la migración 0036 esté aplicada.
+      ...(snapshot.scheduledFor ? { scheduled_for: snapshot.scheduledFor } : {}),
       channel: snapshot.channel,
       points_earned: snapshot.pointsEarned ?? null,
       fudo_sync_status: fudoSync ? "pending" : null,
@@ -394,7 +403,8 @@ export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recib
   await db.from("order_events").insert({ order_id: order.id, event, actor: snapshot.actor });
 
   // Fudo no debe demorar ni tumbar el pedido: si el Worker no responde, su cron lo reintenta.
-  if (fudoSync) await requestFudoSync(order.id);
+  // Un pedido programado NO se manda a Fudo ahora: el cron del gateway lo toma cuando falta `programados_aviso_min` para su hora.
+  if (fudoSync && !snapshot.scheduledFor) await requestFudoSync(order.id);
   return { ok: true, value: order };
 }
 

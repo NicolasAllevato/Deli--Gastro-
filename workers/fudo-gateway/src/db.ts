@@ -109,12 +109,32 @@ async function logEvent(env: DbEnv, orderId: string, event: string, detail: stri
   }
 }
 
-/** Pendientes y fallidos para el cron: los de más de 1 minuto (el envío directo ya tuvo su oportunidad). */
-export async function listRetryable(env: DbEnv, limit = 20): Promise<string[]> {
-  const before = new Date(Date.now() - 60_000).toISOString();
-  const rows = await rest<Array<{ id: string }>>(
+/** Minutos antes de la hora de un pedido programado en que se manda a Fudo (`global_config.programados_aviso_min`; 45 por defecto). */
+async function prepLeadMinutes(env: DbEnv): Promise<number> {
+  try {
+    const [row] = await rest<Array<{ value: unknown }>>(env, "global_config?key=eq.programados_aviso_min&select=value");
+    const n = Number(row?.value);
+    return Number.isFinite(n) && n >= 1 ? n : 45;
+  } catch {
+    return 45;
+  }
+}
+
+/**
+ * Pendientes y fallidos para el cron: los de más de 1 minuto (el envío directo ya tuvo su oportunidad).
+ * Un pedido programado (`scheduled_for`) se manda recién cuando falta `programados_aviso_min` para su hora:
+ * Fudo no tiene hora programada y el pedido tiene que entrar a la cocina cuando hay que prepararlo.
+ */
+export async function listRetryable(env: DbEnv, limit = 20, now = Date.now()): Promise<string[]> {
+  const before = new Date(now - 60_000).toISOString();
+  // Se piden de más: los programados todavía lejanos se descartan acá y no deben tapar a los demás.
+  const rows = await rest<Array<{ id: string; scheduled_for?: string | null }>>(
     env,
-    `orders?fudo_sync_status=in.(pending,failed)&fudo_order_id=is.null&fudo_attempts=lt.${MAX_ATTEMPTS}&created_at=lt.${before}&select=id&order=created_at.asc&limit=${limit}`,
+    `orders?fudo_sync_status=in.(pending,failed)&fudo_order_id=is.null&fudo_attempts=lt.${MAX_ATTEMPTS}&created_at=lt.${before}&select=id,scheduled_for&order=created_at.asc&limit=${limit * 5}`,
   );
-  return rows.map((r) => r.id);
+  const lead = rows.some((r) => r.scheduled_for) ? await prepLeadMinutes(env) : 0;
+  return rows
+    .filter((r) => !r.scheduled_for || Date.parse(r.scheduled_for) - lead * 60_000 <= now)
+    .slice(0, limit)
+    .map((r) => r.id);
 }

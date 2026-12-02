@@ -24,7 +24,8 @@ describe("migración 0035 (d1_migrations)", () => {
     raw.exec(sql);
     raw.exec(sql);
     const names = (raw.prepare("SELECT name FROM d1_migrations ORDER BY id").all() as { name: string }[]).map((r) => r.name);
-    const files = readdirSync(new URL("../d1/migrations/", import.meta.url)).filter((f) => f.endsWith(".sql"));
+    // Desde la 0036 las registra `wrangler d1 migrations apply`: la 0035 solo anota las anteriores.
+    const files = readdirSync(new URL("../d1/migrations/", import.meta.url)).filter((f) => f.endsWith(".sql") && f <= "0035_zzz");
     assert.deepEqual([...names].sort(), ["0001_inicial.sql", ...files].sort());
   });
 

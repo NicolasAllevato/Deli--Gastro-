@@ -38,6 +38,8 @@ export const quoteSchema = z
     /** Por defecto envío. */
     fulfillment: z.enum(FULFILLMENTS).optional(),
     notes: z.string().max(600).transform(cleanNotes).pipe(z.string().max(300)).optional(),
+    /** Pedido programado: «YYYY-MM-DDTHH:mm» en hora de Argentina. El servidor lo valida (horario, anticipación, máximo). */
+    scheduled_for: z.string().trim().min(10).max(40).optional(),
   })
   .strict()
   .refine((q) => q.fulfillment === "pickup" || q.address !== undefined, { message: "Falta la dirección de entrega.", path: ["address"] });

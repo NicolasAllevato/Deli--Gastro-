@@ -17,6 +17,7 @@ import type { Fulfillment } from "@/lib/fulfillment";
 import { describeScheduleInline, isOpenDayToday, isOpenNow } from "./hours.ts";
 import { splitAddressExtra } from "../address-extra.ts";
 import { loadAgentSettings } from "./settings.ts";
+import { describeScheduled, validateSchedule } from "../scheduling.ts";
 
 /**
  * Acciones de pedido del agente (cotizar, confirmar, cancelar, estado, datos del cliente).
@@ -71,6 +72,7 @@ export type ActionErrorCode =
   | "limit_exceeded"
   | "forbidden"
   | "human_takeover"
+  | "schedule_invalid"
   | "unavailable";
 
 export interface ActionError {
@@ -87,6 +89,8 @@ export interface QuoteInput {
   fulfillment?: Fulfillment;
   /** Indicaciones del cliente (ya limpias, máx. 300): se guardan en el borrador y van a orders.notes. */
   notes?: string;
+  /** Pedido programado: «YYYY-MM-DDTHH:mm» en hora de Argentina (o con zona). Ausente = lo antes posible. */
+  scheduled_for?: string;
 }
 
 export interface QuoteResult {
@@ -107,6 +111,9 @@ export interface QuoteResult {
   resolved_address: string;
   /** Indicaciones del cliente tal como quedaron en el borrador; el resumen las muestra. */
   notes?: string;
+  /** Pedido programado: hora validada (ISO UTC) y cómo decírsela al cliente («mañana a las 13:00»). */
+  scheduled_for?: string;
+  scheduled_text?: string;
   /** Puntos que suma el cliente con este pedido: misma cuenta que al crearlo (`pointsForLines`). */
   points: number;
   note: string;
@@ -120,8 +127,8 @@ export interface ConfirmInput {
 export type ConfirmResult =
   | ActionError
   | { ok: true; dry_run: true; note: string }
-  | { ok: true; awaiting_payment: true; payment_url: string; total: number; note: string }
-  | { ok: true; order_code: string; total: number; payment_method: OrderPaymentMethod; fulfillment: Fulfillment };
+  | { ok: true; awaiting_payment: true; payment_url: string; total: number; note: string; scheduled_text?: string }
+  | { ok: true; order_code: string; total: number; payment_method: OrderPaymentMethod; fulfillment: Fulfillment; scheduled_text?: string };
 
 /** `paid`: el pedido cancelado tenía un pago online acreditado (Mercado Pago aprobado); efectivo o sin pago = false. */
 export type CancelResult = ActionError | { ok: true; dry_run?: true; note?: string; paid?: boolean };
@@ -175,9 +182,11 @@ function failure(out: { message: string; code?: string }): ActionError {
 }
 
 /** El servidor, no el modelo, decide si se pueden tomar pedidos: cerrado o en pausa = no. */
-export async function closedReason(db: Db, now: Date = new Date()): Promise<string | null> {
+export async function closedReason(db: Db, now: Date = new Date(), scheduled = false): Promise<string | null> {
   const settings = await loadAgentSettings(db);
   if (settings.paused) return "El local pausó los pedidos por ahora.";
+  // Un pedido programado se toma con el local cerrado: el horario se valida contra la hora pedida (`validateSchedule`).
+  if (scheduled) return null;
   if (!isOpenNow(settings.hours.open, settings.hours.close, now, undefined, settings.hours.days)) {
     const today = isOpenDayToday(settings.hours.days, now) ? "" : " Hoy no abrimos.";
     return `El local está cerrado.${today} Abre ${describeScheduleInline(settings.hours)}.`;
@@ -232,7 +241,15 @@ export async function customerInfo(deps: OrderActionDeps): Promise<CustomerResul
  */
 export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Promise<QuoteResult | ActionError> {
   const { db } = deps;
-  const closed = await closedReason(db, clock(deps));
+  // Pedido programado: se valida la hora (anticipación, máximo y horario de atención) y el local puede estar cerrado ahora.
+  let schedule: { scheduledFor: string; text: string } | null = null;
+  if (input.scheduled_for) {
+    const settings = await loadAgentSettings(db);
+    const checked = validateSchedule(input.scheduled_for, clock(deps), settings.hours, settings.schedule);
+    if (!checked.ok) return { error: checked.message, code: "schedule_invalid" };
+    schedule = checked;
+  }
+  const closed = await closedReason(db, clock(deps), schedule !== null);
   if (closed) return { error: closed, code: "closed" };
   const conversation = await reloadConversation(deps);
   if (isActionError(conversation)) return conversation;
@@ -279,6 +296,7 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
     minOrder,
     ...(creditApplied > 0 ? { creditApplied } : {}),
     ...(input.notes ? { notes: input.notes.slice(0, 300) } : {}),
+    ...(schedule ? { scheduledFor: schedule.scheduledFor } : {}),
     quotedByMessageId: deps.messageId,
     quotedAt: clock(deps).toISOString(),
   };
@@ -302,6 +320,7 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
     ...(freeZoneAvailable && fee > 0 ? { free_zone_available: true } : {}),
     resolved_address: place?.label ?? "",
     ...(draft.notes ? { notes: draft.notes } : {}),
+    ...(schedule ? { scheduled_for: schedule.scheduledFor, scheduled_text: schedule.text } : {}),
     points: pointsForLines(lines),
     note: "Mostrale el resumen y preguntale si confirma. No crees el pedido hasta su respuesta.",
   };
@@ -309,12 +328,19 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
 
 export async function confirmOrder(deps: OrderActionDeps, input: ConfirmInput): Promise<ConfirmResult> {
   const { db } = deps;
-  const closed = await closedReason(db, clock(deps));
-  if (closed) return { error: closed, code: "closed" };
   const conversation = await reloadConversation(deps);
   if (isActionError(conversation)) return conversation;
-  const check = mayConfirm(parseDraft(conversation.state), deps.messageId, clock(deps));
+  const draftState = parseDraft(conversation.state);
+  const closed = await closedReason(db, clock(deps), Boolean(draftState?.scheduledFor));
+  if (closed) return { error: closed, code: "closed" };
+  const check = mayConfirm(draftState, deps.messageId, clock(deps));
   if (!check.ok) return { error: check.reason, code: check.code };
+  // El reloj siguió corriendo desde la cotización: la hora programada tiene que seguir siendo válida.
+  if (check.draft.scheduledFor) {
+    const settings = await loadAgentSettings(db);
+    const again = validateSchedule(check.draft.scheduledFor, clock(deps), settings.hours, settings.schedule);
+    if (!again.ok) return { error: again.message, code: "schedule_invalid" };
+  }
   // Sobre el borrador que se va a reclamar (recién releído), no sobre uno leído antes.
   const rejected = await deps.checkDraft?.(check.draft);
   if (rejected) return rejected;
@@ -358,6 +384,8 @@ async function createFromDraft(
   input: ConfirmInput,
 ): Promise<ConfirmResult> {
   const { db } = deps;
+  const scheduledText = draft.scheduledFor ? describeScheduled(draft.scheduledFor, clock(deps)) : undefined;
+  const scheduled = scheduledText ? { scheduled_text: scheduledText } : {};
   const order = {
     clientId: await ensureClientForConversation(db, conversation),
     items: draft.items,
@@ -366,6 +394,7 @@ async function createFromDraft(
     paymentMethod: input.payment_method,
     notes: input.notes || draft.notes,
     channel: "whatsapp" as const,
+    ...(draft.scheduledFor ? { scheduledFor: draft.scheduledFor } : {}),
     actor: actorOf(deps),
     // Lo que el cliente aceptó: con el saldo a favor ya descontado. Si el saldo cambió, el total no coincide y se recotiza.
     expectedTotal: draft.subtotal + draft.fee - (draft.creditApplied ?? 0),
@@ -380,13 +409,14 @@ async function createFromDraft(
     if (!started.ok) return failure(started);
     // El saldo a favor cubrió todo: no hay link de pago, el pedido ya está creado.
     if (started.value.order) {
-      return { ok: true, order_code: `#${started.value.order.id.slice(0, 8).toUpperCase()}`, total: 0, payment_method: input.payment_method, fulfillment: order.fulfillment };
+      return { ok: true, order_code: `#${started.value.order.id.slice(0, 8).toUpperCase()}`, total: 0, payment_method: input.payment_method, fulfillment: order.fulfillment, ...scheduled };
     }
     return {
       ok: true,
       awaiting_payment: true,
       payment_url: started.value.url,
       total: started.value.total,
+      ...scheduled,
       note: "Mandale el link de pago al cliente. El pedido se confirma y pasa a la cocina cuando se acredite el pago; el link vence en 30 minutos.",
     };
   }
@@ -401,6 +431,7 @@ async function createFromDraft(
     total: Number(created.value.total),
     payment_method: input.payment_method,
     fulfillment: order.fulfillment,
+    ...scheduled,
   };
 }
 

@@ -28,6 +28,8 @@ export const CLIENT_ORDER_FIELDS = [
   "delivered_at",
   // Modalidad (migración D1 0028): el seguimiento del cliente muestra «Listo para retirar» en un retiro.
   "fulfillment",
+  // Pedido programado (migración D1 0036): hora pedida; el cliente la ve en el seguimiento.
+  "scheduled_for",
 ] as const;
 
 export type ClientOrderField = (typeof CLIENT_ORDER_FIELDS)[number];

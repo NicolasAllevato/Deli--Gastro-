@@ -4,6 +4,7 @@ import { DEFAULT_MODEL } from "./openai.ts";
 import { usesD1, type IntegrationSettingsDb as SqlDatabase } from "@/lib/data";
 import { localAddressFrom } from "@/lib/fulfillment";
 import { OPEN_DAYS_KEY, parseOpenDays } from "./hours.ts";
+import { scheduleSettingsFrom, type ScheduleSettings } from "../scheduling.ts";
 import { readStoredSecrets, writeStoredSecrets } from "@/lib/whatsapp/config";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -28,6 +29,8 @@ export interface AgentSettings {
   model: string;
   /** Dirección del local (`local_direccion`): dónde se retira un pedido. */
   localAddress: string;
+  /** Pedidos programados: anticipación mínima, máximo de días y aviso previo (`programados_*`). */
+  schedule: ScheduleSettings;
 }
 
 const text = (value: unknown, fallback: string, max: number): string =>
@@ -53,6 +56,7 @@ export async function loadAgentSettings(db: Db): Promise<AgentSettings> {
     paused: config.modo_pausa === true || config.tienda_activa === false,
     model: text(config.agente_modelo, DEFAULT_MODEL, 60),
     localAddress: localAddressFrom(config),
+    schedule: scheduleSettingsFrom(config),
   };
 }
 

@@ -322,7 +322,8 @@ export function renderQuoteSummary(data: Record<string, unknown>, typedAddress?:
       ...pointsLine(points),
       "",
       pickupLine(localAddress),
-      ...(pickupMinutes ? [`Demora estimada: unos ${pickupMinutes} minutos.`] : []),
+      ...scheduledLine(data.scheduled_text),
+      ...(pickupMinutes && !data.scheduled_text ? [`Demora estimada: unos ${pickupMinutes} minutos.`] : []),
       ...noteLine(data.notes),
       "",
       total === 0 && isNum(credit) && credit > 0 ? COVERED_PROMPT : PAYMENT_QUESTION,
@@ -342,10 +343,16 @@ export function renderQuoteSummary(data: Record<string, unknown>, typedAddress?:
     ...surchargeLine(freeZone, fee),
     "",
     `Dirección: ${shortAddress(address as string, typedAddress)}`,
+    ...scheduledLine(data.scheduled_text),
     ...noteLine(data.notes),
     "",
     total === 0 && isNum(credit) && credit > 0 ? COVERED_PROMPT : PAYMENT_QUESTION,
   ].join("\n");
+}
+
+/** Pedido programado: la hora exacta que el servidor validó («mañana a las 13:00»); el cliente la ve antes de confirmar. */
+export function scheduledLine(text: unknown): string[] {
+  return typeof text === "string" && text.trim() ? [`Programado para: ${oneLine(text, 60)}`] : [];
 }
 
 /** Indicaciones del cliente que el servidor guardó en el borrador: se muestran para que vea que quedaron. */
@@ -494,17 +501,19 @@ export function pendingReminder(pending: string): string | null {
 /** Inicio de la confirmación de un pedido en efectivo (también marca de "ya no hay nada que confirmar"). */
 export const CASH_MARKER = "¡Listo! Tu pedido quedó confirmado";
 
-export function renderCashConfirmation(orderCode: string, total: number | null, minutes: number | null, pickup = false, localAddress: string = DEFAULT_LOCAL_ADDRESS): string {
+export function renderCashConfirmation(orderCode: string, total: number | null, minutes: number | null, pickup = false, localAddress: string = DEFAULT_LOCAL_ADDRESS, scheduledText?: string): string {
   const when = pickup ? "al retirar" : "al recibir";
   const amount = total === 0 ? " Quedó pagado con tu saldo a favor." : total !== null ? ` Total: ${money(total)}, en efectivo ${when}.` : ` Pagás en efectivo ${when}.`;
-  const eta = minutes ? `\nDemora estimada: unos ${minutes} minutos.` : "";
+  // Programado: la hora acordada reemplaza a la demora estimada (texto libre dentro de la ventana de 24 h, sin plantilla nueva de Meta).
+  const eta = scheduledText ? `\nQuedó programado para ${oneLine(scheduledText, 60)}.` : minutes ? `\nDemora estimada: unos ${minutes} minutos.` : "";
   if (pickup) return `${CASH_MARKER} ✅ Número de pedido: ${oneLine(orderCode, 20)}.${amount}${eta}\nTe avisamos por acá cuando esté listo. Te esperamos en ${oneLine(localAddress, 120)} 🙌`;
   return `${CASH_MARKER} ✅ Número de pedido: ${oneLine(orderCode, 20)}.${amount}${eta}\nTe avisamos por acá cuando salga 🛵`;
 }
 
-export function renderPaymentMessage(paymentUrl: string, total: number | null): string {
+export function renderPaymentMessage(paymentUrl: string, total: number | null, scheduledText?: string): string {
   const amount = total !== null ? ` por ${money(total)}` : "";
-  return `¡Listo! Para confirmar tu pedido${amount} pagá con Mercado Pago acá: ${paymentUrl}\nTu pedido se confirma cuando se acredite el pago. El link vence en 30 minutos.`;
+  const programado = scheduledText ? ` Queda programado para ${oneLine(scheduledText, 60)}.` : "";
+  return `¡Listo! Para confirmar tu pedido${amount} pagá con Mercado Pago acá: ${paymentUrl}\nTu pedido se confirma cuando se acredite el pago.${programado} El link vence en 30 minutos.`;
 }
 
 /** Pregunta si retira en el local o lo mandan (con la dirección del local). */
@@ -538,7 +547,7 @@ export const disabledReply = (appUrl: string): string =>
 const EXPLAIN_CODES = new Set(["min_order", "total_changed"]);
 const REQUOTE_CODES = new Set(["no_draft", "expired", "not_confirmed", "claim_lost"]);
 /** Códigos con los que el servidor rechaza una operación con un motivo ya redactado en español. */
-const REASON_CODES = new Set(["rejected", "http_409"]);
+const REASON_CODES = new Set(["rejected", "http_409", "schedule_invalid"]);
 
 export interface ErrorContext {
   appUrl: string;
@@ -675,6 +684,8 @@ interface QuoteArgs {
   /** Lo que dijo el modelo; si falta, lo decide `runQuote` (ver `resolvePickup`). */
   fulfillment?: "delivery" | "pickup";
   notes?: string;
+  /** Pedido programado: «YYYY-MM-DDTHH:mm» en hora de Argentina. El servidor lo valida. Ausente = lo antes posible. */
+  scheduled_for?: string;
 }
 
 const MAX_LINE_OPTIONS = 30;
@@ -696,7 +707,9 @@ function parseLineOptions(value: unknown): { option_id: number; qty: number }[] 
 
 /** Esquema estricto: ni precios, ni totales, ni cliente, ni canje. */
 export function parseQuoteArgs(args: unknown): QuoteArgs | null {
-  if (!ownKeys(args, ["items", "address", "fulfillment", "notes"]) || !Array.isArray(args.items)) return null;
+  if (!ownKeys(args, ["items", "address", "fulfillment", "notes", "scheduled_for"]) || !Array.isArray(args.items)) return null;
+  if (args.scheduled_for !== undefined && (typeof args.scheduled_for !== "string" || args.scheduled_for.trim().length < 10 || args.scheduled_for.length > 40)) return null;
+  const scheduled = typeof args.scheduled_for === "string" ? { scheduled_for: args.scheduled_for.trim() } : {};
   const raw = args.fulfillment;
   if (raw !== undefined && raw !== "delivery" && raw !== "pickup") return null;
   const fulfillment: QuoteArgs["fulfillment"] = raw;
@@ -704,7 +717,7 @@ export function parseQuoteArgs(args: unknown): QuoteArgs | null {
   if (args.address !== undefined && typeof args.address !== "string") return null;
   const address = typeof args.address === "string" ? args.address.trim() : "";
   if (address.length > 200 || (address.length > 0 && address.length < 5) || args.items.length < 1 || args.items.length > 30) return null;
-  const head = { ...(address ? { address } : {}), ...(fulfillment ? { fulfillment } : {}) };
+  const head = { ...(address ? { address } : {}), ...(fulfillment ? { fulfillment } : {}), ...scheduled };
   const items: QuoteArgs["items"] = [];
   for (const item of args.items as unknown[]) {
     if (!ownKeys(item, ["product_id", "qty", "options"])) return null;
@@ -857,10 +870,11 @@ export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown>
   const mismatch = await quoteMismatch(t, parsed.items);
   if (mismatch) return { ok: false, error: mismatch };
   t.state.quoted = true;
-  const { address, notes, items } = parsed;
+  const { address, notes, items, scheduled_for: scheduledFor } = parsed;
+  const when = scheduledFor ? { scheduled_for: scheduledFor } : {};
   const body = pickup
-    ? { ...common(t), items, fulfillment: "pickup" as const, ...(notes ? { notes } : {}) }
-    : { ...common(t), items, address, ...(notes ? { notes } : {}) };
+    ? { ...common(t), items, fulfillment: "pickup" as const, ...(notes ? { notes } : {}), ...when }
+    : { ...common(t), items, address, ...(notes ? { notes } : {}), ...when };
   const response = await t.client.quote(body);
   if (!response.ok) return fail(t, response, "quote");
   const summary = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null, localAddressOf(t));
@@ -915,7 +929,8 @@ async function handleConfirm(t: OrderTurn, response: OrderResponse): Promise<unk
   if (typeof response.data.order_code === "string") {
     const total = response.data.total;
     const pickup = response.data.fulfillment === "pickup" || isPickupSummary(t.lastBotMessage);
-    t.state.fixedReply = renderCashConfirmation(response.data.order_code, isNum(total) ? total : null, t.estimatedMinutes ?? null, pickup, localAddressOf(t));
+    const scheduledText = typeof response.data.scheduled_text === "string" ? response.data.scheduled_text : undefined;
+    t.state.fixedReply = renderCashConfirmation(response.data.order_code, isNum(total) ? total : null, t.estimatedMinutes ?? null, pickup, localAddressOf(t), scheduledText);
     return { ok: true, note: "La confirmación del pedido ya se le envía al cliente. No la repitas." };
   }
   const { awaiting_payment: awaiting, payment_url: raw, total } = response.data;
@@ -925,7 +940,7 @@ async function handleConfirm(t: OrderTurn, response: OrderResponse): Promise<unk
     t.state.fixedReply = ORDER_REPLIES.unavailable;
     return SENT;
   }
-  t.state.fixedReply = renderPaymentMessage(url, isNum(total) ? total : null);
+  t.state.fixedReply = renderPaymentMessage(url, isNum(total) ? total : null, typeof response.data.scheduled_text === "string" ? response.data.scheduled_text : undefined);
   return { ok: true, note: "El link de pago ya se le envía al cliente. No lo repitas." };
 }
 

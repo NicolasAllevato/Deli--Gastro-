@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isSameDayAR } from "@/lib/time-ar";
 import { sendToDispatcher } from "@/utils/api";
-import { Wallet, UtensilsCrossed, Timer } from "lucide-react";
+import { CalendarClock, Wallet, UtensilsCrossed, Timer } from "lucide-react";
+import { DEFAULT_SCHEDULE_SETTINGS } from "@/lib/scheduling";
 import { Modal } from "@/components/ui/Modal";
 import { Field } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
@@ -20,6 +21,8 @@ interface Props {
   initialOrders: EnrichedOrder[];
   /** Demora objetivo configurada (`tiempo_entrega_min`), contra la que se mide el porcentaje. */
   targetMinutes: number;
+  /** Minutos antes de la hora de un pedido programado en que pasa a «preparar» (`programados_aviso_min`). */
+  prepLeadMinutes?: number;
 }
 
 const DEMO_POLL_MS = 5000;
@@ -35,8 +38,9 @@ function isToday(iso: string): boolean {
   return isSameDayAR(iso, new Date());
 }
 
-export default function TableroClient({ initialOrders, targetMinutes }: Props) {
+export default function TableroClient({ initialOrders, targetMinutes, prepLeadMinutes = DEFAULT_SCHEDULE_SETTINGS.prepLeadMin }: Props) {
   const [orders, setOrders] = useState<EnrichedOrder[]>(initialOrders);
+  const [onlyScheduled, setOnlyScheduled] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [isNewOrderModalOpen, setIsNewOrderModalOpen] = useState(false);
@@ -212,11 +216,14 @@ export default function TableroClient({ initialOrders, targetMinutes }: Props) {
   };
 
   const ordersFor = (status: OrderStatus) => {
-    const list = orders.filter((o) => o.status === status);
+    const list = orders.filter((o) => o.status === status && (!onlyScheduled || o.scheduled_for));
     return status === "Finalizados"
       ? [...list].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, MAX_FINISHED_SHOWN)
       : list;
   };
+
+  // Programados que siguen en el proceso (no cuenta Finalizados ni Cancelados).
+  const scheduledCount = orders.filter((o) => o.scheduled_for && o.status !== "Finalizados" && o.status !== "Cancelado").length;
 
   return (
     <section className="p-1 md:p-3 gap-3 md:gap-4 flex flex-col">
@@ -261,6 +268,20 @@ export default function TableroClient({ initialOrders, targetMinutes }: Props) {
         <div className="flex items-center justify-between gap-3 px-1 shrink-0">
           <h2 className="font-headline font-bold text-base md:text-lg text-gray-800 tracking-tight">Órdenes en tiempo real</h2>
           <div className="flex gap-3">
+            {(scheduledCount > 0 || onlyScheduled) && (
+              <button
+                type="button"
+                aria-pressed={onlyScheduled}
+                onClick={() => setOnlyScheduled((v) => !v)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-colors",
+                  onlyScheduled ? "bg-brand-orange text-white" : "neumorphic-inset text-gray-700",
+                )}
+              >
+                <CalendarClock size={14} aria-hidden />
+                Programados ({scheduledCount})
+              </button>
+            )}
             <Button size="sm" onClick={() => setIsNewOrderModalOpen(true)}>+ Nuevo Pedido</Button>
           </div>
         </div>
@@ -276,7 +297,7 @@ export default function TableroClient({ initialOrders, targetMinutes }: Props) {
           {COLUMNS.map((column) => {
             const selected = column.status === mobileStatus;
             const count = ordersFor(column.status).length;
-            const late = countLate(column.status, ordersFor(column.status), now);
+            const late = countLate(column.status, ordersFor(column.status), now, prepLeadMinutes);
             return (
               <button
                 key={column.status}
@@ -314,6 +335,7 @@ export default function TableroClient({ initialOrders, targetMinutes }: Props) {
               orders={ordersFor(column.status)}
               busyId={busyId}
               now={now}
+              prepLeadMin={prepLeadMinutes}
               onMove={moveOrder}
               couriers={couriers}
               onAssign={assignCourier}

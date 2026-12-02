@@ -1,5 +1,6 @@
 import { isOpenNow, OPEN_DAYS_KEY, parseOpenDays } from "../../../../src/lib/agent/hours.ts";
 import { localAddressFrom } from "../../../../src/lib/fulfillment.ts";
+import { scheduleSettingsFrom, type ScheduleSettings } from "../../../../src/lib/scheduling.ts";
 import { sessionIdleMs } from "./session.ts";
 import { portalIdleHours } from "./portal.ts";
 import { parsePromoSchedule, PROMO_SCHEDULE_KEY, type PromoSchedule } from "../../../../src/lib/promos-schedule.ts";
@@ -34,6 +35,8 @@ export interface BotSettings {
   localAddress: string;
   /** Programación de las promos de Fudo (`promos_programacion`); vacía = heurística por nombre. */
   promoSchedule: PromoSchedule;
+  /** Pedidos programados: anticipación mínima, máximo de días y aviso previo (`programados_*`). */
+  schedule: ScheduleSettings;
 }
 
 const positive = (value: unknown): number | null => {
@@ -71,6 +74,7 @@ export function settingsFromConfig(config: Record<string, unknown>): BotSettings
     portalHours: portalIdleHours(config),
     localAddress: localAddressFrom(config),
     promoSchedule: parsePromoSchedule(config[PROMO_SCHEDULE_KEY]),
+    schedule: scheduleSettingsFrom(config),
   };
 }
 

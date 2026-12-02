@@ -23,3 +23,18 @@ describe("rest (D1 del Worker de Fudo)", () => {
     await assert.rejects(() => rest({} as never, "orders?select=id"), /binding/);
   });
 });
+
+describe("listRetryable (pedidos programados)", () => {
+  it("un programado se manda recién cuando falta el aviso previo; los normales siempre", async () => {
+    const { listRetryable } = await import("../workers/fudo-gateway/src/db.ts");
+    const db = createTestDb();
+    const insert = db.raw.prepare("INSERT INTO orders (id, status, items_desc, total_cents, created_at, fudo_sync_status, scheduled_for) VALUES (?, 'Recibidos', 'x', 100, '2026-10-20T10:00:00.000Z', 'pending', ?)");
+    insert.run("normal", null);
+    insert.run("lejano", "2026-10-20T20:00:00.000Z");
+    insert.run("cercano", "2026-10-20T15:30:00.000Z");
+    db.raw.prepare("INSERT INTO global_config (key, value) VALUES ('programados_aviso_min', '45')").run();
+    // Son las 14:50Z: «cercano» (15:30Z) entra en la ventana de 45 min; «lejano» (20:00Z) no.
+    const ids = await listRetryable({ DB: db }, 20, Date.parse("2026-10-20T14:50:00.000Z"));
+    assert.deepEqual(ids.sort(), ["cercano", "normal"]);
+  });
+});
