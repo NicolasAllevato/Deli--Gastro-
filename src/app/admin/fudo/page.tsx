@@ -7,6 +7,7 @@ import { Modal } from "@/components/ui";
 import { suggestPaymentIds, type FudoCatalogItem, type MappingState, type PaymentUsage, type SaveInput, type SkippedSummary } from "@/lib/fudo/mapping";
 import { formatDateAR } from "@/lib/time-ar";
 import { VentasPendientes } from "./VentasPendientes";
+import { CronRuns } from "./CronRuns";
 
 interface MapResponse extends MappingState {
   catalog: FudoCatalogItem[];
@@ -240,6 +241,8 @@ function FudoMapPageContent() {
       </header>
 
       <VentasPendientes />
+
+      <CronRuns />
 
       {error && (
         <div role="alert" className="badge-red text-xs font-bold px-3 py-2 rounded-lg flex flex-wrap items-center gap-3">
