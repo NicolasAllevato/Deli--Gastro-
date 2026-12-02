@@ -3,9 +3,10 @@ import { parseFudoCustomers, planCustomersImport, type ExistingClient } from "./
 import { rest, type DbEnv } from "./db";
 import { geocodeNewOrders } from "./geocode.ts";
 import { loadCatalogIndex } from "./catalog-index.ts";
+import { ordersNeedingLines, repairOrderLines } from "./line-repair.ts";
 import { shiftDay, soleCourier } from "../../../src/lib/courier-shift-day.ts";
 import { COURIER_ASSIGN_MODE_KEY, buildCandidates, courierPicker, parseAssignMode } from "../../../src/lib/courier-assign.ts";
-import { listPublicResource, type FudoEnv } from "./fudo";
+import { listPublicResource, publicGet, type FudoEnv } from "./fudo";
 import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, phoneKey, planSalesImport, salePaymentLines, type ExistingOrder, type FudoItem, type SalesRange } from "./sales.ts";
 
 /**
@@ -19,6 +20,8 @@ export interface SalesSyncSummary {
   ordersUpdated: number;
   ordersRelinked?: number;
   ordersEnriched?: number;
+  /** Pedidos que habían entrado sin líneas y se completaron en esta corrida. */
+  linesRepaired?: number;
   dryRun: boolean;
 }
 
@@ -72,6 +75,28 @@ async function automaticPicker(env: DbEnv, approvedNames: readonly string[]): Pr
   return courierPicker(buildCandidates(names, active.map((o) => o.courier_name), lastAssigned), new Date().toISOString());
 }
 
+/** Ítems de la venta: los del listado si vinieron; si no, la pide sola con `include=items`. */
+async function saleItemsFor(
+  env: FudoEnv,
+  sale: { itemIds: number[] } | undefined,
+  fudoOrderId: number,
+  itemsById: ReadonlyMap<number, FudoItem>,
+): Promise<{ items: FudoItem[]; fetched: boolean }> {
+  const fromList = (sale?.itemIds ?? []).map((id) => itemsById.get(id)).filter((i): i is FudoItem => i !== undefined);
+  if (fromList.length > 0) return { items: fromList, fetched: false };
+  const res = await publicGet(env, `sales/${fudoOrderId}?include=items`);
+  if (!res.ok) return { items: [], fetched: true };
+  const body = (await res.json()) as { data?: unknown; included?: unknown };
+  const [fresh] = parseFudoSales({ data: [body.data] });
+  const byId = new Map<number, FudoItem>();
+  for (const raw of Array.isArray(body.included) ? body.included : []) {
+    if ((raw as { type?: unknown }).type !== "Item") continue;
+    const item = parseFudoItem(raw);
+    if (item) byId.set(item.id, item);
+  }
+  return { items: (fresh?.itemIds ?? []).map((id) => byId.get(id)).filter((i): i is FudoItem => i !== undefined), fetched: true };
+}
+
 export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: SalesRange | null = null): Promise<SalesSyncSummary> {
   try {
     const to = window?.to ?? new Date();
@@ -115,7 +140,17 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
 
     const paymentLinesBySale = new Map(sales.map((s) => [s.id, salePaymentLines(s.paymentIds, paymentRows, methodNames)]));
 
-    const needsLines = itemsBySale.size > 0;
+    // Pedidos ya importados que quedaron sin líneas (la venta entró vacía y se completó después).
+    const saleIds = new Set(sales.map((s) => s.id));
+    const orderIdsWithLines = new Set<string>();
+    for (const ids of chunk(existing.map((o) => o.id), ID_BATCH)) {
+      const rows = await rest<Array<{ order_id: string }>>(env, `order_items?order_id=in.(${ids.join(",")})&select=order_id`);
+      for (const r of rows) orderIdsWithLines.add(r.order_id);
+    }
+    // La franja de 10 minutos rota los cupos: los que siguen vacíos en Fudo no ocupan siempre los mismos.
+    const repairs = ordersNeedingLines(existing, orderIdsWithLines, saleIds, undefined, Math.floor(Date.now() / 600_000));
+
+    const needsLines = itemsBySale.size > 0 || repairs.length > 0;
     const [productMap, clients, catalog] = await Promise.all([
       rest<Array<{ fudo_product_id: number; product_id: string; products: { name: string } | null }>>(
         env,
@@ -165,6 +200,8 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       clientAddressById: new Map(clients.filter((c) => c.address).map((c) => [c.id, c.address as string])),
     });
 
+    let linesRepaired = 0;
+    let repairRequests = 0;
     if (!dryRun) {
       // En lotes: un POST de pedidos y otro de ítems por lote, para no agotar los subrequests del Worker.
       for (const rawBatch of chunk(plan.inserts, ID_BATCH)) {
@@ -244,13 +281,24 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
           body: JSON.stringify({ fudo_payments }),
         });
       }
+      const saleById = new Map(sales.map((x) => [x.id, x]));
+      const mappedProducts = new Map(productMap.map((m) => [m.fudo_product_id, { id: m.product_id, name: m.products?.name ?? `Producto Fudo #${m.fudo_product_id}` }]));
+      const repair = repairs.length
+        ? await repairOrderLines({
+            db: env.DB, orders: repairs, mapped: mappedProducts, catalog: catalog ?? (await loadCatalogIndex(env)), dryRun: false,
+            loadItems: (o) => saleItemsFor(env, saleById.get(o.fudo_order_id), o.fudo_order_id, itemsById),
+            onError: (o, e) => console.error("[sales-sync] reparar líneas", o.fudo_order_id, e instanceof Error ? e.message : e),
+          })
+        : { repaired: 0, subrequests: 0 };
+      linesRepaired = repair.repaired;
+      repairRequests = repair.subrequests;
       const relinked = plan.relinks.reduce((n, r) => n + r.orderIds.length, 0);
       if (plan.inserts.length || plan.updates.length || relinked) await logRun(env, "sales", plan.inserts.length, plan.updates.length + relinked, null);
-      const priorWrites = plan.updates.length + plan.relinks.length + groups.size + Math.min(plan.paymentFills.length, MAX_PAYMENT_FILLS_PER_RUN) + chunk(plan.inserts, ID_BATCH).length * 2;
+      const priorWrites = Math.ceil(existing.length / ID_BATCH) + repairRequests + plan.updates.length + plan.relinks.length + groups.size + Math.min(plan.paymentFills.length, MAX_PAYMENT_FILLS_PER_RUN) + chunk(plan.inserts, ID_BATCH).length * 2;
       await geocodeNewOrders(env, priorWrites);
     }
     const ordersRelinked = plan.relinks.reduce((n, r) => n + r.orderIds.length, 0);
-    return { salesSeen: sales.length, ordersCreated: plan.inserts.length, ordersUpdated: plan.updates.length, ordersRelinked, ordersEnriched: plan.enrich.length, dryRun };
+    return { salesSeen: sales.length, ordersCreated: plan.inserts.length, ordersUpdated: plan.updates.length, ordersRelinked, ordersEnriched: plan.enrich.length, linesRepaired, dryRun };
   } catch (e) {
     if (!dryRun) await logRun(env, "sales", 0, 0, e instanceof Error ? e.message : String(e));
     throw e;

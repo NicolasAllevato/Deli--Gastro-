@@ -187,6 +187,30 @@ describe("planPublish: activo, fotos, promos y guardarraíl", () => {
     assert.deepEqual(synced.ops, []);
   });
 
+  it("una foto cambiada en la app se vuelve a empujar al sitio", () => {
+    const url = (n: string) => `${BASE}/${n}.jpg`;
+    const { ops } = planPublish({
+      appProducts: [app("a", 2_500_000, { imageUrl: url("nueva") })],
+      links: [link("a", "muzza", "muzza-e", { pushed: url("vieja") })],
+      catalog: site, promotions: [],
+    });
+    const photoOp = ops.find((o) => o.photo)!;
+    assert.equal(photoOp.photo!.sourceUrl, url("nueva"));
+    assert.deepEqual(photoOp.photo!.appProductIds, ["a"]);
+  });
+
+  it("un producto sin foto en la app nunca borra la del sitio (ni la manda vacía)", () => {
+    const { ops } = planPublish({
+      appProducts: [app("a", 2_500_000, { imageUrl: "" })],
+      links: [link("a", "muzza", "muzza-e", { pushed: `${BASE}/vieja.jpg` })],
+      catalog: site, promotions: [],
+    });
+    for (const op of ops) {
+      assert.equal(op.photo, null);
+      assert.equal("image_url" in op.body, false);
+    }
+  });
+
   it("promociones: precio, activo y foto", () => {
     const { ops } = planPublish({
       appProducts: [app("pr", 2_200_000, { isActive: false, imageUrl: `${BASE}/pr.png` })],
