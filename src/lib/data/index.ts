@@ -234,3 +234,4 @@ export {
   type CartaItemVista,
   type CartaProductoRef,
 } from "./carta.ts";
+export { analystApp, type Window as AnalystWindow } from "./analyst.ts";
