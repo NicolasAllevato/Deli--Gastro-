@@ -53,7 +53,7 @@ describe("pedidos-webhook en modo d1", () => {
   const sign = (body: string) => createHmac("sha256", SECRET).update(body).digest("hex");
   const req = (body: string, signature: string | null) =>
     new Request("https://x/", { method: "POST", body, headers: signature ? { "x-webhook-signature": signature } : {} });
-  const env = () => ({ DB: db, WEBHOOK_SECRET: SECRET });
+  const env = () => ({ DB: db, WEBHOOK_SECRET: SECRET, ALLOW_LEGACY_SIGNATURE: "1" });
   const count = () => (db.raw.prepare("SELECT count(*) AS n FROM orders").get() as { n: number }).n;
 
   it("autorización: sin firma o con firma inválida responde 401 y no escribe", async () => {

@@ -86,6 +86,7 @@ jobs:
         env:
           CI: "true"
           NEXT_PUBLIC_DEMO_MODE: "true"
+          NEXT_PUBLIC_DEMO_ALLOWED: "1"
           NEXT_TELEMETRY_DISABLED: "1"
 
       - name: Upload Playwright report

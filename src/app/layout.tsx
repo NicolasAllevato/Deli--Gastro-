@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Analytics } from "@vercel/analytics/next";
 import { Manrope, Inter } from "next/font/google";
 import "./globals.css";
 import { DemoBanner } from "@/components/demo/DemoBanner";
@@ -47,8 +46,6 @@ export default function RootLayout({
         {children}
         <CookieNotice />
         <DemoBanner />
-        {/* Solo en Vercel: en Cloudflare (OpenNext) /_vercel/insights no existe. */}
-        {process.env.VERCEL ? <Analytics /> : null}
       </body>
     </html>
   );
