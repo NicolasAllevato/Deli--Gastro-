@@ -1,5 +1,6 @@
 // Re-deriva nombres y líneas de los pedidos de Fudo ya guardados con "Producto Fudo #<id>" (productos sin
-// mapear, genéricos de PedidosYa/Rappi y opciones de combos). Lee cada venta de la API pública de Fudo
+// mapear, genéricos de PedidosYa/Rappi y opciones de combos) y arma las líneas de los pedidos de Fudo que
+// quedaron SIN ninguna order_item (la venta entró vacía y se completó después en Fudo). Lee cada venta de la API pública de Fudo
 // (`GET /sales/{id}?include=items`) y el catálogo (`GET /products`, `GET /product-categories`).
 //
 //   node --env-file=.env.local scripts/backfill-fudo-lineas.mjs                  -> dry-run (por defecto): solo muestra qué cambiaría
@@ -8,7 +9,7 @@
 //   ... --verbose                                                                -> muestra el texto viejo y el nuevo de cada pedido
 //
 // Idempotente: un pedido cuyo items_desc ya coincide con el derivado no se toca, y un pedido ya corregido no
-// vuelve a aparecer (el filtro busca "Producto Fudo #"). Con --aplicar reemplaza las order_items del pedido de forma
+// vuelve a aparecer (el filtro busca "Producto Fudo #" o pedidos sin líneas; uno que sigue vacío en Fudo se reintenta). Con --aplicar reemplaza las order_items del pedido de forma
 // segura (scripts/lib/replace-order-lines.mjs: inserta las nuevas y recién después borra las viejas por id) y antes
 // guarda las filas viejas en un respaldo JSON local (la ruta se imprime al final; restaurable a mano).
 // Si las columnas de Fudo de order_items no existen, escribe las líneas sin ellas y lo avisa.
@@ -26,6 +27,7 @@ import { createD1Rest } from "./lib/d1-http.mjs";
 import { buildCatalogIndex, buildSaleLines, saleItemsDesc } from "../workers/fudo-gateway/src/sale-lines.ts";
 
 const PAGE = 1000;
+const ID_BATCH = 80; // D1: in() admite hasta 90 valores
 const FUDO_COLS = ["fudo_product_id", "fudo_comment", "fudo_options", "is_combo"];
 
 function parseArgs(argv) {
@@ -77,6 +79,23 @@ function createFudo(env) {
   return { get, list };
 }
 
+/** Pedidos de Fudo sin ninguna order_item (se pagina por pedidos y se consultan las líneas por lotes de ids). */
+async function ordersWithoutItems(rest) {
+  const all = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const rows = await rest(`orders?channel=eq.fudo&fudo_order_id=not.is.null&select=id,fudo_order_id,items_desc&order=created_at.desc&limit=${PAGE}&offset=${offset}`);
+    all.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+  const withItems = new Set();
+  for (let i = 0; i < all.length; i += ID_BATCH) {
+    const ids = all.slice(i, i + ID_BATCH).map((o) => encodeURIComponent(o.id));
+    const rows = await rest(`order_items?order_id=in.(${ids.join(",")})&select=order_id`);
+    for (const r of rows) withItems.add(r.order_id);
+  }
+  return all.filter((o) => !withItems.has(o.id));
+}
+
 async function main() {
   const { apply, limit, verbose } = parseArgs(process.argv.slice(2));
   const rest = createD1Rest();
@@ -96,8 +115,12 @@ async function main() {
     orders.push(...rows);
     if (rows.length < PAGE) break;
   }
-  const todo = limit ? orders.slice(0, limit) : orders;
-  console.log(`Pedidos con "Producto Fudo #": ${orders.length}${limit ? ` (se procesan ${todo.length})` : ""}. Modo: ${apply ? "APLICAR" : "dry-run"}.`);
+  const emptyOrders = await ordersWithoutItems(rest);
+  const withPlaceholder = new Set(orders.map((o) => o.id));
+  const merged = [...orders, ...emptyOrders.filter((o) => !withPlaceholder.has(o.id))];
+  const noItems = new Set(emptyOrders.map((o) => o.id));
+  const todo = limit ? merged.slice(0, limit) : merged;
+  console.log(`Pedidos con "Producto Fudo #": ${orders.length}. Pedidos sin líneas: ${emptyOrders.length}. Total ${merged.length}${limit ? ` (se procesan ${todo.length})` : ""}. Modo: ${apply ? "APLICAR" : "dry-run"}.`);
   if (todo.length === 0) return;
 
   const [products, categories, productMap] = await Promise.all([
@@ -128,7 +151,8 @@ async function main() {
       const items = sale.itemIds.map((id) => byId.get(id)).filter(Boolean);
       const lines = buildSaleLines(items, mapped, catalog);
       const desc = lines.length ? saleItemsDesc(lines) : order.items_desc;
-      if (desc === order.items_desc) continue;
+      // Un pedido sin líneas se corrige aunque el texto ya coincida; si Fudo tampoco tiene ítems, no hay nada que hacer.
+      if (lines.length === 0 || (desc === order.items_desc && !noItems.has(order.id))) continue;
       changed++;
       // El texto puede traer comentarios libres de PedidosYa/Rappi: solo con --verbose.
       console.log(verbose ? `- venta ${order.fudo_order_id}: "${order.items_desc}" → "${desc}"` : `- venta ${order.fudo_order_id}: ${lines.length} línea(s) a reescribir`);

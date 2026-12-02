@@ -4,6 +4,9 @@ import { downloadSitePhoto, PhotoError, sitePhotoFor } from "@/lib/gambeta/photo
 import { gambetaClient, gambetaMessage, guard, loadSite, serverError } from "@/lib/gambeta/server";
 import { getUploadsWorkerConfig, uploadViaWorker } from "@/lib/storage/uploads-worker";
 
+/** Tope de fotos que se bajan y suben por pedido: cada una son 2 subrequests y hasta 30 s; el resto queda para el próximo clic. */
+export const MAX_PHOTOS_PER_RUN = 20;
+
 interface PhotoOutcome {
   productId: string;
   name: string;
@@ -34,6 +37,8 @@ export async function POST(req: NextRequest) {
     const skipped: PhotoOutcome[] = [];
     const failed: PhotoOutcome[] = [];
     const uploadedBySource = new Map<string, string>();
+    let attempted = 0;
+    let pending = 0;
 
     for (const link of links) {
       const product = byId.get(link.appProductId);
@@ -48,6 +53,11 @@ export async function POST(req: NextRequest) {
         skipped.push({ ...base, reason: "El producto del sitio no tiene foto." });
         continue;
       }
+      if (attempted >= MAX_PHOTOS_PER_RUN && !uploadedBySource.has(source)) {
+        pending++;
+        continue;
+      }
+      attempted++;
       try {
         let url = uploadedBySource.get(source);
         if (!url) {
@@ -64,7 +74,7 @@ export async function POST(req: NextRequest) {
         failed.push({ ...base, reason: err instanceof PhotoError ? err.message : "No se pudo subir la foto." });
       }
     }
-    return NextResponse.json({ success: true, copied, skipped, failed });
+    return NextResponse.json({ success: true, copied, skipped, failed, pending });
   } catch (err) {
     return serverError("traer fotos", err);
   }
