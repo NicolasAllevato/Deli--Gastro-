@@ -15,6 +15,9 @@ interface SectionTabsProps {
   tabs: ReadonlyArray<SectionTab>;
 }
 
+// Máscara que desvanece los bordes: da a entender que hay más pestañas hacia los costados.
+const FADE_MASK = "linear-gradient(to right, transparent, #000 1.25rem, #000 calc(100% - 1.5rem), transparent)";
+
 export function SectionTabs({ label, tabs }: SectionTabsProps) {
   const activeRef = useRef<HTMLAnchorElement>(null);
 
@@ -24,10 +27,14 @@ export function SectionTabs({ label, tabs }: SectionTabsProps) {
   }, [tabs]);
 
   return (
-    <nav aria-label={label} className="mb-3 overflow-x-auto custom-scrollbar">
+    <nav
+      aria-label={label}
+      className="mb-3 overflow-x-auto custom-scrollbar snap-x snap-proximity max-md:[mask-image:var(--tabs-fade)] max-md:[-webkit-mask-image:var(--tabs-fade)]"
+      style={{ "--tabs-fade": FADE_MASK } as React.CSSProperties}
+    >
       <ul className="flex gap-1.5 w-max min-w-full p-1.5 neumorphic rounded-2xl">
         {tabs.map((tab) => (
-          <li key={tab.href}>
+          <li key={tab.href} className="snap-center">
             <Link
               href={tab.href}
               ref={tab.active ? activeRef : undefined}

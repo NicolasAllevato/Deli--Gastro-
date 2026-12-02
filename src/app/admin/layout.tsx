@@ -17,5 +17,8 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   } = await (await createClient()).auth.getUser();
   const access = user ? staffAccessOf(user.app_metadata) : NO_ACCESS;
   const superOwner = !!user && access.staffRole === "admin" && isSuperOwnerEmail(user.email, superOwnerEmailFrom(process.env));
-  return <AdminShell access={access} superOwner={superOwner}>{children}</AdminShell>;
+  const metaName = user?.user_metadata?.name;
+  const userName =
+    typeof metaName === "string" && metaName.trim() ? metaName.trim() : (user?.email?.split("@")[0] ?? "Usuario");
+  return <AdminShell access={access} superOwner={superOwner} userName={userName}>{children}</AdminShell>;
 }

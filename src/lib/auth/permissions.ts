@@ -108,6 +108,13 @@ export const STAFF_ROLE_LABELS: Readonly<Record<StaffRole, string>> = {
   cajero: "Cajero",
 };
 
+/** Rol tal como se muestra en el panel lateral del admin (`STAFF_ROLE_LABELS` es el de la gestión de usuarios). */
+export const STAFF_ROLE_PANEL_LABELS: Readonly<Record<StaffRole, string>> = {
+  admin: "Admin",
+  gerente: "Gerente de tienda",
+  cajero: "Cajero",
+};
+
 export const ACCESS_LEVEL_LABELS: Readonly<Record<AccessLevel, string>> = {
   none: "Ninguno",
   view: "Ver",

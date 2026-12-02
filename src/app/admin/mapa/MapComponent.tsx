@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Expand, Shrink } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -60,8 +63,20 @@ interface Props {
   delivered?: readonly DeliveredItem[];
 }
 
+/** En móvil el arrastre con un dedo queda deshabilitado (la página sigue scrolleando); se activa al expandir. */
+function DragControl({ enabled }: { enabled: boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    if (enabled) map.dragging.enable();
+    else map.dragging.disable();
+  }, [map, enabled]);
+  return null;
+}
+
 export default function MapComponent({ orders, zones = [], local = RESTAURANT_LOCATION, couriers = [], delivered = [] }: Props) {
   const [mounted, setMounted] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const isMobile = useMediaQuery("(max-width: 767px)", false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -74,8 +89,14 @@ export default function MapComponent({ orders, zones = [], local = RESTAURANT_LO
   const courierByName = new Map(couriers.map((c) => [c.courierName, c]));
 
   return (
-    <div className="w-full h-full rounded-2xl overflow-hidden shadow-[inset_5px_5px_10px_#d1d5db,inset_-5px_-5px_10px_#ffffff]">
-      <MapContainer center={[local.lat, local.lng]} zoom={13} scrollWheelZoom className="w-full h-[360px] z-0">
+    <div className="relative w-full h-full rounded-2xl overflow-hidden shadow-[inset_5px_5px_10px_#d1d5db,inset_-5px_-5px_10px_#ffffff]">
+      <MapContainer
+        center={[local.lat, local.lng]}
+        zoom={13}
+        scrollWheelZoom
+        className={cn("w-full z-0 md:h-[360px]", expanded ? "h-[75dvh]" : "h-[45dvh] min-h-[280px]")}
+      >
+        <DragControl enabled={!isMobile || expanded} />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -132,6 +153,22 @@ export default function MapComponent({ orders, zones = [], local = RESTAURANT_LO
           </Marker>
         ))}
       </MapContainer>
+      {isMobile && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-pressed={expanded}
+          className="absolute bottom-3 left-3 z-[400] inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 text-xs font-bold text-gray-700 shadow-md"
+        >
+          {expanded ? <Shrink size={16} aria-hidden /> : <Expand size={16} aria-hidden />}
+          {expanded ? "Contraer mapa" : "Expandir mapa"}
+        </button>
+      )}
+      {isMobile && !expanded && (
+        <p className="pointer-events-none absolute top-2 left-1/2 z-[400] -translate-x-1/2 rounded-full bg-gray-900/70 px-3 py-1 text-[11px] font-medium text-white">
+          Usá dos dedos para hacer zoom
+        </p>
+      )}
     </div>
   );
 }
