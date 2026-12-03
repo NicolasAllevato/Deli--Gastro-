@@ -5,6 +5,8 @@ import { isDemoMode } from "@/lib/demo/mode";
 import { readConfig } from "@/lib/orders-server";
 import { availableCredit } from "@/lib/credit-server";
 import { isOnlinePaymentEnabled } from "@/lib/payments/gateway";
+import { loadAgentSettings } from "@/lib/agent/settings";
+import { listScheduleSlots, mercadoPagoLeadMin } from "@/lib/scheduling";
 import CheckoutClient from "./CheckoutClient";
 
 export default async function CarritoPage() {
@@ -25,6 +27,10 @@ export default async function CarritoPage() {
     if (name) productCategories[String(p.id)] = name;
   }
 
+  // Horarios válidos para programar el pedido (los mismos que acepta el servidor y el bot).
+  const settings = await loadAgentSettings(db);
+  const scheduleDays = listScheduleSlots(new Date(), settings.hours, settings.schedule);
+
   return (
     <CheckoutClient
       clientAddress={client?.address ?? null}
@@ -34,6 +40,8 @@ export default async function CarritoPage() {
       credit={credit}
       productCategories={productCategories}
       onlinePayments={isOnlinePaymentEnabled()}
+      scheduleDays={scheduleDays}
+      mercadoPagoLeadMin={mercadoPagoLeadMin(settings.schedule)}
     />
   );
 }

@@ -11,6 +11,7 @@ import { buttonClasses } from "@/lib/buttonClasses";
 import { cn } from "@/lib/cn";
 import type { OrderStatus } from "@/types/database";
 import { formatDateTimeAR } from "@/lib/time-ar";
+import { describeScheduledBadge } from "@/lib/scheduling";
 
 const STATUS_TONE: Record<string, "green" | "red" | "yellow" | "blue" | "orange"> = {
   Finalizados:      "green",
@@ -125,6 +126,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
               <p className="text-sm font-medium text-gray-700 truncate">{pedido.client_name}</p>
               <div className="flex items-center justify-between gap-2 text-xs text-gray-500">
                 <span>{formatDateTime(pedido.created_at)}</span>
+                {pedido.scheduled_for && <span className="font-bold text-brand-orange">Programado {describeScheduledBadge(pedido.scheduled_for, new Date(pedido.created_at))}</span>}
                 <ChannelTag order={pedido} />
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -167,6 +169,9 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
                     </td>
                     <td className="px-5 py-4 text-sm text-gray-500 whitespace-nowrap">
                       {formatDateTime(pedido.created_at)}
+                      {pedido.scheduled_for && (
+                        <span className="block text-[11px] font-bold text-brand-orange">Programado {describeScheduledBadge(pedido.scheduled_for, new Date(pedido.created_at))}</span>
+                      )}
                     </td>
                     <td className="px-5 py-4">
                       <ChannelTag order={pedido} />

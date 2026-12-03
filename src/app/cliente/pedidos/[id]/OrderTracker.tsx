@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft, Bike, CheckCircle2, ChefHat, CircleDot, ClipboardCheck, MapPin, Star, Wallet, XCircle,
+  ArrowLeft, Bike, CalendarClock, CheckCircle2, ChefHat, CircleDot, ClipboardCheck, MapPin, Star, Wallet, XCircle,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -13,6 +13,7 @@ import {
 } from "@/lib/orders";
 import type { OrderStatus } from "@/types/database";
 import { DEFAULT_LOCAL_ADDRESS, PICKUP_LABEL, pickupStepCopy, pickupSubtitle, type Fulfillment } from "@/lib/fulfillment";
+import { describeScheduled } from "@/lib/scheduling";
 import { orderTopic } from "@/lib/live-refresh";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
 
@@ -39,6 +40,8 @@ interface Props {
   reviewed: boolean;
   /** Dirección del local (`local_direccion`), donde se retira. */
   localAddress?: string;
+  /** Pedido programado: hora de entrega (ISO UTC). Va aparte del pedido: el seguimiento no la devuelve (no cambia). */
+  scheduledFor?: string | null;
 }
 
 interface TrackingResponse {
@@ -120,6 +123,8 @@ export default function OrderTracker(props: Props) {
   const remaining = Math.max(5, etaMinutes - minutesSince(order.created_at, now));
   const lines = parseItems(order.items_desc);
   const pickup = order.fulfillment === "pickup";
+  const scheduledText = props.scheduledFor ? describeScheduled(props.scheduledFor) : null;
+  const scheduledPending = scheduledText !== null && isActiveStatus(order.status);
 
   return (
     <div className="px-4 py-6 max-w-2xl mx-auto pb-8 space-y-6">
@@ -130,10 +135,17 @@ export default function OrderTracker(props: Props) {
         <div>
           <h2 className="font-headline text-2xl font-black text-gray-800">Pedido {formatOrderId(order.id)}</h2>
           <p className="text-gray-500 text-xs mt-0.5">
-            {cancelled ? "Cancelado" : (pickup ? pickupSubtitle(order.status, remaining, localAddress) : null) ?? (isActiveStatus(order.status) ? `Llega en unos ${remaining} min` : "Entregado")}
+            {cancelled ? "Cancelado" : scheduledPending ? `Programado para ${scheduledText}` : (pickup ? pickupSubtitle(order.status, remaining, localAddress) : null) ?? (isActiveStatus(order.status) ? `Llega en unos ${remaining} min` : "Entregado")}
           </p>
         </div>
       </div>
+
+      {scheduledText && !cancelled && (
+        <p role="status" className="neumorphic rounded-2xl p-4 flex items-center gap-3 text-sm font-bold text-gray-800">
+          <CalendarClock size={18} className="text-brand-orange shrink-0" aria-hidden />
+          Programado para {scheduledText}
+        </p>
+      )}
 
       {cancelled ? (
         <div role="status" className="neumorphic rounded-2xl p-6 flex items-center gap-4 text-red-600">

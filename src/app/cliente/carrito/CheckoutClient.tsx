@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Gift, ImageIcon, Loader2, Minus, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
+import { ArrowLeft, CalendarClock, Gift, ImageIcon, Loader2, Minus, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
 import { formatMoney, PAYMENT_METHODS, REWARDS } from "@/lib/orders";
 import { applyReward } from "@/lib/rewards";
 import { SAMPLE_ADDRESSES } from "@/lib/restaurant";
 import type { DeliveryQuote } from "@/lib/zones";
+import { describeScheduled, type ScheduleDay } from "@/lib/scheduling";
 import { buttonClasses } from "@/lib/buttonClasses";
 import { cn } from "@/lib/cn";
 import { useCart } from "../_components/CartProvider";
@@ -26,6 +27,10 @@ interface Props {
   productCategories: Record<string, string>;
   /** El cobro con Mercado Pago está configurado: si no, la opción no se ofrece. */
   onlinePayments: boolean;
+  /** Días y horarios válidos para programar el pedido (vacío = no se ofrece). */
+  scheduleDays: ScheduleDay[];
+  /** Anticipación mínima (minutos) para pagar con Mercado Pago un pedido programado. */
+  mercadoPagoLeadMin: number;
 }
 
 interface Place {
@@ -39,7 +44,7 @@ async function readError(res: Response, fallback: string): Promise<string> {
   return json.error ?? fallback;
 }
 
-export default function CheckoutClient({ clientAddress, paused, showSamples, points, credit, productCategories, onlinePayments }: Props) {
+export default function CheckoutClient({ clientAddress, paused, showSamples, points, credit, productCategories, onlinePayments, scheduleDays, mercadoPagoLeadMin }: Props) {
   const router = useRouter();
   const { lines, subtotal, setQty, clear, rewardId, setReward } = useCart();
 
@@ -53,6 +58,10 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
   const [payment, setPayment] = useState<(typeof PAYMENT_METHODS)[number]>("Tarjeta");
   const methods = PAYMENT_METHODS.filter((m) => onlinePayments || m !== "Mercado Pago");
   const [notes, setNotes] = useState("");
+  const [when, setWhen] = useState<"asap" | "later">("asap");
+  const [dayKey, setDayKey] = useState(scheduleDays[0]?.date ?? "");
+  const [timeValue, setTimeValue] = useState("");
+  const [renderedAt] = useState(() => Date.now());
   const [submitting, setSubmitting] = useState(false);
   const [placed, setPlaced] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +106,14 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
     }
   };
 
+  // Programar: con Mercado Pago el horario necesita más anticipación (el link de pago tiene que seguir vigente).
+  const daySlots = (scheduleDays.find((d) => d.date === dayKey)?.slots ?? []).filter(
+    (s) => payment !== "Mercado Pago" || Date.parse(s.iso) - renderedAt >= mercadoPagoLeadMin * 60_000,
+  );
+  const chosenSlot = when === "later" ? (daySlots.find((s) => s.value === timeValue) ?? null) : null;
+  const scheduleMissing = when === "later" && chosenSlot === null;
+  const scheduledText = chosenSlot ? describeScheduled(chosenSlot.iso) : null;
+
   const covered = quote?.covered === true ? quote : null;
   const fee = covered?.fee ?? 0;
   const minOrder = covered?.minOrder ?? 0;
@@ -122,7 +139,7 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
   const total = payable - creditApplied;
   // Con el saldo cubriendo todo no hay nada que pagar: no se abre Mercado Pago.
   const payOnline = payment === "Mercado Pago" && total > 0;
-  const canOrder = address !== null && covered !== null && !belowMin && !quoting && !rewardBlocked;
+  const canOrder = address !== null && covered !== null && !belowMin && !quoting && !rewardBlocked && !scheduleMissing;
 
   const confirm = async () => {
     if (!address) return;
@@ -138,6 +155,7 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
           paymentMethod: payment,
           notes: notes.trim() || undefined,
           rewardId: reward?.id,
+          scheduledFor: chosenSlot?.value,
         }),
       });
       const json = (await res.json()) as { id?: string; paymentUrl?: string; intentId?: string; error?: string };
@@ -168,6 +186,7 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
       <div role="status" className="px-4 py-16 max-w-2xl mx-auto flex flex-col items-center gap-3 text-gray-500">
         <Loader2 size={28} className="animate-spin text-brand-orange" aria-hidden />
         <p className="font-bold text-sm">¡Pedido enviado! Abriendo el seguimiento...</p>
+        {scheduledText && <p className="text-xs">Programado para {scheduledText}</p>}
       </div>
     );
   }
@@ -343,6 +362,74 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
         )}
       </section>
 
+      {scheduleDays.length > 0 && (
+        <section className="neumorphic rounded-2xl p-5 space-y-3">
+          <fieldset>
+            <legend className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3">Cuándo lo querés</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {([["asap", "Lo antes posible"], ["later", "Programar para..."]] as const).map(([value, label]) => (
+                <label
+                  key={value}
+                  className={cn(
+                    "cursor-pointer flex items-center justify-center gap-1.5 text-center px-2 py-3 rounded-xl text-xs font-bold transition-all",
+                    when === value
+                      ? "bg-brand-orange text-white shadow-[0_3px_8px_rgba(124,58,237,0.3)]"
+                      : "neumorphic-inset text-gray-600",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="when"
+                    value={value}
+                    checked={when === value}
+                    onChange={() => setWhen(value)}
+                    className="sr-only"
+                  />
+                  {value === "later" && <CalendarClock size={14} aria-hidden />}
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          {when === "later" && (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="schedule-day" className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-2">Día</label>
+                <select
+                  id="schedule-day"
+                  value={dayKey}
+                  onChange={(e) => { setDayKey(e.target.value); setTimeValue(""); }}
+                  className="w-full px-3 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 outline-none focus:ring-2 focus:ring-brand-orange/40"
+                >
+                  {scheduleDays.map((d) => <option key={d.date} value={d.date}>{d.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="schedule-time" className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-2">Hora</label>
+                <select
+                  id="schedule-time"
+                  value={timeValue}
+                  onChange={(e) => setTimeValue(e.target.value)}
+                  disabled={daySlots.length === 0}
+                  className="w-full px-3 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 outline-none focus:ring-2 focus:ring-brand-orange/40 disabled:opacity-50"
+                >
+                  <option value="">Elegí la hora</option>
+                  {daySlots.map((s) => <option key={s.value} value={s.value}>{s.time}</option>)}
+                </select>
+              </div>
+              <p role="status" className="col-span-2 text-xs text-gray-500">
+                {scheduledText
+                  ? `Programado para ${scheduledText}. Empezamos a prepararlo un rato antes.`
+                  : daySlots.length === 0
+                    ? "No hay horarios disponibles ese día. Probá con otro día o con otra forma de pago."
+                    : "Elegí un día y una hora de entrega."}
+              </p>
+            </div>
+          )}
+        </section>
+      )}
+
       <section className="neumorphic rounded-2xl p-5 space-y-3">
         <fieldset>
           <legend className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3">Forma de pago</legend>
@@ -401,6 +488,9 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
           </div>
         )}
         <div className="flex justify-between text-gray-600"><span>Envío</span><span>{formatMoney(fee)}</span></div>
+        {scheduledText && (
+          <div className="flex justify-between text-gray-600"><span>Entrega</span><span className="font-bold">Programado para {scheduledText}</span></div>
+        )}
         {creditApplied > 0 && (
           <div className="flex justify-between text-green-700 font-bold">
             <span>Saldo a favor aplicado</span><span>-{formatMoney(creditApplied)}</span>

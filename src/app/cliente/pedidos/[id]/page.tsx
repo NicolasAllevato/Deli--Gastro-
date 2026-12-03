@@ -6,6 +6,7 @@ import { requireClientPage } from "@/lib/auth/clientPage";
 import { numberConfig, readConfig } from "@/lib/orders-server";
 import { localAddressFrom } from "@/lib/fulfillment";
 import { minutesSince } from "@/lib/orders";
+import { scheduledForOf } from "@/lib/scheduling";
 import OrderTracker, { type TrackedOrder } from "./OrderTracker";
 
 export default async function PedidoSeguimientoPage({ params }: { params: Promise<{ id: string }> }) {
@@ -51,6 +52,7 @@ export default async function PedidoSeguimientoPage({ params }: { params: Promis
       cancelWindow={cancelWindow}
       reviewed={(review.data ?? []).length > 0}
       localAddress={localAddressFrom(config)}
+      scheduledFor={scheduledForOf(order)}
     />
   );
 }

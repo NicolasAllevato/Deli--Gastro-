@@ -4,11 +4,12 @@ import { PICKUP_LABEL, isPickupOrder, localAddressFrom } from "@/lib/fulfillment
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { ArrowLeft, User, MapPin, Receipt, AlertTriangle, Phone, Bike, CreditCard, Star, Timer } from "lucide-react";
+import { ArrowLeft, User, MapPin, Receipt, AlertTriangle, Phone, Bike, CreditCard, Star, Timer, CalendarClock } from "lucide-react";
 import { createAdminClient } from "@/utils/db/admin";
 import { createClient } from "@/utils/db/server";
 import { getUserRole } from "@/lib/auth/roles";
 import { enrichOrders, readConfig } from "@/lib/orders-server";
+import { describeScheduled } from "@/lib/scheduling";
 import { computeDurations, type TrackingDurations } from "@/lib/tracking";
 import { formatMoney, formatOrderId, parseItems } from "@/lib/orders";
 import { Badge } from "@/components/ui/Badge";
@@ -94,6 +95,11 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
           <p className="text-gray-500 text-xs mt-0.5">
             {formatDateTimeAR(pedido.created_at, { dateStyle: "medium", timeStyle: "short" })}
           </p>
+          {pedido.scheduled_for && (
+            <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-brand-orange">
+              <CalendarClock size={13} aria-hidden /> Programado para {describeScheduled(pedido.scheduled_for, new Date(pedido.created_at))}
+            </p>
+          )}
         </div>
         <div className="ml-auto">
           <Badge tone={ESTADO_TONE[pedido.status] ?? "blue"}>{pedido.status}</Badge>

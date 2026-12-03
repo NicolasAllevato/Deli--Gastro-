@@ -171,11 +171,93 @@ export function validateSchedule(input: string, now: Date, hours: ScheduleHours,
   return { ok: true, scheduledFor, text: describeScheduled(scheduledFor, now) };
 }
 
+/** Un horario que el cliente puede elegir en el portal. */
+export interface ScheduleSlot {
+  /** «YYYY-MM-DDTHH:mm» en hora de Argentina: lo que se manda al servidor. */
+  value: string;
+  /** El mismo instante en ISO UTC (para filtrar por anticipación en el navegador). */
+  iso: string;
+  /** «21:30». */
+  time: string;
+}
+
+export interface ScheduleDay {
+  /** «YYYY-MM-DD» (hora de Argentina). */
+  date: string;
+  /** «Hoy», «Mañana», «miércoles 3/12». */
+  label: string;
+  slots: ScheduleSlot[];
+}
+
+/** Cada cuántos minutos se ofrece un horario en el portal. */
+export const SLOT_STEP_MIN = 30;
+
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * Horarios que el portal le ofrece al cliente: cada `stepMin` minutos, por día, solo los que `validateSchedule`
+ * acepta (anticipación mínima, máximo de días y horario de atención). Días sin horarios válidos no se incluyen.
+ */
+export function listScheduleSlots(
+  now: Date,
+  hours: ScheduleHours,
+  settings: ScheduleSettings = DEFAULT_SCHEDULE_SETTINGS,
+  stepMin: number = SLOT_STEP_MIN,
+): ScheduleDay[] {
+  const baseDay = Date.parse(`${arParts(now).ymd}T00:00:00Z`);
+  const days: ScheduleDay[] = [];
+  for (let d = 0; d <= settings.maxDays; d++) {
+    const date = new Date(baseDay + d * DAY_MS).toISOString().slice(0, 10);
+    const slots: ScheduleSlot[] = [];
+    for (let minute = 0; minute < 24 * 60; minute += stepMin) {
+      const time = `${pad2(Math.floor(minute / 60))}:${pad2(minute % 60)}`;
+      const value = `${date}T${time}`;
+      // Descarte barato (sin Intl) de lo que está fuera de la ventana de anticipación.
+      const at = parseScheduledInput(value);
+      const ahead = at ? at.getTime() - now.getTime() : -1;
+      if (ahead < settings.minLeadMin * MINUTE_MS || ahead > settings.maxDays * DAY_MS) continue;
+      const checked = validateSchedule(value, now, hours, settings);
+      if (checked.ok) slots.push({ value, iso: checked.scheduledFor, time });
+    }
+    if (slots.length === 0) continue;
+    const first = new Date(slots[0].iso);
+    const distance = dayDistance(first, now);
+    const p = arParts(first);
+    const label = distance === 0 ? "Hoy" : distance === 1 ? "Mañana" : `${capitalize(p.weekday)} ${p.day}/${p.month}`;
+    days.push({ date, label, slots });
+  }
+  return days;
+}
+
+/**
+ * Validación del pedido programado del portal: las mismas reglas que el bot (`validateSchedule`) y, si se paga con
+ * Mercado Pago, la anticipación extra para que el link de pago siga vigente (`mercadoPagoLeadMin`).
+ */
+export function checkClientSchedule(
+  input: string,
+  paymentMethod: string,
+  now: Date,
+  hours: ScheduleHours,
+  settings: ScheduleSettings = DEFAULT_SCHEDULE_SETTINGS,
+): ScheduleCheck {
+  const checked = validateSchedule(input, now, hours, settings);
+  if (!checked.ok) return checked;
+  const needed = mercadoPagoLeadMin(settings);
+  if (paymentMethod === "Mercado Pago" && Date.parse(checked.scheduledFor) - now.getTime() < needed * MINUTE_MS) {
+    return reject("too_soon", `Para pagar con Mercado Pago un pedido programado necesitamos al menos ${needed} minutos de anticipación. Podés pagar en efectivo o elegir otra hora.`);
+  }
+  return checked;
+}
+
 /** Lo mínimo de un pedido que mira el tablero. */
 export interface SchedulableOrder {
   scheduled_for?: string | null;
   created_at: string;
 }
+
+/** Hora programada (ISO UTC) de una fila de pedido, o null si es inmediato o la columna no existe todavía. */
+export const scheduledForOf = (row: { scheduled_for?: string | null }): string | null => row.scheduled_for ?? null;
 
 export const isScheduledOrder = (order: { scheduled_for?: string | null }): boolean => Boolean(order.scheduled_for);
 
