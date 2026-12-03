@@ -9,7 +9,7 @@ const navItems = [
   { href: "/cliente",          icon: UtensilsCrossed, label: "Inicio",      exact: true  },
   { href: "/cliente/pedidos",  icon: ReceiptText,     label: "Pedidos",     exact: false },
   { href: "/cliente/chat",     icon: MessageCircle,   label: "Asistente",   exact: false },
-  { href: "/cliente/fidelidad",icon: Medal,           label: "Premios",     exact: false },
+  { href: "/cliente/fidelidad",icon: Medal,           label: "Recompensas", exact: false },
   { href: "/cliente/perfil",   icon: User,            label: "Perfil",      exact: false },
 ];
 
