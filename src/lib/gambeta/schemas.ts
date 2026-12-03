@@ -119,6 +119,9 @@ export const siteBrandSchema = z
     hero_lead: nullableString,
     promos_note: nullableString,
     marquee_items: z.array(z.string()).nullish(),
+    /** Fotos de la portada (carrusel) y del local: el sitio puede devolver null (= lista vacía). */
+    hero_images: z.array(z.string()).nullish(),
+    local_images: z.array(z.string()).nullish(),
   })
   .passthrough();
 
