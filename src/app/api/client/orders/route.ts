@@ -10,6 +10,8 @@ import { notifyOrderEvent } from "@/lib/whatsapp/notify";
 import { getGateway } from "@/lib/payments/gateway";
 import { startOnlinePayment } from "@/lib/payments/intents";
 import { clientOrders } from "@/lib/client-reads";
+import { loadAgentSettings } from "@/lib/agent/settings";
+import { checkClientSchedule, describeScheduled, isMissingScheduledColumn } from "@/lib/scheduling";
 
 const createSchema = z.object({
   items: z
@@ -24,6 +26,8 @@ const createSchema = z.object({
   paymentMethod: z.enum(PAYMENT_METHODS),
   notes: z.string().trim().max(300).optional(),
   rewardId: z.string().min(1).max(40).optional(),
+  /** Pedido programado: «YYYY-MM-DDTHH:mm» en hora de Argentina. El servidor lo valida. Ausente = lo antes posible. */
+  scheduledFor: z.string().trim().min(10).max(40).optional(),
 });
 
 /** Pedidos del cliente autenticado (más recientes primero). */
@@ -60,9 +64,20 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Body inválido." }, { status: 400 });
   }
-  const { items, address, paymentMethod, notes, rewardId } = parsed.data;
+  const { items, address, paymentMethod, notes, rewardId, scheduledFor: scheduledInput } = parsed.data;
 
   const db = createAdminClient();
+
+  // Pedido programado: mismas reglas que el bot (anticipación, máximo de días y horario del local).
+  let schedule: { scheduledFor: string; text: string } | null = null;
+  if (scheduledInput) {
+    const settings = await loadAgentSettings(db);
+    const checked = checkClientSchedule(scheduledInput, paymentMethod, new Date(), settings.hours, settings.schedule);
+    if (!checked.ok) return NextResponse.json({ error: checked.message, code: "schedule_invalid" }, { status: 400 });
+    schedule = { scheduledFor: checked.scheduledFor, text: describeScheduled(checked.scheduledFor) };
+  }
+  const scheduledExtra = schedule ? { scheduled_text: schedule.text } : {};
+
   const order = {
     clientId: auth.client.id,
     items,
@@ -70,6 +85,7 @@ export async function POST(req: NextRequest) {
     paymentMethod,
     notes,
     rewardId,
+    ...(schedule ? { scheduledFor: schedule.scheduledFor } : {}),
     channel: "web" as const,
     actor: "cliente",
   };
@@ -86,17 +102,20 @@ export async function POST(req: NextRequest) {
     if (started.value.order) {
       const paid = started.value.order;
       after(() => notifyOrderEvent(db, paid.id, "created"));
-      return NextResponse.json(paid, { status: 201 });
+      return NextResponse.json({ ...paid, ...scheduledExtra }, { status: 201 });
     }
     return NextResponse.json(
-      { paymentUrl: started.value.url, intentId: started.value.intentId, total: started.value.total },
+      { paymentUrl: started.value.url, intentId: started.value.intentId, total: started.value.total, ...scheduledExtra },
       { status: 201 },
     );
   }
 
   const result = await createDeliveryOrder(db, order);
+  if (!result.ok && schedule && isMissingScheduledColumn(new Error(result.message))) {
+    return NextResponse.json({ error: "Los pedidos programados todavía no están disponibles. Pedí para ahora o probá más tarde." }, { status: 503 });
+  }
   if (!result.ok) return NextResponse.json({ error: result.message }, { status: result.status });
 
   after(() => notifyOrderEvent(db, result.value.id, "created"));
-  return NextResponse.json(result.value, { status: 201 });
+  return NextResponse.json({ ...result.value, ...scheduledExtra }, { status: 201 });
 }

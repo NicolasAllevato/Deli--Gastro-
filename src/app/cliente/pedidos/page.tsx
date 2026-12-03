@@ -1,13 +1,14 @@
 export const dynamic = 'force-dynamic';
 
 import Link from "next/link";
-import { Clock, CheckCircle, XCircle, ChevronRight, ShoppingBag, ArrowRight, Sparkles } from "lucide-react";
+import { CalendarClock, Clock, CheckCircle, XCircle, ChevronRight, ShoppingBag, ArrowRight, Sparkles } from "lucide-react";
 import { requireClientPage } from "@/lib/auth/clientPage";
 import { formatOrderId, pointsForTotal } from "@/lib/orders";
 import { numberConfig, readConfig } from "@/lib/orders-server";
 import { clientEarnedByOrder, clientOrders, clientReviewedOrderIds, orFallback } from "@/lib/client-reads";
 import { statusLabelFor } from "@/lib/fulfillment";
 import { formatDateAR } from "@/lib/time-ar";
+import { describeScheduled } from "@/lib/scheduling";
 
 const ESTADO_CONFIG: Record<string, { icon: React.ReactNode; classes: string }> = {
   Finalizados:      { icon: <CheckCircle size={12} />, classes: "badge-green" },
@@ -43,6 +44,20 @@ function OrderPoints({ status, earned, upcoming }: { status: string; earned?: nu
   );
 }
 
+/**
+ * Hora programada de los pedidos propios (id → ISO). Va aparte de `clientOrders` a propósito: así el listado no depende
+ * de que la columna exista (migración 0036) y, si la lectura falla, simplemente no se muestra la hora.
+ */
+async function scheduledByOrder(db: Awaited<ReturnType<typeof requireClientPage>>["db"], clientId: string): Promise<Map<string, string>> {
+  try {
+    const { data, error } = await db.from("orders").select("id, scheduled_for").eq("client_id", clientId).order("created_at", { ascending: false }).limit(50);
+    if (error) return new Map();
+    return new Map((data ?? []).flatMap(({ id, scheduled_for }) => (scheduled_for ? [[String(id), String(scheduled_for)] as [string, string]] : [])));
+  } catch {
+    return new Map();
+  }
+}
+
 export default async function ClientePedidosPage() {
   const { user, client, db } = await requireClientPage();
   const ctx = client ? { db, userId: user.id, clientId: client.id } : null;
@@ -56,6 +71,7 @@ export default async function ClientePedidosPage() {
         orFallback(clientEarnedByOrder(ctx), new Map<string, number>()),
       ])
     : [[], new Set<string>(), new Map<string, number>()];
+  const scheduled = client ? await scheduledByOrder(db, client.id) : new Map<string, string>();
   const puntosPor100 = numberConfig(await readConfig(db), "puntos_por_100", 0.5);
 
   return (
@@ -86,6 +102,12 @@ export default async function ClientePedidosPage() {
                 </div>
 
                 <p className="text-xs text-gray-500 truncate">{pedido.items_desc}</p>
+
+                {scheduled.has(pedido.id) && pedido.status !== "Cancelado" && (
+                  <p className="inline-flex items-center gap-1.5 self-start text-[11px] font-bold text-gray-700">
+                    <CalendarClock size={12} className="text-brand-orange" aria-hidden /> Programado para {describeScheduled(scheduled.get(pedido.id) as string, new Date(pedido.created_at))}
+                  </p>
+                )}
 
                 <OrderPoints
                   status={pedido.status}
