@@ -9,7 +9,7 @@ Buenos Aires) y evita envíos dobles.
 
 | Nombre | Qué es |
 |---|---|
-| `BASE_URL` | URL pública de la app con `https://`, sin barra final. Tiene que ser accesible desde internet (no `localhost`, y sin protección SSO de Vercel). |
+| `BASE_URL` | URL pública de la app con `https://`, sin barra final (ej. `https://opsyndely.la-gambeta.com`). Tiene que ser accesible desde internet (no `localhost`, y sin protección SSO de Vercel). |
 | `CRON_SECRET` | El mismo valor que `CRON_SECRET` de la app. Sin él la app responde 401. |
 
 ## Deploy
@@ -19,7 +19,7 @@ cd workers/encuestas-cron
 npm install
 export CLOUDFLARE_ACCOUNT_ID=e7351dd776e005da826ba6f2a5aae4c1   # Opsyn-La gambeta Dely (cuenta única)
 # Cargar los secretos con un archivo JSON (nunca con un pipe de PowerShell: agrega un \n):
-#   { "BASE_URL": "https://...", "CRON_SECRET": "..." }
+#   { "BASE_URL": "https://opsyndely.la-gambeta.com", "CRON_SECRET": "..." }
 npx wrangler secret bulk secretos.json                    # y borrar el archivo después
 npx wrangler deploy
 ```

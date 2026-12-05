@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
 import { guardAdmin } from "@/lib/auth/adminGuard";
+import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
+import { dataFor, actorFromSession, usesD1 } from "@/lib/data";
 import { RANGE_KEYS, rangeBounds, type RangeKey } from "@/lib/reports/range";
 import { toCsv } from "@/lib/reports/csv";
 import { loadClientExportData } from "@/lib/reports/data";
@@ -19,6 +21,25 @@ const HEADERS = [
 const localDate = (iso: string) => formatDateAR(iso, { dateStyle: "short" });
 const localDateTime = (iso: string) =>
   formatDateTimeAR(iso, { dateStyle: "short", timeStyle: "short" });
+
+/** Registra quién exportó. Mejor esfuerzo: un fallo se loguea y la exportación sigue. */
+async function logExport(req: NextRequest, rangeKey: string, rowCount: number): Promise<void> {
+  if (!usesD1()) return;
+  try {
+    const auth = await requireRole("admin", req);
+    if (isAuthorizationError(auth)) return;
+    const { user } = auth;
+    const data = await dataFor(actorFromSession({ userId: user.id, role: "admin" }));
+    await data.audit.record({
+      actorId: user.id,
+      actorEmail: user.email ?? null,
+      action: "clients.export",
+      detail: { rows: rowCount, format: "csv", range: rangeKey },
+    });
+  } catch (e) {
+    console.error("[clients/export] auditoría", e instanceof Error ? e.message : String(e));
+  }
+}
 
 /**
  * Lista de clientes con sus datos y métricas en CSV. `range` filtra qué pedidos cuentan;
@@ -60,6 +81,8 @@ export async function GET(req: NextRequest) {
     c.daysSinceLast ?? "",
     c.topProduct,
   ]);
+
+  await logExport(req, range.data, rows.length);
 
   // BOM para que Excel abra los acentos bien.
   return new NextResponse(`\uFEFF${toCsv(HEADERS, rows)}`, {

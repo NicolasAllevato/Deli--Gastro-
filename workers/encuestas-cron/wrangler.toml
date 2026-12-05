@@ -16,5 +16,5 @@ database_name = "deli-gastro"
 database_id = "8e293f66-d614-4519-8514-be4dd6a3ac44"
 
 # Secrets requeridos (cargar con `npx wrangler secret bulk` o `secret put`, ver README.md):
-#   BASE_URL     URL pública de la app, sin barra final (ej. https://deli-gastro.vercel.app)
+#   BASE_URL     URL pública de la app, sin barra final (ej. https://opsyndely.la-gambeta.com)
 #   CRON_SECRET  el mismo valor que CRON_SECRET en la app (Vercel / .env.local)
