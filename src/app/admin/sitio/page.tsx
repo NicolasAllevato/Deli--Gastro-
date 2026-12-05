@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCheck, ImageDown, Loader2, PlusCircle, Save, Send, Sparkles, WifiOff, Wifi } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -376,7 +376,7 @@ export default function SitioPage() {
                 <CombosSection onChanged={() => void loadPreview()} />
 
                 <CategoriesSection onChanged={() => void loadPreview()} />
-                <ProductsSection onChanged={() => void loadPreview()} />
+                <Suspense fallback={null}><ProductsSection onChanged={() => void loadPreview()} /></Suspense>
 
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="flex items-center gap-2 text-sm text-gray-700">
