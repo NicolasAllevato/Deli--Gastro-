@@ -26,6 +26,7 @@ import * as restricted from "./restricted.ts";
 import * as live from "./live.ts";
 import * as session from "./session.ts";
 import * as fudoSales from "./fudo-sales.ts";
+import * as auditLog from "./audit-log.ts";
 import * as zones from "./zones.ts";
 import * as reports from "./reports.ts";
 import { executeD1Plan, type Plan, type PlanResult } from "./plan-sql.ts";
@@ -132,6 +133,7 @@ export function bindRepos(db: SqlDatabase, actor: Actor) {
       clear: bind(pins.clearPinFailures, db, actor),
     },
     staffTable: bind(restricted.listStaffTable, db, actor),
+    audit: { record: bind(auditLog.recordAudit, db, actor) },
     // Ventas en Fudo al confirmar/cobrar/cancelar pedidos (solo staff/sistema). El gateway se inyecta.
     fudoSales: {
       onStatus: bind(fudoSales.onOrderStatusChange, db, actor),
