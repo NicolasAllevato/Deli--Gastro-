@@ -69,6 +69,8 @@ export const CLIENT_ORDER_EXCLUDED = [
   "credit_applied",
   // Pedido programado (migración D1 0036, solo D1): no se lee en el seguimiento, así lo inmediato no depende de la migración.
   "scheduled_for",
+  // Mail de resumen al entregar (migración D1 0037, solo D1): interno.
+  "delivery_email_sent_at",
 ] as const;
 
 /** Columnas de Supabase (montos en pesos): mismos nombres que la API. */
