@@ -3,6 +3,7 @@ import { usesD1, getAuth } from "@/lib/data";
 import { resolveEmailSender } from "@/lib/daily-summary/email";
 import { getEmailBinding } from "@/lib/daily-summary/email-binding";
 import { buildResetEmail } from "@/lib/auth/reset-email";
+import { loadBrand } from "@/lib/email/brand-server";
 
 /**
  * Better Auth (etapa 3 del corte). Solo existe: con Supabase responde 404
@@ -15,7 +16,7 @@ async function sendResetPassword(to: string, url: string): Promise<void> {
     console.error("[auth] recuperación: no hay proveedor de correo configurado");
     return;
   }
-  await sender.send({ to, ...buildResetEmail(url) });
+  await sender.send({ to, ...buildResetEmail(url, await loadBrand()) });
 }
 
 async function handle(req: Request): Promise<Response> {
