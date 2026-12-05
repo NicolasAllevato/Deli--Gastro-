@@ -21,7 +21,8 @@ describe("buildResetEmail", () => {
 
   it("lleva la marca La Gambeta, no Opsyn Dely", () => {
     const { html, subject } = buildResetEmail(URL_BA);
-    assert.ok(html.includes("La Gambeta"));
+    assert.ok(html.includes('alt="La Gambeta"'));
+    assert.ok(html.includes('src="https://opsyndely.la-gambeta.com/brand/la-gambeta.png"'));
     assert.ok(!/Opsyn Dely/i.test(html + subject));
   });
 });
