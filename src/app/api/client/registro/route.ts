@@ -4,6 +4,7 @@ import { clientSignupApp, usesD1 } from "@/lib/data";
 import { clientSignupSchema } from "@/lib/clients/signup-schema";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { sendVerificationEmail } from "@/lib/email/auth-mail";
+import { signupRequestRejection } from "@/lib/clients/signup-guard";
 
 /**
  * Registro público de clientes del portal. Valida en el servidor, exige Turnstile si hay secreto, crea la
@@ -12,6 +13,8 @@ import { sendVerificationEmail } from "@/lib/email/auth-mail";
  */
 export async function POST(req: NextRequest) {
   if (!usesD1()) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
+  const rejected = signupRequestRejection(req.headers, req.method);
+  if (rejected) return NextResponse.json({ error: rejected.error }, { status: rejected.status });
   const ip = getClientIp(req);
   // 5 altas cada 10 minutos por IP (el alta de Better Auth ya no se expone: este es el único tope).
   if (!(await rateLimit(`registro:${ip}`, 5, 10 * 60_000))) {

@@ -43,6 +43,8 @@ export interface AuthEnv {
   requireEmailVerification?: boolean;
   /** Envía el link de confirmación (alta y reenvío). */
   sendVerificationEmail?: (to: string, url: string) => Promise<void>;
+  /** Saca el trabajo en segundo plano (Cloudflare `waitUntil`); sin él, Better Auth espera cada tarea. */
+  backgroundTask?: (task: Promise<unknown>) => void;
 }
 
 /** Endpoints protegidos con captcha: solo el pedido de recuperación (anti-bots/spam de emails). */
@@ -85,7 +87,8 @@ export function createAuth(env: AuthEnv) {
     },
     emailVerification: {
       // El alta y el reenvío manual (/send-verification-email, con tope de uso) mandan el link; vence a la hora.
-      sendOnSignUp: true,
+      // El alta de clientes manda el mail ella misma, DESPUÉS de crear la ficha (src/lib/data/client-signup.ts).
+      sendOnSignUp: false,
       autoSignInAfterVerification: true,
       expiresIn: VERIFY_TOKEN_TTL_S,
       sendVerificationEmail: async ({ user, url }) => {
@@ -127,6 +130,7 @@ export function createAuth(env: AuthEnv) {
       },
     },
     advanced: {
+      ...(env.backgroundTask ? { backgroundTasks: { handler: env.backgroundTask } } : {}),
       useSecureCookies: true,
       cookiePrefix: AUTH_COOKIE_PREFIX,
       defaultCookieAttributes: { httpOnly: true, secure: true, sameSite: "lax", path: "/" },

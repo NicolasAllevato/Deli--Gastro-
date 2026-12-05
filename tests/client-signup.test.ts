@@ -6,6 +6,7 @@ import { createAuth } from "../src/lib/data/auth.ts";
 import { registerClient } from "../src/lib/data/client-signup.ts";
 import { clientSignupSchema, normalizeArPhone } from "../src/lib/clients/signup-schema.ts";
 import { verifyTurnstile } from "../src/lib/auth/turnstile.ts";
+import { signupRequestRejection } from "../src/lib/clients/signup-guard.ts";
 
 const BASE = "https://opsyndely.la-gambeta.com";
 const SECRET = crypto.randomUUID() + crypto.randomUUID();
@@ -100,6 +101,41 @@ describe("registerClient", () => {
     assert.equal(sent.length, 1);
   });
 
+  it("el mail de confirmación sale después de crear la ficha", async () => {
+    const { db, auth, sent } = setup();
+    const seenAtSend: number[] = [];
+    db.raw.exec(`CREATE TABLE IF NOT EXISTS _probe (n INTEGER)`);
+    const original = auth.api.sendVerificationEmail;
+    (auth.api as { sendVerificationEmail: typeof original }).sendVerificationEmail = ((...args: Parameters<typeof original>) => {
+      seenAtSend.push((db.raw.prepare(`SELECT COUNT(*) AS n FROM clients`).get() as { n: number }).n);
+      return original(...args);
+    }) as typeof original;
+    await registerClient(db, auth, clientSignupSchema.parse(valid));
+    assert.deepEqual(seenAtSend, [1]);
+    assert.equal(sent.length, 1);
+  });
+
+  it("si falla la ficha no sale ningún mail", async () => {
+    const { db, auth, sent } = setup();
+    db.raw.exec(`CREATE TRIGGER clients_fail2 BEFORE INSERT ON clients BEGIN SELECT RAISE(ABORT, 'falla simulada'); END;`);
+    const r = await registerClient(db, auth, clientSignupSchema.parse(valid));
+    assert.equal(r.ok, false);
+    assert.equal(sent.length, 0);
+  });
+
+  it("con background el envío sale de la respuesta; sin él se espera", async () => {
+    const { db, auth, sent } = setup();
+    const queued: Promise<unknown>[] = [];
+    await registerClient(db, auth, clientSignupSchema.parse(valid), { background: (p) => void queued.push(p) });
+    assert.equal(queued.length, 1);
+    await Promise.all(queued);
+    assert.equal(sent.length, 1);
+
+    const second = setup();
+    await registerClient(second.db, second.auth, clientSignupSchema.parse(valid));
+    assert.equal(second.sent.length, 1, "sin background ya salió al volver");
+  });
+
   it("no vincula fichas existentes con el mismo teléfono (ni de Fudo)", async () => {
     const { db, auth } = setup();
     db.raw
@@ -132,6 +168,21 @@ describe("registerClient", () => {
     const r = await registerClient(db, auth, clientSignupSchema.parse(valid));
     assert.equal(r.ok, false);
     assert.equal((db.raw.prepare(`SELECT COUNT(*) AS n FROM "user"`).get() as { n: number }).n, 0);
+  });
+});
+
+describe("guardas de la ruta de registro", () => {
+  const h = (init: Record<string, string>) => new Headers(init);
+  it("rechaza orígenes cruzados con 403", () => {
+    assert.equal(signupRequestRejection(h({ "content-type": "application/json", "sec-fetch-site": "cross-site" }), "POST")?.status, 403);
+    assert.equal(signupRequestRejection(h({ "content-type": "application/json", origin: "https://malo.test", host: "opsyndely.la-gambeta.com" }), "POST")?.status, 403);
+  });
+  it("exige Content-Type application/json (415)", () => {
+    assert.equal(signupRequestRejection(h({ "sec-fetch-site": "same-origin", "content-type": "text/plain" }), "POST")?.status, 415);
+    assert.equal(signupRequestRejection(h({ "sec-fetch-site": "same-origin" }), "POST")?.status, 415);
+  });
+  it("deja pasar el mismo origen con JSON", () => {
+    assert.equal(signupRequestRejection(h({ "sec-fetch-site": "same-origin", "content-type": "application/json; charset=utf-8" }), "POST"), null);
   });
 });
 

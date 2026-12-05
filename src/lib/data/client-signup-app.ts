@@ -10,6 +10,7 @@ export const clientSignupApp = {
     const { getDb } = await import("./db.ts");
     const { runtimeAuth } = await import("./session.ts");
     const db = await getDb();
-    return registerClient(db, runtimeAuth(db, undefined, sendVerificationEmail), input);
+    const { backgroundHandler } = await import("../background-task.ts");
+    return registerClient(db, runtimeAuth(db, undefined, sendVerificationEmail), input, { background: backgroundHandler });
   },
 };

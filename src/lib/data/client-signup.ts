@@ -18,7 +18,14 @@ import { nowIso, type SqlDatabase } from "./sql.ts";
 
 export type ClientSignupResult = { ok: true } | { ok: false; status: 400 | 500; error: string };
 
-export async function registerClient(db: SqlDatabase, auth: Auth, input: ClientSignupInput): Promise<ClientSignupResult> {
+export interface RegisterOptions {
+  /** Saca el envío del mail de la respuesta (waitUntil). Sin él se espera. */
+  background?: (task: Promise<unknown>) => void;
+}
+
+export async function registerClient(
+  db: SqlDatabase, auth: Auth, input: ClientSignupInput, opts: RegisterOptions = {},
+): Promise<ClientSignupResult> {
   const name = `${input.nombre} ${input.apellido}`.trim();
   let userId: string;
   try {
@@ -47,5 +54,12 @@ export async function registerClient(db: SqlDatabase, auth: Auth, input: ClientS
     await db.prepare(`DELETE FROM "user" WHERE id = ? AND role = 'cliente'`).bind(userId).run();
     return { ok: false, status: 500, error: "No pudimos crear la cuenta. Intentá de nuevo en unos minutos." };
   }
+
+  // El mail sale recién ahora que la ficha existe: un rollback no deja un link a un usuario borrado.
+  const send = auth.api
+    .sendVerificationEmail({ body: { email: input.email, callbackURL: "/cliente" } })
+    .catch((error: unknown) => console.error("[registro] mail de confirmación", error instanceof Error ? error.message : "error"));
+  if (opts.background) opts.background(send);
+  else await send;
   return { ok: true };
 }

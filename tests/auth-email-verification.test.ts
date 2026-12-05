@@ -34,10 +34,12 @@ function setup() {
 }
 
 describe("confirmación de email", () => {
-  it("el alta manda el mail y el ingreso queda bloqueado hasta confirmar", async () => {
+  it("el alta no manda mail sola; el envío explícito sí, y el ingreso queda bloqueado hasta confirmar", async () => {
     const { db, auth, sent } = setup();
     const signUp = await post(auth, "/sign-up/email", { email: "n@x.test", password: PASSWORD, name: "N" });
     assert.equal(signUp.status, 200);
+    assert.equal(sent.length, 0);
+    await post(auth, "/send-verification-email", { email: "n@x.test", callbackURL: "/login" });
     assert.equal(sent.length, 1);
     assert.equal(sent[0].to, "n@x.test");
     assert.ok(sent[0].url.includes("/verify-email?token="));
@@ -56,7 +58,7 @@ describe("confirmación de email", () => {
     await post(auth, "/sign-up/email", { email: "r@x.test", password: PASSWORD, name: "R" });
     const res = await post(auth, "/send-verification-email", { email: "r@x.test", callbackURL: "/login" });
     assert.equal(res.status, 200);
-    assert.equal(sent.length, 2);
+    assert.equal(sent.length, 1);
   });
 
   it("sin la opción activa (tests, otros usos) no bloquea", async () => {

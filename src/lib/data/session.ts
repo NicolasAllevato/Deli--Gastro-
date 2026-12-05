@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { createAuth, type Auth } from "./auth.ts";
 import { normalizeStaffRole, type StaffRole } from "../auth/permissions.ts";
 import type { SqlDatabase } from "./sql.ts";
+import { backgroundHandler } from "../background-task.ts";
 
 /** Roles de la app (src/lib/auth/roles.ts). No existe "staff": cualquier otro valor queda como cliente. */
 const AUTH_ROLES = new Set(["admin", "cliente", "repartidor"]);
@@ -141,6 +142,7 @@ export function runtimeAuth(
     sendResetPassword,
     sendVerificationEmail,
     requireEmailVerification: true,
+    backgroundTask: backgroundHandler,
     // Solo para el alta de clientes: /api/auth/sign-up/* está bloqueado en la ruta; entra únicamente /api/client/registro.
     allowSignUp: true,
     turnstileSecret: process.env.TURNSTILE_SECRET_KEY?.trim() || undefined,
