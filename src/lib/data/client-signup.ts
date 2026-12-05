@@ -74,8 +74,15 @@ export async function registerClient(
 /** Borra la cuenta de cliente sin confirmar de más de 1 h con ese email (cascada: ficha, cuenta y sesiones). */
 export async function purgeStaleUnverified(db: SqlDatabase, email: string, now: number = Date.now()): Promise<void> {
   const cutoff = new Date(now - UNVERIFIED_TTL_MS).toISOString();
-  const stale = `SELECT id FROM "user" WHERE email = ? AND emailVerified = 0 AND role = 'cliente' AND createdAt < ?`;
   // La ficha se borra a mano (no dependemos de que las claves foráneas estén activas); solo las creadas por registro (source 'app').
-  await db.prepare(`DELETE FROM clients WHERE source = 'app' AND user_id IN (${stale})`).bind(email, cutoff).run();
-  await db.prepare(`DELETE FROM "user" WHERE id IN (${stale})`).bind(email, cutoff).run();
+  await db
+    .prepare(
+      `DELETE FROM clients WHERE source = 'app' AND user_id IN (SELECT id FROM "user" WHERE email = ? AND emailVerified = 0 AND role = 'cliente' AND createdAt < ?)`,
+    )
+    .bind(email, cutoff)
+    .run();
+  await db
+    .prepare(`DELETE FROM "user" WHERE email = ? AND emailVerified = 0 AND role = 'cliente' AND createdAt < ?`)
+    .bind(email, cutoff)
+    .run();
 }
