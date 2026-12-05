@@ -141,6 +141,8 @@ export function runtimeAuth(
     sendResetPassword,
     sendVerificationEmail,
     requireEmailVerification: true,
+    // Solo para el alta de clientes: /api/auth/sign-up/* está bloqueado en la ruta; entra únicamente /api/client/registro.
+    allowSignUp: true,
     turnstileSecret: process.env.TURNSTILE_SECRET_KEY?.trim() || undefined,
   });
 }

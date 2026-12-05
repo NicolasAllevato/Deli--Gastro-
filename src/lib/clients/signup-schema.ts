@@ -1,0 +1,39 @@
+import { z } from "zod";
+
+/** Mismo mínimo que `MIN_PASSWORD` de la capa de auth (src/lib/data/auth.ts). */
+const MIN_PASSWORD = 10;
+
+/**
+ * Teléfono argentino → «+549» + 10 dígitos (área + número), el formato con el que el bot guarda `clients.phone`.
+ * Acepta «11 5619-4690», «011 5619-4690» y «+54 9 11 5619-4690».
+ * Devuelve null si no hay exactamente 10 dígitos locales.
+ */
+export function normalizeArPhone(input: string): string | null {
+  let d = input.replace(/\D/g, "");
+  if (d.startsWith("54")) d = d.slice(2);
+  if (d.startsWith("9") && d.length === 11) d = d.slice(1);
+  if (d.startsWith("0")) d = d.slice(1);
+  return /^[1-9]\d{9}$/.test(d) ? `+549${d}` : null;
+}
+
+const text = (min: number, max: number, label: string) =>
+  z.string().trim().min(min, `${label} es obligatorio`).max(max, `${label} es demasiado largo`);
+
+export const clientSignupSchema = z.object({
+  nombre: text(1, 60, "El nombre"),
+  apellido: text(1, 60, "El apellido"),
+  telefono: z
+    .string()
+    .trim()
+    .max(30, "Teléfono inválido")
+    .refine((v) => normalizeArPhone(v) !== null, "Ingresá un teléfono argentino válido (código de área + número)"),
+  direccion: text(5, 160, "La dirección"),
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email("Ingresá un email válido")),
+  password: z
+    .string()
+    .min(MIN_PASSWORD, `La contraseña debe tener al menos ${MIN_PASSWORD} caracteres`)
+    .max(128, "La contraseña es demasiado larga"),
+  terminos: z.literal(true, { error: "Tenés que aceptar los Términos y la Política de Privacidad" }),
+});
+
+export type ClientSignupInput = z.infer<typeof clientSignupSchema>;

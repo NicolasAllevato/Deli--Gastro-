@@ -1,0 +1,36 @@
+import { NextRequest, NextResponse } from "next/server";
+import { rateLimit, getClientIp } from "@/utils/rate-limit";
+import { usesD1 } from "@/lib/data";
+import { clientSignupApp } from "@/lib/data/client-signup-app";
+import { clientSignupSchema } from "@/lib/clients/signup-schema";
+import { verifyTurnstile } from "@/lib/auth/turnstile";
+import { sendVerificationEmail } from "@/lib/email/auth-mail";
+
+/**
+ * Registro público de clientes del portal. Valida en el servidor, exige Turnstile si hay secreto, crea la
+ * cuenta (rol "cliente") y su ficha, y manda el mail de confirmación. Responde siempre lo mismo exista o no
+ * el email, para no revelar qué cuentas hay.
+ */
+export async function POST(req: NextRequest) {
+  if (!usesD1()) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
+  const ip = getClientIp(req);
+  // 5 altas cada 10 minutos por IP (el alta de Better Auth ya no se expone: este es el único tope).
+  if (!(await rateLimit(`registro:${ip}`, 5, 10 * 60_000))) {
+    return NextResponse.json({ error: "Demasiados intentos. Probá de nuevo en unos minutos." }, { status: 429 });
+  }
+
+  const body = await req.json().catch(() => null);
+  const parsed = clientSignupSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Datos inválidos" }, { status: 400 });
+  }
+
+  const human = await verifyTurnstile(process.env.TURNSTILE_SECRET_KEY?.trim() || undefined, req.headers.get("x-captcha-response"), ip);
+  if (!human) {
+    return NextResponse.json({ error: "No pudimos verificar que sos humano. Probá de nuevo.", captcha: true }, { status: 400 });
+  }
+
+  const result = await clientSignupApp.register(parsed.data, sendVerificationEmail);
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  return NextResponse.json({ ok: true }, { status: 201 });
+}

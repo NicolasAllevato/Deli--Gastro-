@@ -146,9 +146,14 @@ function LoginContent() {
 
       {/* Better Auth: cada usuario define su contraseña por este link la primera vez. En demo no hay cuentas reales. */}
       {!isDemoMode() ? (
-        <a href="/recuperar" className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">
-          ¿Primera vez u olvidaste tu contraseña?
-        </a>
+        <>
+          <a href="/recuperar" className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">
+            ¿Primera vez u olvidaste tu contraseña?
+          </a>
+          <a href="/registro" className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">
+            ¿No tenés cuenta? Registrate
+          </a>
+        </>
       ) : null}
     </form>
   );
