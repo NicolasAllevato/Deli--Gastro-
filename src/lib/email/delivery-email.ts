@@ -10,6 +10,8 @@ export interface DeliveryEmailData {
 export interface DeliveryEmailDeps {
   /** Toma la marca «ya enviado» de forma atómica; false si otro la tomó antes (o no se pudo). */
   claim(orderId: string): Promise<boolean>;
+  /** Devuelve la marca si el envío falló, para que un reintento posterior pueda mandarlo. */
+  release(orderId: string): Promise<void>;
   load(orderId: string): Promise<DeliveryEmailData | null>;
   brand(): Promise<EmailBrand>;
   send(message: { to: string; subject: string; text: string; html: string }): Promise<void>;
@@ -28,7 +30,12 @@ export async function sendDeliverySummary(deps: DeliveryEmailDeps, orderId: stri
     if (!data || !to) return "no-email";
     if (!(await deps.claim(orderId))) return "duplicate";
     const message = buildOrderSummaryEmail(data.summary, await deps.brand());
-    await deps.send({ to, ...message });
+    try {
+      await deps.send({ to, ...message });
+    } catch (error: unknown) {
+      await deps.release(orderId).catch((e: unknown) => console.error("[email] no se pudo liberar la marca", orderId, e instanceof Error ? e.message : "error"));
+      throw error;
+    }
     return "sent";
   } catch (error: unknown) {
     console.error("[email] resumen de entrega", orderId, error instanceof Error ? error.message : "error");

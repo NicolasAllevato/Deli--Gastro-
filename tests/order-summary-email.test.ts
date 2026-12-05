@@ -58,15 +58,20 @@ describe("resumen de pedido", () => {
 function fakeDeps(email: string | null) {
   const sent: string[] = [];
   let claimed = false;
+  const released: string[] = [];
   const deps: DeliveryEmailDeps = {
     load: async () => ({ email, summary: base }),
     claim: async () => (claimed ? false : (claimed = true)),
+    release: async (id) => {
+      released.push(id);
+      claimed = false;
+    },
     brand: async () => ({ name: "La Gambeta" }),
     send: async (m) => {
       sent.push(m.to);
     },
   };
-  return { deps, sent };
+  return { deps, sent, released };
 }
 
 describe("envío al entregar", () => {
@@ -89,5 +94,18 @@ describe("envío al entregar", () => {
       throw new Error("caído");
     };
     assert.equal(await sendDeliverySummary(deps, "o1"), "error");
+  });
+
+  it("si el envío falla libera la marca y un reintento lo manda", async () => {
+    const { deps, sent, released } = fakeDeps("ana@x.test");
+    const send = deps.send;
+    deps.send = async () => {
+      throw new Error("caído");
+    };
+    assert.equal(await sendDeliverySummary(deps, "o1"), "error");
+    assert.deepEqual(released, ["o1"]);
+    deps.send = send;
+    assert.equal(await sendDeliverySummary(deps, "o1"), "sent");
+    assert.deepEqual(sent, ["ana@x.test"]);
   });
 });

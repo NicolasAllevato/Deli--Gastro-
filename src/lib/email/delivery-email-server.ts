@@ -44,9 +44,15 @@ async function claim(orderId: string): Promise<boolean> {
   return Boolean(data);
 }
 
+async function release(orderId: string): Promise<void> {
+  const { error } = await createAdminClient().from("orders").update({ delivery_email_sent_at: null }).eq("id", orderId);
+  if (error) throw new Error(error.message);
+}
+
 const deps: DeliveryEmailDeps = {
   load,
   claim,
+  release,
   brand: loadBrand,
   async send(message) {
     const sender = resolveEmailSender(undefined, { binding: await getEmailBinding() });

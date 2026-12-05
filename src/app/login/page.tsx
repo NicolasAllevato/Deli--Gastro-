@@ -61,7 +61,7 @@ function LoginContent() {
       const notVerified = authError.message === EMAIL_NOT_VERIFIED;
       setUnverified(notVerified);
       setError(notVerified
-        ? "Tenés que confirmar tu email para ingresar. Te mandamos un mail con un link de confirmación a esta casilla."
+        ? "Tu cuenta no está confirmada. Podés pedir el mail de confirmación abajo."
         : "Email o contraseña incorrectos.");
       setLoading(false);
       return;

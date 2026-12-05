@@ -40,8 +40,10 @@ export function createD1BrowserClient(): SupabaseClient<Database> {
     async signIn(email, password) {
       const res = await post("/sign-in/email", { email, password });
       if (res.ok) return { error: null };
-      // 403 = cuenta sin confirmar (Better Auth EMAIL_NOT_VERIFIED); la pantalla de ingreso ofrece reenviar el mail.
-      return { error: { message: res.status === 403 ? EMAIL_NOT_VERIFIED : "Credenciales inválidas" } };
+      // Solo el código EMAIL_NOT_VERIFIED de Better Auth (no cualquier 403) marca la cuenta como sin confirmar.
+      const body = (await res.json().catch(() => null)) as { code?: string } | null;
+      const notVerified = res.status === 403 && body?.code === EMAIL_NOT_VERIFIED;
+      return { error: { message: notVerified ? EMAIL_NOT_VERIFIED : "Credenciales inválidas" } };
     },
     async signOut() {
       await post("/sign-out", {});
