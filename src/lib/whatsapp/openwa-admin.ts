@@ -6,8 +6,14 @@ import { maskPhone } from "./privacy.ts";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
-/** Webhook del Worker del bot al que OpenWA entrega los eventos. */
+/** Webhook del Worker del bot al que OpenWA entrega los eventos (respaldo si no hay OPENWA_WEBHOOK_URL). */
 export const OPENWA_WEBHOOK_URL = "https://bot.la-gambeta.com/openwa/webhook";
+
+/** URL de destino del webhook: la de `OPENWA_WEBHOOK_URL` si es https; si no, la del bot. */
+export function openwaWebhookUrl(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  const value = env.OPENWA_WEBHOOK_URL?.trim();
+  return value && value.startsWith("https://") ? value : OPENWA_WEBHOOK_URL;
+}
 export const OPENWA_WEBHOOK_EVENTS = ["message.received", "message.sent", "message.ack"] as const;
 
 export const SESSION_STATES = ["qr_ready", "connected", "disconnected", "initializing", "authenticating", "failed", "desconocido"] as const;
@@ -33,7 +39,10 @@ export interface QrInfo {
 }
 
 export interface WebhookSetup {
-  action: "created" | "updated";
+  /** Webhooks viejos de la sesión que se borraron. */
+  removed: number;
+  /** `POST /api/webhooks/{id}/test` dio 200. */
+  tested: boolean;
 }
 
 const sessionSchema = z.object({
@@ -42,10 +51,12 @@ const sessionSchema = z.object({
   pushName: z.string().nullish(),
 });
 const qrSchema = z.object({ qrCode: z.string().nullish(), status: z.string().optional() });
-const webhookListSchema = z.array(z.object({ id: z.union([z.string(), z.number()]), url: z.string().optional() }));
+const webhookItem = z.object({ id: z.union([z.string(), z.number()]), url: z.string().optional() });
+/** OpenWA devuelve un array plano; se acepta también `{ data: [...] }`. */
+const webhookListSchema = z.union([z.array(webhookItem), z.object({ data: z.array(webhookItem) }).transform((o) => o.data)]);
 
-/** Solo imágenes embebidas en base64: nada de URLs externas ni de otros esquemas dentro de un `<img>`. */
-const IMAGE_DATA_URL = /^data:image\/(png|jpeg|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
+/** Solo PNG/JPEG en base64 (sin SVG, que puede llevar scripts) y con tope de tamaño dentro de un `<img>`. */
+const IMAGE_DATA_URL = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]{1,270000}$/;
 
 export function createOpenWAAdmin(cfg: OpenWAConfig, fetchImpl: typeof fetch = fetch) {
   const sessionPath = `/api/sessions/${encodeURIComponent(cfg.sessionId)}`;
@@ -53,12 +64,9 @@ export function createOpenWAAdmin(cfg: OpenWAConfig, fetchImpl: typeof fetch = f
 
   async function call(path: string, init: RequestInit = {}): Promise<unknown> {
     const res = await fetchImpl(`${cfg.url}${path}`, { ...init, headers, cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-    const json = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-    if (!res.ok) {
-      const detail = Array.isArray(json.message) ? json.message.join(", ") : json.message;
-      throw new OpenWAApiError(res.status, detail ?? `Error ${res.status} de OpenWA`);
-    }
-    return json;
+    // El mensaje remoto no se propaga (va a logs): solo el código.
+    if (!res.ok) throw new OpenWAApiError(res.status, `Error ${res.status} de OpenWA`);
+    return res.json().catch(() => ({}));
   }
 
   async function session(): Promise<SessionInfo> {
@@ -73,19 +81,25 @@ export function createOpenWAAdmin(cfg: OpenWAConfig, fetchImpl: typeof fetch = f
   }
 
   /**
-   * Apunta el webhook de la sesión al bot. SUPUESTO (no verificado contra la instancia real): se actualiza con
-   * `PATCH /api/webhooks/{id}` y se crea con `POST /api/sessions/{id}/webhooks` (cuerpo {url, events, secret}).
+   * Deja UN solo webhook en la sesión, el del bot: borra con DELETE todos los existentes (los ajenos, que podrían
+   * desviar los mensajes a otro destino, y el propio viejo), crea el nuevo y lo prueba. Procedimiento verificado en
+   * la instancia: DELETE + POST /api/sessions/{id}/webhooks {url, events, secret} + POST /api/webhooks/{id}/test.
+   * SUPUESTO: la ruta del DELETE es `/api/webhooks/{id}`.
    */
   async function setWebhook(secret: string, url: string = OPENWA_WEBHOOK_URL): Promise<WebhookSetup> {
-    const body = JSON.stringify({ url, events: OPENWA_WEBHOOK_EVENTS, secret, active: true });
-    const existing = webhookListSchema.parse(await call(`${sessionPath}/webhooks`)).find((w) => w.url === url);
-    if (existing) {
-      await call(`/api/webhooks/${encodeURIComponent(String(existing.id))}`, { method: "PATCH", body });
-      return { action: "updated" };
-    }
-    await call(`${sessionPath}/webhooks`, { method: "POST", body });
-    return { action: "created" };
+    const existing = webhookListSchema.parse(await call(`${sessionPath}/webhooks`));
+    for (const hook of existing) await call(`/api/webhooks/${encodeURIComponent(String(hook.id))}`, { method: "DELETE" });
+    const created = z.object({ id: z.union([z.string(), z.number()]) }).parse(
+      await call(`${sessionPath}/webhooks`, { method: "POST", body: JSON.stringify({ url, events: OPENWA_WEBHOOK_EVENTS, secret }) }),
+    );
+    const tested = await call(`/api/webhooks/${encodeURIComponent(String(created.id))}/test`, { method: "POST" }).then(() => true, () => false);
+    return { removed: existing.length, tested };
   }
 
-  return { session, qr, setWebhook };
+  /** Arranca una sesión desconectada (`POST /api/sessions/{id}/start`). */
+  async function start(): Promise<void> {
+    await call(`${sessionPath}/start`, { method: "POST" });
+  }
+
+  return { session, qr, start, setWebhook };
 }

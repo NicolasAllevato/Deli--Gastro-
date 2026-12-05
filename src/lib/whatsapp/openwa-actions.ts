@@ -1,9 +1,9 @@
 import { openwaConfigFromEnv } from "./openwa.ts";
-import { createOpenWAAdmin } from "./openwa-admin.ts";
+import { createOpenWAAdmin, openwaWebhookUrl } from "./openwa-admin.ts";
 import { OPENWA_NOT_CONFIGURED } from "./manual-sender.ts";
 import { safeError } from "./privacy.ts";
 
-export type OpenWAAction = "estado" | "qr" | "webhook";
+export type OpenWAAction = "estado" | "qr" | "iniciar" | "webhook";
 export interface ActionResult {
   status: number;
   body: Record<string, unknown>;
@@ -14,6 +14,7 @@ type Env = Readonly<Record<string, string | undefined>>;
 const FAILED: Record<OpenWAAction, string> = {
   estado: "No se pudo consultar el estado de OpenWA.",
   qr: "No se pudo obtener el QR de OpenWA.",
+  iniciar: "No se pudo iniciar la sesión de OpenWA.",
   webhook: "No se pudo conectar el webhook de OpenWA.",
 };
 
@@ -33,11 +34,15 @@ export async function runOpenWAAction(
 
   try {
     if (action === "estado") return { status: 200, body: { ...(await admin.session()) } };
+    if (action === "iniciar") {
+      await admin.start();
+      return { status: 200, body: { ok: true } };
+    }
     if (action === "qr") return { status: 200, body: { ...(await admin.qr()) } };
 
     const secret = env.OPENWA_WEBHOOK_SECRET?.trim();
     if (!secret) return { status: 400, body: { error: "Falta OPENWA_WEBHOOK_SECRET en el servidor." } };
-    return { status: 200, body: { ok: true, ...(await admin.setWebhook(secret)) } };
+    return { status: 200, body: { ok: true, ...(await admin.setWebhook(secret, openwaWebhookUrl(env))) } };
   } catch (error: unknown) {
     log(`[openwa] ${action}`, safeError(error));
     return { status: 502, body: { error: FAILED[action] } };

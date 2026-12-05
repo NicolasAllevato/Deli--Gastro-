@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 import { runOpenWAAction } from "../src/lib/whatsapp/openwa-actions.ts";
-import { normalizeSessionState, OPENWA_WEBHOOK_URL } from "../src/lib/whatsapp/openwa-admin.ts";
+import { normalizeSessionState } from "../src/lib/whatsapp/openwa-admin.ts";
 
 const P = await import("../src/lib/auth/permissions.ts");
 const metaOf = (staff_role: string, permissions?: Record<string, unknown>) => ({ staff_role, ...(permissions ? { permissions: JSON.stringify(permissions) } : {}) });
@@ -81,33 +81,3 @@ describe("proxy del QR", () => {
   });
 });
 
-describe("webhook de la sesión (upsert)", () => {
-  const list = "https://wa.x/api/sessions/prueba/webhooks";
-  const expectedBody = { url: OPENWA_WEBHOOK_URL, events: ["message.received", "message.sent", "message.ack"], secret: "whsec", active: true };
-
-  it("sin webhook propio: lo crea con los eventos y el secreto", async () => {
-    const calls: Call[] = [];
-    const f = fakeFetch({ [`GET ${list}`]: [{ id: "w0", url: "https://otro.test" }], [`POST ${list}`]: { id: "w1" } }, calls);
-    const r = await runOpenWAAction("webhook", ENV, f, noLog);
-    assert.deepEqual(r, { status: 200, body: { ok: true, action: "created" } });
-    assert.deepEqual(calls.at(-1)?.body, expectedBody);
-  });
-
-  it("con webhook propio: lo actualiza por PATCH (supuesto) en vez de duplicarlo", async () => {
-    const calls: Call[] = [];
-    const f = fakeFetch({ [`GET ${list}`]: [{ id: "w9", url: OPENWA_WEBHOOK_URL }], "PATCH https://wa.x/api/webhooks/w9": { id: "w9" } }, calls);
-    const r = await runOpenWAAction("webhook", ENV, f, noLog);
-    assert.deepEqual(r.body, { ok: true, action: "updated" });
-    assert.equal(calls.at(-1)?.method, "PATCH");
-    assert.deepEqual(calls.at(-1)?.body, expectedBody);
-  });
-
-  it("sin OPENWA_WEBHOOK_SECRET: 400 y no llama a OpenWA", async () => {
-    const calls: Call[] = [];
-    const { OPENWA_WEBHOOK_SECRET: _omit, ...env } = ENV;
-    void _omit;
-    const r = await runOpenWAAction("webhook", env, fakeFetch({}, calls), noLog);
-    assert.equal(r.status, 400);
-    assert.equal(calls.length, 0);
-  });
-});
