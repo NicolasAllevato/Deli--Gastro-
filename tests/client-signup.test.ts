@@ -3,7 +3,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createTestDb } from "./helpers/sqlite-d1.ts";
 import { createAuth } from "../src/lib/data/auth.ts";
-import { registerClient } from "../src/lib/data/client-signup.ts";
+import { registerClient, purgeStaleUnverified } from "../src/lib/data/client-signup.ts";
+import { withMinDuration } from "../src/lib/clients/min-duration.ts";
 import { clientSignupSchema, normalizeArPhone } from "../src/lib/clients/signup-schema.ts";
 import { verifyTurnstile } from "../src/lib/auth/turnstile.ts";
 import { signupRequestRejection } from "../src/lib/clients/signup-guard.ts";
@@ -24,7 +25,11 @@ const valid = {
 function setup() {
   const db = createTestDb();
   const sent: Array<{ to: string; url: string }> = [];
+  const resets: Array<{ to: string; url: string }> = [];
   const auth = createAuth({
+    sendResetPassword: async (to, url) => {
+      resets.push({ to, url });
+    },
     database: db.raw,
     secret: SECRET,
     baseURL: BASE,
@@ -34,7 +39,7 @@ function setup() {
       sent.push({ to, url });
     },
   });
-  return { db, auth, sent };
+  return { db, auth, sent, resets };
 }
 
 describe("validación del alta", () => {
@@ -171,6 +176,82 @@ describe("registerClient", () => {
   });
 });
 
+describe("toma de cuenta previa", () => {
+  const confirmUrl = (url: string) => url.replace(BASE, "");
+
+  it("al confirmar el mail no hay sesión, la contraseña del alta deja de servir y se manda el link para elegir otra", async () => {
+    const { db, auth, sent, resets } = setup();
+    await registerClient(db, auth, clientSignupSchema.parse(valid));
+    const res = await auth.handler(new Request(sent[0].url, { headers: { origin: BASE } }));
+    assert.ok(res.status === 302 || res.status === 200, `status ${res.status}`);
+    assert.ok(!(res.headers.get("set-cookie") ?? "").includes("session_token"), "sin sesión automática");
+    assert.equal((db.raw.prepare(`SELECT emailVerified AS v FROM "user"`).get() as { v: number }).v, 1);
+    assert.equal((db.raw.prepare(`SELECT COUNT(*) AS n FROM session`).get() as { n: number }).n, 0);
+    const login = await auth.handler(
+      new Request(`${BASE}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "5.5.5.5" },
+        body: JSON.stringify({ email: "ana@example.test", password: valid.password }),
+      }),
+    );
+    assert.notEqual(login.status, 200, "la contraseña del alta ya no entra");
+    assert.equal(resets.length, 1);
+    assert.equal(resets[0].to, "ana@example.test");
+    void confirmUrl;
+  });
+
+  it("una cuenta sin confirmar de más de 1 h se purga al volver a registrarse; una reciente no", async () => {
+    const { db, auth, sent } = setup();
+    await registerClient(db, auth, clientSignupSchema.parse(valid));
+    await registerClient(db, auth, clientSignupSchema.parse({ ...valid, password: "otra-clave-larga-1" }));
+    assert.equal(sent.length, 1, "reciente: sigue la primera, no hay segunda cuenta");
+
+    db.raw.prepare(`UPDATE "user" SET createdAt = ?`).run(new Date(Date.now() - 2 * 3600_000).toISOString());
+    await registerClient(db, auth, clientSignupSchema.parse({ ...valid, password: "otra-clave-larga-1" }));
+    assert.equal(sent.length, 2, "vencida: se purgó y se creó de nuevo");
+    assert.equal((db.raw.prepare(`SELECT COUNT(*) AS n FROM "user"`).get() as { n: number }).n, 1);
+    assert.equal((db.raw.prepare(`SELECT COUNT(*) AS n FROM clients`).get() as { n: number }).n, 1);
+  });
+
+  it("la purga no toca cuentas confirmadas ni personal", async () => {
+    const { db, auth } = setup();
+    await registerClient(db, auth, clientSignupSchema.parse(valid));
+    db.raw.prepare(`UPDATE "user" SET emailVerified = 1, createdAt = ?`).run(new Date(Date.now() - 5 * 3600_000).toISOString());
+    await purgeStaleUnverified(db, "ana@example.test");
+    assert.equal((db.raw.prepare(`SELECT COUNT(*) AS n FROM "user"`).get() as { n: number }).n, 1);
+  });
+});
+
+describe("instancia del catch-all", () => {
+  it("sin allowSignUp el alta está deshabilitada", async () => {
+    const db = createTestDb();
+    const auth = createAuth({ database: db.raw, secret: SECRET, baseURL: BASE, requireEmailVerification: true });
+    const res = await auth.handler(
+      new Request(`${BASE}/api/auth/sign-up/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "6.6.6.6" },
+        body: JSON.stringify({ email: "z@example.test", password: valid.password, name: "Z" }),
+      }),
+    );
+    assert.ok(res.status >= 400);
+    assert.equal((db.raw.prepare(`SELECT COUNT(*) AS n FROM "user"`).get() as { n: number }).n, 0);
+  });
+});
+
+describe("piso de duración", () => {
+  it("no devuelve antes del mínimo aunque la función sea rápida", async () => {
+    const t0 = Date.now();
+    const v = await withMinDuration(60, async () => "ok");
+    assert.equal(v, "ok");
+    assert.ok(Date.now() - t0 >= 55);
+  });
+  it("también espera cuando la función falla", async () => {
+    const t0 = Date.now();
+    await assert.rejects(withMinDuration(60, async () => { throw new Error("x"); }));
+    assert.ok(Date.now() - t0 >= 55);
+  });
+});
+
 describe("guardas de la ruta de registro", () => {
   const h = (init: Record<string, string>) => new Headers(init);
   it("rechaza orígenes cruzados con 403", () => {
@@ -189,8 +270,10 @@ describe("guardas de la ruta de registro", () => {
 describe("Turnstile", () => {
   const okFetch = (success: boolean): typeof fetch => (async () => new Response(JSON.stringify({ success }), { status: 200 })) as typeof fetch;
 
-  it("sin secreto no se exige", async () => {
-    assert.equal(await verifyTurnstile(undefined, null, null), true);
+  it("sin secreto: abierto en desarrollo/tests, CERRADO en producción", async () => {
+    assert.equal(await verifyTurnstile(undefined, null, null, fetch, "development"), true);
+    assert.equal(await verifyTurnstile(undefined, null, null, fetch, "test"), true);
+    assert.equal(await verifyTurnstile(undefined, "token", null, fetch, "production"), false);
   });
   it("con secreto exige token válido", async () => {
     assert.equal(await verifyTurnstile("s", null, null, okFetch(true)), false);

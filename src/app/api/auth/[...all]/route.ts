@@ -7,16 +7,12 @@ import { sendResetPassword, sendVerificationEmail } from "@/lib/email/auth-mail"
  * para que nadie pueda crear sesiones paralelas. /api/auth/courier-pin es una ruta propia y
  * tiene prioridad sobre este catch-all.
  *
- * El alta pública NO pasa por acá: Better Auth la acepta (allowSignUp) solo para la ruta propia
- * /api/client/registro, que valida los datos, crea la ficha del cliente y exige captcha.
+ * Esta instancia tiene el alta deshabilitada (disableSignUp): el alta pública vive en /api/client/registro, que usa
+ * otra instancia (runtimeSignupAuth) y además valida los datos, crea la ficha del cliente y exige captcha.
  */
-const SIGN_UP_PATH = /\/sign-up\/[^/]+\/?$/;
 
 async function handle(req: Request): Promise<Response> {
   if (!usesD1()) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
-  if (SIGN_UP_PATH.test(new URL(req.url).pathname)) {
-    return NextResponse.json({ error: "No encontrado" }, { status: 404 });
-  }
   const auth = await getAuth(sendResetPassword, sendVerificationEmail);
   return auth.handler(req);
 }

@@ -5,6 +5,11 @@ import { clientSignupSchema } from "@/lib/clients/signup-schema";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { sendVerificationEmail } from "@/lib/email/auth-mail";
 import { signupRequestRejection } from "@/lib/clients/signup-guard";
+import { withMinDuration } from "@/lib/clients/min-duration";
+
+const GLOBAL_SIGNUPS_PER_HOUR = 30;
+/** Piso de duración: el alta nueva (hash, inserts) y la de un email ya registrado tardan lo mismo para quien mira el reloj. */
+const MIN_SIGNUP_MS = 700;
 
 /**
  * Registro público de clientes del portal. Valida en el servidor, exige Turnstile si hay secreto, crea la
@@ -15,6 +20,10 @@ export async function POST(req: NextRequest) {
   if (!usesD1()) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
   const rejected = signupRequestRejection(req.headers, req.method);
   if (rejected) return NextResponse.json({ error: rejected.error }, { status: rejected.status });
+  // Tope global (todas las IP): corta el goteo distribuido que el límite por IP no ve.
+  if (!(await rateLimit("registro:global", GLOBAL_SIGNUPS_PER_HOUR, 60 * 60_000))) {
+    return NextResponse.json({ error: "Hay muchas altas en este momento. Probá de nuevo más tarde." }, { status: 429 });
+  }
   const ip = getClientIp(req);
   // 5 altas cada 10 minutos por IP (el alta de Better Auth ya no se expone: este es el único tope).
   if (!(await rateLimit(`registro:${ip}`, 5, 10 * 60_000))) {
@@ -32,7 +41,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "No pudimos verificar que sos humano. Probá de nuevo.", captcha: true }, { status: 400 });
   }
 
-  const result = await clientSignupApp.register(parsed.data, sendVerificationEmail);
+  const result = await withMinDuration(MIN_SIGNUP_MS, () => clientSignupApp.register(parsed.data, sendVerificationEmail));
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({ ok: true }, { status: 201 });
 }

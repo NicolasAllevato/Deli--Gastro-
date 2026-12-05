@@ -16,6 +16,12 @@ import type { Auth } from "./auth.ts";
 import { phoneDigits } from "./clients.ts";
 import { nowIso, type SqlDatabase } from "./sql.ts";
 
+/** Después de confirmar el mail se llega al login (sin sesión) con el aviso de que falta elegir la contraseña. */
+export const CONFIRMED_CALLBACK = "/login?confirmada=1";
+
+/** Una cuenta sin confirmar vence a la hora: quien se registró con un email ajeno no lo retiene (se purga al volver a registrarse). */
+export const UNVERIFIED_TTL_MS = 60 * 60 * 1000;
+
 export type ClientSignupResult = { ok: true } | { ok: false; status: 400 | 500; error: string };
 
 export interface RegisterOptions {
@@ -27,9 +33,10 @@ export async function registerClient(
   db: SqlDatabase, auth: Auth, input: ClientSignupInput, opts: RegisterOptions = {},
 ): Promise<ClientSignupResult> {
   const name = `${input.nombre} ${input.apellido}`.trim();
+  await purgeStaleUnverified(db, input.email);
   let userId: string;
   try {
-    const created = await auth.api.signUpEmail({ body: { name, email: input.email, password: input.password, callbackURL: "/cliente" } });
+    const created = await auth.api.signUpEmail({ body: { name, email: input.email, password: input.password, callbackURL: CONFIRMED_CALLBACK } });
     userId = created.user.id;
   } catch (error: unknown) {
     console.error("[registro] alta de cuenta", error instanceof Error ? error.message : "error");
@@ -57,9 +64,18 @@ export async function registerClient(
 
   // El mail sale recién ahora que la ficha existe: un rollback no deja un link a un usuario borrado.
   const send = auth.api
-    .sendVerificationEmail({ body: { email: input.email, callbackURL: "/cliente" } })
+    .sendVerificationEmail({ body: { email: input.email, callbackURL: CONFIRMED_CALLBACK } })
     .catch((error: unknown) => console.error("[registro] mail de confirmación", error instanceof Error ? error.message : "error"));
   if (opts.background) opts.background(send);
   else await send;
   return { ok: true };
+}
+
+/** Borra la cuenta de cliente sin confirmar de más de 1 h con ese email (cascada: ficha, cuenta y sesiones). */
+export async function purgeStaleUnverified(db: SqlDatabase, email: string, now: number = Date.now()): Promise<void> {
+  const cutoff = new Date(now - UNVERIFIED_TTL_MS).toISOString();
+  const stale = `SELECT id FROM "user" WHERE email = ? AND emailVerified = 0 AND role = 'cliente' AND createdAt < ?`;
+  // La ficha se borra a mano (no dependemos de que las claves foráneas estén activas); solo las creadas por registro (source 'app').
+  await db.prepare(`DELETE FROM clients WHERE source = 'app' AND user_id IN (${stale})`).bind(email, cutoff).run();
+  await db.prepare(`DELETE FROM "user" WHERE id IN (${stale})`).bind(email, cutoff).run();
 }

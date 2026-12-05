@@ -8,9 +8,9 @@ export const clientSignupApp = {
     sendVerificationEmail: (to: string, url: string) => Promise<void>,
   ): Promise<ClientSignupResult> => {
     const { getDb } = await import("./db.ts");
-    const { runtimeAuth } = await import("./session.ts");
+    const { runtimeSignupAuth } = await import("./session.ts");
     const db = await getDb();
     const { backgroundHandler } = await import("../background-task.ts");
-    return registerClient(db, runtimeAuth(db, undefined, sendVerificationEmail), input, { background: backgroundHandler });
+    return registerClient(db, runtimeSignupAuth(db, sendVerificationEmail), input, { background: backgroundHandler });
   },
 };

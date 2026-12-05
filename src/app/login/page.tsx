@@ -10,6 +10,7 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Copyright } from "@/components/Copyright";
 import { CourierPinLogin } from "@/components/auth/CourierPinLogin";
 import { EMAIL_NOT_VERIFIED } from "@/lib/d1-browser-client";
+import { safeRedirect } from "@/lib/legal/documents";
 
 type LoginMode = "personal" | "repartidor";
 
@@ -18,9 +19,9 @@ function LoginContent() {
   const searchParams = useSearchParams();
   // Validar que redirectTo sea una ruta interna para evitar open redirect
   const raw = searchParams.get("redirectTo") ?? "/admin/ejecutivo";
-  const redirectTo = raw.startsWith("/") && !raw.startsWith("//") && !raw.includes("://")
-    ? raw
-    : "/admin/ejecutivo";
+  const checked = safeRedirect(raw);
+  const redirectTo = checked === "/" && raw !== "/" || raw.includes("://") ? "/admin/ejecutivo" : checked;
+  const justConfirmed = searchParams.get("confirmada") === "1";
 
   // La app del repartidor abre /repartidor: si viene de ahí, arranca en el ingreso con PIN.
   const [mode, setMode] = useState<LoginMode>(redirectTo.startsWith("/repartidor") ? "repartidor" : "personal");
@@ -73,6 +74,11 @@ function LoginContent() {
 
   const credentialsForm = (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {justConfirmed && (
+        <div role="status" className="px-4 py-3 rounded-xl bg-green-50 border border-green-100 text-xs font-bold text-green-700">
+          Email confirmado. Te mandamos otro mail para que elijas tu contraseña; recién después vas a poder ingresar.
+        </div>
+      )}
       {/* Email */}
       <div className="space-y-1.5">
         <label htmlFor="login-email" className="text-[11px] font-bold text-gray-500 uppercase tracking-widest ml-1">

@@ -13,6 +13,7 @@
  * - CSRF: Better Auth valida Origin contra trustedOrigins; se suma al
  *   chequeo CSRF existente de la app.
  */
+import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { captcha } from "better-auth/plugins/captcha";
 import { courierSessionPlugin } from "./auth-courier.ts";
@@ -63,7 +64,9 @@ export function createAuth(env: AuthEnv) {
   }
   const sendReset = env.sendResetPassword;
   const sendVerification = env.sendVerificationEmail;
-  return betterAuth({
+  // Se completa después de crear la instancia (el hook de confirmación la necesita y no puede referenciarla en su propio inicializador).
+  let afterConfirmed: (user: { id: string; email: string }) => Promise<void> = async () => undefined;
+  const auth = betterAuth({
     database: env.database as never,
     secret: env.secret,
     baseURL: env.baseURL,
@@ -89,7 +92,9 @@ export function createAuth(env: AuthEnv) {
       // El alta y el reenvío manual (/send-verification-email, con tope de uso) mandan el link; vence a la hora.
       // El alta de clientes manda el mail ella misma, DESPUÉS de crear la ficha (src/lib/data/client-signup.ts).
       sendOnSignUp: false,
-      autoSignInAfterVerification: true,
+      // Sin ingreso automático: quien confirma el mail NO queda con sesión. Ver `afterEmailVerification`.
+      autoSignInAfterVerification: false,
+      afterEmailVerification: async (user) => afterConfirmed(user),
       expiresIn: VERIFY_TOKEN_TTL_S,
       sendVerificationEmail: async ({ user, url }) => {
         if (sendVerification) await sendVerification(user.email, url);
@@ -144,6 +149,19 @@ export function createAuth(env: AuthEnv) {
     ],
     telemetry: { enabled: false },
   });
+
+  /**
+   * Toma de cuenta previa: quien se registró con el email de otra persona conoce la contraseña que puso. Al confirmarse
+   * el email se cierra cualquier sesión, se invalida esa contraseña y se manda el link para que el dueño real elija la
+   * suya (el mismo de "olvidé mi contraseña"). Hasta entonces nadie entra con la contraseña del alta.
+   */
+  afterConfirmed = async (user) => {
+    const ctx = await auth.$context;
+    await ctx.internalAdapter.deleteUserSessions(user.id);
+    await ctx.internalAdapter.updatePassword(user.id, await ctx.password.hash(randomUUID() + randomUUID()));
+    await auth.api.requestPasswordReset({ body: { email: user.email, redirectTo: "/restablecer" } });
+  };
+  return auth;
 }
 
 export type Auth = ReturnType<typeof createAuth>;

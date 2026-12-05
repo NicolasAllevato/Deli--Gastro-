@@ -61,6 +61,14 @@ describe("documentos legales", () => {
     assert.equal(safeRedirect("//evil.com"), "/");
     assert.equal(safeRedirect("https://evil.com"), "/");
     assert.equal(safeRedirect("/\\evil.com"), "/");
+    assert.equal(safeRedirect("/%5Cevil.com"), "/");
+    assert.equal(safeRedirect("/%5cevil.com"), "/");
+    assert.equal(safeRedirect("/%2Fevil.com"), "/");
+    assert.equal(safeRedirect("/%2F%2Fevil.com"), "/");
+    assert.equal(safeRedirect("/\tevil.com"), "/");
+    assert.equal(safeRedirect("/%09/evil.com"), "/");
+    assert.equal(safeRedirect("/%0d%0aSet-Cookie:x"), "/");
+    assert.equal(safeRedirect("/%E0%A4%A"), "/");
     assert.equal(safeRedirect(null), "/");
   });
 });
