@@ -6,6 +6,8 @@ import {
   parseSignupRequest,
   PhoneResolutionError,
   SignupValidationError,
+  SubscribeFailedError,
+  SUBSCRIBE_FAILED_MESSAGE,
   signupErrorResponse,
 } from "../src/lib/whatsapp/signup-flow.ts";
 import { exchangeCodeForToken, WhatsAppApiError } from "../src/lib/whatsapp/client.ts";
@@ -131,7 +133,9 @@ describe("completeSignup: coexistencia", () => {
 
   it("si falla la suscripción (4xx) igual deja guardada la config nueva y no reintenta", async () => {
     const t = setup([TOKEN, ONE_NUMBER, [/subscribed_apps/, { status: 403, json: { error: { message: "sin permiso" } } }]], true);
-    await assert.rejects(completeSignup(coexistence(), { ...t.deps, retryDelaysMs: [0, 0] }), /sin permiso/);
+    const err = await completeSignup(coexistence(), { ...t.deps, retryDelaysMs: [0, 0] }).catch((e: unknown) => e);
+    assert.ok(err instanceof SubscribeFailedError);
+    assert.deepEqual(signupErrorResponse(err), { status: 502, body: { error: SUBSCRIBE_FAILED_MESSAGE, code: "SUBSCRIBE_FAILED" } });
     assert.deepEqual(t.saved, [{ accessToken: "TOKEN-NEGOCIO", phoneNumberId: "1110001", wabaId: "2220002" }]);
     assert.equal(t.calls.filter((c) => /subscribed_apps/.test(c.url)).length, 1);
   });
@@ -164,7 +168,7 @@ describe("completeSignup: coexistencia", () => {
       }
       return base!(input, init);
     }) as typeof fetch;
-    await assert.rejects(completeSignup(coexistence(), { ...t.deps, fetchImpl, retryDelaysMs: [0, 0] }), WhatsAppApiError);
+    await assert.rejects(completeSignup(coexistence(), { ...t.deps, fetchImpl, retryDelaysMs: [0, 0] }), SubscribeFailedError);
     assert.equal(subs, 3);
     assert.equal(t.saved.length, 1);
   });

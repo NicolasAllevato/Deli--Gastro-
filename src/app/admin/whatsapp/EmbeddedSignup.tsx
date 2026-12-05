@@ -136,9 +136,14 @@ export function EmbeddedSignup({ appId, configId, coexistence, dirty, canConnect
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(buildBody(code, signupIds, pinValue, profile.current)),
     });
-    const json = (await res.json().catch(() => ({}))) as { error?: string; ready?: boolean; warnings?: string[] };
+    const json = (await res.json().catch(() => ({}))) as { error?: string; code?: string; ready?: boolean; warnings?: string[] };
     if (!res.ok) {
       const message = json.error ?? "No se pudo completar la conexión.";
+      if (json.code === "SUBSCRIBE_FAILED") {
+        // El code ya se usó y la config quedó guardada: se muestra el mensaje del servidor, sin reenviar.
+        setPending(null);
+        throw new Error(message);
+      }
       if (isCodeUsedOrExpired(message)) {
         // El code es de un solo uso: no se reenvía; hay que repetir el login con Meta.
         setPending(null);

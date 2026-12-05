@@ -153,5 +153,5 @@ export const CODE_EXPIRED_MESSAGE = "La conexión se cortó. Repetí el inicio d
 
 /** ¿Meta rechazó el code por usado o vencido? (de un solo uso: hay que repetir el login, no reenviarlo). */
 export function isCodeUsedOrExpired(message: string): boolean {
-  return /authorization code|code.*(used|expired)|(used|expired).*code|c[oó]digo.*(vencid|usad|expir)/i.test(message);
+  return /authorization code.*(has been used|expired)|(has been used|expired).*authorization code/i.test(message);
 }
