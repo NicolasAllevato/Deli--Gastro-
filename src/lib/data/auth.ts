@@ -38,7 +38,7 @@ export interface AuthEnv {
   /**
    * Confirmación de cuenta por mail: sin confirmar no se abre sesión con email y contraseña.
    * Solo afecta a quien tenga emailVerified=0: el personal (alta por el servidor) y los repartidores
-   * (PIN, sin contraseña) nacen verificados, y la migración 0038 marca así a todos los existentes.
+   * (PIN, sin contraseña) nacen verificados, y la migración 0039 marca así a todos los existentes.
    */
   requireEmailVerification?: boolean;
   /** Envía el link de confirmación (alta y reenvío). */

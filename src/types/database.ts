@@ -89,7 +89,7 @@ export interface Database {
           fulfillment?: 'delivery' | 'pickup'
           /** Pedido programado (migración 0036): hora ISO UTC; null/ausente = lo antes posible. */
           scheduled_for?: string | null
-          /** Mail de resumen enviado al cliente al entregar (migración 0037); evita duplicarlo. */
+          /** Mail de resumen enviado al cliente al entregar (migración 0038); evita duplicarlo. */
           delivery_email_sent_at?: string | null
           fudo_order_id: number | null
           fudo_sync_status: FudoSyncStatus | null
@@ -125,7 +125,7 @@ export interface Database {
           fulfillment?: 'delivery' | 'pickup'
           /** Pedido programado (migración 0036): hora ISO UTC; null/ausente = lo antes posible. */
           scheduled_for?: string | null
-          /** Mail de resumen enviado al cliente al entregar (migración 0037); evita duplicarlo. */
+          /** Mail de resumen enviado al cliente al entregar (migración 0038); evita duplicarlo. */
           delivery_email_sent_at?: string | null
           fudo_sync_status?: FudoSyncStatus | null
           fudo_sale_type?: 'DELIVERY' | 'TAKEAWAY' | 'EAT-IN' | null
