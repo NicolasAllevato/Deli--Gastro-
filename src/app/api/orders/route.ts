@@ -17,6 +17,7 @@ import { courierToVerify } from "@/lib/courier-gate";
 import { courierMayActOn, courierMaySelfAssign, needsAutoAssign } from "@/lib/courier-assign";
 import { autoPickCourier, getAssignMode } from "@/lib/courier-assign-server";
 import { syncFudoSaleAfterStatus } from "@/lib/fudo/sales-sync-server";
+import { sendDeliverySummaryEmail } from "@/lib/email/delivery-email-server";
 
 const VALID_STATUSES: OrderStatus[] = [
   "Recibidos", "En Preparación", "En Camino", "Finalizados", "Cancelado",
@@ -263,6 +264,9 @@ export async function PATCH(req: NextRequest) {
 
   // Un pedido cancelado devuelve los puntos canjeados y, si se pagó online, el pago (idempotente).
   if (patch.status === "Cancelado") await settleCancellation(supabase, data.id);
+
+  // Resumen por mail al cliente (una sola vez: el envío toma la marca delivery_email_sent_at). No bloquea ni rompe la entrega.
+  if (patch.status === "Finalizados") after(() => sendDeliverySummaryEmail(data.id));
 
   if (patch.status === "Finalizados") {
     await awardPointsForOrder(supabase, {
