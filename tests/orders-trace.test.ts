@@ -17,6 +17,8 @@ const D1_ONLY = new Set([
   "fulfillment",
   // Pedido programado (migración D1 0036).
   "scheduled_for",
+  // Mail de resumen al entregar (migración D1 0038).
+  "delivery_email_sent_at",
   // Saldo a favor (migración D1 0024).
   "credit_applied",
   // Venta en Fudo (migración D1 0007): el admin la ve en /admin/fudo (ventas pendientes).

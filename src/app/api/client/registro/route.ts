@@ -1,0 +1,47 @@
+import { NextRequest, NextResponse } from "next/server";
+import { rateLimit, getClientIp } from "@/utils/rate-limit";
+import { clientSignupApp, usesD1 } from "@/lib/data";
+import { clientSignupSchema } from "@/lib/clients/signup-schema";
+import { verifyTurnstile } from "@/lib/auth/turnstile";
+import { sendVerificationEmail } from "@/lib/email/auth-mail";
+import { signupRequestRejection } from "@/lib/clients/signup-guard";
+import { withMinDuration } from "@/lib/clients/min-duration";
+
+const GLOBAL_SIGNUPS_PER_HOUR = 30;
+/** Piso de duración: el alta nueva (hash, inserts) y la de un email ya registrado tardan lo mismo para quien mira el reloj. */
+const MIN_SIGNUP_MS = 700;
+
+/**
+ * Registro público de clientes del portal. Valida en el servidor, exige Turnstile si hay secreto, crea la
+ * cuenta (rol "cliente") y su ficha, y manda el mail de confirmación. Responde siempre lo mismo exista o no
+ * el email, para no revelar qué cuentas hay.
+ */
+export async function POST(req: NextRequest) {
+  if (!usesD1()) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
+  const rejected = signupRequestRejection(req.headers, req.method);
+  if (rejected) return NextResponse.json({ error: rejected.error }, { status: rejected.status });
+  // Tope global (todas las IP): corta el goteo distribuido que el límite por IP no ve.
+  if (!(await rateLimit("registro:global", GLOBAL_SIGNUPS_PER_HOUR, 60 * 60_000))) {
+    return NextResponse.json({ error: "Hay muchas altas en este momento. Probá de nuevo más tarde." }, { status: 429 });
+  }
+  const ip = getClientIp(req);
+  // 5 altas cada 10 minutos por IP (el alta de Better Auth ya no se expone: este es el único tope).
+  if (!(await rateLimit(`registro:${ip}`, 5, 10 * 60_000))) {
+    return NextResponse.json({ error: "Demasiados intentos. Probá de nuevo en unos minutos." }, { status: 429 });
+  }
+
+  const body = await req.json().catch(() => null);
+  const parsed = clientSignupSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Datos inválidos" }, { status: 400 });
+  }
+
+  const human = await verifyTurnstile(process.env.TURNSTILE_SECRET_KEY?.trim() || undefined, req.headers.get("x-captcha-response"), ip);
+  if (!human) {
+    return NextResponse.json({ error: "No pudimos verificar que sos humano. Probá de nuevo.", captcha: true }, { status: 400 });
+  }
+
+  const result = await withMinDuration(MIN_SIGNUP_MS, () => clientSignupApp.register(parsed.data, sendVerificationEmail));
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  return NextResponse.json({ ok: true }, { status: 201 });
+}

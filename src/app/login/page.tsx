@@ -9,6 +9,8 @@ import { DemoAccessPanel } from "@/components/demo/DemoAccessPanel";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Copyright } from "@/components/Copyright";
 import { CourierPinLogin } from "@/components/auth/CourierPinLogin";
+import { EMAIL_NOT_VERIFIED } from "@/lib/d1-browser-client";
+import { safeRedirect } from "@/lib/legal/documents";
 
 type LoginMode = "personal" | "repartidor";
 
@@ -17,9 +19,9 @@ function LoginContent() {
   const searchParams = useSearchParams();
   // Validar que redirectTo sea una ruta interna para evitar open redirect
   const raw = searchParams.get("redirectTo") ?? "/admin/ejecutivo";
-  const redirectTo = raw.startsWith("/") && !raw.startsWith("//") && !raw.includes("://")
-    ? raw
-    : "/admin/ejecutivo";
+  const checked = safeRedirect(raw);
+  const redirectTo = checked === "/" && raw !== "/" || raw.includes("://") ? "/admin/ejecutivo" : checked;
+  const justConfirmed = searchParams.get("confirmada") === "1";
 
   // La app del repartidor abre /repartidor: si viene de ahí, arranca en el ingreso con PIN.
   const [mode, setMode] = useState<LoginMode>(redirectTo.startsWith("/repartidor") ? "repartidor" : "personal");
@@ -28,6 +30,25 @@ function LoginContent() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState<string | null>(null);
+  const [unverified, setUnverified] = useState(false);
+  const [resendNote, setResendNote] = useState<string | null>(null);
+
+  // Cuenta sin confirmar: reenvía el mail con el link (el servidor limita la cantidad de reenvíos).
+  const resendVerification = async () => {
+    const failed = "No pudimos reenviarlo ahora. Esperá unos minutos e intentá de nuevo.";
+    setResendNote(null);
+    try {
+      const res = await fetch("/api/auth/send-verification-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ email, callbackURL: "/login" }),
+      });
+      setResendNote(res.ok ? "Listo, te mandamos el mail de nuevo. Revisá también la carpeta de spam." : failed);
+    } catch {
+      setResendNote(failed);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +59,11 @@ function LoginContent() {
     const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
 
     if (authError) {
-      setError("Email o contraseña incorrectos.");
+      const notVerified = authError.message === EMAIL_NOT_VERIFIED;
+      setUnverified(notVerified);
+      setError(notVerified
+        ? "Tu cuenta no está confirmada. Podés pedir el mail de confirmación abajo."
+        : "Email o contraseña incorrectos.");
       setLoading(false);
       return;
     }
@@ -49,6 +74,11 @@ function LoginContent() {
 
   const credentialsForm = (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {justConfirmed && (
+        <div role="status" className="px-4 py-3 rounded-xl bg-green-50 border border-green-100 text-xs font-bold text-green-700">
+          Email confirmado. Te mandamos otro mail para que elijas tu contraseña; recién después vas a poder ingresar.
+        </div>
+      )}
       {/* Email */}
       <div className="space-y-1.5">
         <label htmlFor="login-email" className="text-[11px] font-bold text-gray-500 uppercase tracking-widest ml-1">
@@ -97,6 +127,14 @@ function LoginContent() {
       {error && (
         <div className="px-4 py-3 rounded-xl bg-red-50 border border-red-100 text-xs font-bold text-red-600">
           {error}
+          {unverified && (
+            <div className="mt-2 font-normal">
+              <button type="button" onClick={resendVerification} className="font-bold underline">
+                Reenviar el mail de confirmación
+              </button>
+              {resendNote && <p role="status" className="mt-1">{resendNote}</p>}
+            </div>
+          )}
         </div>
       )}
 
@@ -114,9 +152,14 @@ function LoginContent() {
 
       {/* Better Auth: cada usuario define su contraseña por este link la primera vez. En demo no hay cuentas reales. */}
       {!isDemoMode() ? (
-        <a href="/recuperar" className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">
-          ¿Primera vez u olvidaste tu contraseña?
-        </a>
+        <>
+          <a href="/recuperar" className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">
+            ¿Primera vez u olvidaste tu contraseña?
+          </a>
+          <a href="/registro" className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">
+            ¿No tenés cuenta? Registrate
+          </a>
+        </>
       ) : null}
     </form>
   );

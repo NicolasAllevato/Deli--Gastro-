@@ -13,6 +13,7 @@
  * - CSRF: Better Auth valida Origin contra trustedOrigins; se suma al
  *   chequeo CSRF existente de la app.
  */
+import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { captcha } from "better-auth/plugins/captcha";
 import { courierSessionPlugin } from "./auth-courier.ts";
@@ -35,6 +36,16 @@ export interface AuthEnv {
    * recuperación exige el token del widget (header x-captcha-response). El login no lo pide.
    */
   turnstileSecret?: string;
+  /**
+   * Confirmación de cuenta por mail: sin confirmar no se abre sesión con email y contraseña.
+   * Solo afecta a quien tenga emailVerified=0: el personal (alta por el servidor) y los repartidores
+   * (PIN, sin contraseña) nacen verificados, y la migración 0039 marca así a todos los existentes.
+   */
+  requireEmailVerification?: boolean;
+  /** Envía el link de confirmación (alta y reenvío). */
+  sendVerificationEmail?: (to: string, url: string) => Promise<void>;
+  /** Saca el trabajo en segundo plano (Cloudflare `waitUntil`); sin él, Better Auth espera cada tarea. */
+  backgroundTask?: (task: Promise<unknown>) => void;
 }
 
 /** Endpoints protegidos con captcha: solo el pedido de recuperación (anti-bots/spam de emails). */
@@ -45,13 +56,17 @@ export const SESSION_TTL_S = 7 * 24 * 60 * 60;
 export const SESSION_ROTATE_S = 24 * 60 * 60;
 export const MIN_PASSWORD = 10;
 export const RESET_TOKEN_TTL_S = 15 * 60;
+export const VERIFY_TOKEN_TTL_S = 60 * 60;
 
 export function createAuth(env: AuthEnv) {
   if (!env.secret || env.secret.length < 32) {
     throw new Error("BETTER_AUTH_SECRET ausente o corto (>= 32 caracteres, como Worker secret)");
   }
   const sendReset = env.sendResetPassword;
-  return betterAuth({
+  const sendVerification = env.sendVerificationEmail;
+  // Se completa después de crear la instancia (el hook de confirmación la necesita y no puede referenciarla en su propio inicializador).
+  let afterConfirmed: (user: { id: string; email: string }) => Promise<void> = async () => undefined;
+  const auth = betterAuth({
     database: env.database as never,
     secret: env.secret,
     baseURL: env.baseURL,
@@ -61,6 +76,7 @@ export function createAuth(env: AuthEnv) {
       minPasswordLength: MIN_PASSWORD,
       maxPasswordLength: 128,
       autoSignIn: false,
+      requireEmailVerification: env.requireEmailVerification === true,
       disableSignUp: !env.allowSignUp,
       // Link de un solo uso (Better Auth borra el token al canjearlo), vence a los 15 min y
       // al cambiar la contraseña se cierran todas las sesiones abiertas.
@@ -71,6 +87,18 @@ export function createAuth(env: AuthEnv) {
       },
       // Recuperación por email (Resend) se conecta en la fase 3; D3: los 7
       // usuarios actuales entran por "olvidé mi contraseña" en el corte.
+    },
+    emailVerification: {
+      // El alta y el reenvío manual (/send-verification-email, con tope de uso) mandan el link; vence a la hora.
+      // El alta de clientes manda el mail ella misma, DESPUÉS de crear la ficha (src/lib/data/client-signup.ts).
+      sendOnSignUp: false,
+      // Sin ingreso automático: quien confirma el mail NO queda con sesión. Ver `afterEmailVerification`.
+      autoSignInAfterVerification: false,
+      afterEmailVerification: async (user) => afterConfirmed(user),
+      expiresIn: VERIFY_TOKEN_TTL_S,
+      sendVerificationEmail: async ({ user, url }) => {
+        if (sendVerification) await sendVerification(user.email, url);
+      },
     },
     user: {
       additionalFields: {
@@ -103,9 +131,11 @@ export function createAuth(env: AuthEnv) {
         "/forget-password": { window: 300, max: 3 },
         "/request-password-reset": { window: 300, max: 3 },
         "/reset-password": { window: 300, max: 5 },
+        "/send-verification-email": { window: 300, max: 3 },
       },
     },
     advanced: {
+      ...(env.backgroundTask ? { backgroundTasks: { handler: env.backgroundTask } } : {}),
       useSecureCookies: true,
       cookiePrefix: AUTH_COOKIE_PREFIX,
       defaultCookieAttributes: { httpOnly: true, secure: true, sameSite: "lax", path: "/" },
@@ -119,6 +149,19 @@ export function createAuth(env: AuthEnv) {
     ],
     telemetry: { enabled: false },
   });
+
+  /**
+   * Toma de cuenta previa: quien se registró con el email de otra persona conoce la contraseña que puso. Al confirmarse
+   * el email se cierra cualquier sesión, se invalida esa contraseña y se manda el link para que el dueño real elija la
+   * suya (el mismo de "olvidé mi contraseña"). Hasta entonces nadie entra con la contraseña del alta.
+   */
+  afterConfirmed = async (user) => {
+    const ctx = await auth.$context;
+    await ctx.internalAdapter.deleteUserSessions(user.id);
+    await ctx.internalAdapter.updatePassword(user.id, await ctx.password.hash(randomUUID() + randomUUID()));
+    await auth.api.requestPasswordReset({ body: { email: user.email, redirectTo: "/restablecer" } });
+  };
+  return auth;
 }
 
 export type Auth = ReturnType<typeof createAuth>;

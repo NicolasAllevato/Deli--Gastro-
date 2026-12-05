@@ -46,5 +46,14 @@ export function legalStatus(rows: readonly AcceptanceRow[]): LegalStatus {
 /** Solo rutas internas: evita usar `redirectTo` para mandar al usuario a otro sitio. */
 export function safeRedirect(target: string | null | undefined): string {
   if (!target || !target.startsWith("/") || target.startsWith("//") || target.includes("\\")) return "/";
+  // Los navegadores toleran `/%5Cevil.com`, `/%2Fevil.com` y caracteres de control dentro de la ruta: se mira también decodificada.
+  if (/[\u0000-\u001f\u007f]/.test(target)) return "/";
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(target);
+  } catch {
+    return "/";
+  }
+  if (decoded.startsWith("//") || decoded.includes("\\") || /[\u0000-\u001f\u007f]/.test(decoded)) return "/";
   return target;
 }

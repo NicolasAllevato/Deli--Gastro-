@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { createAuth, type Auth } from "./auth.ts";
 import { normalizeStaffRole, type StaffRole } from "../auth/permissions.ts";
 import type { SqlDatabase } from "./sql.ts";
+import { backgroundHandler } from "../background-task.ts";
 
 /** Roles de la app (src/lib/auth/roles.ts). No existe "staff": cualquier otro valor queda como cliente. */
 const AUTH_ROLES = new Set(["admin", "cliente", "repartidor"]);
@@ -127,14 +128,33 @@ export function trustedOriginsFor(baseURL: string): string[] {
   return [`${url.protocol}//${host}${port}`, `${url.protocol}//www.${host}${port}`];
 }
 
-export function runtimeAuth(db: SqlDatabase, sendResetPassword?: (to: string, url: string) => Promise<void>): Auth {
+type MailSender = (to: string, url: string) => Promise<void>;
+
+/** Instancia del catch-all /api/auth: el alta pública está DESHABILITADA acá (disableSignUp). */
+export function runtimeAuth(db: SqlDatabase, sendResetPassword?: MailSender, sendVerificationEmail?: MailSender): Auth {
+  return buildRuntimeAuth(db, { sendResetPassword, sendVerificationEmail, allowSignUp: false });
+}
+
+/** Instancia aparte, con el alta abierta, que usa SOLO /api/client/registro (nunca se expone por HTTP). */
+export function runtimeSignupAuth(db: SqlDatabase, sendVerificationEmail?: MailSender): Auth {
+  return buildRuntimeAuth(db, { sendVerificationEmail, allowSignUp: true });
+}
+
+function buildRuntimeAuth(
+  db: SqlDatabase,
+  opts: { sendResetPassword?: MailSender; sendVerificationEmail?: MailSender; allowSignUp: boolean },
+): Auth {
   const baseURL = authBaseURL();
   return createAuth({
     database: db,
     secret: process.env.BETTER_AUTH_SECRET,
     baseURL,
     trustedOrigins: trustedOriginsFor(baseURL),
-    sendResetPassword,
+    sendResetPassword: opts.sendResetPassword,
+    sendVerificationEmail: opts.sendVerificationEmail,
+    requireEmailVerification: true,
+    backgroundTask: backgroundHandler,
+    allowSignUp: opts.allowSignUp,
     turnstileSecret: process.env.TURNSTILE_SECRET_KEY?.trim() || undefined,
   });
 }

@@ -1,0 +1,182 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import Script from "next/script";
+import { Loader2, MailCheck, UserPlus } from "lucide-react";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+
+/**
+ * Registro público de clientes del portal. Al enviar se crea la cuenta y se manda un mail de confirmación:
+ * hasta confirmarlo no se puede ingresar. La respuesta es la misma exista o no el email (sin enumeración).
+ * Con NEXT_PUBLIC_TURNSTILE_SITE_KEY muestra Cloudflare Turnstile; el servidor lo exige si tiene el secreto.
+ */
+const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+
+declare global {
+  interface Window {
+    onTurnstileOk?: (token: string) => void;
+    onTurnstileExpired?: () => void;
+  }
+}
+
+const FIELD =
+  "w-full px-4 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all";
+const LABEL = "text-[11px] font-bold text-gray-500 uppercase tracking-widest ml-1";
+
+export default function RegistroPage() {
+  const [form, setForm] = useState({ nombre: "", apellido: "", telefono: "", direccion: "", email: "", password: "" });
+  const [terminos, setTerminos] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [resendNote, setResendNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.onTurnstileOk = (token) => { setCaptcha(token); setError(null); };
+    window.onTurnstileExpired = () => setCaptcha(null);
+    return () => {
+      delete window.onTurnstileOk;
+      delete window.onTurnstileExpired;
+    };
+  }, []);
+
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (SITE_KEY && !captcha) {
+      setError("Confirmá que no sos un robot.");
+      return;
+    }
+    setBusy(true);
+    const res = await fetch("/api/client/registro", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(captcha ? { "x-captcha-response": captcha } : {}) },
+      body: JSON.stringify({ ...form, terminos }),
+    }).catch(() => null);
+    setBusy(false);
+    if (res?.ok) {
+      setDone(true);
+      return;
+    }
+    const data = (await res?.json().catch(() => null)) as { error?: string; captcha?: boolean } | null;
+    if (data?.captcha) {
+      setCaptcha(null);
+      (window as unknown as { turnstile?: { reset: () => void } }).turnstile?.reset();
+    }
+    setError(data?.error ?? "No pudimos crear la cuenta. Intentá de nuevo en unos minutos.");
+  };
+
+  const resend = async () => {
+    setResendNote(null);
+    const res = await fetch("/api/auth/send-verification-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: form.email, callbackURL: "/login?confirmada=1" }),
+    }).catch(() => null);
+    setResendNote(
+      res?.ok
+        ? "Listo, te lo mandamos de nuevo. Revisá también la carpeta de spam."
+        : "No pudimos reenviarlo ahora. Esperá unos minutos e intentá de nuevo.",
+    );
+  };
+
+  return (
+    <main className="min-h-screen bg-surface flex items-center justify-center px-4 py-8">
+      <div className="fixed top-4 right-4 z-10">
+        <ThemeToggle compact />
+      </div>
+      <div className="w-full max-w-sm fade-up">
+        <h1 className="font-headline text-3xl font-black text-gray-900 text-center mb-6">
+          Creá tu <span className="text-brand-orange">cuenta</span>
+        </h1>
+
+        <div className="neumorphic rounded-3xl p-6 space-y-4">
+          {done ? (
+            <div role="status" className="space-y-4 text-center">
+              <MailCheck size={40} className="mx-auto text-brand-orange" aria-hidden />
+              <h2 className="font-headline font-black text-xl text-gray-800">Revisá tu correo</h2>
+              <p className="text-sm text-gray-600">
+                Te mandamos un mail a <strong>{form.email}</strong> para confirmar tu cuenta. Hasta que lo confirmes no vas a poder ingresar.
+                Si no llega, mirá la carpeta de spam.
+              </p>
+              <button type="button" onClick={resend} className="text-xs font-bold text-brand-orange underline">
+                Reenviar el mail de confirmación
+              </button>
+              {resendNote && <p className="text-xs text-gray-600">{resendNote}</p>}
+              <Link href="/login" className="block text-xs font-bold text-gray-500 hover:text-brand-orange">
+                Ya confirmé mi cuenta: ingresar
+              </Link>
+            </div>
+          ) : (
+            <form onSubmit={submit} className="space-y-4" noValidate>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label htmlFor="reg-nombre" className={LABEL}>Nombre</label>
+                  <input id="reg-nombre" required autoComplete="given-name" value={form.nombre} onChange={set("nombre")} className={FIELD} />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="reg-apellido" className={LABEL}>Apellido</label>
+                  <input id="reg-apellido" required autoComplete="family-name" value={form.apellido} onChange={set("apellido")} className={FIELD} />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="reg-telefono" className={LABEL}>Teléfono</label>
+                <input id="reg-telefono" type="tel" required autoComplete="tel" placeholder="11 5555-1234" value={form.telefono} onChange={set("telefono")} className={FIELD} />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="reg-direccion" className={LABEL}>Dirección de entrega</label>
+                <input id="reg-direccion" required autoComplete="street-address" placeholder="Calle y número, localidad" value={form.direccion} onChange={set("direccion")} className={FIELD} />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="reg-email" className={LABEL}>Email</label>
+                <input id="reg-email" type="email" required autoComplete="email" value={form.email} onChange={set("email")} className={FIELD} />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="reg-password" className={LABEL}>Contraseña (mínimo 10 caracteres)</label>
+                <input id="reg-password" type="password" required minLength={10} autoComplete="new-password" value={form.password} onChange={set("password")} className={FIELD} />
+              </div>
+
+              <label className="flex items-start gap-2 text-xs text-gray-600">
+                <input type="checkbox" checked={terminos} onChange={(e) => setTerminos(e.target.checked)} className="mt-0.5" />
+                <span>
+                  Acepto los{" "}
+                  <Link href="/terminos" target="_blank" className="font-bold underline">Términos y condiciones</Link> y la{" "}
+                  <Link href="/privacidad" target="_blank" className="font-bold underline">Política de privacidad</Link>.
+                </span>
+              </label>
+
+              {SITE_KEY && (
+                <>
+                  <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" async defer />
+                  <div className="cf-turnstile" data-sitekey={SITE_KEY} data-callback="onTurnstileOk" data-expired-callback="onTurnstileExpired" />
+                </>
+              )}
+
+              {error && (
+                <div role="alert" className="px-4 py-3 rounded-xl bg-red-50 border border-red-100 text-xs font-bold text-red-600">
+                  {error}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl btn-glow text-white font-black text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> Creando cuenta...</> : <><UserPlus size={16} aria-hidden /> Crear cuenta</>}
+              </button>
+              <p className="text-center text-xs text-gray-500">
+                ¿Ya tenés cuenta? <Link href="/login" className="font-bold text-brand-orange">Ingresá</Link>
+              </p>
+            </form>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
