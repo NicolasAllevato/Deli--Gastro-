@@ -45,6 +45,33 @@ export interface DownloadedMedia {
   data: ArrayBuffer;
 }
 
+/** Esperas entre reintentos de errores transitorios: 2 reintentos (1 s y 3 s). */
+export const RETRY_DELAYS_MS: readonly number[] = [1_000, 3_000];
+
+/**
+ * ¿Vale la pena reintentar? Solo red/timeout (el fetch falló sin respuesta), HTTP 5xx y 429.
+ * Un 4xx de Meta (token, permisos, parámetros, code usado) nunca se reintenta.
+ */
+export function isTransientError(error: unknown): boolean {
+  if (error instanceof WhatsAppApiError) return error.status >= 500 || error.status === 429;
+  return error instanceof Error;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Ejecuta `fn` y, si falla con un error transitorio, la reintenta tras cada espera de `delays`. */
+export async function retryTransient<T>(fn: () => Promise<T>, delays: readonly number[] = RETRY_DELAYS_MS): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (error: unknown) {
+      const wait = delays[attempt];
+      if (wait === undefined || !isTransientError(error)) throw error;
+      await sleep(wait);
+    }
+  }
+}
+
 interface GraphError {
   error?: { message?: string };
 }
@@ -61,10 +88,19 @@ export function argentinaWithoutNine(to: string): string | null {
 }
 
 /** Cliente mínimo de la WhatsApp Cloud API. `fetchImpl` se inyecta para poder probarlo. */
-export function createWhatsAppClient(creds: WhatsAppCredentials, fetchImpl: typeof fetch = fetch) {
+export function createWhatsAppClient(
+  creds: WhatsAppCredentials,
+  fetchImpl: typeof fetch = fetch,
+  options: { retryDelaysMs?: readonly number[] } = {},
+) {
   const authHeaders = { Authorization: `Bearer ${creds.accessToken}` };
 
-  async function call<T>(url: string, init: RequestInit = {}): Promise<T> {
+  /** `retry` es opt-in: solo los pasos de vinculación (idempotentes) reintentan errores transitorios. */
+  function call<T>(url: string, init: RequestInit = {}, retry = false): Promise<T> {
+    return retry ? retryTransient(() => callOnce<T>(url, init), options.retryDelaysMs) : callOnce<T>(url, init);
+  }
+
+  async function callOnce<T>(url: string, init: RequestInit): Promise<T> {
     const res = await fetchImpl(url, {
       ...init,
       headers: { ...authHeaders, ...(init.headers as Record<string, string> | undefined) },
@@ -162,7 +198,7 @@ export function createWhatsAppClient(creds: WhatsAppCredentials, fetchImpl: type
 
     /** Suscribe la app (la del token) a la cuenta para recibir mensajes en el webhook. */
     subscribeApp: () =>
-      call<{ success?: boolean }>(`${GRAPH_URL}/${requireWaba()}/subscribed_apps`, { method: "POST" }),
+      call<{ success?: boolean }>(`${GRAPH_URL}/${requireWaba()}/subscribed_apps`, { method: "POST" }, true),
 
     /** Registra el número en la Cloud API con el PIN de verificación en dos pasos (6 dígitos). */
     async registerPhone(pin: string): Promise<void> {
@@ -171,7 +207,7 @@ export function createWhatsAppClient(creds: WhatsAppCredentials, fetchImpl: type
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messaging_product: "whatsapp", pin }),
-      });
+      }, true);
     },
 
     /** Descarga un archivo recibido (p. ej. un audio), rechazando los que superan `maxBytes`. */
@@ -191,6 +227,19 @@ export function createWhatsAppClient(creds: WhatsAppCredentials, fetchImpl: type
 
 export type WhatsAppClient = ReturnType<typeof createWhatsAppClient>;
 
+/** Reintenta solo si `fn` lanza (no hubo respuesta); una respuesta HTTP, buena o mala, se devuelve tal cual. */
+async function retryTransientNetwork<T>(fn: () => Promise<T>, delays: readonly number[]): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (error: unknown) {
+      const wait = delays[attempt];
+      if (wait === undefined) throw error;
+      await sleep(wait);
+    }
+  }
+}
+
 export interface CodeExchange {
   appId: string;
   appSecret: string;
@@ -202,11 +251,15 @@ export interface CodeExchange {
 export async function exchangeCodeForToken(
   { appId, appSecret, code }: CodeExchange,
   fetchImpl: typeof fetch = fetch,
+  retryDelaysMs: readonly number[] = RETRY_DELAYS_MS,
 ): Promise<string> {
   const params = new URLSearchParams({ client_id: appId, client_secret: appSecret, code });
-  const res = await fetchImpl(`${GRAPH_URL}/oauth/access_token?${params}`, {
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+  // El code es de un solo uso: solo se reintenta si el fetch falló antes de recibir respuesta (red/timeout);
+  // cualquier respuesta de Meta, incluso un error, corta el reintento.
+  const res = await retryTransientNetwork(
+    () => fetchImpl(`${GRAPH_URL}/oauth/access_token?${params}`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+    retryDelaysMs,
+  );
   const json = (await res.json().catch(() => ({}))) as { access_token?: string } & GraphError;
   if (!res.ok) throw new WhatsAppApiError(res.status, json.error?.message ?? `Error ${res.status} de Meta`);
   if (!json.access_token) throw new WhatsAppApiError(502, "Meta no devolvió el token de acceso.");

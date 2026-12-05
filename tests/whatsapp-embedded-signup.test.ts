@@ -189,3 +189,12 @@ describe("signupBodySchema", () => {
     assert.equal(signupBodySchema.safeParse({ ...standard, mode: "otro" }).success, false);
   });
 });
+
+describe("isCodeUsedOrExpired", () => {
+  it("detecta un code usado o vencido y no otros errores", async () => {
+    const { isCodeUsedOrExpired } = await import("../src/lib/whatsapp/embedded-signup.ts");
+    assert.equal(isCodeUsedOrExpired("This authorization code has been used."), true);
+    assert.equal(isCodeUsedOrExpired("Error validating verification code: code expired"), true);
+    assert.equal(isCodeUsedOrExpired("sin permiso"), false);
+  });
+});

@@ -38,6 +38,8 @@ export interface SignupDeps {
   /** ¿Ya hay una configuración completa y funcionando? Si sí, un fallo nunca la pisa. */
   hasWorkingConfig: boolean;
   fetchImpl?: typeof fetch;
+  /** Esperas entre reintentos de errores transitorios (por defecto 1 s y 3 s); los tests las acortan. */
+  retryDelaysMs?: readonly number[];
   /** Modo demo (ver `isDemoSafe`): no canjea el código ni consulta a Meta. */
   demo?: boolean;
   /** Portfolio permitido; por defecto `getAllowedBusinessId()` (OPSYN). */
@@ -199,14 +201,14 @@ async function assertAllowedPortfolio(
 
 /**
  * Cierra el alta: canjea el código por el token del negocio, verifica que el número sea de esa cuenta,
- * registra (solo modo estándar, con PIN) y suscribe la app con un cliente temporal, y recién entonces persiste.
- * Así un alta fallida no pisa una configuración que funciona. El código y el token nunca se loguean.
+ * registra (solo modo estándar, con PIN), persiste token e ids cifrados y recién entonces suscribe la app.
+ * Si la suscripción falla, la config nueva ya quedó guardada para «Suscribir ahora». El código y el token nunca se loguean.
  */
 export async function completeSignup(input: SignupBody, deps: SignupDeps): Promise<SignupResult> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const accessToken = deps.demo
     ? "demo-token"
-    : await exchangeCodeForToken({ appId: deps.appId, appSecret: deps.appSecret, code: input.code }, fetchImpl);
+    : await exchangeCodeForToken({ appId: deps.appId, appSecret: deps.appSecret, code: input.code }, fetchImpl, deps.retryDelaysMs);
   const body = input.mode === "discover" ? await discoverStandardBody(input, accessToken, deps, fetchImpl) : input;
 
   if (!deps.demo) await assertAllowedPortfolio(body.wabaId, accessToken, deps, fetchImpl);
@@ -216,7 +218,7 @@ export async function completeSignup(input: SignupBody, deps: SignupDeps): Promi
     : await resolvePhoneNumberId(body, accessToken, deps, fetchImpl);
 
   const creds: SignupCredentials = { accessToken, phoneNumberId, wabaId: body.wabaId };
-  const client = deps.buildClient ? await deps.buildClient(creds) : createWhatsAppClient(creds, fetchImpl);
+  const client = deps.buildClient ? await deps.buildClient(creds) : createWhatsAppClient(creds, fetchImpl, { retryDelaysMs: deps.retryDelaysMs });
 
   if (body.mode === "standard") {
     try {
@@ -226,7 +228,9 @@ export async function completeSignup(input: SignupBody, deps: SignupDeps): Promi
       if (!(error instanceof Error && ALREADY_REGISTERED.test(error.message))) throw error;
     }
   }
-  await client.subscribeApp();
+  // Número y portfolio verificados y registro OK: se guarda antes de suscribir, así si la suscripción falla
+  // «Suscribir ahora» (link/route) usa la configuración nueva y no la vieja.
   await deps.save(creds);
+  await client.subscribeApp(); // reintenta errores transitorios dentro del cliente
   return { phoneNumberId, client };
 }

@@ -5,7 +5,7 @@ import { LogIn } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { parseConnectedBy, type FacebookProfile } from "@/lib/whatsapp/connected-by";
-import { buildSignupExtras, parseSignupMessage } from "@/lib/whatsapp/embedded-signup";
+import { buildSignupExtras, CODE_EXPIRED_MESSAGE, isCodeUsedOrExpired, parseSignupMessage } from "@/lib/whatsapp/embedded-signup";
 
 const GRAPH_VERSION = "v26.0";
 const SDK_URL = "https://connect.facebook.net/en_US/sdk.js";
@@ -137,7 +137,15 @@ export function EmbeddedSignup({ appId, configId, coexistence, dirty, canConnect
       body: JSON.stringify(buildBody(code, signupIds, pinValue, profile.current)),
     });
     const json = (await res.json().catch(() => ({}))) as { error?: string; ready?: boolean; warnings?: string[] };
-    if (!res.ok) throw new Error(json.error ?? "No se pudo completar la conexión.");
+    if (!res.ok) {
+      const message = json.error ?? "No se pudo completar la conexión.";
+      if (isCodeUsedOrExpired(message)) {
+        // El code es de un solo uso: no se reenvía; hay que repetir el login con Meta.
+        setPending(null);
+        throw new Error(CODE_EXPIRED_MESSAGE);
+      }
+      throw new Error(message);
+    }
     setPending(null);
     const base = json.ready ? "WhatsApp conectado: el número envía y recibe mensajes." : "Conectado, pero revisá la vinculación más abajo.";
     onConnected([base, ...(json.warnings ?? [])].join(" "));
