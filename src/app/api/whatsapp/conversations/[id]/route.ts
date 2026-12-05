@@ -5,6 +5,8 @@ import { guardAdmin } from "@/lib/auth/adminGuard";
 import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
 import { WhatsAppApiError } from "@/lib/whatsapp/client";
 import { OpenWAApiError, createOpenWAClient, openwaConfigFromEnv } from "@/lib/whatsapp/openwa";
+import { chooseManualSender, OPENWA_SEND_FAILED } from "@/lib/whatsapp/manual-sender";
+import { safeError } from "@/lib/whatsapp/privacy";
 import { WHATSAPP_PROVIDER_KEY, parseWhatsAppProvider } from "@/lib/whatsapp/provider";
 
 const idSchema = z.string().uuid();
@@ -99,11 +101,16 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     );
   }
 
-  // Con proveedor "openwa" (solo pruebas) la respuesta sale por el número conectado por QR.
+  // Con proveedor "openwa" (solo pruebas) la respuesta sale por el número conectado por QR; sin config no hay fallback a Meta.
   const { data: providerRow } = await db.from("global_config").select("value").eq("key", WHATSAPP_PROVIDER_KEY).maybeSingle();
-  const openwa = parseWhatsAppProvider(providerRow?.value) === "openwa" ? openwaConfigFromEnv() : null;
-  const wa = openwa ? createOpenWAClient(openwa) : clientFor(await loadWhatsAppSettings(db));
-  if (!wa) return NextResponse.json({ error: "Conectá WhatsApp primero." }, { status: 400 });
+  const provider = parseWhatsAppProvider(providerRow?.value);
+  const choice = chooseManualSender(
+    provider,
+    provider === "openwa" ? openwaConfigFromEnv() : null,
+    provider === "meta" ? clientFor(await loadWhatsAppSettings(db)) : null,
+  );
+  if (!choice.ok) return NextResponse.json({ error: choice.error }, { status: choice.status });
+  const wa = choice.via === "openwa" ? createOpenWAClient(choice.config) : choice.client;
 
   try {
     const wamid = await wa.sendText(conversation.client_phone, parsed.data.text);
@@ -112,9 +119,12 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     });
     return NextResponse.json({ ok: true });
   } catch (error: unknown) {
-    const message = error instanceof WhatsAppApiError || error instanceof OpenWAApiError
-      ? error.message
-      : "No se pudo enviar el mensaje.";
+    console.error("[conversations] envío manual", safeError(error));
+    const message = error instanceof OpenWAApiError
+      ? OPENWA_SEND_FAILED
+      : error instanceof WhatsAppApiError
+        ? error.message
+        : "No se pudo enviar el mensaje.";
     return NextResponse.json({ error: message }, { status: 502 });
   }
 }

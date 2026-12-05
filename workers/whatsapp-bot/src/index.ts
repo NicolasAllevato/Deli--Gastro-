@@ -16,7 +16,7 @@ import { loadD1BotSecrets, type BotSecrets } from "./secrets-d1.ts";
 import { safeError, workerLog } from "./privacy.ts";
 import { d1Ledger, handleDeadTurn, onceSend, turnKey } from "./turn-ledger.ts";
 import { REPLIES } from "./bot/prompts.ts";
-import { loadProvider, openwaChannel, type OpenWAEnv } from "./provider.ts";
+import { loadProvider, openwaChannel, resolveChannel, type OpenWAEnv } from "./provider.ts";
 import { checkOpenWAWebhook, OPENWA_SIGNATURE_HEADER } from "./openwa-webhook.ts";
 import { openAiJudge, runNightlyLearning } from "./learning/nightly.ts";
 
@@ -122,12 +122,13 @@ async function receiveOpenWAWebhook(req: Request, env: Env, ctx: ExecutionContex
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (declared > MAX_BODY_BYTES) return new Response("Payload too large", { status: 413 });
   const rawBody = await req.text();
-  if (rawBody.length > MAX_BODY_BYTES) return new Response("Payload too large", { status: 413 });
+  if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) return new Response("Payload too large", { status: 413 });
 
-  const channel = openwaChannel(env);
-  if (!channel || (await loadProvider(d1Db(env))) !== "openwa") return new Response("Webhook not configured", { status: 403 });
+  // Primero la firma (no se toca D1 por pedidos sin autenticar); recién después el proveedor.
   const checked = checkOpenWAWebhook(rawBody, req.headers.get(OPENWA_SIGNATURE_HEADER), env.OPENWA_WEBHOOK_SECRET, Date.now());
   if (!checked.ok) return new Response(checked.reason, { status: checked.status });
+  const channel = openwaChannel(env);
+  if (!channel || (await loadProvider(d1Db(env))) !== "openwa") return new Response("Webhook not configured", { status: 403 });
 
   if (checked.events.length > 0) {
     const log = workerLog;
@@ -170,19 +171,19 @@ function photoStore(bucket: R2Bucket, wa: ReturnType<typeof whatsappClient>) {
   };
 }
 
-/**
- * Canal de salida según el proveedor elegido en el panel. Meta (por defecto): cliente de la Cloud API, igual que siempre.
- * OpenWA: solo texto (`wa` queda indefinido). Null si falta la conexión del proveedor activo.
- */
-async function outboundChannel(db: SqlDatabase, env: Env): Promise<{ wa?: ReturnType<typeof whatsappClient>; sendText: (phone: string, text: string) => Promise<string> } | null> {
-  if ((await loadProvider(db)) === "openwa") {
-    const openwa = openwaChannel(env);
-    return openwa ? { sendText: openwa.send } : null;
-  }
-  const secrets = await loadD1BotSecrets(db, env);
-  if (!secrets.accessToken || !secrets.phoneNumberId) return null;
-  const wa = whatsappClient(secrets.accessToken, secrets.phoneNumberId);
-  return { wa, sendText: (phone, text) => wa.sendText(phone, text) };
+/** Canal de salida según el proveedor del panel (Meta por defecto; OpenWA con secrets incompletos cae a Meta). */
+async function outboundChannel(db: SqlDatabase, env: Env) {
+  return resolveChannel({
+    provider: await loadProvider(db),
+    openwa: openwaChannel(env),
+    log: workerLog,
+    meta: async () => {
+      const secrets = await loadD1BotSecrets(db, env);
+      if (!secrets.accessToken || !secrets.phoneNumberId) return null;
+      const wa = whatsappClient(secrets.accessToken, secrets.phoneNumberId);
+      return { wa, sendText: (phone: string, text: string) => wa.sendText(phone, text) };
+    },
+  });
 }
 
 /** Consumidor de `wa-inbound` (fase 4): un turno agrupado → una respuesta. */

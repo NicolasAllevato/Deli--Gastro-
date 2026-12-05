@@ -16,13 +16,25 @@ export interface OpenWAConfig {
   sessionId: string;
 }
 
-/** Datos para hablar con OpenWA; null si falta alguno (el canal queda apagado). */
+/**
+ * Datos para hablar con OpenWA; null si falta alguno o si la URL no es https (la API key viajaría en claro):
+ * el canal queda apagado.
+ */
 export function openwaConfigFromEnv(env: Env = process.env): OpenWAConfig | null {
   const url = env.OPENWA_URL?.trim().replace(/\/+$/, "");
   const apiKey = env.OPENWA_API_KEY?.trim();
   const sessionId = env.OPENWA_SESSION_ID?.trim();
-  return url && apiKey && sessionId ? { url, apiKey, sessionId } : null;
+  if (!url || !apiKey || !sessionId) return null;
+  try {
+    if (new URL(url).protocol !== "https:") return null;
+  } catch {
+    return null;
+  }
+  return { url, apiKey, sessionId };
 }
+
+/** ¿Hay datos completos para usar OpenWA? */
+export const isOpenWAConfigured = (env: Env = process.env): boolean => openwaConfigFromEnv(env) !== null;
 
 export class OpenWAApiError extends Error {
   readonly status: number;

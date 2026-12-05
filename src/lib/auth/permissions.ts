@@ -391,6 +391,7 @@ export const OWNER_ONLY_PREFIXES: readonly string[] = [
   "/api/whatsapp/link",
   "/api/whatsapp/embedded-signup",
   "/api/whatsapp/test",
+  "/api/whatsapp/provider",
 ];
 
 /**
