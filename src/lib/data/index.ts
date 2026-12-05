@@ -197,6 +197,7 @@ export async function courierSessionCookies(userId: string): Promise<string[] | 
 }
 
 export { staffUsersApp, type StaffUsersApp } from "./staff-users-app.ts";
+export { clientSignupApp } from "./client-signup-app.ts";
 export type { StaffUser, CourierUser, CreateStaffInput, UpdateStaffInput, UserResult, UserFailure } from "./staff-users.ts";
 
 export { dataDeletionApp, type DataDeletionApp } from "./data-deletion-app.ts";

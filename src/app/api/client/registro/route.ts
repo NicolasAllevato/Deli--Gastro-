@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
-import { usesD1 } from "@/lib/data";
-import { clientSignupApp } from "@/lib/data/client-signup-app";
+import { clientSignupApp, usesD1 } from "@/lib/data";
 import { clientSignupSchema } from "@/lib/clients/signup-schema";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
 import { sendVerificationEmail } from "@/lib/email/auth-mail";
