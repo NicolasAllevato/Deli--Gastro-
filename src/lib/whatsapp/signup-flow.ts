@@ -35,9 +35,14 @@ export interface SignupDeps {
   appSecret: string;
   /** Persiste token e ids (en el servidor: `saveWhatsAppSettings`). `phoneNumberId` puede faltar (409). */
   save: (patch: { accessToken: string; wabaId: string; phoneNumberId?: string }) => Promise<void>;
-  /** ¿Ya hay una configuración completa y funcionando? Si sí, un fallo nunca la pisa. */
+  /**
+   * ¿Ya hay una configuración completa y funcionando? Solo evita guardar token y cuenta cuando no se pudo
+   * elegir el número (409). Con número resuelto, el alta se guarda antes de suscribir y sí reemplaza la config.
+   */
   hasWorkingConfig: boolean;
   fetchImpl?: typeof fetch;
+  /** Esperas entre reintentos de errores transitorios (por defecto 1 s y 3 s); los tests las acortan. */
+  retryDelaysMs?: readonly number[];
   /** Modo demo (ver `isDemoSafe`): no canjea el código ni consulta a Meta. */
   demo?: boolean;
   /** Portfolio permitido; por defecto `getAllowedBusinessId()` (OPSYN). */
@@ -59,6 +64,19 @@ export class PhoneResolutionError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PhoneResolutionError";
+  }
+}
+
+export const SUBSCRIBE_FAILED_MESSAGE = "La conexión se guardó, pero falló la suscripción. Tocá «Suscribir ahora».";
+
+/** La config ya quedó guardada pero Meta no dejó suscribir la app (502, `code: "SUBSCRIBE_FAILED"`). */
+export class SubscribeFailedError extends Error {
+  readonly status = 502;
+  readonly code = "SUBSCRIBE_FAILED";
+
+  constructor(options?: { cause: unknown }) {
+    super(SUBSCRIBE_FAILED_MESSAGE, options);
+    this.name = "SubscribeFailedError";
   }
 }
 
@@ -104,6 +122,7 @@ export function parseSignupRequest(
 /** Traduce un error del alta a la respuesta HTTP. El 409 propio lleva `code`; un 409 de Graph sale como 502. */
 export function signupErrorResponse(error: unknown): { status: number; body: { error: string; code?: string } } {
   if (error instanceof PhoneResolutionError) return { status: 409, body: { error: error.message, code: error.code } };
+  if (error instanceof SubscribeFailedError) return { status: 502, body: { error: error.message, code: error.code } };
   if (error instanceof SignupValidationError) return { status: 400, body: { error: error.message } };
   if (error instanceof WhatsAppApiError) return { status: 502, body: { error: error.message } };
   if (error instanceof Error && /SETTINGS_ENC_KEY/.test(error.message)) {
@@ -199,14 +218,14 @@ async function assertAllowedPortfolio(
 
 /**
  * Cierra el alta: canjea el código por el token del negocio, verifica que el número sea de esa cuenta,
- * registra (solo modo estándar, con PIN) y suscribe la app con un cliente temporal, y recién entonces persiste.
- * Así un alta fallida no pisa una configuración que funciona. El código y el token nunca se loguean.
+ * registra (solo modo estándar, con PIN), persiste token e ids cifrados y recién entonces suscribe la app.
+ * Si la suscripción falla, la config nueva ya quedó guardada para «Suscribir ahora». El código y el token nunca se loguean.
  */
 export async function completeSignup(input: SignupBody, deps: SignupDeps): Promise<SignupResult> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const accessToken = deps.demo
     ? "demo-token"
-    : await exchangeCodeForToken({ appId: deps.appId, appSecret: deps.appSecret, code: input.code }, fetchImpl);
+    : await exchangeCodeForToken({ appId: deps.appId, appSecret: deps.appSecret, code: input.code }, fetchImpl, deps.retryDelaysMs);
   const body = input.mode === "discover" ? await discoverStandardBody(input, accessToken, deps, fetchImpl) : input;
 
   if (!deps.demo) await assertAllowedPortfolio(body.wabaId, accessToken, deps, fetchImpl);
@@ -216,7 +235,7 @@ export async function completeSignup(input: SignupBody, deps: SignupDeps): Promi
     : await resolvePhoneNumberId(body, accessToken, deps, fetchImpl);
 
   const creds: SignupCredentials = { accessToken, phoneNumberId, wabaId: body.wabaId };
-  const client = deps.buildClient ? await deps.buildClient(creds) : createWhatsAppClient(creds, fetchImpl);
+  const client = deps.buildClient ? await deps.buildClient(creds) : createWhatsAppClient(creds, fetchImpl, { retryDelaysMs: deps.retryDelaysMs });
 
   if (body.mode === "standard") {
     try {
@@ -226,7 +245,13 @@ export async function completeSignup(input: SignupBody, deps: SignupDeps): Promi
       if (!(error instanceof Error && ALREADY_REGISTERED.test(error.message))) throw error;
     }
   }
-  await client.subscribeApp();
+  // Número y portfolio verificados y registro OK: se guarda antes de suscribir, así si la suscripción falla
+  // «Suscribir ahora» (link/route) usa la configuración nueva y no la vieja.
   await deps.save(creds);
+  try {
+    await client.subscribeApp(); // reintenta errores transitorios dentro del cliente
+  } catch (error: unknown) {
+    throw new SubscribeFailedError({ cause: error });
+  }
   return { phoneNumberId, client };
 }

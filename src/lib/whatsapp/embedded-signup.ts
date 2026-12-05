@@ -148,3 +148,10 @@ function asId(value: unknown): string | null {
   const text = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
   return typeof text === "string" && ID_PATTERN.test(text) ? text : null;
 }
+
+export const CODE_EXPIRED_MESSAGE = "La conexión se cortó. Repetí el inicio de sesión con Meta.";
+
+/** ¿Meta rechazó el code por usado o vencido? (de un solo uso: hay que repetir el login, no reenviarlo). */
+export function isCodeUsedOrExpired(message: string): boolean {
+  return /authorization code.*(has been used|expired)|(has been used|expired).*authorization code/i.test(message);
+}

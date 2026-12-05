@@ -6,9 +6,11 @@ import {
   parseSignupRequest,
   PhoneResolutionError,
   SignupValidationError,
+  SubscribeFailedError,
+  SUBSCRIBE_FAILED_MESSAGE,
   signupErrorResponse,
 } from "../src/lib/whatsapp/signup-flow.ts";
-import { WhatsAppApiError } from "../src/lib/whatsapp/client.ts";
+import { exchangeCodeForToken, WhatsAppApiError } from "../src/lib/whatsapp/client.ts";
 import { isCoexistenceValue, type SignupBody } from "../src/lib/whatsapp/embedded-signup.ts";
 
 interface Call {
@@ -129,10 +131,70 @@ describe("completeSignup: coexistencia", () => {
     assert.equal(t.saved.length, 0);
   });
 
-  it("si falla la suscripción no persiste nada (no pisa una config que funciona)", async () => {
+  it("si falla la suscripción (4xx) igual deja guardada la config nueva y no reintenta", async () => {
     const t = setup([TOKEN, ONE_NUMBER, [/subscribed_apps/, { status: 403, json: { error: { message: "sin permiso" } } }]], true);
-    await assert.rejects(completeSignup(coexistence(), t.deps), /sin permiso/);
-    assert.equal(t.saved.length, 0);
+    const err = await completeSignup(coexistence(), { ...t.deps, retryDelaysMs: [0, 0] }).catch((e: unknown) => e);
+    assert.ok(err instanceof SubscribeFailedError);
+    assert.deepEqual(signupErrorResponse(err), { status: 502, body: { error: SUBSCRIBE_FAILED_MESSAGE, code: "SUBSCRIBE_FAILED" } });
+    assert.deepEqual(t.saved, [{ accessToken: "TOKEN-NEGOCIO", phoneNumberId: "1110001", wabaId: "2220002" }]);
+    assert.equal(t.calls.filter((c) => /subscribed_apps/.test(c.url)).length, 1);
+  });
+
+  it("guarda antes de suscribir y reintenta la suscripción ante un 503", async () => {
+    let subs = 0;
+    const order: string[] = [];
+    const t = setup([TOKEN, ONE_NUMBER]);
+    const base = t.deps.fetchImpl;
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (/subscribed_apps/.test(String(input))) {
+        order.push(`sub:${t.saved.length}`);
+        return new Response(JSON.stringify(++subs < 3 ? { error: { message: "caído" } } : { success: true }), { status: subs < 3 ? 503 : 200 });
+      }
+      return base!(input, init);
+    }) as typeof fetch;
+    await completeSignup(coexistence(), { ...t.deps, fetchImpl, retryDelaysMs: [0, 0] });
+    assert.equal(subs, 3);
+    assert.equal(order[0], "sub:1");
+  });
+
+  it("agota los 2 reintentos si la suscripción sigue en 503", async () => {
+    let subs = 0;
+    const t = setup([TOKEN, ONE_NUMBER]);
+    const base = t.deps.fetchImpl;
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (/subscribed_apps/.test(String(input))) {
+        subs++;
+        return new Response("{}", { status: 503 });
+      }
+      return base!(input, init);
+    }) as typeof fetch;
+    await assert.rejects(completeSignup(coexistence(), { ...t.deps, fetchImpl, retryDelaysMs: [0, 0] }), SubscribeFailedError);
+    assert.equal(subs, 3);
+    assert.equal(t.saved.length, 1);
+  });
+
+  it("el canje del code reintenta solo errores de red, nunca una respuesta de Meta", async () => {
+    let tries = 0;
+    const net = (async () => {
+      tries++;
+      throw new TypeError("fetch failed");
+    }) as typeof fetch;
+    await assert.rejects(exchangeCodeForToken({ appId: "1", appSecret: "s", code: "c" }, net, [0, 0]));
+    assert.equal(tries, 3);
+
+    let answered = 0;
+    const used = (async () => {
+      answered++;
+      return new Response(JSON.stringify({ error: { message: "This authorization code has been used" } }), { status: 400 });
+    }) as typeof fetch;
+    await assert.rejects(exchangeCodeForToken({ appId: "1", appSecret: "s", code: "c" }, used, [0, 0]), /authorization code/);
+    assert.equal(answered, 1);
+    const five = (async () => {
+      answered++;
+      return new Response("{}", { status: 500 });
+    }) as typeof fetch;
+    await assert.rejects(exchangeCodeForToken({ appId: "1", appSecret: "s", code: "c" }, five, [0, 0]));
+    assert.equal(answered, 2);
   });
 });
 
