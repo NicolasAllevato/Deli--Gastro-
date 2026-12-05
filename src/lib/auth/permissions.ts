@@ -391,6 +391,7 @@ export const OWNER_ONLY_PREFIXES: readonly string[] = [
   "/api/whatsapp/link",
   "/api/whatsapp/embedded-signup",
   "/api/whatsapp/test",
+  "/api/whatsapp/provider",
 ];
 
 /**
@@ -591,6 +592,8 @@ const CONFIG_KEY_TABS: Readonly<Record<string, readonly TabId[]>> = {
   // Textos y logo del sitio web: la pantalla /admin/sitio es de solo dueño y estas claves también (esa pestaña no se asigna).
   sitio_textos: ["configuracion.sitio"],
   sitio_logo_url: ["configuracion.sitio"],
+  // Proveedor de WhatsApp (Meta u OpenWA): pestaña Conexión, solo dueño (no se asigna a nadie más).
+  whatsapp_proveedor: ["comunicacion.conexion"],
   // Promos del día y resumen diario: cada una la guarda su pestaña.
   promos_del_dia: ["configuracion.promos"],
   promos_programacion: ["configuracion.promos"],

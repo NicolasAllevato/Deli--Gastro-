@@ -16,11 +16,13 @@ import { loadD1BotSecrets, type BotSecrets } from "./secrets-d1.ts";
 import { safeError, workerLog } from "./privacy.ts";
 import { d1Ledger, handleDeadTurn, onceSend, turnKey } from "./turn-ledger.ts";
 import { REPLIES } from "./bot/prompts.ts";
+import { loadProvider, openwaChannel, resolveChannel, type OpenWAEnv } from "./provider.ts";
+import { checkOpenWAWebhook, OPENWA_SIGNATURE_HEADER } from "./openwa-webhook.ts";
 import { openAiJudge, runNightlyLearning } from "./learning/nightly.ts";
 
 export { ConversationBuffer } from "./conversation-buffer.ts";
 
-export interface Env {
+export interface Env extends OpenWAEnv {
   /** Base D1 `deli-gastro`. */
   D1: D1Database;
   AI: Ai;
@@ -47,6 +49,7 @@ export interface Env {
 }
 
 const WEBHOOK_PATH = "/webhook";
+const OPENWA_WEBHOOK_PATH = "/openwa/webhook";
 /** Meta manda notificaciones chicas; un cuerpo más grande no es de Meta. */
 const MAX_BODY_BYTES = 256 * 1024;
 function d1Db(env: Env): SqlDatabase {
@@ -111,6 +114,37 @@ async function receiveWebhook(req: Request, env: Env, ctx: ExecutionContext): Pr
   return new Response("OK");
 }
 
+/**
+ * POST de OpenWA (solo pruebas): activo únicamente con el proveedor "openwa". Firma HMAC (X-OpenWA-Signature)
+ * del secreto OPENWA_WEBHOOK_SECRET + ventana anti-replay; después sigue el mismo camino que Meta.
+ */
+async function receiveOpenWAWebhook(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (declared > MAX_BODY_BYTES) return new Response("Payload too large", { status: 413 });
+  const rawBody = await req.text();
+  if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) return new Response("Payload too large", { status: 413 });
+
+  // Primero la firma (no se toca D1 por pedidos sin autenticar); recién después el proveedor.
+  const checked = checkOpenWAWebhook(rawBody, req.headers.get(OPENWA_SIGNATURE_HEADER), env.OPENWA_WEBHOOK_SECRET, Date.now());
+  if (!checked.ok) return new Response(checked.reason, { status: checked.status });
+  const channel = openwaChannel(env);
+  if (!channel || (await loadProvider(d1Db(env))) !== "openwa") return new Response("Webhook not configured", { status: 403 });
+
+  if (checked.events.length > 0) {
+    const log = workerLog;
+    ctx.waitUntil(
+      handleWebhookEvents(checked.events, {
+        repo: d1InboundRepo(d1Db(env), log),
+        // El filtro por número queda atado a la sesión de OpenWA configurada.
+        phoneNumberId: channel.cfg.sessionId,
+        buffer: (phone: string, message: BufferedMessage) => env.BUFFER.get(env.BUFFER.idFromName(phone)).add(phone, message),
+        log,
+      }).catch((error: unknown) => console.error("[whatsapp-bot] openwa webhook", safeError(error))),
+    );
+  }
+  return new Response("OK");
+}
+
 /** Cliente de pedidos solo si hay un secreto utilizable (>= 32 caracteres, igual que exige la app). */
 function ordersClientFor(env: Env) {
   const secret = env.BOT_INTERNAL_SECRET?.trim() ?? "";
@@ -137,28 +171,44 @@ function photoStore(bucket: R2Bucket, wa: ReturnType<typeof whatsappClient>) {
   };
 }
 
+/** Canal de salida según el proveedor del panel (Meta por defecto; OpenWA con secrets incompletos cae a Meta). */
+async function outboundChannel(db: SqlDatabase, env: Env) {
+  return resolveChannel({
+    provider: await loadProvider(db),
+    openwa: openwaChannel(env),
+    log: workerLog,
+    meta: async () => {
+      const secrets = await loadD1BotSecrets(db, env);
+      if (!secrets.accessToken || !secrets.phoneNumberId) return null;
+      const wa = whatsappClient(secrets.accessToken, secrets.phoneNumberId);
+      return { wa, sendText: (phone: string, text: string) => wa.sendText(phone, text) };
+    },
+  });
+}
+
 /** Consumidor de `wa-inbound` (fase 4): un turno agrupado → una respuesta. */
 async function consumeTurns(batch: MessageBatch<InboundTurn>, env: Env): Promise<void> {
   const db = d1Db(env);
-  const secrets = await loadD1BotSecrets(db, env);
-  if (!secrets.accessToken || !secrets.phoneNumberId) {
-    console.error("[whatsapp-bot] faltan el token o el phone number id: los turnos quedan para reintentar");
+  const channel = await outboundChannel(db, env);
+  if (!channel) {
+    console.error("[whatsapp-bot] falta la conexión del proveedor activo (token de Meta u OpenWA): los turnos quedan para reintentar");
     batch.retryAll({ delaySeconds: 60 });
     return;
   }
-  const wa = whatsappClient(secrets.accessToken, secrets.phoneNumberId);
+  const { wa, sendText } = channel;
   const workersAi: RunModel = (model, input) => env.AI.run(model as Parameters<Ai["run"]>[0], input as never);
   // OpenAI primero; si falla o falta la clave, cada llamada cae sola al modelo de respaldo de Workers AI (runWithFallback).
   const run = routedRunModel(workersAi, openAiRunModel(env.OPENAI_API_KEY?.trim() ?? ""));
   const deps = {
     repo: d1BotRepo(db, workerLog),
     run,
-    transcribe: audioTranscriber(env.AI, wa),
-    send: (phone: string, text: string) => wa.sendText(phone, text),
-    sendDocument: (phone: string, url: string, filename: string, caption?: string) => wa.sendDocument(phone, url, filename, caption),
+    // OpenWA (sin `wa`): sin audios, documentos ni fotos; el bot responde solo con texto.
+    transcribe: wa ? audioTranscriber(env.AI, wa) : async () => null,
+    send: sendText,
+    sendDocument: wa ? (phone: string, url: string, filename: string, caption?: string) => wa.sendDocument(phone, url, filename, caption) : undefined,
     appUrl: env.APP_URL,
     orders: ordersClientFor(env),
-    storePhoto: env.RECLAMOS ? photoStore(env.RECLAMOS, wa) : undefined,
+    storePhoto: env.RECLAMOS && wa ? photoStore(env.RECLAMOS, wa) : undefined,
     log: workerLog,
   };
   // En orden: dos turnos de la misma conversación nunca se responden a la vez dentro del lote.
@@ -168,8 +218,11 @@ async function consumeTurns(batch: MessageBatch<InboundTurn>, env: Env): Promise
       // Cada respuesta del turno sale una sola vez aunque la cola lo reintente.
       const send = onceSend(deps.send, ledger, turnKey(message.body));
       // La carta en PDF lleva su propio registro (clave aparte) para no mandarse dos veces si la cola reintenta.
-      const sendDocument = (phone: string, url: string, filename: string, caption?: string) =>
-        onceSend((p) => deps.sendDocument(p, url, filename, caption), ledger, `${turnKey(message.body)}:doc`)(phone, url);
+      const rawDocument = deps.sendDocument;
+      const sendDocument = rawDocument
+        ? (phone: string, url: string, filename: string, caption?: string) =>
+            onceSend((p) => rawDocument(p, url, filename, caption), ledger, `${turnKey(message.body)}:doc`)(phone, url)
+        : undefined;
       const outcome = await processTurn(message.body, { ...deps, send, sendDocument });
       console.log("[whatsapp-bot] turno", outcome);
       message.ack();
@@ -185,13 +238,12 @@ const DEAD_LETTER_QUEUE = "wa-inbound-dlq";
 /** Turnos que agotaron los reintentos: aviso único al cliente + takeover (el local lo ve en el panel). */
 async function consumeDeadTurns(batch: MessageBatch<InboundTurn>, env: Env): Promise<void> {
   const db = d1Db(env);
-  const secrets = await loadD1BotSecrets(db, env);
-  if (!secrets.accessToken || !secrets.phoneNumberId) {
+  const channel = await outboundChannel(db, env);
+  if (!channel) {
     batch.retryAll({ delaySeconds: 300 });
     return;
   }
-  const wa = whatsappClient(secrets.accessToken, secrets.phoneNumberId);
-  const deps = { repo: d1BotRepo(db, workerLog), ledger: d1Ledger(db), send: (p: string, t: string) => wa.sendText(p, t), failureText: REPLIES.failure, log: workerLog };
+  const deps = { repo: d1BotRepo(db, workerLog), ledger: d1Ledger(db), send: channel.sendText, failureText: REPLIES.failure, log: workerLog };
   for (const message of batch.messages) {
     try {
       console.log("[whatsapp-bot] DLQ", await handleDeadTurn(message.body, deps));
@@ -228,6 +280,7 @@ export default {
     if (url.pathname === "/health" && req.method === "GET") return health(env);
     if (url.pathname === WEBHOOK_PATH && req.method === "GET") return verifyWebhook(url, env);
     if (url.pathname === WEBHOOK_PATH && req.method === "POST") return receiveWebhook(req, env, ctx);
+    if (url.pathname === OPENWA_WEBHOOK_PATH && req.method === "POST") return receiveOpenWAWebhook(req, env, ctx);
 
     return new Response("Not found", { status: 404 });
   },
