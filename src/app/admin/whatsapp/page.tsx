@@ -8,6 +8,7 @@ import { Field } from "@/components/ui/Field";
 import { Switch } from "@/components/ui/Switch";
 import type { ConnectedBySummary } from "@/lib/whatsapp/connected-by";
 import { EmbeddedSignup } from "./EmbeddedSignup";
+import { ProveedorWhatsApp } from "./ProveedorWhatsApp";
 import { formatDateAR } from "@/lib/time-ar";
 
 interface State {
@@ -229,6 +230,8 @@ function WhatsAppPageContent() {
 
       {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
       {notice && <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100">{notice}</p>}
+
+      <ProveedorWhatsApp />
 
       <section className="neumorphic rounded-2xl p-5 space-y-3" aria-label="Estado de la conexión">
         <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2" aria-label="Pasos del alta">

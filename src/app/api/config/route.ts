@@ -15,6 +15,7 @@ import { publishBusinessChange, publishTextsChange } from "@/lib/gambeta/publish
 import { OPEN_DAYS_KEY } from "@/lib/agent/hours";
 import { localConfigFields, openDaysSchema } from "@/lib/local-config";
 import { botConfigFields } from "@/lib/agent/bot-config";
+import { WHATSAPP_PROVIDERS, WHATSAPP_PROVIDER_KEY } from "@/lib/whatsapp/provider";
 import { PLACE_ID_KEY } from "@/lib/google-reviews/types";
 
 // Sólo estas keys pueden escribirse — evita que un PATCH inyecte filas
@@ -57,6 +58,7 @@ const configPatchSchema = z.object({
   [COURIER_ASSIGN_MODE_KEY]: z.enum(COURIER_ASSIGN_MODES).optional(),
   [SITE_TEXTS_KEY]: siteTextsSchema.optional(),
   [SITE_LOGO_KEY]: z.union([z.url().max(LOGO_URL_MAX), z.literal("")]).optional(),
+  [WHATSAPP_PROVIDER_KEY]: z.enum(WHATSAPP_PROVIDERS).optional(),
   ...localConfigFields,
   ...botConfigFields,
 }).strict();
