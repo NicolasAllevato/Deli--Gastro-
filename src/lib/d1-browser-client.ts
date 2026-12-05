@@ -3,6 +3,9 @@ import type { Database } from "@/types/database";
 import { createFakeClient, type DemoTransport } from "@/lib/demo/fake-client";
 import { rejectTableAccess } from "@/lib/session-no-tables";
 
+/** Mensaje que devuelve `signIn` cuando falta confirmar el mail de la cuenta. */
+export const EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
+
 /**
  * Cliente del navegador (etapa 3): solo sesión, contra Better Auth en
  * /api/auth. Los datos se piden a las rutas /api de la app: no accede a tablas (sin RLS en D1). Lo que devuelve getUser es para mostrar: la autorización la
@@ -36,7 +39,9 @@ export function createD1BrowserClient(): SupabaseClient<Database> {
     },
     async signIn(email, password) {
       const res = await post("/sign-in/email", { email, password });
-      return res.ok ? { error: null } : { error: { message: "Credenciales inválidas" } };
+      if (res.ok) return { error: null };
+      // 403 = cuenta sin confirmar (Better Auth EMAIL_NOT_VERIFIED); la pantalla de ingreso ofrece reenviar el mail.
+      return { error: { message: res.status === 403 ? EMAIL_NOT_VERIFIED : "Credenciales inválidas" } };
     },
     async signOut() {
       await post("/sign-out", {});

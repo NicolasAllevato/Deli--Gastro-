@@ -9,6 +9,7 @@ import { DemoAccessPanel } from "@/components/demo/DemoAccessPanel";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Copyright } from "@/components/Copyright";
 import { CourierPinLogin } from "@/components/auth/CourierPinLogin";
+import { EMAIL_NOT_VERIFIED } from "@/lib/d1-browser-client";
 
 type LoginMode = "personal" | "repartidor";
 
@@ -28,6 +29,25 @@ function LoginContent() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState<string | null>(null);
+  const [unverified, setUnverified] = useState(false);
+  const [resendNote, setResendNote] = useState<string | null>(null);
+
+  // Cuenta sin confirmar: reenvía el mail con el link (el servidor limita la cantidad de reenvíos).
+  const resendVerification = async () => {
+    const failed = "No pudimos reenviarlo ahora. Esperá unos minutos e intentá de nuevo.";
+    setResendNote(null);
+    try {
+      const res = await fetch("/api/auth/send-verification-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ email, callbackURL: "/login" }),
+      });
+      setResendNote(res.ok ? "Listo, te mandamos el mail de nuevo. Revisá también la carpeta de spam." : failed);
+    } catch {
+      setResendNote(failed);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +58,11 @@ function LoginContent() {
     const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
 
     if (authError) {
-      setError("Email o contraseña incorrectos.");
+      const notVerified = authError.message === EMAIL_NOT_VERIFIED;
+      setUnverified(notVerified);
+      setError(notVerified
+        ? "Tenés que confirmar tu email para ingresar. Te mandamos un mail con un link de confirmación a esta casilla."
+        : "Email o contraseña incorrectos.");
       setLoading(false);
       return;
     }
@@ -97,6 +121,14 @@ function LoginContent() {
       {error && (
         <div className="px-4 py-3 rounded-xl bg-red-50 border border-red-100 text-xs font-bold text-red-600">
           {error}
+          {unverified && (
+            <div className="mt-2 font-normal">
+              <button type="button" onClick={resendVerification} className="font-bold underline">
+                Reenviar el mail de confirmación
+              </button>
+              {resendNote && <p role="status" className="mt-1">{resendNote}</p>}
+            </div>
+          )}
         </div>
       )}
 

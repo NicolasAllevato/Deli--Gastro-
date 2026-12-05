@@ -169,8 +169,11 @@ export type { Plan as D1Plan, PlanResult as D1PlanResult } from "./plan-sql.ts";
 export type { SessionUser } from "./session.ts";
 
 /** Better Auth sobre D1. `sendResetPassword` lo inyecta la ruta /api/auth (correo del local). */
-export async function getAuth(sendResetPassword?: (to: string, url: string) => Promise<void>) {
-  return session.runtimeAuth(await getDb(), sendResetPassword);
+export async function getAuth(
+  sendResetPassword?: (to: string, url: string) => Promise<void>,
+  sendVerificationEmail?: (to: string, url: string) => Promise<void>,
+) {
+  return session.runtimeAuth(await getDb(), sendResetPassword, sendVerificationEmail);
 }
 
 export async function sessionUser(headers: Headers): Promise<session.SessionUser | null> {

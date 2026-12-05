@@ -3,6 +3,7 @@ import { usesD1, getAuth } from "@/lib/data";
 import { resolveEmailSender } from "@/lib/daily-summary/email";
 import { getEmailBinding } from "@/lib/daily-summary/email-binding";
 import { buildResetEmail } from "@/lib/auth/reset-email";
+import { buildVerifyEmail } from "@/lib/auth/verify-email";
 import { loadBrand } from "@/lib/email/brand-server";
 
 /**
@@ -19,9 +20,18 @@ async function sendResetPassword(to: string, url: string): Promise<void> {
   await sender.send({ to, ...buildResetEmail(url, await loadBrand()) });
 }
 
+async function sendVerificationEmail(to: string, url: string): Promise<void> {
+  const sender = resolveEmailSender(undefined, { binding: await getEmailBinding() });
+  if (!sender) {
+    console.error("[auth] confirmación: no hay proveedor de correo configurado");
+    return;
+  }
+  await sender.send({ to, ...buildVerifyEmail(url, await loadBrand()) });
+}
+
 async function handle(req: Request): Promise<Response> {
   if (!usesD1()) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
-  const auth = await getAuth(sendResetPassword);
+  const auth = await getAuth(sendResetPassword, sendVerificationEmail);
   return auth.handler(req);
 }
 

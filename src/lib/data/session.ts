@@ -127,7 +127,11 @@ export function trustedOriginsFor(baseURL: string): string[] {
   return [`${url.protocol}//${host}${port}`, `${url.protocol}//www.${host}${port}`];
 }
 
-export function runtimeAuth(db: SqlDatabase, sendResetPassword?: (to: string, url: string) => Promise<void>): Auth {
+export function runtimeAuth(
+  db: SqlDatabase,
+  sendResetPassword?: (to: string, url: string) => Promise<void>,
+  sendVerificationEmail?: (to: string, url: string) => Promise<void>,
+): Auth {
   const baseURL = authBaseURL();
   return createAuth({
     database: db,
@@ -135,6 +139,8 @@ export function runtimeAuth(db: SqlDatabase, sendResetPassword?: (to: string, ur
     baseURL,
     trustedOrigins: trustedOriginsFor(baseURL),
     sendResetPassword,
+    sendVerificationEmail,
+    requireEmailVerification: true,
     turnstileSecret: process.env.TURNSTILE_SECRET_KEY?.trim() || undefined,
   });
 }
