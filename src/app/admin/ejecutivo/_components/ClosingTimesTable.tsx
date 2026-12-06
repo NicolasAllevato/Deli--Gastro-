@@ -18,7 +18,7 @@ export function ClosingTimesTable({ rows }: { rows: ClosingTimeRow[] }) {
         <p className="text-sm exec-muted py-10 text-center">Sin datos para este período.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[560px] text-sm">
             <caption className="sr-only">Mediana de minutos hasta el cierre por canal de venta</caption>
             <thead>
               <tr className="text-xs exec-muted text-right">
@@ -30,7 +30,7 @@ export function ClosingTimesTable({ rows }: { rows: ClosingTimeRow[] }) {
                 <th scope="col" className="font-semibold py-2 pl-2">Sin hora</th>
               </tr>
             </thead>
-            <tbody className="tabular-nums text-right">
+            <tbody className="tabular-nums text-right whitespace-nowrap">
               {rows.map((r) => {
                 const onlyPickup = r.measured + r.excluded + r.withoutTime === 0;
                 return (

@@ -100,7 +100,7 @@ export function CartaSeccionCard({ seccion: s, index, total, products, onChange,
         <ul className="divide-y divide-[var(--app-border)]">
           {s.items.map((it, ii) => (
             <li key={it.id} className={`px-4 py-4 space-y-3 ${it.activo ? "" : "opacity-60"}`}>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="grid place-items-center size-6 shrink-0 rounded-full border border-[var(--app-border)] text-[11px] font-bold text-gray-600" aria-hidden>{ii + 1}</span>
                 <span className="flex-1 min-w-0 truncate text-xs font-bold text-gray-700">{it.nombre || "Línea sin nombre"}</span>
                 <Switch checked={it.activo} onChange={(v) => editItem(ii, { activo: v })} aria-label={`Línea ${it.nombre} activa`} />

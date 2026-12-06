@@ -85,7 +85,7 @@ export default async function ClienteDashboardPage() {
       )}
 
       {/* Hero */}
-      <section className="relative flex items-center pt-6 pb-10 px-5 min-h-[300px] overflow-visible">
+      <section className="relative flex items-center pt-6 pb-10 px-5 min-h-[260px] sm:min-h-[300px] overflow-visible">
         <div aria-hidden className="pointer-events-none absolute right-0 top-0 w-64 h-64 rounded-full bg-brand-orange/5 blur-3xl" />
 
         <div className="z-10 max-w-xs fade-up">
@@ -93,7 +93,7 @@ export default async function ClienteDashboardPage() {
           <span className="badge-orange text-[10px] font-black tracking-widest uppercase px-2.5 py-1 rounded-full mb-3 inline-block">
             Especial del Chef
           </span>
-          <h2 className="font-headline text-4xl font-black text-gray-800 leading-tight tracking-tight mb-3">
+          <h2 className="font-headline text-3xl sm:text-4xl font-black text-gray-800 leading-tight tracking-tight mb-3">
             {featured?.name ?? "Menú del día"}
           </h2>
           <p className="text-gray-500 text-sm max-w-[240px] mb-5 leading-relaxed">

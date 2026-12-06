@@ -64,7 +64,7 @@ export function MenuSection({ categories, products, paused }: Props) {
             href="/carta.pdf"
             target="_blank"
             rel="noopener"
-            className="neumorphic rounded-full px-3 py-1.5 text-xs font-bold text-brand-orange inline-flex items-center gap-1.5"
+            className="neumorphic rounded-full px-3 py-2.5 min-h-10 text-xs font-bold text-brand-orange inline-flex items-center gap-1.5"
           >
             <FileText size={14} aria-hidden /> Ver carta (PDF)
           </a>
@@ -85,7 +85,7 @@ export function MenuSection({ categories, products, paused }: Props) {
             className="bg-transparent outline-none text-sm text-gray-800 placeholder-gray-500 flex-1 min-w-0"
           />
           {query && (
-            <button type="button" onClick={() => setQuery("")} aria-label="Borrar búsqueda" className="text-gray-500 hover:text-gray-800">
+            <button type="button" onClick={() => setQuery("")} aria-label="Borrar búsqueda" className="min-w-10 min-h-10 inline-flex items-center justify-center text-gray-500 hover:text-gray-800">
               <X size={16} aria-hidden />
             </button>
           )}
@@ -100,7 +100,7 @@ export function MenuSection({ categories, products, paused }: Props) {
               aria-selected={active === chip.id}
               onClick={() => setActive(chip.id)}
               className={cn(
-                "shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-all inline-flex items-center gap-1.5",
+                "shrink-0 px-4 py-2.5 rounded-full text-xs font-bold transition-all inline-flex items-center gap-1.5",
                 active === chip.id
                   ? "bg-brand-orange text-white shadow-[0_3px_8px_rgba(124,58,237,0.3)]"
                   : "neumorphic text-gray-600 neumorphic-hover",

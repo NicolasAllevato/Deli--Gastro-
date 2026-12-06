@@ -183,7 +183,7 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
       <main inert={drawerOpen} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-clip">
 
         {/* TopBar */}
-        <header className="flex items-center justify-between gap-3 px-4 md:px-5 py-3 m-3 mb-2 neumorphic rounded-2xl flex-shrink-0">
+        <header className="flex items-center justify-between gap-3 px-4 md:px-5 py-2 md:py-2.5 m-2 md:m-3 mb-2 neumorphic rounded-2xl flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             {/* Hamburguesa — solo mobile */}
             <button
@@ -199,12 +199,6 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
           </div>
           <div className="flex items-center gap-3 shrink-0">
             <NotificacionesCampana />
-            <div className="hidden lg:flex items-center gap-2.5 px-3 py-1.5 rounded-full neumorphic">
-              <span className="text-xs font-bold text-gray-600">Gastronomic Excellence</span>
-              <div className="w-7 h-7 rounded-full neumorphic-inset flex items-center justify-center text-brand-orange font-black text-xs">
-                GE
-              </div>
-            </div>
             <div className="hidden md:flex items-center gap-3">
               <Link
                 href="/admin/mi-cuenta"
@@ -219,9 +213,11 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
           </div>
         </header>
 
-        {canSeeShifts && <CourierShiftAlerts />}
-        <DerivacionAlert enabled={canSeeDerivadas} />
-        <ReclamosAlert resumen={reclamos} />
+        <div className="max-h-[40dvh] sm:max-h-none overflow-y-auto px-0.5 pb-1 border-b border-transparent [&:not(:empty)]:shadow-[inset_0_-10px_8px_-10px_var(--app-border)]">
+          {canSeeShifts && <CourierShiftAlerts />}
+          <DerivacionAlert enabled={canSeeDerivadas} />
+          <ReclamosAlert resumen={reclamos} />
+        </div>
         <ReclamoNuevoModal resumen={reclamos} />
 
         {/* Content: en móvil reserva el alto de la barra inferior */}

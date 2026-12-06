@@ -84,7 +84,7 @@ export function Modal({
         aria-labelledby={titleId}
         aria-describedby={description !== undefined ? descriptionId : undefined}
         className={cn(
-          "neumorphic rounded-t-[2rem] sm:rounded-[2.5rem] p-5 sm:p-8 w-full relative flex flex-col",
+          "neumorphic rounded-t-[2rem] p-4 sm:p-6 sm:rounded-3xl w-full relative flex flex-col",
           "max-h-[calc(100dvh-1rem)] sm:max-h-[90dvh]",
           "animate-pop-in",
           SIZE_CLASSES[size]
@@ -92,7 +92,7 @@ export function Modal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex justify-between items-start mb-6 shrink-0">
+        <div className="flex justify-between items-start mb-4 shrink-0">
           <div>
             <h2
               id={titleId}
@@ -113,7 +113,7 @@ export function Modal({
             type="button"
             aria-label="Cerrar"
             onClick={onClose}
-            className="ml-4 flex-shrink-0 rounded-full w-11 h-11 sm:w-9 sm:h-9 flex items-center justify-center text-gray-500 hover:text-gray-600 neumorphic neumorphic-hover transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60"
+            className="ml-4 flex-shrink-0 rounded-full w-11 h-11 sm:w-10 sm:h-10 flex items-center justify-center text-gray-500 hover:text-gray-600 neumorphic neumorphic-hover transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60"
           >
             <X size={20} />
           </button>

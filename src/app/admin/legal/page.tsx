@@ -72,7 +72,7 @@ export default function LegalAdminPage() {
           </label>
 
           <div className="neumorphic rounded-2xl overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[720px] text-left text-sm">
               <thead>
                 <tr className="text-[11px] uppercase tracking-widest text-gray-500">
                   <th className="px-4 py-3">Usuario</th>

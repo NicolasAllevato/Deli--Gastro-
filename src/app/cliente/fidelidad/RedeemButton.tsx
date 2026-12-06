@@ -24,7 +24,7 @@ export function RedeemButton({ rewardId, rewardName }: Props) {
       type="button"
       onClick={redeem}
       aria-label={`Canjear: ${rewardName}`}
-      className="px-3 py-1 rounded-full bg-brand-orange text-white text-xs font-black shadow-[0_4px_12px_rgba(124,58,237,0.3)] hover:scale-105 transition-transform"
+      className="px-4 py-2.5 min-h-10 rounded-full bg-brand-orange text-white text-xs font-black shadow-[0_4px_12px_rgba(124,58,237,0.3)] hover:scale-105 transition-transform"
     >
       {isSelected ? "En tu carrito" : "Canjear"}
     </button>

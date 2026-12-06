@@ -174,7 +174,7 @@ export function EliminarDatosClient() {
         {users === null && !error && <div className="h-24 rounded-2xl shimmer" aria-hidden />}
         {users && (
           <div className="neumorphic rounded-2xl overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[560px] text-left text-sm">
               <caption className="sr-only">Usuarios del personal que se pueden eliminar</caption>
               <thead>
                 <tr className="text-[11px] uppercase tracking-widest text-gray-500">
@@ -216,7 +216,7 @@ export function EliminarDatosClient() {
         <p className="text-xs text-gray-500">El registro no guarda emails ni nombres: solo la fecha, el canal, el estado y cuántos registros se borraron.</p>
         {recent && (
           <div className="neumorphic rounded-2xl overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[560px] text-left text-sm">
               <caption className="sr-only">Eliminaciones de usuarios recientes</caption>
               <thead>
                 <tr className="text-[11px] uppercase tracking-widest text-gray-500">

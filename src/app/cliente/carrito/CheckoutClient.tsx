@@ -251,7 +251,7 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
             type="button"
             onClick={() => setReward(null)}
             aria-label={`Quitar el canje ${reward.nombre}`}
-            className="w-7 h-7 rounded-full neumorphic flex items-center justify-center text-gray-600 shrink-0"
+            className="w-10 h-10 sm:w-8 sm:h-8 rounded-full neumorphic flex items-center justify-center text-gray-600 shrink-0"
           >
             <X size={14} aria-hidden />
           </button>
@@ -277,7 +277,7 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
                 type="button"
                 onClick={() => setQty(line.id, line.qty - 1)}
                 aria-label={`Quitar una unidad de ${line.name}`}
-                className="w-8 h-8 rounded-full neumorphic neumorphic-hover flex items-center justify-center text-gray-600"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full neumorphic neumorphic-hover flex items-center justify-center text-gray-600"
               >
                 {line.qty === 1 ? <Trash2 size={14} aria-hidden /> : <Minus size={14} aria-hidden />}
               </button>
@@ -286,7 +286,7 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
                 type="button"
                 onClick={() => setQty(line.id, line.qty + 1)}
                 aria-label={`Agregar otra unidad de ${line.name}`}
-                className="w-8 h-8 rounded-full bg-brand-orange text-white flex items-center justify-center"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-brand-orange text-white flex items-center justify-center"
               >
                 <Plus size={14} aria-hidden />
               </button>

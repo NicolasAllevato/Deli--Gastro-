@@ -4,7 +4,7 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "icon
 export type ButtonSize = "sm" | "md" | "lg";
 
 const BASE =
-  "inline-flex items-center justify-center gap-2 font-bold tracking-widest transition-all disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7c3aed]/60";
+  "inline-flex items-center justify-center gap-2 font-bold tracking-wide transition-all disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7c3aed]/60";
 
 const VARIANT: Record<ButtonVariant, string> = {
   // Verde oliva — acción principal, contraste 4.84:1 sobre #f0f3f8 ✓ WCAG AA
@@ -20,14 +20,14 @@ const VARIANT: Record<ButtonVariant, string> = {
 };
 
 const SIZE: Record<ButtonSize, string> = {
-  sm: "px-4 py-2 text-xs",
+  sm: "px-4 py-2 text-xs min-h-10 sm:min-h-0",
   md: "px-5 py-2.5 text-sm",
   lg: "py-4 px-6 text-sm",
 };
 
 const ICON_SIZE: Record<ButtonSize, string> = {
-  sm: "w-9 h-9",
-  md: "w-10 h-10",
+  sm: "w-10 h-10 sm:w-9 sm:h-9",
+  md: "w-11 h-11 sm:w-10 sm:h-10",
   lg: "w-12 h-12",
 };
 
