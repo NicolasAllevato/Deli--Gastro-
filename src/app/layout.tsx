@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Manrope, Inter } from "next/font/google";
+import { headers } from "next/headers";
 import "./globals.css";
 import { DemoBanner } from "@/components/demo/DemoBanner";
 import { CookieNotice } from "@/components/site/CookieNotice";
@@ -32,15 +33,17 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Nonce de la CSP (lo genera src/proxy.ts por request); hace dinámicas todas las páginas.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="es" data-theme={DEFAULT_THEME} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className={`${manrope.variable} ${inter.variable} antialiased`}>
         {children}

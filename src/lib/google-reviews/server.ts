@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/utils/db/admin";
 import { readConfig } from "@/lib/orders-server";
 import { getGoogleReviews } from "./service";
+import { reviewUrl } from "./review-url";
 import { PLACE_ID_KEY, type GoogleReviewsResult } from "./types";
 
 /** Lee la clave (secreto del Worker) y el place_id (global_config) y devuelve las reseñas. Solo servidor. */
@@ -16,11 +17,11 @@ export async function loadGoogleReviews(): Promise<GoogleReviewsResult> {
   }
 }
 
-/** Link de reseña del local (global_config.google_maps_url) con respaldo seguro. */
+/** Link de reseña del local: directo por Place ID, o google_maps_url; null si no hay ninguno. */
 export async function readReviewLink(): Promise<string | null> {
   try {
-    const url = (await readConfig(createAdminClient())).google_maps_url;
-    return typeof url === "string" && /^https:\/\//i.test(url) ? url : null;
+    const config = await readConfig(createAdminClient());
+    return reviewUrl(config[PLACE_ID_KEY], config.google_maps_url);
   } catch {
     return null;
   }

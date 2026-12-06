@@ -616,7 +616,7 @@ export function buildSeed(): Tables {
       ["tiempo_entrega_min", 30],
       ["horario_apertura", "11:00"],
       ["horario_cierre", "23:00"],
-      ["google_maps_url", "https://maps.google.com/?q=Deli+Gastro"],
+      ["google_maps_url", "https://maps.google.com/?q=La+Gambeta+Pizzeria+Paraguay+4402+Palermo"],
       ["cancelacion_min", 15],
       ["costo_por_km", 150],
       ["puntos_por_100", 0.5],
