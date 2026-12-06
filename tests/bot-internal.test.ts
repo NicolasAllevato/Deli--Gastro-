@@ -468,5 +468,6 @@ describe("order-actions endurecido", () => {
     const later = new Date(Date.now() + 90 * 60_000);
     const status = await orderStatus(deps(demo, "w3", { now: () => later }));
     assert.ok((status as { minutes_since_order: number }).minutes_since_order >= 90);
+    assert.equal((status as { picked_up: boolean }).picked_up, false);
   });
 });

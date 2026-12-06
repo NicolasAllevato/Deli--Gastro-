@@ -926,12 +926,12 @@ export function soundsLikeComplaint(text: string): boolean {
   return /!!|\?\?|hace (mas de |casi )?(una|un|\d+) ?(hora|hs|h\b|min)|no llega|nunca|todavia no|sigo esperando|espero hace|demora|tarda(n|ron)? (mucho|una)|fri[oa]|reclamo|queja|un desastre|me cancelaron|equivoc|falt(a|o|aba)/.test(t);
 }
 
+/** Estados reales de `orders.status` (sin tildes ni mayúsculas) → frase tras «Tu pedido #X». «En Camino» se arma aparte. */
 const STATUS_TEXT: Record<string, string> = {
-  recibido: "ya lo recibimos 🧾 y entra a la cocina en breve",
-  "en preparacion": "está en preparación 🍕",
-  "en camino": "ya salió y va en camino 🛵",
-  entregado: "figura entregado ✅ ¿Llegó todo bien?",
-  cancelado: "figura cancelado",
+  recibidos: "ya lo recibimos 🧾 y entra a la cocina en breve.",
+  "en preparacion": "está en preparación 🍕.",
+  finalizados: "figura entregado ✅ ¿Llegó todo bien?",
+  cancelado: "fue cancelado. Si tenés dudas, escribinos.",
 };
 
 /** Estado del pedido con los datos del servidor; null si la respuesta no tiene la forma esperada. */
@@ -945,15 +945,22 @@ export function renderStatusReply(data: Record<string, unknown>, estimatedMinute
   if (typeof data.order_code !== "string" || typeof data.status !== "string") return null;
   const key = data.status.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
   const pickup = data.fulfillment === "pickup";
-  // Retiro: «en camino» es «listo para retirar»; no hay repartidor.
-  const what = pickup && key === "en camino" ? `ya está listo para retirar en ${localAddress} 🙌` : STATUS_TEXT[key] ?? `está en estado «${data.status}»`;
-  const lines = [`Tu pedido ${data.order_code} ${what}.`];
-  const since = typeof data.minutes_since_order === "number" ? Math.max(0, Math.round(data.minutes_since_order)) : null;
-  if ((key === "recibido" || key === "en preparacion") && estimatedMinutes) {
-    const left = since !== null ? Math.max(5, estimatedMinutes - since) : estimatedMinutes;
-    lines.push(`Demora estimada: unos ${left} minutos más.`);
+  // El webhook de Fudo marca «En Camino» al quedar listo, antes de salir: solo picked_up confirma que salió.
+  const left = data.picked_up === true;
+  let what: string;
+  if (key === "en camino") {
+    // Retiro: «en camino» es «listo para retirar»; no hay repartidor.
+    what = pickup ? `ya está listo para retirar en ${localAddress} 🙌.` : left ? "ya salió y va en camino 🛵." : "está listo y en breve sale con el repartidor 🛵.";
+  } else {
+    what = STATUS_TEXT[key] ?? "está siendo gestionado. Si necesitás más detalle, escribinos.";
   }
-  if (key === "en camino" && !pickup && typeof data.courier === "string" && data.courier.trim()) lines.push(`Lo lleva ${data.courier.trim().split(/\s+/)[0]}.`);
+  const lines = [`Tu pedido ${data.order_code} ${what}`];
+  const since = typeof data.minutes_since_order === "number" ? Math.max(0, Math.round(data.minutes_since_order)) : null;
+  if ((key === "recibidos" || key === "en preparacion") && estimatedMinutes) {
+    const remaining = since !== null ? Math.max(5, estimatedMinutes - since) : estimatedMinutes;
+    lines.push(`Demora estimada: unos ${remaining} minutos más.`);
+  }
+  if (key === "en camino" && !pickup && left && typeof data.courier === "string" && data.courier.trim()) lines.push(`Lo lleva ${data.courier.trim().split(/\s+/)[0]}.`);
   return lines.join("\n");
 }
 

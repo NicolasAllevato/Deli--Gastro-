@@ -145,6 +145,8 @@ export type OrderStatusResult =
       courier: string | null;
       /** Solo en retiro: el bot no habla de repartidor ni de «en camino». */
       fulfillment?: Fulfillment;
+      /** El repartidor ya retiró el pedido (picked_up_at): distingue «listo» de «ya salió» en «En Camino». */
+      picked_up: boolean;
       minutes_since_order: number;
     };
 
@@ -210,7 +212,7 @@ async function latestOrder(deps: OrderActionDeps, clientId: string | null) {
   if (!clientId) return null;
   const { data } = await deps.db
     .from("orders")
-    .select("id, status, items_desc, total, courier_name, fulfillment, created_at")
+    .select("id, status, items_desc, total, courier_name, fulfillment, created_at, picked_up_at")
     .eq("client_id", clientId)
     .order("created_at", { ascending: false })
     .limit(1);
@@ -459,6 +461,7 @@ export async function orderStatus(deps: OrderActionDeps): Promise<OrderStatusRes
     total: Number(order.total),
     courier: order.courier_name,
     ...(order.fulfillment === "pickup" ? { fulfillment: "pickup" as const } : {}),
+    picked_up: Boolean(order.picked_up_at),
     minutes_since_order: minutesSince(order.created_at, clock(deps).getTime()),
   };
 }
