@@ -57,15 +57,20 @@ export function OpenWATestNumber() {
 
   useEffect(() => {
     const ac = new AbortController();
-    loadStatus(ac.signal).catch(fail);
-    return () => ac.abort();
+    // Fuera del cuerpo síncrono del efecto: el estado se actualiza cuando llega la respuesta.
+    const t = setTimeout(() => {
+      loadStatus(ac.signal).catch(fail);
+    }, 0);
+    return () => {
+      clearTimeout(t);
+      ac.abort();
+    };
   }, [loadStatus, fail]);
 
   // Mientras el QR está visible: cada tick consulta primero el estado y pide /qr solo si la sesión lo espera.
   useEffect(() => {
     if (!showQr) return;
     let ac = new AbortController();
-    let timer: ReturnType<typeof setInterval> | undefined;
 
     async function tick() {
       ac.abort();
@@ -93,8 +98,8 @@ export function OpenWATestNumber() {
       }
     }
 
+    const timer = setInterval(() => void tick(), QR_REFRESH_MS);
     void tick();
-    timer = setInterval(() => void tick(), QR_REFRESH_MS);
     return () => {
       clearInterval(timer);
       ac.abort();
