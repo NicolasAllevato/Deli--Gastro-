@@ -75,6 +75,12 @@ const nextConfig: NextConfig = {
         source: "/api/:path((?!public/carta\\.pdf$).*)",
         headers: [staticCsp(false)],
       },
+      {
+        // Lo que el matcher del proxy deja afuera (no hay nonce): imágenes optimizadas, descargas y archivos estáticos.
+        source:
+          "/:path((?!carta\\.pdf$|api/public/carta\\.pdf$)(?:_next/image|_next/static/.*|descargas/.*|.*\\.(?:png|jpg|jpeg|webp|svg|ico|apk|pdf|txt|xml|webmanifest)))",
+        headers: [staticCsp(false)],
+      },
       ...CARTA_PDF_PATHS.map((source) => ({ source, headers: [...buildSecurityHeaders(true), staticCsp(true)] })),
       {
         // La APK del repartidor: que el teléfono la reconozca como instalable y la baje, no la abra.

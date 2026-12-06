@@ -6,7 +6,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const { buildCsp, generateNonce } = await import("../src/lib/security/csp.ts");
+import "./helpers/alias.ts";
+
+const { buildCsp, generateNonce, isPrefetchRequest } = await import("../src/lib/security/csp.ts");
 const { portalOf } = await import("../src/lib/auth/portals.ts");
 
 const directive = (csp: string, name: string) => csp.split("; ").find((d) => d.startsWith(`${name} `)) ?? "";
@@ -79,5 +81,59 @@ describe("guard de portales en el proxy", () => {
     assert.equal(src.match(/d1Proxy\(req, next\)/g)?.length, 1);
     assert.match(src, /res\.headers\.set\("Content-Security-Policy", csp\)/);
     assert.match(src, /requestHeaders\.set\("x-nonce", nonce\)/);
+  });
+
+  it("el matcher no se saltea por header de prefetch (lo controla el cliente)", () => {
+    const src = readFileSync(fileURLToPath(new URL("../src/proxy.ts", import.meta.url)), "utf8");
+    const matcher = src.slice(src.indexOf("export const config"));
+    assert.doesNotMatch(matcher, /missing/);
+    assert.doesNotMatch(matcher, /prefetch/);
+  });
+
+  it("matcher: captura páginas (y /apidocs) y deja afuera api/, estáticos y archivos por extensión", async () => {
+    const { config } = await import("../src/proxy.ts");
+    const entry = config.matcher[0] as { source: string };
+    const re = new RegExp(`^${entry.source.replace(/^\/\(/, "/(")}$`);
+    for (const p of ["/", "/login", "/admin", "/admin/", "/apidocs", "/cliente/pedidos", "/descargasx"]) {
+      assert.ok(re.test(p), `debería capturar ${p}`);
+    }
+    for (const p of ["/api/x", "/api/public/carta.pdf", "/_next/static/a.js", "/_next/image", "/descargas/a.apk", "/logo.png", "/carta.pdf", "/manifest.webmanifest", "/favicon.ico", "/robots.txt", "/sitemap.xml"]) {
+      assert.ok(!re.test(p), `no debería capturar ${p}`);
+    }
+  });
+
+  it("portalOf con barra final y prefijos parecidos", () => {
+    assert.equal(portalOf("/admin/"), "/admin");
+    assert.equal(portalOf("/administrador"), undefined);
+  });
+
+  it("isPrefetchRequest detecta los headers de prefetch", () => {
+    assert.equal(isPrefetchRequest(new Headers()), false);
+    assert.equal(isPrefetchRequest(new Headers({ "next-router-prefetch": "1" })), true);
+    assert.equal(isPrefetchRequest(new Headers({ purpose: "prefetch" })), true);
+  });
+
+  it("prefetch a un portal sin sesión redirige igual a /login (modo demo)", async () => {
+    process.env.NEXT_PUBLIC_DEMO_MODE = "true";
+    const { proxy } = await import("../src/proxy.ts");
+    const { NextRequest } = await import("next/server");
+    for (const portal of ["/admin/ejecutivo", "/cliente", "/repartidor"]) {
+      for (const headers of [{ "next-router-prefetch": "1" }, { purpose: "prefetch" }, {}] as Record<string, string>[]) {
+        const res = await proxy(new NextRequest(`http://localhost${portal}`, { headers }));
+        assert.equal(res.status, 307, `${portal} ${JSON.stringify(headers)}`);
+        assert.match(res.headers.get("location") ?? "", /\/login\?redirectTo=/);
+      }
+    }
+  });
+
+  it("página pública con prefetch pasa sin redirect; sin prefetch lleva CSP con nonce", async () => {
+    process.env.NEXT_PUBLIC_DEMO_MODE = "true";
+    const { proxy } = await import("../src/proxy.ts");
+    const { NextRequest } = await import("next/server");
+    const pre = await proxy(new NextRequest("http://localhost/login", { headers: { purpose: "prefetch" } }));
+    assert.equal(pre.status, 200);
+    const res = await proxy(new NextRequest("http://localhost/login"));
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-security-policy") ?? "", /'nonce-[A-Za-z0-9+/=]+'/);
   });
 });

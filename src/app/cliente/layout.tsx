@@ -5,8 +5,16 @@ import { CartBar } from "./_components/CartBar";
 import { ClienteMain } from "./_components/ClienteMain";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { SignOutButton } from "@/components/ui/SignOutButton";
+import { redirect } from "next/navigation";
+import { createClient } from "@/utils/db/server";
+import { getUserRole } from "@/lib/auth/roles";
 
-export default function ClienteLayout({ children }: { children: React.ReactNode }) {
+export default async function ClienteLayout({ children }: { children: React.ReactNode }) {
+  // Defensa en profundidad: el proxy ya filtra, pero el servidor no confía solo en él.
+  const {
+    data: { user },
+  } = await (await createClient()).auth.getUser();
+  if (!user || getUserRole(user) !== "cliente") redirect("/login");
   return (
     <CartProvider>
     <div className="bg-surface text-on-surface font-body min-h-screen">

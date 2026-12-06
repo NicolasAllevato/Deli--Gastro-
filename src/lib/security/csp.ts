@@ -10,6 +10,11 @@ export interface CspOptions {
   embebible?: boolean;
 }
 
+/** Prefetch de next/link. Solo sirve para saltear el nonce: lo controla el cliente, no es una señal de confianza. */
+export function isPrefetchRequest(headers: Headers): boolean {
+  return headers.has("next-router-prefetch") || headers.get("purpose") === "prefetch";
+}
+
 /** Nonce nuevo e impredecible por request (base64 de un UUID aleatorio). */
 export function generateNonce(): string {
   return btoa(crypto.randomUUID());

@@ -6,7 +6,7 @@ import { accountByRole } from "@/lib/demo/users";
 import { DEMO_LEGAL_COOKIE, LEGAL_BUNDLE_VERSION } from "@/lib/legal/documents";
 import { sessionUser, type SessionUser } from "@/lib/data";
 import { portalOf } from "@/lib/auth/portals";
-import { buildCsp, generateNonce } from "@/lib/security/csp";
+import { buildCsp, generateNonce, isPrefetchRequest } from "@/lib/security/csp";
 
 const HOME_BY_ROLE = {
   admin: "/admin/ejecutivo",
@@ -84,20 +84,28 @@ function r2Hostname(): string | null {
  * registro, inicio) pasan sin consultar la sesión ni forzar login.
  */
 export async function proxy(req: NextRequest): Promise<NextResponse> {
-  const nonce = generateNonce();
-  const csp = buildCsp({ nonce, isDev: process.env.NODE_ENV === "development", r2Host: r2Hostname() });
-
-  const requestHeaders = new Headers(req.headers);
-  requestHeaders.set("x-nonce", nonce);
-  requestHeaders.set("Content-Security-Policy", csp);
-  const next = NextResponse.next({ request: { headers: requestHeaders } });
+  // Los prefetch no llevan nonce ni CSP. OJO: el header lo manda cualquiera, así que NUNCA puede saltearse el guard
+  // (ni sacarse del matcher): solo se omite el trabajo del nonce.
+  const prefetch = isPrefetchRequest(req.headers);
+  let next: NextResponse;
+  let csp: string | null = null;
+  if (prefetch) {
+    next = NextResponse.next();
+  } else {
+    const nonce = generateNonce();
+    csp = buildCsp({ nonce, isDev: process.env.NODE_ENV === "development", r2Host: r2Hostname() });
+    const requestHeaders = new Headers(req.headers);
+    requestHeaders.set("x-nonce", nonce);
+    requestHeaders.set("Content-Security-Policy", csp);
+    next = NextResponse.next({ request: { headers: requestHeaders } });
+  }
 
   let res: NextResponse = next;
   if (portalOf(req.nextUrl.pathname)) {
     res = isDemoMode() ? demoProxy(req, next) : await d1Proxy(req, next);
   }
   // También en los redirects del guard.
-  res.headers.set("Content-Security-Policy", csp);
+  if (csp) res.headers.set("Content-Security-Policy", csp);
   return res;
 }
 
@@ -105,11 +113,9 @@ export const config = {
   matcher: [
     {
       // Todas las páginas (para el nonce); fuera la API, los estáticos y los archivos que no son HTML.
-      source: "/((?!api|_next/static|_next/image|favicon.ico|carta\\.pdf|descargas).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
+      // Sin excepciones por header: lo controla el cliente y dejaría pasar sin guard (ver proxy()).
+      // Literal (Next analiza el matcher de forma estática): estáticos de next, /api/, /descargas/ y archivos por extensión.
+      source: "/((?!api/|_next/static|_next/image|descargas/|.*\\.(?:png|jpg|jpeg|webp|svg|ico|apk|pdf|txt|xml|webmanifest)$).*)",
     },
   ],
 };
