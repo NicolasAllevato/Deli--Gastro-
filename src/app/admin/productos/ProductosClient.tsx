@@ -309,7 +309,20 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
         <div className="flex-1 flex flex-col gap-6 w-full min-h-0">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 overflow-y-auto pb-8 pr-1 content-start">
             {shown.length === 0 && (
-              <p className="text-sm text-gray-500 col-span-full">No hay productos que coincidan.</p>
+              <div className="col-span-full flex flex-col items-start gap-3 text-sm text-gray-500">
+                {query.trim() !== "" ? (
+                  <>
+                    <p>No hay productos que coincidan.</p>
+                    <Button variant="secondary" size="sm" onClick={() => setQuery("")}>
+                      Limpiar búsqueda
+                    </Button>
+                  </>
+                ) : products.length === 0 ? (
+                  <p>Todavía no hay productos cargados.</p>
+                ) : (
+                  <p>No hay productos en este filtro.</p>
+                )}
+              </div>
             )}
             {shown.map((product) => {
               const category = categories.find((c) => c.id === product.category_id);
@@ -329,7 +342,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                     )}
                     <div className="absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] px-2 py-0.5 bg-white/90 backdrop-blur-sm rounded-full flex items-center gap-1.5 border border-white/50">
                       <Tag size={10} className="text-brand-orange shrink-0" />
-                      <span className="text-[9px] font-black text-gray-800 uppercase tracking-wider truncate">
+                      <span className="text-[10px] font-black text-gray-800 uppercase tracking-wider truncate">
                         {category?.name ?? "Sin Categoría"}
                       </span>
                     </div>
@@ -343,31 +356,33 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                     <p className="text-gray-500 text-xs font-medium line-clamp-2">{product.description}</p>
                   </div>
 
+                  <div title={product.show_in_portal === false ? "Oculto: el cliente no lo ve." : product.is_active ? undefined : "Inactivo: no se ve aunque esté prendido."}>
                   <Switch
                     checked={product.show_in_portal !== false}
                     onChange={(next) => toggleVisibility(product.id, "show_in_portal", next)}
                     disabled={savingPortal.has(product.id) || !canEdit}
-                    label="Mostrar en el portal"
+                    label="Portal"
                     aria-label={`Mostrar en el portal: ${product.name}`}
-                    hint={product.show_in_portal === false ? "Oculto: el cliente no lo ve." : product.is_active ? undefined : "Inactivo: no se ve aunque esté prendido."}
                   />
+                  </div>
 
+                  <div title={product.show_in_site === false ? "Oculto en el sitio de la pizzería." : undefined}>
                   <Switch
                     checked={product.show_in_site !== false}
                     onChange={(next) => toggleVisibility(product.id, "show_in_site", next)}
                     disabled={savingSite.has(product.id) || !canEdit}
-                    label="Mostrar en el sitio web"
+                    label="Sitio web"
                     aria-label={`Mostrar en el sitio web: ${product.name}`}
-                    hint={product.show_in_site === false ? "Oculto en el sitio de la pizzería." : undefined}
                   />
+                  </div>
 
-                  <div className="mt-auto flex items-center justify-between pt-2 border-t border-gray-200/50">
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-200/50">
                     <button
                       onClick={() => toggleProductActive(product.id)}
                       disabled={product.fudo_id != null || !canEdit}
                       title={product.fudo_id != null ? "La disponibilidad la define Fudo" : undefined}
                       aria-label={product.is_active ? "Desactivar producto" : "Activar producto"}
-                      className="transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60 rounded-full"
+                      className="min-h-10 sm:min-h-0 transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60 rounded-full"
                     >
                       <Badge
                         tone={product.is_active ? "green" : "red"}
@@ -380,10 +395,11 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                     </button>
 
                     {canEdit && (
-                      <div className="flex gap-1">
+                      <div className="flex gap-3 sm:gap-2">
                         <Button
                           variant="icon"
                           size="sm"
+                          className="min-w-10 min-h-10 sm:min-w-0 sm:min-h-0"
                           aria-label={`Editar ${product.name}`}
                           onClick={() => openProductForm(product)}
                         >
@@ -395,7 +411,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                           aria-label={`Eliminar ${product.name}`}
                           onClick={() => deleteProduct(product.id)}
                           disabled={product.fudo_id != null}
-                          className="hover:text-red-500"
+                          className="min-w-10 min-h-10 sm:min-w-0 sm:min-h-0 hover:text-red-500"
                         >
                           <Trash2 size={14} />
                         </Button>
@@ -408,7 +424,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
           </div>
         </div>
 
-        {/* Sidebar formulario producto */}
+        {/* Modal formulario producto */}
         {isProductFormOpen && (
           <ProductForm
             editingProduct={editingProduct}

@@ -70,6 +70,12 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
     }
   };
 
+  // Mientras se sube la foto no se cierra (Escape, X o Cancelar), para no perder la subida.
+  const handleClose = () => {
+    if (isUploading) return;
+    onClose();
+  };
+
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -91,13 +97,13 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={handleClose}
       title={editingProduct ? "Editar Producto" : "Nuevo Producto"}
       size="lg"
       closeOnBackdrop={false}
       footer={
         <>
-          <Button variant="secondary" type="button" onClick={onClose}>
+          <Button variant="secondary" type="button" onClick={handleClose}>
             Cancelar
           </Button>
           <Button type="submit" form="product-form" disabled={isUploading} loading={isUploading}>
@@ -107,160 +113,160 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
       }
     >
       <form id="product-form" onSubmit={handleSubmit} className="flex flex-col gap-4 pr-1">
-          {fromFudo && (
-            <p role="note" className="badge-blue text-xs font-bold px-3 py-2 rounded-lg">
-              Este producto viene de Fudo: nombre, categoría, precio y disponibilidad se cambian allá y se actualizan solos. Acá podés editar la foto, la descripción, los puntos y si se ve en el portal.
-            </p>
-          )}
-          {/* Imagen del producto: preview + upload a R2 */}
-          <div>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
-              className="w-full max-w-xs mx-auto aspect-[4/3] neumorphic-inset rounded-2xl overflow-hidden relative flex items-center justify-center group disabled:opacity-70"
-              aria-label={imageUrl ? "Cambiar imagen del producto" : "Subir imagen del producto"}
-            >
-              {imageUrl ? (
-                <NextImage src={imageUrl} alt={editingProduct?.name ?? "Producto"} fill sizes="320px" className="object-cover" />
+        {fromFudo && (
+          <p role="note" className="badge-blue text-xs font-bold px-3 py-2 rounded-lg">
+            Este producto viene de Fudo: nombre, categoría, precio y disponibilidad se cambian allá y se actualizan solos. Acá podés editar la foto, la descripción, los puntos y si se ve en el portal.
+          </p>
+        )}
+        {/* Imagen del producto: preview + upload a R2 */}
+        <div>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isUploading}
+            className="w-full max-w-xs mx-auto aspect-[4/3] neumorphic-inset rounded-2xl overflow-hidden relative flex items-center justify-center group disabled:opacity-70"
+            aria-label={imageUrl ? "Cambiar imagen del producto" : "Subir imagen del producto"}
+          >
+            {imageUrl ? (
+              <NextImage src={imageUrl} alt={editingProduct?.name ?? "Producto"} fill sizes="320px" className="object-cover" />
+            ) : (
+              <ImageIcon size={32} className="text-gray-300" />
+            )}
+            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center">
+              {isUploading ? (
+                <Loader2 size={22} className="text-white animate-spin" />
               ) : (
-                <ImageIcon size={32} className="text-gray-300" />
-              )}
-              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center">
-                {isUploading ? (
-                  <Loader2 size={22} className="text-white animate-spin" />
-                ) : (
-                  <Upload size={20} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
-                )}
-              </div>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={handleFileChange}
-              className="hidden"
-              aria-hidden="true"
-              tabIndex={-1}
-            />
-            <div className="mt-2 ml-2 flex items-center justify-between gap-3">
-              <p className="text-[11px] text-gray-500">JPG, PNG o WEBP, hasta 5MB. Se ve recortada al centro.</p>
-              {imageUrl && (
-                <button
-                  type="button"
-                  onClick={() => setImageUrl(null)}
-                  disabled={isUploading}
-                  className="flex items-center gap-1 text-[11px] font-bold text-red-500 hover:underline disabled:opacity-50"
-                >
-                  <Trash2 size={12} aria-hidden />
-                  Quitar foto
-                </button>
+                <Upload size={20} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
               )}
             </div>
-            {uploadError && (
-              <p role="alert" className="mt-2 ml-2 text-xs font-semibold text-red-500">{uploadError}</p>
-            )}
-          </div>
-
-          <Field
-            label="Nombre del Producto"
-            name="name"
-            type="text"
-            required
-            disabled={fromFudo}
-            placeholder="Ej. Hamburguesa Clásica"
-            defaultValue={editingProduct?.name}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handleFileChange}
+            className="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
           />
-
-          {/* Categoría con select custom */}
-          <div>
-            <div className="flex items-center justify-between mb-2 ml-4 mr-2">
-              <label htmlFor="product-category" className="text-xs font-bold text-gray-600 uppercase tracking-widest">Categoría</label>
+          <div className="mt-2 ml-2 flex items-center justify-between gap-3">
+            <p className="text-[11px] text-gray-500">JPG, PNG o WEBP, hasta 5MB. Se ve recortada al centro.</p>
+            {imageUrl && (
               <button
                 type="button"
-                onClick={onCreateCategory}
-                className="text-[10px] font-black text-brand-orange uppercase tracking-wider hover:underline"
+                onClick={() => setImageUrl(null)}
+                disabled={isUploading}
+                className="flex items-center gap-1 text-[11px] font-bold text-red-500 hover:underline disabled:opacity-50"
               >
-                + Crear Categoría
+                <Trash2 size={12} aria-hidden />
+                Quitar foto
               </button>
-            </div>
-            <div className="relative">
-              <select
-                id="product-category"
-                name="category_id"
-                defaultValue={editingProduct?.category_id ?? ""}
-                required
-                disabled={fromFudo}
-                className="w-full px-6 py-4 rounded-2xl neumorphic-inset text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 transition-all font-bold appearance-none bg-transparent"
-              >
-                <option value="" disabled>Seleccionar Categoría</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>{cat.name}</option>
-                ))}
-              </select>
-              <Tag size={14} className="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 text-gray-500" />
-            </div>
+            )}
           </div>
+          {uploadError && (
+            <p role="alert" className="mt-2 ml-2 text-xs font-semibold text-red-500">{uploadError}</p>
+          )}
+        </div>
 
-          <Field
-            as="textarea"
-            label="Descripción"
-            name="description"
-            rows={3}
-            placeholder="Detalles de los ingredientes..."
-            defaultValue={editingProduct?.description}
-          />
+        <Field
+          label="Nombre del Producto"
+          name="name"
+          type="text"
+          required
+          disabled={fromFudo}
+          placeholder="Ej. Hamburguesa Clásica"
+          defaultValue={editingProduct?.name}
+        />
 
-          <div className="grid grid-cols-2 gap-4 items-end">
-            <Field
-              label="Precio ($)"
-              name="price"
-              type="number"
-              step="1"
+        {/* Categoría con select custom */}
+        <div>
+          <div className="flex items-center justify-between mb-2 ml-4 mr-2">
+            <label htmlFor="product-category" className="text-xs font-bold text-gray-600 uppercase tracking-widest">Categoría</label>
+            <button
+              type="button"
+              onClick={onCreateCategory}
+              className="text-[10px] font-black text-brand-orange uppercase tracking-wider hover:underline"
+            >
+              + Crear Categoría
+            </button>
+          </div>
+          <div className="relative">
+            <select
+              id="product-category"
+              name="category_id"
+              defaultValue={editingProduct?.category_id ?? ""}
               required
               disabled={fromFudo}
-              placeholder="0"
-              defaultValue={editingProduct?.price}
-            />
-            <div className="neumorphic-inset rounded-xl px-4 py-3.5 mb-0.5">
-              <Switch
-                checked={isActive}
-                onChange={setIsActive}
-                disabled={fromFudo}
-                label="Disponible"
-              />
-            </div>
+              className="w-full px-6 py-4 rounded-2xl neumorphic-inset text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 transition-all font-bold appearance-none bg-transparent"
+            >
+              <option value="" disabled>Seleccionar Categoría</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>{cat.name}</option>
+              ))}
+            </select>
+            <Tag size={14} className="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 text-gray-500" />
           </div>
+        </div>
 
-          <div className="neumorphic-inset rounded-xl px-4 py-3.5">
-            <Switch
-              checked={showInPortal}
-              onChange={setShowInPortal}
-              label="Mostrar en el portal"
-              hint="Si está apagado, el cliente no lo ve en la carta ni lo puede pedir."
-              aria-label="Mostrar en el portal"
-            />
-          </div>
+        <Field
+          as="textarea"
+          label="Descripción"
+          name="description"
+          rows={3}
+          placeholder="Detalles de los ingredientes..."
+          defaultValue={editingProduct?.description}
+        />
 
-          <div className="neumorphic-inset rounded-xl px-4 py-3.5">
-            <Switch
-              checked={showInSite}
-              onChange={setShowInSite}
-              label="Mostrar en el sitio web"
-              hint="Si está apagado, el sitio de la pizzería lo oculta aunque esté disponible en Fudo. El precio y la disponibilidad siguen saliendo de Fudo."
-              aria-label="Mostrar en el sitio web"
-            />
-          </div>
-
+        <div className="grid grid-cols-2 gap-4 items-end">
           <Field
-            label="Puntos por cada $100 (opcional)"
-            name="points_per_100"
+            label="Precio ($)"
+            name="price"
             type="number"
-            step="0.1"
-            min="0"
-            placeholder="Vacío = usa los de la categoría"
-            defaultValue={editingProduct?.points_per_100 ?? undefined}
+            step="1"
+            required
+            disabled={fromFudo}
+            placeholder="0"
+            defaultValue={editingProduct?.price}
           />
+          <div className="neumorphic-inset rounded-xl px-4 py-3.5 mb-0.5">
+            <Switch
+              checked={isActive}
+              onChange={setIsActive}
+              disabled={fromFudo}
+              label="Disponible"
+            />
+          </div>
+        </div>
+
+        <div className="neumorphic-inset rounded-xl px-4 py-3.5">
+          <Switch
+            checked={showInPortal}
+            onChange={setShowInPortal}
+            label="Mostrar en el portal"
+            hint="Si está apagado, el cliente no lo ve en la carta ni lo puede pedir."
+            aria-label="Mostrar en el portal"
+          />
+        </div>
+
+        <div className="neumorphic-inset rounded-xl px-4 py-3.5">
+          <Switch
+            checked={showInSite}
+            onChange={setShowInSite}
+            label="Mostrar en el sitio web"
+            hint="Si está apagado, el sitio de la pizzería lo oculta aunque esté disponible en Fudo. El precio y la disponibilidad siguen saliendo de Fudo."
+            aria-label="Mostrar en el sitio web"
+          />
+        </div>
+
+        <Field
+          label="Puntos por cada $100 (opcional)"
+          name="points_per_100"
+          type="number"
+          step="0.1"
+          min="0"
+          placeholder="Vacío = usa los de la categoría"
+          defaultValue={editingProduct?.points_per_100 ?? undefined}
+        />
       </form>
     </Modal>
   );
