@@ -35,7 +35,7 @@ export async function recordPinFailure(db: SqlDatabase, actor: Actor, key: strin
   return isPinLocked(db, actor, key, now);
 }
 
-function failureStatement(db: SqlDatabase, key: string, max: number, now: Date) {
+export function failureStatement(db: SqlDatabase, key: string, max: number, now: Date) {
   const nowIso = now.toISOString();
   const windowStart = new Date(now.getTime() - PIN_WINDOW_MS).toISOString();
   const lockUntil = new Date(now.getTime() + PIN_LOCK_MS).toISOString();
