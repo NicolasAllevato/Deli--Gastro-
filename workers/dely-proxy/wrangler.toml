@@ -1,3 +1,5 @@
+# SIN USO: Meta apunta directo a https://bot.la-gambeta.com/webhook (whatsapp-bot ya no tiene URL *.workers.dev, así que este proxy
+# no podría reenviar). Se puede eliminar de Cloudflare (Worker dely-proxy y dominio bot-dely.opsyn.app).
 name = "dely-proxy"
 main = "src/index.ts"
 compatibility_date = "2026-08-27"

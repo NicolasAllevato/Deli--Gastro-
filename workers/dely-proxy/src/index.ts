@@ -1,4 +1,8 @@
 /**
+ * SIN USO: Meta apunta directo a https://bot.la-gambeta.com/webhook y whatsapp-bot ya no expone *.workers.dev.
+ * Se puede eliminar de Cloudflare.
+ */
+/**
  * Reenvío de bot-dely.opsyn.app → Worker whatsapp-bot (cuenta "Opsyn-La gambeta Dely").
  * Vive en la cuenta "Opsyn wallet" porque ahí está registrado opsyn.app; no guarda nada ni tiene secretos.
  * El cuerpo se reenvía sin tocar para que la firma HMAC de Meta (X-Hub-Signature-256) siga siendo válida.
