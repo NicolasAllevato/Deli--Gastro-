@@ -39,14 +39,14 @@ export default async function FidelidadPage() {
   return (
     <div className="px-4 sm:px-6 py-6 sm:py-8 space-y-6">
       <div>
-        <h2 className="font-headline text-3xl font-black text-gray-800 tracking-tight">Mis Recompensas</h2>
+        <h2 className="font-headline text-2xl font-black text-gray-800 tracking-tight">Mis Recompensas</h2>
         <p className="text-gray-500 text-sm font-medium mt-1">
           Nivel {client?.tier ?? "Bronce"} · Acumulá puntos con cada pedido
         </p>
       </div>
 
       {/* Balance de puntos */}
-      <div className="neumorphic rounded-[2rem] p-6 text-center">
+      <div className="neumorphic rounded-[2rem] p-4 sm:p-6 text-center">
         <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-yellow-50 neumorphic-inset flex items-center justify-center">
           <Star size={36} className="fill-yellow-400 text-yellow-400" />
         </div>
@@ -67,7 +67,7 @@ export default async function FidelidadPage() {
 
       {/* Saldo a favor: solo si hay saldo o movimientos */}
       {(credit > 0 || movimientos.length > 0) && (
-        <section className="neumorphic rounded-[2rem] p-6" aria-labelledby="saldo-titulo">
+        <section className="neumorphic rounded-[2rem] p-4 sm:p-6" aria-labelledby="saldo-titulo">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-full neumorphic-inset flex items-center justify-center shrink-0">
               <Wallet size={22} className="text-brand-orange" aria-hidden="true" />

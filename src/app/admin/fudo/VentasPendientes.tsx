@@ -89,7 +89,7 @@ export function VentasPendientes() {
               type="button"
               onClick={() => void retry(r.id)}
               disabled={busy !== null}
-              className="ml-auto inline-flex items-center gap-1 px-3 py-1.5 rounded-xl neumorphic-hover text-xs font-bold text-gray-700 disabled:opacity-50"
+              className="ml-auto inline-flex items-center gap-1 min-h-11 lg:min-h-0 px-3.5 py-1.5 rounded-xl neumorphic-hover text-xs font-bold text-gray-700 disabled:opacity-50"
             >
               {busy === r.id ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="w-4 h-4" aria-hidden="true" />}
               Reintentar

@@ -80,9 +80,9 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="font-headline font-black text-xl text-gray-800 tracking-tight">
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">
             Programa de Puntos
-          </h1>
+          </h2>
           <p className="text-gray-500 text-xs mt-0.5">
             Puntos acumulados por cliente y promociones disponibles
           </p>
@@ -116,7 +116,7 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
               {kpi.icon}
             </div>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider truncate">{kpi.label}</p>
+              <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider truncate">{kpi.label}</p>
               <p className="font-headline font-black text-base text-gray-800">{kpi.value}</p>
             </div>
           </div>
@@ -205,8 +205,8 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
                             {cliente.pedidos.map(p => (
                               <div key={p.id} className="neumorphic-inset rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
                                 <div className="min-w-0">
-                                  <p className="text-[10px] text-gray-500 truncate">{p.items}</p>
-                                  <p className="text-[10px] text-gray-500">{p.fecha}</p>
+                                  <p className="text-[11px] text-gray-500 truncate">{p.items}</p>
+                                  <p className="text-[11px] text-gray-500">{p.fecha}</p>
                                 </div>
                                 <span className={`flex items-center gap-1 text-xs font-black shrink-0 ${p.puntos < 0 ? "text-red-500" : "text-yellow-600"}`}>
                                   <Star size={11} className={p.puntos < 0 ? "text-red-400" : "fill-yellow-400 text-yellow-400"} />
@@ -233,7 +233,7 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
                               <div key={promo.id} className="neumorphic-inset rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
                                 <div className="min-w-0">
                                   <p className="text-xs font-bold text-gray-700">{promo.nombre}</p>
-                                  <p className="text-[10px] text-gray-500">{promo.descripcion}</p>
+                                  <p className="text-[11px] text-gray-500">{promo.descripcion}</p>
                                 </div>
                                 <Badge tone="yellow" className="shrink-0">{promo.puntosRequeridos} pts</Badge>
                               </div>

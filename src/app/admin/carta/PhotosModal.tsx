@@ -96,7 +96,7 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
                 type="button"
                 aria-pressed={filter === f}
                 onClick={() => setFilter(f)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold ${filter === f ? "bg-brand-orange text-white" : "neumorphic text-gray-600"}`}
+                className={`min-h-11 lg:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-bold ${filter === f ? "bg-brand-orange text-white" : "neumorphic text-gray-600"}`}
               >
                 {f === "todos" ? "Todos" : "Sin foto"}
               </button>
@@ -144,8 +144,8 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
                 </label>
                 <div className="px-1">
                   <p className="text-xs font-bold text-gray-800 truncate">{p.name}</p>
-                  <p className="text-[10px] text-gray-500 truncate">{categoryName.get(p.category_id) ?? "Sin categoría"}</p>
-                  {s?.state === "error" && <p role="alert" className="text-[10px] font-bold text-red-600">{s.message}</p>}
+                  <p className="text-[11px] text-gray-500 truncate">{categoryName.get(p.category_id) ?? "Sin categoría"}</p>
+                  {s?.state === "error" && <p role="alert" className="text-[11px] font-bold text-red-600">{s.message}</p>}
                 </div>
               </li>
             );

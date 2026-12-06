@@ -222,7 +222,7 @@ function PanelContenido({ estado, onReintentar }: { estado: Estado; onReintentar
         <button
           type="button"
           onClick={onReintentar}
-          className="mt-3 px-3 py-1.5 rounded-xl neumorphic neumorphic-hover text-xs font-bold text-brand-orange"
+          className="mt-3 min-h-11 lg:min-h-0 px-3.5 py-1.5 rounded-xl neumorphic neumorphic-hover text-xs font-bold text-brand-orange"
         >
           Reintentar
         </button>

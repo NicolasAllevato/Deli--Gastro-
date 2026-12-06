@@ -111,7 +111,7 @@ export default function MapaPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="font-headline font-black text-xl text-gray-800 tracking-tight">Mapa Logístico</h1>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Mapa Logístico</h2>
           <p className="text-gray-500 text-xs mt-0.5 font-medium">Entregas activas e historial de entregados</p>
         </div>
         <span className="flex items-center gap-1.5 px-3 py-1 rounded-full badge-blue text-xs font-bold">

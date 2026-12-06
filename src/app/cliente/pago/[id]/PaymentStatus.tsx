@@ -91,7 +91,7 @@ export default function PaymentStatus({ initial }: { initial: IntentView }) {
         ref={markHydrated}
         role="status"
         aria-live="polite"
-        className="neumorphic rounded-3xl p-8 text-center space-y-4 animate-pop-in"
+        className="neumorphic rounded-3xl p-5 sm:p-8 text-center space-y-4 animate-pop-in"
       >
         <div className="w-16 h-16 mx-auto rounded-full neumorphic-inset flex items-center justify-center">{view.icon}</div>
         <h2 className="font-headline text-xl font-black text-gray-800">{view.title}</h2>

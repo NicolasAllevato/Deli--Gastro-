@@ -124,7 +124,7 @@ export function DerivacionAlert({ enabled }: { enabled: boolean }) {
             type="button"
             aria-label={`Descartar aviso de ${d.nombre}`}
             onClick={() => setDescartadas((prev) => new Set([...prev, d.id]))}
-            className="p-1 rounded-full text-gray-500 hover:text-brand-orange"
+            className="min-w-10 min-h-10 inline-flex items-center justify-center rounded-full text-gray-500 hover:text-brand-orange"
           >
             <X size={14} aria-hidden />
           </button>

@@ -193,7 +193,7 @@ function TabGeneral({
 }) {
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <Field
           label="Tiempo límite cancelación (min)"
           name="cancelacion_min"
@@ -245,7 +245,7 @@ function TabGeneral({
             Los usa el bot de WhatsApp, el seguimiento de retiros y el sitio web (se publican solos al guardar).
           </p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           <Field
             label="Dirección del local"
             name="local_direccion"
@@ -339,7 +339,7 @@ function TabPuntos({
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <Field
           label="Puntos por $100 gastado"
           name="puntos_por_100"
@@ -384,7 +384,7 @@ function TabPuntos({
               ...prev,
               { id: crypto.randomUUID(), nombre: "Nuevo Nivel", desde: 0, hasta: null, multiplicador: 1 },
             ])}
-            className="flex items-center gap-1 text-[11px] font-black text-brand-orange hover:text-orange-600 transition-colors"
+            className="flex items-center gap-1 min-h-11 lg:min-h-0 px-3.5 text-[11px] font-black text-brand-orange hover:text-orange-600 transition-colors"
           >
             <Plus size={13} /> Agregar nivel
           </button>
@@ -393,7 +393,7 @@ function TabPuntos({
           {niveles.map((nivel, idx) => (
             <div key={nivel.id} className="neumorphic-inset rounded-xl p-3 grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Nombre</label>
+                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Nombre</label>
                 <input
                   type="text"
                   value={nivel.nombre}
@@ -402,7 +402,7 @@ function TabPuntos({
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Desde (pts)</label>
+                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Desde (pts)</label>
                 <input
                   type="number"
                   value={nivel.desde}
@@ -411,7 +411,7 @@ function TabPuntos({
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Multiplicador</label>
+                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Multiplicador</label>
                 <input
                   type="number"
                   step="0.1"
@@ -423,7 +423,7 @@ function TabPuntos({
               <button
                 type="button"
                 onClick={() => setNiveles(prev => prev.filter((_, i) => i !== idx))}
-                className="flex items-center justify-center w-8 h-8 rounded-full neumorphic text-gray-500 hover:text-red-500 transition-colors self-end"
+                className="flex items-center justify-center w-11 h-11 rounded-full neumorphic text-gray-500 hover:text-red-500 transition-colors self-end"
                 aria-label={`Eliminar nivel ${nivel.nombre}`}
               >
                 <Trash2 size={13} />
@@ -445,7 +445,7 @@ function TabNotificaciones({
 }) {
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <Field
           label="Email remitente"
           name="notif_email_from"
@@ -581,7 +581,7 @@ function ConfiguracionPageContent() {
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="font-headline font-black text-xl text-gray-800 tracking-tight">Configuración</h1>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Configuración</h2>
           <p className="text-gray-500 text-xs mt-0.5">Parámetros de negocio y programa de fidelidad</p>
         </div>
         <Button
@@ -595,7 +595,7 @@ function ConfiguracionPageContent() {
         </Button>
       </div>
 
-      <div role="tablist" aria-label="Secciones de configuración" className="neumorphic rounded-2xl p-1.5 flex gap-1">
+      <div role="tablist" aria-label="Secciones de configuración" className="neumorphic rounded-2xl p-1.5 flex gap-1 max-w-xl">
         {tabs.map(tab => (
           <button
             key={tab.id}
@@ -604,14 +604,14 @@ function ConfiguracionPageContent() {
             aria-controls={`tabpanel-${tab.id}`}
             id={`tab-${tab.id}`}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all duration-200 ${
+            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 ${
               activeTab === tab.id
                 ? "neumorphic-inset text-brand-orange"
                 : "text-gray-500 hover:text-gray-700 hover:bg-white/40"
             }`}
           >
             {tab.icon}
-            <span className="text-[10px] xs:text-xs sm:text-xs">{tab.label}</span>
+            <span className="text-xs">{tab.label}</span>
           </button>
         ))}
       </div>

@@ -116,7 +116,7 @@ function NotificacionesPageContent() {
     <div className="page-fade flex flex-col gap-4 p-2">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-headline text-2xl font-black text-gray-800">Notificaciones diarias</h1>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Notificaciones diarias</h2>
           <p className="text-sm text-gray-500 mt-1 max-w-2xl">
             Al cerrar el día se envía un resumen (pedidos, ventas, ticket promedio, más vendidos) por mail y por
             WhatsApp a las personas habilitadas. Se manda una sola vez por día, pasada la hora de cierre.

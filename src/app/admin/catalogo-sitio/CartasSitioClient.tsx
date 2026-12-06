@@ -101,7 +101,7 @@ export default function CartasSitioClient() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-headline text-2xl font-black text-gray-800">Cartas del sitio</h1>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Cartas del sitio</h2>
           <p className="text-sm text-gray-500 max-w-2xl">
             Lo que se ve hoy en la-gambeta.com. Los precios y si un producto está activo salen siempre de Fudo: esta pantalla solo los compara, no edita nada.
             {canLink && (

@@ -46,7 +46,7 @@ export default function ResenaForm({ orderId, mapsUrl }: ResenaFormProps) {
   if (submitted) {
     return (
       <div className="max-w-md mx-auto mt-10 text-center space-y-6">
-        <div className="neumorphic p-6 sm:p-8 rounded-3xl">
+        <div className="neumorphic p-5 sm:p-8 rounded-3xl">
           <div className="w-16 h-16 mx-auto bg-green-100 rounded-full neumorphic-inset flex items-center justify-center mb-4">
             <Star className="w-8 h-8 text-green-500 fill-green-500" />
           </div>

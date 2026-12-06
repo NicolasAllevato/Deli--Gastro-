@@ -208,7 +208,7 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
     const cash = order.payment_method === "Efectivo";
 
     return (
-      <article key={order.id} className="neumorphic rounded-2xl p-5 space-y-4">
+      <article key={order.id} className="neumorphic rounded-2xl p-4 space-y-3">
         <div className="flex justify-between items-start gap-3">
           <div className="min-w-0">
             <h3 className="font-headline font-black text-base text-gray-800">
@@ -290,7 +290,7 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <div>
         <h2 className="font-headline text-2xl font-black text-gray-800">Mis entregas</h2>
         <p className="text-gray-500 text-sm mt-1">Pedidos que ya salieron de cocina</p>

@@ -131,7 +131,7 @@ export default function ConversacionesPage() {
   return (
     <div className="space-y-5 max-w-5xl mx-auto pb-10">
       <div>
-        <h1 className="font-headline font-black text-xl text-gray-800 tracking-tight">Conversaciones</h1>
+        <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Conversaciones</h2>
         <p className="text-gray-500 text-xs mt-0.5 font-medium">Lo que hablan tus clientes con el agente por WhatsApp.</p>
       </div>
 

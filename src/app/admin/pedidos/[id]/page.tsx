@@ -91,7 +91,7 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
           <ArrowLeft className="w-4 h-4" />
         </Link>
         <div>
-          <h1 className="font-headline font-black text-xl text-gray-800 tracking-tight">Pedido {formatOrderId(pedido.id)}</h1>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Pedido {formatOrderId(pedido.id)}</h2>
           <p className="text-gray-500 text-xs mt-0.5">
             {formatDateTimeAR(pedido.created_at, { dateStyle: "medium", timeStyle: "short" })}
           </p>

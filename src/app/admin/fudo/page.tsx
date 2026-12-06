@@ -234,7 +234,7 @@ function FudoMapPageContent() {
   return (
     <div className="page-fade flex flex-col gap-4 p-2">
       <header>
-        <h1 className="font-headline text-2xl font-black text-gray-800">Mapeo con Fudo</h1>
+        <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Mapeo con Fudo</h2>
         <p className="text-sm text-gray-500 mt-1">
           Cada producto y medio de pago de la app necesita su id de Fudo. Sin mapeo, el pedido no se envía a Fudo y queda omitido.
         </p>

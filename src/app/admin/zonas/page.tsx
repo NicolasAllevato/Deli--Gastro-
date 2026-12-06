@@ -190,7 +190,7 @@ export default function ZonasPage() {
   return (
     <div className="space-y-5 max-w-5xl mx-auto pb-10">
       <div>
-        <h1 className="font-headline font-black text-xl text-gray-800 tracking-tight">Zonas de entrega</h1>
+        <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Zonas de entrega</h2>
         <p className="text-gray-500 text-xs mt-0.5 font-medium">
           Dibujá dónde entregás y cuánto cobrás en cada zona. Sin zonas activas se usa el radio de abajo.
         </p>

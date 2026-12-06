@@ -183,7 +183,7 @@ export default function CouriersAdminPage() {
   return (
     <div className="page-fade flex flex-col gap-4 p-2">
       <header>
-        <h1 className="font-headline text-2xl font-black text-gray-800">Repartidores</h1>
+        <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Repartidores</h2>
         <p className="text-sm text-gray-500 mt-1">
           Alta de repartidores y su PIN de ingreso. Con el PIN entran a la app de reparto y comparten su ubicación
           mientras tienen entregas.
