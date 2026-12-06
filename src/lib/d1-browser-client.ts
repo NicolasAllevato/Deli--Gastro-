@@ -2,6 +2,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { createFakeClient, type DemoTransport } from "@/lib/demo/fake-client";
 import { rejectTableAccess } from "@/lib/session-no-tables";
+import { LOGIN_BLOCKED_MESSAGE } from "@/lib/auth/login-blocked";
 
 /** Mensaje que devuelve `signIn` cuando falta confirmar el mail de la cuenta. */
 export const EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
@@ -41,8 +42,9 @@ export function createD1BrowserClient(): SupabaseClient<Database> {
       const res = await post("/sign-in/email", { email, password });
       if (res.ok) return { error: null };
       // Solo el código EMAIL_NOT_VERIFIED de Better Auth (no cualquier 403) marca la cuenta como sin confirmar.
-      const body = (await res.json().catch(() => null)) as { code?: string } | null;
+      const body = (await res.json().catch(() => null)) as { code?: string; message?: string } | null;
       const notVerified = res.status === 403 && body?.code === EMAIL_NOT_VERIFIED;
+      if (body?.message === LOGIN_BLOCKED_MESSAGE) return { error: { message: LOGIN_BLOCKED_MESSAGE } };
       return { error: { message: notVerified ? EMAIL_NOT_VERIFIED : "Credenciales inválidas" } };
     },
     async signOut() {
