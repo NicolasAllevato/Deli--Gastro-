@@ -3,6 +3,7 @@ import { getServerSessionUser } from "@/lib/auth/server-session-user";
 import { redirect } from "next/navigation";
 import { staffAccessOf } from "@/lib/auth/permissions";
 import { getUserRole } from "@/lib/auth/roles";
+import { HOME_BY_ROLE } from "@/lib/auth/portals";
 import { isSuperOwnerEmail, superOwnerEmailFrom } from "@/lib/auth/owner-rules";
 import { AdminShell } from "./_components/AdminShell";
 
@@ -16,8 +17,10 @@ import { AdminShell } from "./_components/AdminShell";
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const user = await getServerSessionUser();
   // Defensa en profundidad: el proxy ya filtra, pero el servidor no confía solo en él. gerente y cajero entran con
-  // rol "admin" (su alcance lo da staffAccessOf); cualquier otro rol o sin sesión va a /login.
-  if (!user || getUserRole(user) !== "admin") redirect("/login");
+  // rol "admin" (su alcance lo da staffAccessOf); otro rol va a su home y sin sesión a /login.
+  if (!user) redirect("/login");
+  const role = getUserRole(user);
+  if (role !== "admin") redirect(HOME_BY_ROLE[role]);
   const access = staffAccessOf(user.app_metadata);
   const superOwner = access.staffRole === "admin" &&isSuperOwnerEmail(user.email, superOwnerEmailFrom(process.env));
   const metaName = user.user_metadata?.name;

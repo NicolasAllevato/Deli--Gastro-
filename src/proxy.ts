@@ -5,14 +5,8 @@ import { DEMO_COOKIE, isDemoMode } from "@/lib/demo/mode";
 import { accountByRole } from "@/lib/demo/users";
 import { DEMO_LEGAL_COOKIE, LEGAL_BUNDLE_VERSION } from "@/lib/legal/documents";
 import { sessionUser, type SessionUser } from "@/lib/data";
-import { portalOf } from "@/lib/auth/portals";
+import { HOME_BY_ROLE, portalOf } from "@/lib/auth/portals";
 import { buildCsp, generateNonce, isPrefetchRequest } from "@/lib/security/csp";
-
-const HOME_BY_ROLE = {
-  admin: "/admin/ejecutivo",
-  cliente: "/cliente",
-  repartidor: "/repartidor",
-} as const;
 
 function toLogin(req: NextRequest): NextResponse {
   const url = new URL("/login", req.url);
@@ -114,7 +108,8 @@ export const config = {
       // Todas las páginas (para el nonce); fuera la API, los estáticos y los archivos que no son HTML.
       // Sin excepciones por header: lo controla el cliente y dejaría pasar sin guard (ver proxy()).
       // Literal (Next analiza el matcher de forma estática): estáticos de next, /api/, /descargas/ y archivos por extensión.
-      source: "/((?!api/|_next/static|_next/image|descargas/|.*\\.(?:png|jpg|jpeg|webp|svg|ico|apk|pdf|txt|xml|webmanifest)$).*)",
+      // La exclusión por extensión no vale bajo los portales: /admin/x.pdf tiene que pasar por el guard de sesión.
+      source: "/((?!api/|_next/static|_next/image|descargas/|(?!admin/|cliente/|repartidor/).*\\.(?:png|jpg|jpeg|webp|svg|ico|apk|pdf|txt|xml|webmanifest)$).*)",
     },
   ],
 };
