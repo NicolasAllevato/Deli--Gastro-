@@ -27,3 +27,33 @@ export async function verifyTurnstile(
     return false;
   }
 }
+
+export interface TurnstileExpectation {
+  /** Hostnames válidos (los de los orígenes de la app). */
+  hostnames: string[];
+  action: string;
+}
+
+/**
+ * Validación estricta a mano con siteverify: success + hostname + action. Sin secreto devuelve false
+ * (quien la llama decide si exige captcha cuando no hay secreto).
+ */
+export async function verifyTurnstileStrict(
+  secret: string,
+  token: string | null,
+  ip: string | null,
+  expect: TurnstileExpectation,
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  if (!token) return false;
+  try {
+    const body = new URLSearchParams({ secret, response: token });
+    if (ip && ip !== "unknown") body.set("remoteip", ip);
+    const res = await fetchImpl(VERIFY_URL, { method: "POST", body, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!res.ok) return false;
+    const json = (await res.json()) as { success?: boolean; hostname?: string; action?: string };
+    return json.success === true && !!json.hostname && expect.hostnames.includes(json.hostname) && json.action === expect.action;
+  } catch {
+    return false;
+  }
+}

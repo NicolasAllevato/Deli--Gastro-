@@ -9,7 +9,10 @@ const BASE = "https://opsyndely.la-gambeta.com";
 const SECRET = crypto.randomUUID() + crypto.randomUUID();
 const PASS = "contraseña-correcta-1";
 
-async function setup(opts: { verified?: boolean } = {}) {
+type SiteVerify = { success: boolean; hostname?: string; action?: string };
+
+async function setup(opts: { verified?: boolean; captcha?: SiteVerify } = {}) {
+  const verifyCalls: string[] = [];
   const db = createTestDb();
   const sent: { to: string; url: string }[] = [];
   const auth = createAuth({
@@ -19,24 +22,34 @@ async function setup(opts: { verified?: boolean } = {}) {
     allowSignUp: true,
     loginAttemptsDb: db,
     requireEmailVerification: opts.verified === false,
+    ...(opts.captcha
+      ? {
+          turnstileSecret: "secreto-de-prueba",
+          turnstileFetch: (async (_url: unknown, init?: { body?: URLSearchParams }) => {
+            verifyCalls.push(String(init?.body?.get("response")));
+            return new Response(JSON.stringify(opts.captcha), { status: 200 });
+          }) as unknown as typeof fetch,
+        }
+      : {}),
     sendResetPassword: async (to, url) => {
       sent.push({ to, url });
     },
   });
   await auth.api.signUpEmail({ body: { email: "Ana@x.test", password: PASS, name: "Ana" } });
   if (opts.verified !== false) db.raw.prepare(`UPDATE "user" SET emailVerified = 1`).run();
-  const call = async (path: string, body: unknown, ip: string) => {
+  const call = async (path: string, body: unknown, ip: string, extra: Record<string, string> = {}) => {
     const res = await auth.handler(
       new Request(`${BASE}/api/auth${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json", origin: BASE, ...(ip ? { "cf-connecting-ip": ip } : {}) },
+        headers: { "content-type": "application/json", origin: BASE, ...(ip ? { "cf-connecting-ip": ip } : {}), ...extra },
         body: JSON.stringify(body),
       }),
     );
-    return { status: res.status, body: (await res.json().catch(() => ({}))) as { message?: string } };
+    return { status: res.status, body: (await res.json().catch(() => ({}))) as { message?: string; code?: string } };
   };
-  const login = (email: string, password: string, ip = "10.0.0.1") => call("/sign-in/email", { email, password }, ip);
-  return { db, sent, login, call };
+  const login = (email: string, password: string, ip = "10.0.0.1", token?: string) =>
+    call("/sign-in/email", { email, password }, ip, token ? { "x-captcha-response": token } : {});
+  return { db, sent, login, call, verifyCalls };
 }
 
 describe("límite de 3 intentos en el login con mail", () => {
@@ -183,5 +196,56 @@ describe("límite de login: IP, contador por mail, limpieza y reseteo", () => {
     const reset = await call("/reset-password", { token, newPassword: "nueva-contraseña-123" }, "10.0.0.1");
     assert.equal(reset.status, 200);
     assert.equal((await login("ana@x.test", "nueva-contraseña-123")).status, 200);
+  });
+});
+
+describe("Turnstile condicional en el login", () => {
+  const GOOD: SiteVerify = { success: true, hostname: "opsyndely.la-gambeta.com", action: "login" };
+
+  for (const email of ["ana@x.test", "nadie@x.test"]) {
+    it(`3 fallos desde 3 IP: el 4.º pide captcha y con token válido se verifica (${email})`, async () => {
+      const { login, verifyCalls, db } = await setup({ captcha: GOOD });
+      for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) assert.equal((await login(email, "mala-1234567", ip)).status, 401);
+      const before = db.raw.prepare("SELECT failures FROM courier_pin_attempts WHERE key = ?").get(`login-mail-any:${email}`) as { failures: number };
+      const noToken = await login(email, PASS, "4.4.4.4");
+      assert.equal(noToken.status, 401);
+      assert.equal(noToken.body.code, "CAPTCHA_REQUIRED");
+      // Pedir captcha no cuenta intento.
+      const after = db.raw.prepare("SELECT failures FROM courier_pin_attempts WHERE key = ?").get(`login-mail-any:${email}`) as { failures: number };
+      assert.equal(after.failures, before.failures);
+      const withToken = await login(email, PASS, "4.4.4.4", "token-ok");
+      assert.deepEqual(verifyCalls, ["token-ok"]);
+      // Cuenta real: entra; inexistente: 401 normal (contraseña inválida), sin CAPTCHA_REQUIRED.
+      if (email === "ana@x.test") assert.equal(withToken.status, 200);
+      else assert.notEqual(withToken.body.code, "CAPTCHA_REQUIRED");
+    });
+  }
+
+  it("token inválido, hostname o action incorrectos: CAPTCHA_REQUIRED sin verificar la contraseña", async () => {
+    for (const bad of [{ success: false }, { ...GOOD, hostname: "evil.test" }, { ...GOOD, action: "otro" }]) {
+      const { login } = await setup({ captcha: bad });
+      for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) await login("ana@x.test", "mala-1234567", ip);
+      const r = await login("ana@x.test", PASS, "4.4.4.4", "token-malo");
+      assert.equal(r.body.code, "CAPTCHA_REQUIRED");
+    }
+  });
+
+  it("sin fallos acumulados no pide captcha", async () => {
+    const { login, verifyCalls } = await setup({ captcha: GOOD });
+    assert.equal((await login("ana@x.test", PASS)).status, 200);
+    assert.deepEqual(verifyCalls, []);
+  });
+});
+
+describe("reserva de cupos del mail de recuperación", () => {
+  it("un envío rechazado por el tope del mail devuelve el turno de IP y global", async () => {
+    const { db } = await setup();
+    const t = new Date("2026-12-05T10:00:00Z");
+    assert.equal(await claimResetMailQuota(db, "a@x.test", "1.1.1.1", t), true);
+    for (let i = 0; i < 5; i++) assert.equal(await claimResetMailQuota(db, "a@x.test", "1.1.1.1", t), false);
+    // Solo quedó gastado el primer envío: la IP todavía tiene 2 turnos para otras cuentas.
+    assert.equal(await claimResetMailQuota(db, "b@x.test", "1.1.1.1", t), true);
+    assert.equal(await claimResetMailQuota(db, "c@x.test", "1.1.1.1", t), true);
+    assert.equal(await claimResetMailQuota(db, "d@x.test", "1.1.1.1", t), false);
   });
 });

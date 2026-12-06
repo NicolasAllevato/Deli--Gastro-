@@ -10,7 +10,8 @@
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { BetterAuthPlugin } from "better-auth";
 import type { SqlDatabase } from "./sql.ts";
-import { LOGIN_BLOCKED_MESSAGE } from "../auth/login-blocked.ts";
+import { CAPTCHA_REQUIRED, LOGIN_BLOCKED_MESSAGE } from "../auth/login-blocked.ts";
+import { verifyTurnstileStrict } from "../auth/turnstile.ts";
 import { getClientIp } from "../../utils/client-ip.ts";
 import {
   LOGIN_ANY_MAX_FAILURES,
@@ -21,6 +22,7 @@ import {
   releaseAnyAttempt,
   countLoginAttempt,
   isLoginLocked,
+  peekAnyFailures,
   type LoginCounts,
 } from "./login-attempts.ts";
 
@@ -33,7 +35,16 @@ export interface LoginGuardOptions {
   /** Pide el mail de recuperación de la cuenta (mismo flujo que /recuperar). */
   requestReset: (email: string) => Promise<void>;
   backgroundTask?: (task: Promise<unknown>) => void;
+  /**
+   * Turnstile condicional: con >= 3 fallos del mail en la ventana se exige `x-captcha-response`, validado a mano
+   * (success + hostname + action). Sin `secret` no se exige (desarrollo y tests).
+   */
+  turnstile?: { secret?: string; hostnames: string[]; fetchImpl?: typeof fetch };
 }
+
+export const LOGIN_CAPTCHA_ACTION = "login";
+/** Fallos del mail (cualquier IP) a partir de los cuales el login exige captcha. */
+export const LOGIN_CAPTCHA_AFTER = 3;
 
 const blocked = () => new APIError("TOO_MANY_REQUESTS", { message: LOGIN_BLOCKED_MESSAGE });
 
@@ -74,6 +85,22 @@ export function loginGuardPlugin(opts: LoginGuardOptions): BetterAuthPlugin {
     else await task;
   }
 
+  /** Captcha según el contador del mail solo: igual exista o no la cuenta. Falla sin verificar contraseña ni contar. */
+  async function requireCaptcha(ctx: { request?: Request; headers?: Headers }, email: string, ip: string): Promise<void> {
+    const t = opts.turnstile;
+    if (!t?.secret) return;
+    if ((await peekAnyFailures(db, email)) < LOGIN_CAPTCHA_AFTER) return;
+    const token = (ctx.request?.headers ?? ctx.headers)?.get("x-captcha-response")?.trim() || null;
+    const ok = await verifyTurnstileStrict(
+      t.secret,
+      token,
+      ip,
+      { hostnames: t.hostnames, action: LOGIN_CAPTCHA_ACTION },
+      t.fetchImpl,
+    );
+    if (!ok) throw new APIError("UNAUTHORIZED", { message: "Verificá que sos humano para continuar.", code: CAPTCHA_REQUIRED });
+  }
+
   return {
     id: "opsyn-login-guard",
     hooks: {
@@ -84,7 +111,9 @@ export function loginGuardPlugin(opts: LoginGuardOptions): BetterAuthPlugin {
             const email = emailOf(ctx.body);
             if (!email) return;
             const ip = ipOf(ctx);
+            if (ip === "unknown") console.warn("[auth] login sin IP confiable (falta cf-connecting-ip): contador por mail");
             if (await isLoginLocked(db, email, ip)) throw blocked();
+            await requireCaptcha(ctx, email, ip);
             const counts = await countLoginAttempt(db, email, ip);
             // El tope por mail solo no impide verificar: la contraseña correcta del dueño siempre entra (si su mail+IP no está bloqueada).
             if (counts.pair > LOGIN_MAX_FAILURES) throw blocked();

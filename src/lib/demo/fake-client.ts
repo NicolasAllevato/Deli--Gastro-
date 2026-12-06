@@ -12,7 +12,7 @@ import type { Filter, FilterOp, QueryPlan, QueryResult } from "@/lib/demo/query"
 export interface DemoTransport {
   execute(plan: QueryPlan): Promise<QueryResult>;
   getUser(): Promise<User | null>;
-  signIn(email: string, password: string): Promise<{ error: { message: string } | null }>;
+  signIn(email: string, password: string, captchaToken?: string): Promise<{ error: { message: string } | null }>;
   signOut(): Promise<void>;
 }
 
@@ -141,8 +141,8 @@ export function createFakeClient(transport: DemoTransport): SupabaseClient<Datab
           ? { data: { user }, error: null }
           : { data: { user: null }, error: { message: "Auth session missing!" } };
       },
-      async signInWithPassword(creds: { email: string; password: string }) {
-        const { error } = await transport.signIn(creds.email, creds.password);
+      async signInWithPassword(creds: { email: string; password: string; options?: { captchaToken?: string } }) {
+        const { error } = await transport.signIn(creds.email, creds.password, creds.options?.captchaToken);
         return { data: { user: null, session: null }, error };
       },
       async signOut() {

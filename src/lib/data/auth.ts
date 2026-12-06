@@ -53,6 +53,8 @@ export interface AuthEnv {
    * no se activa (tests de otras capas); el runtime siempre la pasa.
    */
   loginAttemptsDb?: SqlDatabase;
+  /** Solo tests: reemplaza fetch en la validación de Turnstile del login. */
+  turnstileFetch?: typeof fetch;
 }
 
 /** Endpoints protegidos con captcha: solo el pedido de recuperación (anti-bots/spam de emails). */
@@ -155,6 +157,13 @@ export function createAuth(env: AuthEnv) {
             loginGuardPlugin({
               db: env.loginAttemptsDb,
               backgroundTask: env.backgroundTask,
+              turnstile: {
+                secret: env.turnstileSecret,
+                hostnames: (env.trustedOrigins ?? [env.baseURL]).flatMap((o) => {
+                  try { return [new URL(o).hostname]; } catch { return []; }
+                }),
+                fetchImpl: env.turnstileFetch,
+              },
               // `auth` se asigna recién al terminar betterAuth(); el hook corre mucho después.
               requestReset: async (email) => {
                 await auth.api.requestPasswordReset({ body: { email, redirectTo: "/restablecer" } });

@@ -1,4 +1,4 @@
-import { PIN_LOCK_MS, failureStatement } from "./pin-attempts.ts";
+import { PIN_LOCK_MS, PIN_WINDOW_MS, failureStatement } from "./pin-attempts.ts";
 import type { SqlDatabase } from "./sql.ts";
 
 /**
@@ -45,6 +45,17 @@ export async function countLoginAttempt(db: SqlDatabase, email: string, ip: stri
   const pair = await failureStatement(db, loginKey(email, ip), LOGIN_MAX_FAILURES, now, true).first<{ failures: number }>();
   const any = await failureStatement(db, anyKey(email), LOGIN_ANY_MAX_FAILURES, now, true).first<{ failures: number }>();
   return { pair: pair?.failures ?? 1, any: any?.failures ?? 1 };
+}
+
+/** Fallos del mail solo dentro de la ventana vigente (sin contar este intento). Igual para mails inexistentes. */
+export async function peekAnyFailures(db: SqlDatabase, email: string, now = new Date()): Promise<number> {
+  const row = await db
+    .prepare("SELECT failures, window_start FROM courier_pin_attempts WHERE key = ?")
+    .bind(anyKey(email))
+    .first<{ failures: number; window_start: string }>();
+  if (!row) return 0;
+  const windowStart = new Date(now.getTime() - PIN_WINDOW_MS).toISOString();
+  return row.window_start < windowStart ? 0 : row.failures;
 }
 
 /** Login correcto: se borra el contador de mail+IP (el del mail solo vence por su ventana). */
@@ -115,9 +126,30 @@ async function takeQuota(db: SqlDatabase, key: string, max: number, now: Date): 
   return (row?.failures ?? 1) <= max;
 }
 
-/** Reserva un envío: 1 por mail cada 30 min, 3 por IP por hora y 50 globales por hora. */
+async function refundQuota(db: SqlDatabase, key: string): Promise<void> {
+  await db.prepare("UPDATE courier_pin_attempts SET failures = max(failures - 1, 0) WHERE key = ?").bind(key).run();
+}
+
+/**
+ * Reserva un envío: primero los topes de IP (3/hora) y global (50/hora) y al final el de mail (1 cada 30 min).
+ * Si algo falla se devuelve el turno de lo ya reservado para que un intento rechazado no gaste cupo ajeno.
+ */
 export async function claimResetMailQuota(db: SqlDatabase, email: string, ip: string, now = new Date()): Promise<boolean> {
-  if (!(await claimResetMail(db, email, now))) return false;
-  if (!(await takeQuota(db, `login-mail-sent-ip:${ip}`, RESET_MAIL_IP_MAX, now))) return false;
-  return takeQuota(db, "login-mail-sent-global", RESET_MAIL_GLOBAL_MAX, now);
+  const ipKey = `login-mail-sent-ip:${ip}`;
+  const globalKey = "login-mail-sent-global";
+  if (!(await takeQuota(db, ipKey, RESET_MAIL_IP_MAX, now))) {
+    await refundQuota(db, ipKey);
+    return false;
+  }
+  if (!(await takeQuota(db, globalKey, RESET_MAIL_GLOBAL_MAX, now))) {
+    await refundQuota(db, ipKey);
+    await refundQuota(db, globalKey);
+    return false;
+  }
+  if (!(await claimResetMail(db, email, now))) {
+    await refundQuota(db, ipKey);
+    await refundQuota(db, globalKey);
+    return false;
+  }
+  return true;
 }

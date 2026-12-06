@@ -2,7 +2,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { createFakeClient, type DemoTransport } from "@/lib/demo/fake-client";
 import { rejectTableAccess } from "@/lib/session-no-tables";
-import { LOGIN_BLOCKED_MESSAGE } from "@/lib/auth/login-blocked";
+import { CAPTCHA_REQUIRED, LOGIN_BLOCKED_MESSAGE } from "@/lib/auth/login-blocked";
 
 /** Mensaje que devuelve `signIn` cuando falta confirmar el mail de la cuenta. */
 export const EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
@@ -13,10 +13,10 @@ export const EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
  * decide siempre el servidor.
  */
 export function createD1BrowserClient(): SupabaseClient<Database> {
-  const post = (path: string, body: unknown) =>
+  const post = (path: string, body: unknown, extraHeaders: Record<string, string> = {}) =>
     fetch(`/api/auth${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...extraHeaders },
       credentials: "same-origin",
       body: JSON.stringify(body),
     });
@@ -38,12 +38,14 @@ export function createD1BrowserClient(): SupabaseClient<Database> {
         created_at: "",
       } as unknown as User;
     },
-    async signIn(email, password) {
-      const res = await post("/sign-in/email", { email, password });
+    async signIn(email, password, captchaToken) {
+      const res = await post("/sign-in/email", { email, password }, captchaToken ? { "x-captcha-response": captchaToken } : {});
       if (res.ok) return { error: null };
       // Solo el código EMAIL_NOT_VERIFIED de Better Auth (no cualquier 403) marca la cuenta como sin confirmar.
       const body = (await res.json().catch(() => null)) as { code?: string; message?: string } | null;
       const notVerified = res.status === 403 && body?.code === EMAIL_NOT_VERIFIED;
+      // Turnstile condicional: la pantalla muestra el widget y reintenta con el token.
+      if (body?.code === CAPTCHA_REQUIRED) return { error: { message: CAPTCHA_REQUIRED } };
       if (body?.message === LOGIN_BLOCKED_MESSAGE) return { error: { message: LOGIN_BLOCKED_MESSAGE } };
       return { error: { message: notVerified ? EMAIL_NOT_VERIFIED : "Credenciales inválidas" } };
     },
