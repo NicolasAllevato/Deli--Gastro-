@@ -1,12 +1,12 @@
 /**
  * Política de actualización de las pantallas en vivo (pedidos y WhatsApp).
  *
- * En producción llegan avisos en tiempo real (Supabase Broadcast, ver migración 010), así que
- * la consulta periódica queda solo como respaldo por si se corta la conexión. En modo demo no
- * hay Supabase: se consulta seguido, como antes.
+ * En producción (D1) cada pantalla consulta la versión de su topic (ver live-poll.ts) y refresca
+ * solo si cambió; la consulta periódica de acá es un respaldo. En modo demo no hay versiones:
+ * se consulta seguido.
  */
 
-/** Respaldo cuando el aviso en tiempo real está activo. */
+/** Respaldo cuando la consulta de versión del topic está activa. */
 export const FALLBACK_POLL_MS = 30_000;
 
 /** Junta ráfagas de avisos (varios cambios seguidos) en una sola consulta. */
@@ -14,14 +14,14 @@ export const PING_DEBOUNCE_MS = 250;
 
 export const TOPIC_ALL_ORDERS = "orders";
 
-/** Habilitación diaria de repartidores (migración 029): solicitudes y respuestas del admin. */
+/** Habilitación diaria de repartidores: solicitudes y respuestas del admin. */
 export const TOPIC_COURIER_SHIFTS = "courier_shifts";
 
 export function orderTopic(orderId: string): string {
   return `order:${orderId}`;
 }
 
-// Canales de WhatsApp (migración 011). Igual que los de pedidos: el aviso no trae datos.
+// Canales de WhatsApp. Igual que los de pedidos: el aviso no trae datos.
 
 /** Lista de conversaciones: cualquier conversación o mensaje nuevo/actualizado. */
 export const TOPIC_WA_CONVERSATIONS = "wa_conversations";

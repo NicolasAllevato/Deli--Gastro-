@@ -1,6 +1,6 @@
 /**
- * Día de trabajo de un repartidor (migración 029). Sin imports: lo usan la app y el Worker de Fudo.
- * Argentina está en UTC-3 todo el año. El día cambia a las 06:00, así un turno que sigue después de
+ * Día de trabajo de un repartidor. Sin imports: lo usan la app y el Worker de Fudo.
+ * El día cambia a las 06:00, así un turno que sigue después de
  * medianoche conserva la habilitación.
  */
 

@@ -35,8 +35,8 @@ export interface TurnstileExpectation {
 }
 
 /**
- * Validación estricta a mano con siteverify: success + hostname + action. Sin secreto devuelve false
- * (quien la llama decide si exige captcha cuando no hay secreto).
+ * Validación estricta a mano con siteverify: success + hostname + action. Sin secreto Cloudflare rechaza el token
+ * y devuelve false; no hay chequeo propio.
  */
 export async function verifyTurnstileStrict(
   secret: string,

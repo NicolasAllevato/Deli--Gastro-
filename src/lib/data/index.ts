@@ -158,7 +158,7 @@ export async function dataFor(actor: Actor): Promise<DataApi> {
 
 /**
  * Ejecuta en D1 un plan del cliente compatible con supabase-js.
- * Equivale al service-role: la autorización sigue en cada ruta. Ver plan-sql.ts.
+ * No filtra por usuario: la autorización va en cada ruta. Ver plan-sql.ts.
  */
 export async function executePlanInD1(plan: Plan): Promise<PlanResult> {
   return executeD1Plan(await getDb(), sysActor("admin-client"), plan);

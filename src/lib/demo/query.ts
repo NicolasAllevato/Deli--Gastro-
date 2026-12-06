@@ -2,8 +2,8 @@ import type { Row, TableName, Tables } from "@/lib/demo/seed";
 import { parseOrFilter, type OrNode } from "../or-filter.ts";
 
 /**
- * Motor de consultas mínimo, compatible con el subconjunto de la API de
- * supabase-js que usa esta app (select/insert/update/upsert/delete + filtros).
+ * Motor de consultas mínimo con la forma del subconjunto de supabase-js que usa esta app
+ * (select/insert/update/upsert/delete + filtros). Lo usan el modo demo y, con otro transporte, el cliente de D1.
  * Un `QueryPlan` es serializable: el navegador lo envía a /api/demo/query y el
  * servidor lo ejecuta contra el store.
  */

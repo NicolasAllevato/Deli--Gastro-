@@ -25,7 +25,7 @@ import { InstallAppBanner } from "@/components/repartidor/InstallAppBanner";
 interface Props {
   initialOrders: EnrichedOrder[];
   courierName: string;
-  /** Habilitación del día (migración 029). Sin "approved" no puede tomar pedidos. */
+  /** Habilitación del día. Sin "approved" no puede tomar pedidos. */
   shift: ShiftStatus;
   /** Modo libre: puede tomar pedidos sin asignar. En manual/automático los asigna el local. */
   selfAssign: boolean;

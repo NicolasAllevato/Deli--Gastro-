@@ -1,5 +1,5 @@
 /**
- * Entrada de mensajes del Worker (fase 3): guarda cada evento de Meta y pasa los mensajes al apilador.
+ * Entrada de mensajes del Worker: guarda cada evento de Meta y pasa los mensajes al apilador.
  * Todo mensaje queda en `wa_messages` aunque el bot no responda: así el panel muestra la conversación completa
  * (coexistencia con la atención humana desde /admin/conversaciones).
  */
@@ -130,7 +130,7 @@ function logInformational(event: Exclude<CoexistenceEvent, SmbEchoEvent>, deps: 
   } else if (event.kind === "app_state_sync") {
     deps.log("[whatsapp-bot] smb_app_state_sync ignorado", { contacts: event.contacts });
   } else if (ALERT_ACCOUNT_EVENTS.has(event.event)) {
-    // deli_bot no puede escribir global_config (migración 015): la marca consultable es este log (Workers Observability).
+    // deli_bot no puede escribir global_config: la marca consultable es este log (Workers Observability).
     deps.log("[whatsapp-bot] ALERTA coexistencia: account_update", { event: event.event });
   } else {
     deps.log("[whatsapp-bot] account_update", { event: event.event });

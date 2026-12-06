@@ -1,5 +1,5 @@
 /**
- * Escrituras de ventas en Fudo (API pública v1alpha1). Ver GUIA_INTEGRACION_FUDO §2.4, §2.5, §7.3, §8 y §9.
+ * Escrituras de ventas en Fudo (API pública v1alpha1). Ver docs/FUDO_INTEGRACION.md.
  *
  * - Gate ENABLE_WRITES: cualquier escritura con ENABLE_WRITES !== "true" → 403 WRITES_DISABLED.
  * - Auth: HMAC (FUDO_GATEWAY_SECRET) de `MÉTODO path\nts\ncuerpo`; `ts` (x-gateway-ts) vale ±5 min.

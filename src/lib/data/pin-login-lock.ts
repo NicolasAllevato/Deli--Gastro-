@@ -107,7 +107,7 @@ export async function reserve(db: SqlDatabase, ip: string, deviceId?: string, no
   return { ...UNLOCKED, globalTripped };
 }
 
-/** PIN correcto: borra el dispositivo y devuelve el intento a ip y global (sin bajar de 0). */
+/** Un login válido no cuenta como fallo para la IP ni el global: se les devuelve el intento reservado. */
 export async function release(db: SqlDatabase, ip: string, deviceId?: string): Promise<void> {
   const stmts = [
     db.prepare("UPDATE courier_pin_attempts SET failures = MAX(failures - 1, 0) WHERE key IN (?, ?)").bind(ipKey(ip), GLOBAL_KEY),

@@ -76,7 +76,7 @@ export async function releaseAnyAttempt(db: SqlDatabase, email: string, tripped:
     .run();
 }
 
-/** Contraseña restablecida: se borran todos los contadores del mail (cualquier IP). No toca el tope de mails. */
+/** Contraseña restablecida: se borran todos los contadores del mail (cualquier IP). No toca la cuota de mails enviados; sí borra el tope de intentos por mail. */
 export async function clearAllLoginAttempts(db: SqlDatabase, email: string): Promise<void> {
   const prefix = `login-mail:${normalizeLoginEmail(email)}:`;
   await db.batch([

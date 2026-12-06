@@ -1,5 +1,5 @@
 /**
- * Fase 5: flujo de pedidos del turno. Plantillas fijas, compuertas y manejo de errores del servidor.
+ * Flujo de pedidos del turno. Plantillas fijas, compuertas y manejo de errores del servidor.
  * Lo que ve el cliente (resumen, link de pago, errores) sale de estas plantillas y de los datos del servidor,
  * nunca de texto libre del modelo. Las compuertas viven acá, no en el prompt.
  */
@@ -89,7 +89,7 @@ export function imitatesTemplate(draft: string): boolean {
 
 /**
  * Afirmaciones de estado que solo puede dar el sistema (plantilla de pago o `order_status`): confirmado, pagado,
- * en camino, en preparación... Un texto libre del modelo que las diga se reemplaza por `ORDER_STATE_SAFE_REPLY`.
+ * en camino, en preparación... Un texto libre del modelo que las diga se descarta (`draftIssue` «state») y se responde con el estado real del servidor.
  */
 const ORDER_STATE_CLAIMS: readonly RegExp[] = [
   /\b(tu|el|su) pedido\b.{0,40}\b(confirmad[oa]|pagad[oa]|en camino|en proceso|en preparacion|despachad[oa]|saliendo|listo para (salir|enviar))/,
@@ -101,9 +101,6 @@ const ORDER_STATE_CLAIMS: readonly RegExp[] = [
 
 export const PRICE_SAFE_REPLY =
   "Perdón, para no pasarte un precio equivocado: decime qué te gustaría y te armo el resumen con el total exacto.";
-
-export const ORDER_STATE_SAFE_REPLY =
-  "Tu pedido se confirma cuando respondés SÍ al resumen (en efectivo) o cuando se acredita el pago con Mercado Pago. Si todavía no lo armamos, decime y lo hacemos.";
 
 /** true si el texto libre del modelo afirma un estado del pedido que solo puede informar el sistema. */
 export function claimsOrderState(draft: string): boolean {
@@ -154,10 +151,6 @@ export function pendingOperation(lastBot: string | null): "confirm" | "cancel" |
 /** Texto libre del modelo que solo le pide al cliente que responda SÍ al resumen (no cambia nada del pedido). */
 const ASKS_FOR_YES = /\bsi\b[^\n]{0,60}\bresumen\b|\bresumen\b[^\n]{0,60}\bsi\b/;
 
-/**
- * Último mensaje del bot que decide qué habilita un SÍ (más nuevo primero). Se saltea UN texto libre del modelo
- * que solo pidió "respondé SÍ al resumen": así el SÍ que sigue confirma ese resumen en vez de empezar de cero.
- */
 /** Mensajes del bot que cierran el hilo del pedido: después de ellos ya no hay resumen pendiente. */
 const THREAD_ENDS = /^(¡Listo! Tu pedido quedó confirmado|¡Listo! Para confirmar|Listo, (cancelamos|ya cancelamos|dejamos)|Tu pedido ya está cancelado|No encontré un pedido en curso|Ese resumen ya no está vigente|No pude armar el resumen|Decime qué querés pedir y la dirección|Ya te está atendiendo una persona)/;
 
@@ -185,15 +178,6 @@ export function pendingThread(outNewestFirst: readonly string[]): PendingThread 
     if (!ASKS_FOR_YES.test(foldText(body))) sideReplies++;
   }
   return { decisive: null, sideReplies: 0 };
-}
-
-export function lastDecisiveBotMessage(outNewestFirst: readonly string[]): string | null {
-  const [latest, previous] = outNewestFirst;
-  if (latest === undefined) return null;
-  if (pendingOperation(latest) === null && ASKS_FOR_YES.test(foldText(latest)) && previous !== undefined && pendingOperation(previous) !== null) {
-    return previous;
-  }
-  return latest;
 }
 
 /** Minúsculas, sin tildes ni puntuación, espacios colapsados. */
@@ -451,7 +435,7 @@ export function paymentChoice(text: string): BotPaymentMethod | null {
 
 /** Forma de pago del resumen final (línea "Pago: …") o del aviso de reintento; null si no hay una elegida. */
 export function chosenPayment(lastBot: string | null): BotPaymentMethod | null {
-  // Saldo a favor total: no hay medio de pago; el servidor ignora el método (pedido «Pagado con saldo a favor»), se usa Efectivo por ser el que no pasa por Mercado Pago.
+  // Saldo a favor total: no hay forma de pago que elegir; se usa Efectivo para no abrir un pago de Mercado Pago (con MP el servidor también crea el pedido directo si el saldo cubre todo).
   if (coversAll(lastBot)) return "Efectivo";
   const m = lastBot?.match(/^Pago: (Efectivo|Mercado Pago)$/m) ?? lastBot?.match(/\((Efectivo|Mercado Pago)\)/);
   return (m?.[1] as BotPaymentMethod | undefined) ?? null;
@@ -555,7 +539,7 @@ export interface ErrorContext {
   op?: "quote" | "confirm" | "cancel" | "status";
 }
 
-/** Falla que vale la pena reintentar (red, timeout, 5xx, 429, `unavailable`). */
+/** Falla que vale la pena reintentar (red, timeout, respuesta inválida, 5xx, 429, `unavailable`). */
 export function isTransient(failure: OrderFailure): boolean {
   return failure.kind === "network" || failure.kind === "timeout" || failure.kind === "bad_response" ||
     failure.status >= 500 || failure.status === 429 || failure.code === "unavailable";
@@ -689,7 +673,7 @@ interface QuoteArgs {
 }
 
 const MAX_LINE_OPTIONS = 30;
-/** Tope de una línea (el servidor valida lo mismo): las empanadas sueltas de un gusto pueden pasar 100. El tope real de unidades lo pone bot_max_units en el servidor. */
+/** Tope de una línea (el servidor valida lo mismo): las empanadas sueltas de un gusto pueden pasar 100. */
 export const MAX_LINE_QTY = 500;
 
 /** Opciones de una línea (sabores, bebidas): option_id entero, qty entero 1..100, máx. 30. */
@@ -799,10 +783,6 @@ export function suggestProducts(slug: string, menu: readonly MenuItem[]): { id: 
 }
 
 /**
- * Reemplaza cada id inventado por el único producto de la carta que coincide con sus palabras. Si alguno no tiene
- * exactamente una coincidencia, devuelve null (se le pide al modelo que elija). El cliente igual ve el resumen antes de confirmar.
- */
-/**
  * Entre varios candidatos, el único cuyas palabras de más (las que no están en el id inventado, ej. «grande», «porción»)
  * aparecen todas en lo que escribió el cliente. Sin un único ganador, null.
  */
@@ -817,6 +797,10 @@ export function pickByText(slug: string, candidates: readonly { id: string; name
   return fits.length === 1 ? fits[0]! : null;
 }
 
+/**
+ * Reemplaza cada id inventado por el único producto de la carta que coincide con sus palabras. Si alguno no tiene
+ * exactamente una coincidencia, devuelve null (se le pide al modelo que elija). El cliente igual ve el resumen antes de confirmar.
+ */
 export function resolveInventedIds(args: unknown, menu: readonly MenuItem[], text = ""): unknown | null {
   const items = (args as { items?: unknown } | null)?.items;
   if (!Array.isArray(items)) return null;

@@ -6,7 +6,7 @@ import { approvedCourierNames } from "@/lib/courier-shifts";
 const unique = (names: readonly string[]) => [...new Set(names)].sort((a, b) => a.localeCompare(b, "es"));
 
 /**
- * Repartidores a los que se les puede asignar un pedido: los que el admin habilitó hoy (migración 029).
+ * Repartidores a los que se les puede asignar un pedido: los que el admin habilitó hoy.
  * El nombre es el mismo `courierDisplayName` con que el repartidor pidió la habilitación, así el pedido
  * asignado le aparece como "suyo".
  */

@@ -9,7 +9,7 @@ import { hmacHex, verifyHmacHex } from "./signature";
 
 export interface Env extends FudoEnv, DbEnv, WriteEnv {
   APP_URL: string;
-  /** Compartido con la app (FUDO_GATEWAY_SECRET en Vercel): firma x-gateway-signature en los dos sentidos. */
+  /** Compartido con la app (FUDO_GATEWAY_SECRET en la app de Cloudflare, opsyn-dely): firma x-gateway-signature en los dos sentidos. */
   FUDO_GATEWAY_SECRET: string;
   /** "1" activa el sync automático del catálogo en el cron (cada 15 min). El botón del admin funciona siempre. */
   CATALOG_CRON?: string;

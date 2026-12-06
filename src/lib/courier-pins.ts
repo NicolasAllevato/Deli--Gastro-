@@ -8,7 +8,7 @@ import { decryptPin, encryptPin, pinKeyB64 } from "@/lib/courier-pin-crypto";
 type Db = ReturnType<typeof createAdminClient>;
 
 /**
- * Repartidores con ingreso por PIN de 6 dígitos (antes 4; migración 020).
+ * Repartidores con ingreso por PIN de 6 dígitos (antes 4).
  * El PIN identifica al repartidor, así que es único. Se guarda solo su HMAC con una clave del
  * servidor: sin la clave, la tabla no alcanza para probar los 10.000 PIN posibles.
  */

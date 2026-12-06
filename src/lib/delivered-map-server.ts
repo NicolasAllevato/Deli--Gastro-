@@ -1,5 +1,6 @@
 import type { createAdminClient } from "@/utils/db/admin";
 import { deliveredPoint } from "@/lib/delivery-metrics";
+import { PAGE_SIZE } from "@/lib/reports/paginate";
 import {
   LIST_LIMIT,
   MAX_MARKERS,
@@ -12,8 +13,7 @@ import {
 
 type Db = ReturnType<typeof createAdminClient>;
 
-/** PostgREST corta cada respuesta en 1000 filas: se recorre por páginas para que el total sea real. */
-const PAGE_SIZE = 1000;
+/** Tope de páginas por consulta (con PAGE_SIZE filas cada una): evita recorrer sin fin. */
 const MAX_PAGES = 12;
 const CLIENT_BATCH = 200;
 const DAY_MS = 86_400_000;

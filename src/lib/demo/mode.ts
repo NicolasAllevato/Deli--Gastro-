@@ -10,6 +10,8 @@
  * Así, un build de Cloudflare con NEXT_PUBLIC_DEMO_MODE colada nunca abre el modo
  * demo (login sin contraseña, claves de PIN fijas): scripts/cf-deploy.sh y el
  * workflow deploy-app.yml además abortan si esa variable está definida.
+ * VERCEL_ENV no aplica en Cloudflare: es solo una guarda extra por si el build corre en Vercel;
+ * la guarda real es NODE_ENV + NEXT_PUBLIC_DEMO_ALLOWED + el chequeo del deploy.
  */
 export type DemoEnv = {
   NEXT_PUBLIC_DEMO_MODE?: string;

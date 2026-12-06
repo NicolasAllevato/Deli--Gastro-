@@ -1,4 +1,3 @@
-/** Argentina está en UTC-3 todo el año (sin horario de verano). */
 const OFFSET_MS = 3 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 

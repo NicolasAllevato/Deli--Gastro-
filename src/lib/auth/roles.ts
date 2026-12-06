@@ -4,18 +4,16 @@ import type { User } from "@supabase/supabase-js";
  * Roles soportados por la aplicación.
  *
  * El rol se guarda en `app_metadata.role` (NO en `user_metadata`).
- * `app_metadata` sólo puede ser escrito por el service role de Supabase
- * (server-side, ej. `supabase.auth.admin.updateUserById`), por lo que un
- * usuario autenticado no puede auto-otorgarse el rol "admin" llamando a
- * `supabase.auth.updateUser()` desde el cliente — a diferencia de
- * `user_metadata`, que sí es editable por el propio usuario.
+ * `app_metadata` lo arma el servidor desde la fila del usuario en D1 (data/session.ts), así que
+ * nadie se auto-otorga el rol "admin" desde el cliente; `user_metadata`, en cambio, es editable
+ * por el propio usuario.
  */
 export type UserRole = "admin" | "cliente" | "repartidor";
 
 const DEFAULT_ROLE: UserRole = "cliente";
 
 /**
- * Extrae el rol de un usuario de Supabase Auth de forma segura.
+ * Extrae el rol de un usuario de forma segura.
  * Sólo confía en `app_metadata` (controlado por el server). Nunca lee
  * `user_metadata`, que el propio usuario puede modificar.
  */

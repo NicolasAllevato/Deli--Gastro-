@@ -35,9 +35,9 @@ export async function runBotRoute(op: BotOperation, req: NextRequest): Promise<N
         previous: cleanEnv(process.env.BOT_INTERNAL_SECRET_PREV),
       },
       rateLimit,
-      // El registro de nonces vive en D1: con otro backend (demo, Supabase) no hay tabla.
+      // El registro de nonces vive en D1: en demo no hay tabla.
       claimNonce: usesD1() ? claimBotNonce : undefined,
-      // Los reclamos viven en D1: con otro backend no hay tabla.
+      // Los reclamos viven en D1: en demo no hay tabla.
       notifyReclamo: usesD1() ? avisarReclamo : undefined,
     },
   );

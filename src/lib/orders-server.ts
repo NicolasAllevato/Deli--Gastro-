@@ -29,7 +29,7 @@ export interface EnrichedOrder {
   channel: OrderChannel;
   /** Tipo de venta en Fudo (solo pedidos con channel = 'fudo'). */
   fudo_sale_type: string | null;
-  /** Canal de Fudo: pedidosya, rappi, morfy o local (migración 024). */
+  /** Canal de Fudo: pedidosya, rappi, morfy o local. */
   fudo_source: string | null;
   /** Medio de pago tal como figura en Fudo. */
   fudo_payment: string | null;
@@ -177,10 +177,8 @@ function tiersFromConfig(config: Record<string, unknown>): TierRule[] | undefine
 /**
  * Suma al saldo del cliente (puede ser negativo para canjes) y recalcula su nivel.
  *
- * En la base real un trigger (`update_client_points`) ya actualiza
- * `clients.total_points` al insertar en `points_ledger`; acá se escribe el
- * saldo *absoluto* resultante, que coincide con el del trigger y además cubre
- * el modo demo (sin triggers) y el recálculo de `tier`.
+ * D1 no tiene triggers: acá se escribe el saldo *absoluto* resultante en
+ * `clients.total_points` y se recalcula el `tier`.
  */
 export async function applyPointsDelta(
   db: Db,

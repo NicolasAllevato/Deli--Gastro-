@@ -226,7 +226,6 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
   return (
     <div className="flex flex-col h-full gap-4 relative overflow-hidden px-2 md:px-6 py-4">
 
-      {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
         <div>
           <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Catálogo</h2>
@@ -302,10 +301,8 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
         />
       )}
 
-      {/* Products + Sidebar */}
       <div className="flex h-full gap-8 relative overflow-hidden min-h-0">
 
-        {/* Grid de productos */}
         <div className="flex-1 flex flex-col gap-6 w-full min-h-0">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 overflow-y-auto pb-8 pr-1 content-start">
             {shown.length === 0 && (
@@ -424,7 +421,6 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
           </div>
         </div>
 
-        {/* Modal formulario producto */}
         {isProductFormOpen && (
           <ProductForm
             editingProduct={editingProduct}
@@ -436,7 +432,6 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
         )}
       </div>
 
-      {/* Modal: lista de categorías */}
       {isManagingCats && (
         <ManageCategoriesModal
           categories={categories}
@@ -448,7 +443,6 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
         />
       )}
 
-      {/* Modal: crear / editar categoría */}
       {isCategoryFormOpen && (
         <CategoryFormModal
           editingCategory={editingCategory}

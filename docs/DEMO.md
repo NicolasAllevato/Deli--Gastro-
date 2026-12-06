@@ -65,7 +65,6 @@ sesiones a la vez.
 | Fotos de productos | Se leen en el navegador y quedan como data URL | Subida a Cloudflare R2 |
 | Asistente | Reglas locales con datos reales del demo | n8n + IA |
 | Notificaciones / promos (admin → Puntos) | Mensaje "(simulado)" | Webhook n8n / WhatsApp |
-| Despacho (`/api/dispatch`) | Responde OK sin llamar a nadie | Worker/n8n |
 | Tiempo real | Consulta cada 4–5 s | Supabase Realtime |
 | Mapa | Tiles de OpenStreetMap, direcciones de ejemplo | Geocodificación de direcciones reales |
 

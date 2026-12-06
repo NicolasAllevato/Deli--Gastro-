@@ -94,8 +94,6 @@ export function createAuth(env: AuthEnv) {
       sendResetPassword: async ({ user, url }) => {
         if (sendReset) await sendReset(user.email, url);
       },
-      // Recuperación por email (Resend) se conecta en la fase 3; D3: los 7
-      // usuarios actuales entran por "olvidé mi contraseña" en el corte.
     },
     emailVerification: {
       // El alta y el reenvío manual (/send-verification-email, con tope de uso) mandan el link; vence a la hora.

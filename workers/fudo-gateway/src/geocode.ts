@@ -9,7 +9,7 @@ import { rest, type DbEnv } from "./db.ts";
  * escrituras y nunca lanza, así que no puede tumbar las ventas. Lo histórico lo hace `scripts/geocodificar-historico.mjs`.
  */
 
-/** Tope por corrida. Cada pedido gasta 2 subrequests (Georef + PATCH) y el Worker tiene un límite bajo. */
+/** Tope por corrida. Cada pedido gasta hasta 4 subrequests (hasta 3 búsquedas: Georef CABA, Georef provincia y Nominatim; más el PATCH) y el Worker tiene un límite bajo. */
 export const MAX_GEOCODES_PER_RUN = 3;
 /** Con más escrituras que esto la corrida ya gastó sus subrequests: se deja la geocodificación para la próxima. */
 export const MAX_PRIOR_WRITES = 10;
@@ -62,8 +62,8 @@ export async function georefSearch(query: string, province: string = GEOREF_PROV
 }
 
 /**
- * Georef en CABA, luego Georef en provincia de Buenos Aires y por último Nominatim (1 consulta por pedido; entre
- * pedidos ya hay una pausa de más de 1 s). Cada resultado se valida con `chooseGeocodeMatch` (15 km del local, altura exacta).
+ * Georef en CABA, luego Georef en provincia de Buenos Aires y por último Nominatim (hasta 3 búsquedas por pedido, se corta en la primera que pasa;
+ * entre pedidos hay una pausa de más de 1 s). Cada resultado se valida con `chooseGeocodeMatch` (15 km del local, altura exacta).
  */
 export function defaultSearch(near: GeoPoint): (query: string) => Promise<GeocodeResult[]> {
   const providers = [
@@ -88,7 +88,7 @@ function configNumber(rows: ReadonlyArray<{ key: string; value: unknown }>, key:
 }
 
 /**
- * Sin la migración 027 la consulta falla y el paso queda inactivo sin afectar nada.
+ * Sin la columna `geocode_attempts` la consulta falla y el paso queda inactivo sin afectar nada.
  * Si el geocodificador falla se corta la tanda: insistir solo gasta subrequests y la cuota del servicio.
  */
 export async function geocodeNewOrders(env: DbEnv, priorWrites: number, deps: GeocodeDeps = {}): Promise<GeocodeRunSummary> {

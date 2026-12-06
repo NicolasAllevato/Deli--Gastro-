@@ -1,6 +1,6 @@
 import type { OrderLine } from "@/lib/orders";
 
-/** Fila de `order_items` tal como llega con `select("*")` (las columnas de Fudo existen desde la migración 031). */
+/** Fila de `order_items` tal como llega con `select("*")` (incluye las columnas de Fudo). */
 export interface StoredItem {
   name: string;
   qty: number;

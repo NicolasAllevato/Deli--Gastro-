@@ -341,7 +341,7 @@ export interface SalesPlanInput {
   paymentLinesBySale?: ReadonlyMap<number, FudoPaymentLine[]>;
   /** Hora de esta corrida (ISO), para fechar los cambios de estado detectados. */
   now?: string;
-  /** Único repartidor habilitado hoy (migración 029): recibe solo los deliveries que Fudo marca "Enviado". */
+  /** Único repartidor habilitado hoy: recibe solo los deliveries que Fudo marca "Enviado". */
   soleCourier?: string | null;
   /**
    * Modo automático (`courier_assign_mode`): elige repartidor para cada delivery recién "Enviado". Tiene
@@ -424,7 +424,8 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
       if (status !== existing.status || sale.saleState !== existing.fudo_sale_state || totalChanged) {
         plan.updates.push({ id: existing.id, status, fudo_sale_state: sale.saleState, ...stageStamps(sale, existing, status, now), ...(totalChanged ? { total: sale.total } : {}) });
       }
-      // La auto-asignación solo ocurre al detectar la transición a «Enviado»; no es retroactiva: si el
+      // En una venta ya registrada la auto-asignación ocurre al detectar la transición a «Enviado» (una venta nueva que ya llega
+      // DELIVERY-SENT se asigna al insertarla); no es retroactiva: si el
       // repartidor se habilita después de ese momento, el pedido ya enviado queda sin asignar (decisión de producto).
       const justSent = sale.saleType === "DELIVERY" && sale.saleState === "DELIVERY-SENT" && existing.fudo_sale_state !== "DELIVERY-SENT";
       if (justSent && !existing.courier_name && status === "En Camino") {
@@ -434,7 +435,7 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
       // Solo se completa un cliente faltante; nunca se pisa uno ya asignado.
       const relinkTo = existing.client_id === null ? clientFor(sale, input) : null;
       if (relinkTo) relinks.set(relinkTo, [...(relinks.get(relinkTo) ?? []), existing.id]);
-      // Pedidos importados antes de la migración 024: se completan canal, nombre y medio de pago una vez.
+      // Pedidos importados antes de tener canal: se completan canal, nombre y medio de pago una vez.
       if (existing.fudo_source === null && input.paymentNamesBySale) plan.enrich.push({ id: existing.id, ...saleMeta(sale, input) });
       const paymentLines = input.paymentLinesBySale?.get(sale.id);
       if (existing.fudo_payments === null && paymentLines?.length) plan.paymentFills.push({ id: existing.id, fudo_payments: paymentLines });

@@ -31,7 +31,7 @@ export async function createDemoServerClient(): Promise<SupabaseClient<Database>
   return createFakeClient(transport);
 }
 
-/** Cliente demo con permisos totales (equivale al service role). */
+/** Cliente demo con permisos totales (sin filtro por usuario). */
 export function createDemoAdminClient(): SupabaseClient<Database> {
   const transport: DemoTransport = {
     async execute(plan) {

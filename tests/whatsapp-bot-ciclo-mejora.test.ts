@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  isAffirmation, trailingQuestion, promisesLater, lastDecisiveBotMessage, QUOTE_MARKER, CANCEL_PROMPT, ORDER_REPLIES,
+  isAffirmation, trailingQuestion, promisesLater, QUOTE_MARKER, CANCEL_PROMPT, ORDER_REPLIES,
   runCancel, runConfirm, newOrderState, saysPaid, claimsOrderState, type OrderTurn,
 } from "../workers/whatsapp-bot/src/orders/flow.ts";
 import type { OrdersClient, OrderResponse } from "../workers/whatsapp-bot/src/orders/client.ts";
@@ -50,15 +50,6 @@ describe("SÍ con pregunta, frase o emojis", () => {
     assert.equal(trailingQuestion("Sí, confirmo! ¿Cuánto tardan en llegar?"), "demora");
     assert.equal(trailingQuestion("SÍ! ¿Me mandás el link para pagar?"), "pago");
     assert.equal(trailingQuestion("SÍ 😊"), null);
-  });
-});
-
-describe("el SÍ que sigue a un 'respondé SÍ al resumen' del modelo confirma ese resumen", () => {
-  it("se saltea un solo texto libre que pide el SÍ", () => {
-    assert.equal(lastDecisiveBotMessage(["Para continuar necesito que respondas SÍ al resumen que te envié.", SUMMARY]), SUMMARY);
-    // Otro texto libre (no pide SÍ) corta: no se confirma un resumen viejo.
-    assert.equal(lastDecisiveBotMessage(["¿Querés cambiar algo más?", SUMMARY]), "¿Querés cambiar algo más?");
-    assert.equal(lastDecisiveBotMessage([]), null);
   });
 });
 

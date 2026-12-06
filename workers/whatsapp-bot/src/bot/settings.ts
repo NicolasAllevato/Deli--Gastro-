@@ -1,3 +1,4 @@
+import { readBotSettings } from "../../../../src/lib/agent/bot-config.ts";
 import { isOpenNow, OPEN_DAYS_KEY, parseOpenDays } from "../../../../src/lib/agent/hours.ts";
 import { localAddressFrom } from "../../../../src/lib/fulfillment.ts";
 import { scheduleSettingsFrom, type ScheduleSettings } from "../../../../src/lib/scheduling.ts";
@@ -21,6 +22,8 @@ export interface BotSettings {
   paused: boolean;
   /** Fase 5: el bot toma pedidos por los endpoints internos. Apagado = se derivan a la web (`bot_orders_enabled`, el mismo flag del servidor). */
   ordersEnabled: boolean;
+  /** Tope de unidades por pedido del bot (`bot_max_units`, el mismo que aplica el servidor): pasado el tope atiende una persona. */
+  maxUnits: number;
   /** Entrenamiento del agente (`bot_modo_entrenamiento`): los reclamos NO se derivan a una persona, ni con el local abierto. */
   trainingMode: boolean;
   /** Radio de envío en km (`radio_delivery_km`); null si no está cargado. */
@@ -67,6 +70,7 @@ export function settingsFromConfig(config: Record<string, unknown>): BotSettings
     paused: config.modo_pausa === true || config.tienda_activa === false,
     // Igual que el servidor (handlers.ts): `true` o "true".
     ordersEnabled: config.bot_orders_enabled === true || config.bot_orders_enabled === "true",
+    maxUnits: readBotSettings(config).maxUnits,
     trainingMode: config.bot_modo_entrenamiento === true || config.bot_modo_entrenamiento === "true",
     deliveryRadiusKm: positive(config.radio_delivery_km),
     deliveryCostPerKm: positive(config.costo_por_km),

@@ -1,6 +1,6 @@
 /**
  * Campos de un pedido que la API y las pantallas del cliente reciben.
- * ÚNICA lista para Supabase y D1 (fase 2, tanda 4). Inventario en el PR:
+ * Única lista de campos, compartida por la API y la consulta a D1:
  * se quedan los que usa alguna pantalla y, ante la duda, los que no son
  * internos. Salen solo los internos que ninguna pantalla del cliente usa.
  * Es un recorte de lo que se DEVUELVE: los datos de las bases no cambian.
@@ -73,7 +73,7 @@ export const CLIENT_ORDER_EXCLUDED = [
   "delivery_email_sent_at",
 ] as const;
 
-/** Columnas de Supabase (montos en pesos): mismos nombres que la API. */
+/** Columnas con los nombres de la API (montos en pesos). */
 export const CLIENT_ORDER_SELECT = CLIENT_ORDER_FIELDS.join(", ");
 
 /** Columnas de D1: los montos viven en centavos; el resto con el mismo nombre. */

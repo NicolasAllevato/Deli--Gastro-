@@ -59,7 +59,7 @@ async function writeD1(db: SqlDatabase, order: OrderPayload): Promise<{ data: un
 
 /**
  * Anti-replay: la firma cubre `${timestamp}.${nonce}.${body}` (HMAC-SHA256 hex en x-webhook-signature), con
- * x-webhook-timestamp (segundos Unix, ±5 min) y x-webhook-nonce (único por evento). El nonce se registra en
+ * x-webhook-timestamp (segundos o milisegundos Unix, de 10 a 13 dígitos, ±5 min) y x-webhook-nonce (único por evento). El nonce se registra en
  * la tabla D1 bot_nonces (prefijo "pw:"): un evento capturado no se puede reenviar.
  * Con ALLOW_LEGACY_SIGNATURE=1 y sin esos headers se acepta la firma vieja del body.
  */

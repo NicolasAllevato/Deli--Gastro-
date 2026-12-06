@@ -1,5 +1,5 @@
 /**
- * Fase 4: un turno agrupado por el apilador → una sola respuesta.
+ * Un turno agrupado por el apilador → una sola respuesta.
  * Orden: humano a cargo → límites → audios → ALTA/BAJA → guardrail de entrada → clasificador →
  * respondedor con herramientas de su intención → guardrail de salida → envío y registro.
  */
@@ -13,7 +13,7 @@ import { inspectInbound, inspectOutbound, wrapUntrusted } from "../guardrails.ts
 import type { BotConversation, BotRepo } from "../repo/types.ts";
 import { detectKeyword } from "../../../../src/lib/whatsapp/keywords.ts";
 import { decideInboundLimit } from "../../../../src/lib/agent/limits.ts";
-import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
+import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, CONSULTA_NO_TICKET_TRAINING_REPLY, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
 import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
 import { deniesExistingProduct, hoursMismatch, zoneMismatch } from "./draft-checks.ts";
 import { greetingName, isPureGreeting, promosForToday, renderGreeting, shouldGreetNow } from "./greeting.ts";
@@ -23,7 +23,7 @@ import { toolsFor } from "./tools.ts";
 import { sessionStart } from "./session.ts";
 import { PORTAL_LINE, portalReminderDue } from "./portal.ts";
 import type { OrdersClient } from "../orders/client.ts";
-import { attachPhotos, complaintUpdateReply, consultaReply, isComplaintReply, looksLikeNewOrder, pingApp, registerComplaint, withoutPhotoMarks, type ComplaintMode, type TurnImage } from "./complaints.ts";
+import { attachPhotos, complaintUpdateReply, consultaReply, isComplaintReply, looksLikeNewOrder, pingApp, registerComplaintWithRetry, withoutPhotoMarks, type ComplaintMode, type TurnImage } from "./complaints.ts";
 import { esQueja } from "../../../../src/lib/reclamos/categoria.ts";
 import { withPrivacy } from "../privacy.ts";
 import {
@@ -49,6 +49,8 @@ export interface TurnDeps {
   /** Guarda en R2 una foto de WhatsApp para un reclamo; devuelve la clave. Sin él las fotos no se guardan. */
   storePhoto?: (ticketId: string, mediaId: string) => Promise<string | null>;
   log: (message: string, detail?: unknown) => void;
+  /** Esperas entre reintentos del registro de un reclamo (ms); por defecto `COMPLAINT_RETRY_DELAYS_MS`. Solo para pruebas. */
+  complaintRetryDelaysMs?: readonly number[];
   /** Interno: saludo retenido para unirlo a la respuesta del mismo turno (una sola burbuja de texto). */
   greetingHold?: GreetingHold;
 }
@@ -119,7 +121,7 @@ export function bareNumberHint(text: string, lastBot: string | null): string | n
  */
 export function empanadaHint(text: string): string | null {
   if (!/empanada|docena|\d+\s+de\s+\p{L}+/iu.test(text)) return null;
-  return "EMPANADAS en este pedido: si ya dijo cantidad y gusto («18 de carne», «una docena y media de carne», «150 empanadas de carne») y tenés la dirección, llamá quote_order YA con ese gusto suelto y la cantidad total en unidades (docena y media = 18, media docena = 6): no preguntes si quiere mezclar, no le pidas confirmar el gusto («de carne» = la Empanada de carne común), no le pidas dividir el pedido y no le menciones topes ni límites (NO existe ningún máximo por línea: no digas «máximo por línea», «hasta 100» ni propongas dividir en líneas); si el pedido es muy grande, el sistema se lo explica.";
+  return "EMPANADAS en este pedido: si ya dijo cantidad y gusto («18 de carne», «una docena y media de carne», «150 empanadas de carne») y tenés la dirección, llamá quote_order YA con ese gusto suelto y la cantidad total en unidades (docena y media = 18, media docena = 6): no preguntes si quiere mezclar, no le pidas confirmar el gusto («de carne» = la Empanada de carne común), no le pidas dividir el pedido y no le menciones topes ni límites internos (no digas «máximo por línea» ni propongas dividir en líneas); pasado el tope de unidades configurado por el local, el pedido lo atiende una persona.";
 }
 
 /**
@@ -137,30 +139,40 @@ export function dumpsMenu(draft: string): boolean {
   return draft.split(/\r?\n/).filter((l) => /^\s*(?:[•\-*]|\p{Extended_Pictographic})/u.test(l) && /\$\s?\d/.test(l)).length >= 5;
 }
 
-/** El borrador cuenta un tope interno de las herramientas («máximo por línea», «en una sola línea») o propone partir el pedido por eso. */
 /** El último mensaje del bot es un resumen de pedido sobre el que el cliente puede pedir cambios. */
 export function editsLastSummary(lastBot: string | null | undefined): lastBot is string {
   return typeof lastBot === "string" && /Resumen de tu pedido/i.test(lastBot);
 }
 
-/** El cliente pide una cantidad que pasa el tope de unidades del bot (lo decide el local, no el modelo). */
-export function asksHugeQuantity(text: string, maxUnits = 100): boolean {
+/**
+ * El cliente pide una cantidad que pasa el tope de unidades del bot: `maxUnits` es el `bot_max_units` configurado
+ * (el mismo que aplica el servidor). Pasado el tope no cotiza el modelo: lo toma una persona.
+ */
+export function asksHugeQuantity(text: string, maxUnits: number): boolean {
+  // «Docena y media» son 18 unidades aunque no lleve ningún dígito.
+  if (/\bdocena y media\b/i.test(text) && 18 > maxUnits) return true;
   // Solo números seguidos de un producto («150 empanadas»), no alturas de calle («Juramento 1500», «Santa Fe 1234, Palermo»).
   return [...text.matchAll(/(?:^|[^\p{L}\d])(\d+)\s+(?:de\s+)?(\p{L}{3,})/gu)].some((m) => {
     const n = Number(m[1]);
-    if (n <= maxUnits || n >= 100000 || ADDRESS_NEXT_WORD.test(m[2])) return false;
-    const before = text.slice(0, m.index + m[0].indexOf(m[1])).trimEnd();
+    if (n <= maxUnits || n >= 100000 || ADDRESS_NEXT_WORD.test(m[2]) || NOT_A_PRODUCT_WORD.test(m[2])) return false;
+    const rawBefore = text.slice(0, m.index + m[0].indexOf(m[1]));
+    // Minutos de un horario («21:30 para cenar»): el número viene pegado a «hh:».
+    if (/\d:$/.test(rawBefore)) return false;
+    const before = rawBefore.trimEnd();
     // «Paraguay 2200 Palermo»: calle con mayúscula + altura + barrio con mayúscula, aunque la calle abra el mensaje.
     if (/^\p{Lu}/u.test(m[2]) && /(?:^|\s)\p{Lu}\p{L}+$/u.test(before)) return false;
     return !ADDRESS_BEFORE.test(before);
   });
 }
 
+/** Palabras que siguen a un número y no son un producto: horas, personas, distancias, plata o conectores («21 para cenar»). */
+const NOT_A_PRODUCT_WORD = /^(?:horas?|hs|minutos?|min|personas?|gente|chicos?|a[nñ]os?|cuadras?|km|metros?|pesos|d[ií]as?|porciones|cubiertos|para|por|con)$/i;
 /** Palabras que siguen a una altura de calle («1500 entre Cabildo y Mendoza», «2000 piso 4»). */
 const ADDRESS_NEXT_WORD = /^(?:entre|esquina|esq|piso|dto|depto|departamento|casi|bis|timbre|barrio|torre|lote|casa|local|oficina)$/i;
 /** Lo anterior al número es una calle: marcador de calle o un nombre propio que no abre la frase («Juramento 1500»). */
 const ADDRESS_BEFORE = /(?:\b(?:av|avda|avenida|calle|pasaje|diagonal|ruta|altura|al|n[°º]?|nro)\.?|[^.!?\n]\s+\p{Lu}\p{L}+)$/u;
 
+/** El borrador cuenta un tope interno de las herramientas («máximo por línea», «en una sola línea») o propone partir el pedido por eso. */
 export function exposesInternalLimit(draft: string): boolean {
   return /(?:m[aá]xim[oa]|l[ií]mite|hasta \d+)[^.\n]{0,30}por l[ií]nea|(?:sola|una|dos|varias|otra|cada) l[ií]neas?\b|(?:dividir|partir|separar|fraccionar) (?:el |tu )?pedido|no (?:puedo|podemos) (?:procesar|tomar|aceptar)[^.\n]{0,20}pedido|cantidad (?:menor|m[aá]s chica)/i.test(draft);
 }
@@ -175,17 +187,19 @@ interface TurnExtras {
   wamid: string | undefined;
 }
 
-/**
- * Queja o pedido de una persona. Una queja SIEMPRE queda registrada (reclamo nuevo o el abierto, actualizado):
- * abierto -> reclamo + derivación a una persona; cerrado -> reclamo sin silenciar al bot. Un pedido de hablar con
- * una persona SIN queja, con el local abierto, solo deriva (como siempre).
- */
-/** Entrenamiento gana: los reclamos no se derivan aunque el local esté abierto. */
+/** Entrenamiento gana: si el reclamo se registra, no se deriva aunque el local esté abierto. */
 function complaintMode(settings: BotSettings): ComplaintMode {
   if (settings.trainingMode) return "entrenamiento";
   return openNow(settings) ? "abierto" : "cerrado";
 }
 
+/**
+ * Queja o pedido de una persona. Una queja intenta quedar siempre registrada (reclamo nuevo o el abierto, actualizado; con reintentos):
+ * local abierto y fuera de entrenamiento -> reclamo + derivación a una persona; cerrado o en entrenamiento -> reclamo sin silenciar al bot.
+ * Si el registro falla tras los reintentos queda constancia en el log (`RECLAMO SIN REGISTRAR`) y igual se deriva, sin ticket:
+ * con el local abierto (también en entrenamiento) pasa a una persona; cerrado se manda un aviso honesto (no registramos nada, lo revisa una persona al abrir).
+ * Un pedido de hablar con una persona SIN queja, con el local abierto, solo deriva.
+ */
 async function complaintFlow(
   deps: TurnDeps, conversation: BotConversation, settings: BotSettings, text: string, extras: TurnExtras, openReply: string = REPLIES.handoff,
 ): Promise<TurnOutcome> {
@@ -193,9 +207,8 @@ async function complaintFlow(
   const isComplaint = esQueja(text) || extras.images.length > 0;
   if (!shopOpen || isComplaint) {
     const mode = complaintMode(settings);
-    const done = await registerComplaint(deps, conversation, { text, images: extras.images, inboundWamid: extras.wamid, mode, openAt: settings.hours.open });
+    const done = await registerComplaintWithRetry(deps, conversation, { text, images: extras.images, inboundWamid: extras.wamid, mode, openAt: settings.hours.open });
     if (done) {
-      // Solo con el local abierto y fuera de entrenamiento el reclamo pasa a una persona.
       if (mode === "abierto") await deps.repo.setTakeover(conversation.id);
       await reply(deps, conversation, done.text, mode !== "abierto");
       return "ticket";
@@ -217,16 +230,22 @@ async function complaintFlow(
  */
 async function consultaFlow(deps: TurnDeps, conversation: BotConversation, settings: BotSettings, text: string, extras: TurnExtras): Promise<TurnOutcome> {
   const mode = complaintMode(settings);
-  const done = await registerComplaint(deps, conversation, { text, images: extras.images, inboundWamid: extras.wamid, mode, openAt: settings.hours.open, kind: "consulta" });
+  const done = await registerComplaintWithRetry(deps, conversation, { text, images: extras.images, inboundWamid: extras.wamid, mode, openAt: settings.hours.open, kind: "consulta" });
   if (done) {
     if (mode === "abierto") await deps.repo.setTakeover(conversation.id);
     await reply(deps, conversation, done.text, mode !== "abierto");
     return "ticket";
   }
-  // El ticket no se pudo registrar: abierto, igual se pasa a una persona; cerrado, solo se avisa (sin decir que quedó registrado).
+  // Sin ticket tras los reintentos (queda el log): con el local abierto y fuera de entrenamiento se pasa a una persona; cerrado o en entrenamiento, solo se avisa.
   deps.log("[whatsapp-bot] no se pudo registrar la consulta sin respuesta", { conversation: conversation.id });
-  if (settings.trainingMode || !openNow(settings)) {
-    await reply(deps, conversation, consultaReply(complaintMode(settings), settings.hours.open));
+  if (!openNow(settings)) {
+    // Cerrado sin ticket: no se promete un registro que no existe.
+    await reply(deps, conversation, closedConsultaNoTicketReply(settings));
+    return "answered";
+  }
+  if (settings.trainingMode) {
+    // Entrenamiento con el local abierto sin ticket: tampoco se promete una respuesta que nadie va a ver en el panel.
+    await reply(deps, conversation, CONSULTA_NO_TICKET_TRAINING_REPLY);
     return "answered";
   }
   await deps.repo.setTakeover(conversation.id);
@@ -252,7 +271,8 @@ class PausedMidTurn extends Error {}
 
 /**
  * Envía y guarda la respuesta. Antes de enviar vuelve a leer la conversación: un eco de la app WhatsApp Business
- * puede haber pausado el bot mientras el modelo pensaba. `recheck: false` solo para el aviso de traspaso a una persona.
+ * puede haber pausado el bot mientras el modelo pensaba. `recheck: false` en las respuestas que acompañan una derivación
+ * a una persona (el bot ya quedó pausado o se pausa a continuación) y cuando el flujo de pedidos ya derivó.
  */
 async function reply(deps: TurnDeps, conversation: BotConversation, text: string, recheck = true): Promise<void> {
   if (recheck && (await deps.repo.getConversation(conversation.phone))?.humanTakeover) throw new PausedMidTurn();
@@ -326,9 +346,8 @@ const RETRY_HINT: Record<DraftIssue, string> = {
   blocked: "Tu respuesta anterior tenía datos que no se pueden mandar. Respondé de nuevo sin datos personales ni links.",
 };
 
-/** Reemplazo cálido cuando el modelo insiste en afirmar el estado del pedido (no afirma nada que no sepa el sistema). */
-const ORDER_STATE_SOFT_REPLY =
-  "¡Genial! 🙌 Apenas se acredite el pago con Mercado Pago tu pedido sale. Si querés saber cómo va, preguntame y te cuento.";
+/** Reemplazo cálido cuando el modelo afirma un estado del pedido y no se pudo leer el real: no afirma nada ni nombra un medio de pago. */
+const ORDER_STATE_SOFT_REPLY = "¡Genial! 🙌 Si querés saber cómo va tu pedido, preguntame y te cuento.";
 
 /** Cuando no se puede contestar bien una consulta por su pedido: empatía y una persona lo revisa. */
 const STATUS_HANDOFF_REPLY = "Perdón por la espera 🙏 Te paso con una persona del local para que revise tu pedido ya mismo.";
@@ -418,24 +437,22 @@ async function answer(
   // Los entrantes del final son este mismo turno (ya guardados por la entrada): van como userText, no como historial.
   const history = await deps.repo.history(conversation.id, HISTORY_TURNS + 5);
   while (history.at(-1)?.direction === "in") history.pop();
-  // Lecturas opcionales: si fallan se sigue sin ese bloque, pero queda en el log (antes se tragaba el error en silencio).
+  // Lecturas opcionales: si fallan se sigue sin ese bloque, pero queda en el log.
   const vocabulary = await readOptional(deps, "el vocabulario", deps.repo.vocabulary?.bind(deps.repo), []);
   const lessons = await readOptional(deps, "las lecciones", deps.repo.lessons?.bind(deps.repo), []);
-  // Perfil del cliente habitual: siempre el de ESTE teléfono (etapa 2). Si falla, se sigue sin perfil.
+  // Perfil del cliente habitual: siempre el de ESTE teléfono. Si falla, se sigue sin perfil.
   const profile = await readOptional(deps, "el perfil del cliente", deps.repo.customerProfile ? () => deps.repo.customerProfile!(conversation.phone) : undefined, null);
   const clientTexts = history.filter((h) => h.direction === "in").map((h) => h.body);
   const lastBot = history.filter((h) => h.direction === "out").at(-1)?.body ?? null;
-  // Pedido por encima del tope de unidades: lo toma una persona ya (el modelo no puede cotizarlo y a veces lo olvida).
-  if (order && intent !== "pedido_cancelar" && intent !== "pedido_estado" && asksHugeQuantity(turnText)) {
+  if (order && intent !== "pedido_cancelar" && intent !== "pedido_estado" && asksHugeQuantity(turnText, settings.maxUnits)) {
     await reply(deps, conversation, REPLIES.handoff, false);
     await deps.repo.setTakeover(conversation.id);
     return "answered";
   }
   const guard = (address: string) => profileAddressUnconfirmed(address, profile?.lastAddress, clientTexts, lastBot, turnText);
-  // Si el modelo deriva con handoff_to_human en ESTE turno, su mensaje al cliente igual sale (sin el rechequeo
-  // de pausa, que si no aborta el envío y el cliente se queda sin respuesta).
+  // Con handoff_to_human en ESTE turno su mensaje igual sale: sin el rechequeo de pausa el envío se abortaría.
   let handedOffNow = false;
-  // El modelo llamó handoff_to_human: el reclamo lo registra complaintFlow (con pedido, fotos y aviso), no la herramienta.
+  // El reclamo de handoff_to_human lo registra ticketFlow (la herramienta solo lo anota acá).
   let ticketNow: { motivo: string; kind: "reclamo" | "consulta" } | null = null;
   const createComplaint = deps.repo.createComplaint;
   const toolRepo = {
@@ -465,7 +482,6 @@ ${h}`).join("");
   let issue: DraftIssue | null = null;
   // Un reintento con la corrección: el cliente no recibe el mensaje genérico si el modelo lo puede arreglar.
   for (let attempt = 0; attempt < 2; attempt++) {
-    // El modelo derivó: reclamo registrado (si es queja o el local está cerrado) y aviso fijo con el número.
     if (ticketNow !== null) return ticketFlow(deps, conversation, settings, turnText, ticketNow, extras);
     // Pedidos: lo que ve el cliente (resumen, link de pago, errores) es una plantilla fija, no el texto del modelo.
     if (order?.state.fixedReply) {
@@ -500,8 +516,8 @@ ${h}`).join("");
     await reply(deps, conversation, issue ? REPLIES.handoff : draft, false);
     return "answered";
   }
-  // Consulta por su pedido que el modelo no pudo contestar sin prometer: una persona lo revisa ya (no un saludo vacío).
   if (ticketNow !== null) return ticketFlow(deps, conversation, settings, turnText, ticketNow, extras);
+  // Consulta por su pedido que el modelo no pudo contestar sin prometer: una persona lo revisa ya (no un saludo vacío).
   if (issue && intent === "pedido_estado") {
     deps.log("[whatsapp-bot] respuesta bloqueada", { conversation: conversation.id, reasons: [issue], handoff: true });
     const done = await complaintFlow(deps, conversation, settings, turnText, extras, STATUS_HANDOFF_REPLY);
@@ -509,9 +525,16 @@ ${h}`).join("");
   }
   if (issue) {
     deps.log("[whatsapp-bot] respuesta bloqueada", { conversation: conversation.id, reasons: [issue], empty: issue === "empty" });
+    if (issue === "state" && order) {
+      const real = await realStatusReply(order, conversation.id, settings);
+      if (real) {
+        await reply(deps, conversation, real);
+        return "output_blocked";
+      }
+    }
     const orderIntent = intent === "pedido_nuevo" || intent === "pedido_datos" || intent === "pedido_confirmar";
-    // Pedido más grande que el tope y el modelo lo rechazó solo: lo toma una persona (no se le pide «una cantidad menor»).
-    if (orderIntent && (issue === "limits" || issue === "template" || issue === "promise") && asksHugeQuantity([...clientTexts.slice(-3), turnText].join("\n"))) {
+    // Tope pasado en un mensaje reciente y el modelo rechazó el pedido solo: lo toma una persona (no se le pide «una cantidad menor»).
+    if (orderIntent && (issue === "limits" || issue === "template" || issue === "promise") && asksHugeQuantity([...clientTexts.slice(-3), turnText].join("\n"), settings.maxUnits)) {
       await reply(deps, conversation, REPLIES.handoff, false);
       await deps.repo.setTakeover(conversation.id);
       return "answered";
@@ -533,6 +556,12 @@ ${h}`).join("");
   const portal = PORTAL_INTENTS.includes(intent) && !reminder && !suspicious && (await portalDue(deps, conversation, settings.portalHours)) ? PORTAL_LINE(deps.appUrl) : null;
   await reply(deps, conversation, [body, reminder, portal].filter(Boolean).join("\n\n"));
   return "answered";
+}
+
+/** Estado real del pedido según el servidor (estado de la app, o pago pendiente con Mercado Pago); null si no se pudo leer. */
+async function realStatusReply(order: OrderTurn, conversationId: string, settings: BotSettings): Promise<string | null> {
+  const st = await order.client.status({ conversationId, inboundWamid: order.inboundWamid }).catch(() => null);
+  return st?.ok ? renderStatusReply(st.data, settings.estimatedMinutes, settings.localAddress) : null;
 }
 
 /**
@@ -716,25 +745,22 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
   const classified = saysPaid(text) ? { intent: "pedido_estado" as Intent, confidence: 1 } : await classify(deps.run, wrapUntrusted(text), lastBot);
   const { intent, confidence } = classified;
 
-  // «¿Tengo saldo a favor?» el clasificador lo toma por reclamo (humano): se responde con el paso fijo, no se deriva (salvo que pida una persona).
+  // «¿Tengo saldo a favor?» el clasificador lo toma por reclamo (humano): si no pide una persona no entra al flujo de reclamos y,
+  // salvo mensaje sospechoso, se contesta más abajo con CREDIT_REPLY.
   const creditQuestion = asksCredit(text) && !asksPerson(text);
   if (intent === "humano" && !creditQuestion) return complaintFlow(deps, conversation, settings, text, extras);
-  // Charla nueva (el bot no respondió en 2 h, o el cliente solo saluda y no se lo saludó hace poco): saludo por nombre con las promos de hoy.
-  // Ráfaga apilada con un pedido concreto ("hola" + "una muzza" + "a Rivadavia 5000"): gana el pedido, sin saludo aparte.
-  // Con sustancia: un dígito, varias líneas o una cantidad en palabras ("una napo y dos empanadas"): no se pierde detrás del saludo.
+  // Saludo de charla nueva: ver `shouldGreet` y `openingHasContent`. Un pedido con sustancia (un dígito, varias líneas o una cantidad en palabras) gana al saludo.
   const orderWithSubstance = (intent === "pedido_nuevo" || intent === "pedido_datos") && confidence >= MIN_CONFIDENCE && (/\d/.test(text) || text.trim().includes("\n") || QUANTITY_WORDS.test(text));
   if (!orderWithSubstance && (await shouldGreet(deps, conversation.id, text, outNewestFirst))) {
     const promos = promosForToday(await deps.repo.menu().catch(() => []), new Date(), settings.promoSchedule);
     const greeting = renderGreeting(settings, greetingName(conversation), promos);
-    // Saludo + contenido: si el mensaje trae una pregunta o un pedido, también se responde en este turno,
-    // pero en UN solo mensaje: el saludo queda retenido y `reply` lo pega arriba de la respuesta.
     const credit = asksCredit(text);
     if (!credit && !openingHasContent(text) && (confidence < MIN_CONFIDENCE || GREETING_ONLY.includes(intent))) {
       await reply(deps, conversation, greeting);
       return "greeted";
     }
     if (deps.greetingHold) {
-      // Se guarda ya (el modelo y el hilo ven el saludo en el historial, como antes) pero se envía junto con la respuesta.
+      // Se guarda ya en el historial; `reply` lo envía junto con la respuesta.
       await deps.repo.saveOutbound(conversation.id, `${extras.wamid ?? "turno"}:saludo`, greeting);
       deps.greetingHold.text = greeting;
     } else await reply(deps, conversation, greeting);
@@ -755,11 +781,11 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
     return outcome === "answered" ? "unclear" : outcome;
   }
   if (ORDER_INTENTS.includes(intent) && !order) {
-    // Flag apagado (o sin cliente): camino de siempre, derivar a la web.
+    // Sin `order` (flag apagado, sin cliente de pedidos o sin wamid): flag prendido = «no disponible»; flag apagado = derivar a la web.
     await reply(deps, conversation, settings.ordersEnabled ? disabledReply(deps.appUrl) : orderReply(deps.appUrl, settings));
     return "order_redirect";
   }
-  // Un número fuera del piloto (allowlist) recibe «no disponible» sin gastar el modelo.
+  // Solo en pedido_nuevo y pedido_datos: un número fuera del piloto (allowlist) recibe «no disponible» sin gastar el modelo.
   if (order && (intent === "pedido_nuevo" || intent === "pedido_datos") && (await isOutsidePilot(order))) {
     await reply(deps, conversation, disabledReply(deps.appUrl));
     return "order_redirect";
@@ -788,8 +814,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
   // "¿Cómo va mi pedido?": respuesta fija con el estado real del sistema (el modelo a veces quedaba bloqueado y derivaba).
   // Solo la pregunta tranquila: una queja por demora ("hace 1 hora que espero!!") sigue el camino de la queja.
   if (order && intent === "pedido_estado" && !saysPaid(text) && !soundsLikeComplaint(text)) {
-    const st = await order.client.status({ conversationId: conversation.id, inboundWamid: order.inboundWamid }).catch(() => null);
-    const fixed = st?.ok ? renderStatusReply(st.data, settings.estimatedMinutes, settings.localAddress) : null;
+    const fixed = await realStatusReply(order, conversation.id, settings);
     if (fixed) {
       await reply(deps, conversation, fixed);
       return "answered";
@@ -815,7 +840,7 @@ async function complaintFollowUp(deps: TurnDeps, conversation: BotConversation, 
   const open = await deps.repo.openComplaint(conversation.id).catch(() => null);
   if (!open) return null;
   const mode = complaintMode(settings);
-  const done = await registerComplaint(deps, conversation, { text, images: extras.images, inboundWamid: extras.wamid, mode, openAt: settings.hours.open });
+  const done = await registerComplaintWithRetry(deps, conversation, { text, images: extras.images, inboundWamid: extras.wamid, mode, openAt: settings.hours.open });
   if (!done) return null;
   await reply(deps, conversation, done.ticket.created ? done.text : complaintUpdateReply(done.ticket.numero, mode, settings.hours.open, onlyPhotos));
   return "ticket";

@@ -47,7 +47,7 @@ ENABLE_WRITES = "false"
 #   FUDO_API_KEY, FUDO_API_SECRET        credenciales de la API pública (usuario crm-dely@lagambeta): catálogo y ventas
 #   FUDO_CLIENT_ID, FUDO_CLIENT_SECRET   credenciales de la API de integraciones (pedidos); llegan con el integrator token
 #   FUDO_INTEGRATOR_TOKEN                lo asigna Fudo al aprobar la integración
-#   FUDO_GATEWAY_SECRET                  compartido con la app (misma variable en Vercel)
+#   FUDO_GATEWAY_SECRET                  compartido con la app (misma variable en la app de Cloudflare, opsyn-dely)
 
 # Rate limit de escrituras (POST /sales, /payments, PATCH /sales/:id/state).
 [[ratelimits]]

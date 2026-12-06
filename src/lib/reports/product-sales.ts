@@ -33,7 +33,7 @@ export interface SalesOption {
   option_fudo_id?: number | null;
 }
 
-/** Línea de `order_items` tal como la trae `order_items(*)` (las columnas de Fudo existen desde la migración 031). */
+/** Línea de `order_items` tal como la trae `order_items(*)` (incluye las columnas de Fudo). */
 export interface ReportLine {
   product_id: string | null;
   fudo_product_id?: number | null;

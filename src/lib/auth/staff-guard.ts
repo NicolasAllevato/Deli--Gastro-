@@ -38,7 +38,7 @@ export function configKeysDenial(meta: AppMetadata, keys: readonly string[]): st
 export type AdminPageDecision = { kind: "allow" } | { kind: "redirect"; to: string } | { kind: "login" };
 
 /**
- * Qué hace el proxy con una página del panel (`/admin/...`): dejarla pasar, mandar a la primera sección
+ * Qué hace el proxy con una página del panel (`/admin/...`): dejarla pasar, mandar a la primera pestaña
  * permitida, o, si el usuario no tiene ninguna, a /login. El dueño y los modos sin `staff_role` pasan siempre.
  */
 export function adminPageDecision(meta: AppMetadata, pathname: string): AdminPageDecision {

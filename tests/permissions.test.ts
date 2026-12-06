@@ -125,7 +125,7 @@ describe("sectionForApi", () => {
     const expected: Record<string, string> = {
       "/api/admin/executive": "dashboard", "/api/admin/executive/settings": "dashboard", "/api/admin/reports": "dashboard", "/api/admin/reports/export": "dashboard",
       "/api/orders": "pedidos", "/api/orders/delivered": "pedidos", "/api/couriers": "pedidos", "/api/couriers/location": "pedidos",
-      "/api/dispatch": "pedidos", "/api/admin/couriers": "pedidos", "/api/admin/couriers/abc/pin": "pedidos", "/api/admin/courier-shifts": "pedidos",
+      "/api/admin/couriers": "pedidos", "/api/admin/couriers/abc/pin": "pedidos", "/api/admin/courier-shifts": "pedidos",
       "/api/products": "catalogo", "/api/categories": "catalogo", "/api/admin/catalog/import": "catalogo", "/api/admin/catalog/export": "catalogo",
       "/api/whatsapp/conversations": "comunicacion", "/api/whatsapp/conversations/abc": "comunicacion", "/api/whatsapp/templates": "comunicacion",
       "/api/whatsapp/campaigns/preview": "comunicacion", "/api/agent/config": "comunicacion", "/api/agent/test": "comunicacion",

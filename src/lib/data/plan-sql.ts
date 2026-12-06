@@ -4,8 +4,8 @@
  * rutas dejan de tocar Supabase sin reescribir cada una.
  *
  * Seguridad:
- * - Equivale al service-role de hoy: la autorización sigue en cada ruta (requireRole/requireClient),
- *   como ya pasaba con Supabase. Solo se ejecuta como actor de sistema/staff.
+ * - No filtra por usuario: la autorización va en cada ruta (requireRole/requireClient).
+ *   Solo se ejecuta como actor de sistema/staff.
  * - Tablas y columnas por lista blanca: tabla de APP_TABLES y columnas reales de D1 (PRAGMA
  *   table_info); identificadores entre comillas dobles. Todos los valores van con bind().
  * - integration_secrets no existe en D1 (D5): leer devuelve vacío (el entorno manda) y escribir falla.
@@ -312,7 +312,7 @@ function rowValues(table: string, cols: Set<string>, raw: Row): { names: string[
 const NOW = () => new Date().toISOString();
 const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
-/** Ejecuta un plan en D1. Solo staff/sistema (equivalente al service-role). */
+/** Ejecuta un plan en D1. Solo staff/sistema; no filtra por usuario. */
 export async function executeD1Plan(db: SqlDatabase, actor: Actor, plan: Plan): Promise<PlanResult> {
   requireStaff(actor);
   if (plan.table === "integration_secrets") {

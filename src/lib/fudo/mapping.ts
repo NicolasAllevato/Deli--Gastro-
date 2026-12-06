@@ -8,7 +8,7 @@ import type { createAdminClient } from "@/utils/db/admin";
 type Db = ReturnType<typeof createAdminClient>;
 
 /**
- * Mapeo de la app con Fudo (migración 017): producto de la app -> id de producto de Fudo y
+ * Mapeo de la app con Fudo: producto de la app -> id de producto de Fudo y
  * medio de pago de la app -> id de medio de pago de Fudo. El Worker `fudo-gateway` lee estas
  * tablas para armar el pedido; sin mapeo el pedido queda `skipped`. Ver docs/FUDO_INTEGRACION.md.
  */

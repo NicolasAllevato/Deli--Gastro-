@@ -297,7 +297,6 @@ export async function prepareDeliveryOrder(db: Db, input: NewDeliveryOrder): Pro
   ].filter((n): n is string => Boolean(n));
   const used = systemNotes.reduce((sum, n) => sum + n.length + NOTES_SEPARATOR.length, 0);
   const clientNotes = input.notes?.trim().slice(0, Math.max(0, NOTES_MAX - used)) || null;
-  // La hora programada va primero; las indicaciones del cliente, después.
   const [scheduleTag, ...rest] = input.scheduledFor ? systemNotes : [null, ...systemNotes];
   const notes = [scheduleTag, clientNotes, ...rest].filter(Boolean).join(NOTES_SEPARATOR);
 

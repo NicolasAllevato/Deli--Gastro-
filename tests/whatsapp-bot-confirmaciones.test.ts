@@ -1,7 +1,7 @@
 /** Bugs que encontró el simulador: confirmaciones con texto extra, estados afirmados por el modelo y quejas. */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { asksCancelConfirmation, CANCEL_PROMPT, ORDER_REPLIES, claimsOrderState, extractPrices, isAffirmation, money, ORDER_STATE_SAFE_REPLY, PRICE_SAFE_REPLY, unknownPrices } from "../workers/whatsapp-bot/src/orders/flow.ts";
+import { asksCancelConfirmation, CANCEL_PROMPT, ORDER_REPLIES, claimsOrderState, extractPrices, isAffirmation, money, PRICE_SAFE_REPLY, unknownPrices } from "../workers/whatsapp-bot/src/orders/flow.ts";
 import { processTurn } from "../workers/whatsapp-bot/src/bot/turn.ts";
 import { REPLIES } from "../workers/whatsapp-bot/src/bot/prompts.ts";
 import { d1BotRepo, d1InboundRepo } from "../workers/whatsapp-bot/src/repo/d1.ts";
@@ -56,7 +56,6 @@ describe("guardrail: el modelo no afirma estados del pedido", () => {
       "Tu pedido se confirma cuando se acredite el pago.",
       "Tenemos muzzarella y napolitana.",
       "Necesito la dirección para cotizar tu pedido.",
-      ORDER_STATE_SAFE_REPLY,
     ]) assert.equal(claimsOrderState(t), false, t);
   });
 });
@@ -118,10 +117,9 @@ describe("turno completo", () => {
   it("el modelo no puede decir que el pedido está confirmado", async () => {
     const w = await world("pedido_confirmar", [], "¡Perfecto! Tu pedido está confirmado.");
     await w.send("perfecto, todo bien");
-    // El modelo insiste (también en el reintento): sale un reemplazo fijo que no afirma ningún estado.
+    // El modelo insiste (también en el reintento): sale el estado real del servidor (o un reemplazo neutro), sin afirmar nada del modelo ni nombrar Mercado Pago.
     assert.equal(w.sent.length, 1);
-    assert.doesNotMatch(w.sent[0], /confirmad|pagad|en camino/i);
-    assert.match(w.sent[0], /acredite el pago/);
+    assert.doesNotMatch(w.sent[0], /confirmad|pagad|en camino|Mercado Pago|acredite/i);
   });
 });
 

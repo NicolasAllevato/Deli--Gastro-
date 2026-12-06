@@ -8,7 +8,7 @@ type Db = ReturnType<typeof createAdminClient>;
 /**
  * Sync del catálogo de Fudo para el MODO DEMO. Usa el mismo plan que el Worker real (`planCatalogSync`),
  * así que decide exactamente igual, pero lee el Fudo simulado (`fudo-fixture.ts`) y escribe en la base en
- * memoria. En producción lo hace `workers/fudo-gateway/src/catalog-sync.ts` por la API REST de Supabase.
+ * memoria. En producción lo hace `workers/fudo-gateway/src/catalog-sync.ts` contra D1.
  */
 
 function fail(error: { message: string } | null): void {

@@ -4,8 +4,8 @@ import type { TableName } from "@/lib/demo/seed";
 import type { Filter, FilterOp, QueryPlan, QueryResult } from "@/lib/demo/query";
 
 /**
- * Cliente "falso" con la misma forma que el de supabase-js para el subconjunto
- * que usa la app. La ejecución real la hace un `DemoTransport`:
+ * Cliente con la misma forma que el de supabase-js (subconjunto que usa la app), para que
+ * las consultas no cambien entre el modo demo y D1. La ejecución real la hace un `DemoTransport`:
  *  - servidor: ejecuta el plan contra el store en memoria
  *  - navegador: lo envía a /api/demo/query
  */
