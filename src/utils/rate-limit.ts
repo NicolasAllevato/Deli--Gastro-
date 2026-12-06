@@ -88,4 +88,4 @@ export async function rateLimit(
   }
 }
 
-export { getClientIp } from "./client-ip";
+export { getClientIp } from "@/utils/client-ip";
