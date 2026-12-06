@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const lock = await courierLoginLock(getClientIp(req), device.success ? device.data : undefined);
-    const state = await lock.check();
+    const state = await lock.reserve();
     if (state.locked) {
       return NextResponse.json(
         { error: lockedMessage(state.retryAfterSec) },
@@ -43,11 +43,8 @@ export async function POST(req: NextRequest) {
     }
 
     const courier = await findCourierByPin(createAdminClient(), parsed.data.pin);
-    if (!courier) {
-      await lock.fail();
-      return NextResponse.json({ error: "PIN incorrecto." }, { status: 401 });
-    }
-    await lock.ok();
+    if (!courier) return NextResponse.json({ error: "PIN incorrecto." }, { status: 401 });
+    await lock.success();
 
     const error = await startCourierSession(courier.userId);
     if (error) return NextResponse.json({ error }, { status: 500 });
