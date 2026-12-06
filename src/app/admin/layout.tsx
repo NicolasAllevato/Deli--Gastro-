@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { createClient } from "@/utils/db/server";
+import { getServerSessionUser } from "@/lib/auth/server-session-user";
 import { redirect } from "next/navigation";
 import { staffAccessOf } from "@/lib/auth/permissions";
 import { getUserRole } from "@/lib/auth/roles";
@@ -8,15 +8,13 @@ import { AdminShell } from "./_components/AdminShell";
 
 /**
  * Layout del panel (servidor): resuelve quién es el usuario y qué secciones puede abrir, y se lo pasa
- * al marco del panel para armar el menú. Funciona con las tres sesiones (D1 y demo): donde no
+ * al marco del panel para armar el menú. Funciona con la sesión de D1 y la demo: donde no
  * hay `staff_role` el usuario es dueño. El proxy ya redirigió a quien no tiene acceso a la página; esto
  * solo evita mostrar enlaces que no puede usar. `superOwner` (el email de SUPER_OWNER_EMAIL, siendo dueño) habilita la
  * pestaña de eliminación de datos; la ruta y la capa de datos lo exigen igual.
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const {
-    data: { user },
-  } = await (await createClient()).auth.getUser();
+  const user = await getServerSessionUser();
   // Defensa en profundidad: el proxy ya filtra, pero el servidor no confía solo en él. gerente y cajero entran con
   // rol "admin" (su alcance lo da staffAccessOf); cualquier otro rol o sin sesión va a /login.
   if (!user || getUserRole(user) !== "admin") redirect("/login");
