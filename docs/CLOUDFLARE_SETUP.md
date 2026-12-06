@@ -9,8 +9,8 @@ Las URLs `*.frankie-400.workers.dev` de abajo son históricas (cuenta vieja, ya 
 | Pieza | Estado |
 |---|---|
 | Bucket R2 `deli-gastro-productos` | ✅ Público vía r2.dev |
-| Worker `uploads` | ✅ `https://uploads.frankie-400.workers.dev` — binding R2 `BUCKET`, secreto `UPLOADS_TOKEN` cargado. Probado: subida real (201), GET público 200, DELETE 200 → 404 |
-| `POST /api/upload` | ✅ Usa el Worker `uploads` si existen `UPLOADS_WORKER_URL` + `UPLOADS_WORKER_TOKEN`; si no, cae al camino S3 (`R2_*`); en modo demo devuelve data URL |
+| Worker `uploads` | ✅ Cuenta e7351 (`opsyn-la-gambeta-dely`) — binding R2 `BUCKET`, secreto `UPLOADS_TOKEN` cargado. La app lo llama por el service binding `UPLOADS` (`wrangler.jsonc`) |
+| `POST /api/upload` | ✅ Usa el Worker `uploads` si existe `UPLOADS_WORKER_TOKEN` y (binding `UPLOADS` o `UPLOADS_WORKER_URL`); si no, cae al camino S3 (`R2_*`); en modo demo devuelve data URL |
 | Worker `pedidos-webhook` | ✅ `https://pedidos-webhook.frankie-400.workers.dev`, firma HMAC (`x-webhook-signature`). Sin llamador todavía |
 | Worker `finanzas-sync` (cron `0 * * * *`) | ✅ Escribe en `reports_daily`. **Bug arreglado 2026-10-12**: el upsert no pasaba `on_conflict=report_date`, así que solo la 1ra corrida de cada día (UTC) escribía y las demás fallaban con 409 contra `unique(report_date)`. Verificado: la corrida de 04:00 UTC actualizó la fila del día |
 
@@ -27,8 +27,8 @@ Código: `workers/uploads/src/{index,validate}.ts`, `src/lib/storage/uploads-wor
 ## Variables (solo nombres)
 
 `.env.local` (ya completadas) y **Vercel → Environment Variables** (pendiente de cargar):
-- `UPLOADS_WORKER_URL`
-- `UPLOADS_WORKER_TOKEN`
+- `UPLOADS_WORKER_TOKEN` (obligatorio)
+- `UPLOADS_WORKER_URL` (solo dev local; en Cloudflare la app usa el service binding `UPLOADS`)
 - `R2_PUBLIC_BASE_URL`, `R2_BUCKET_NAME`, `R2_ENDPOINT` (solo para el fallback S3)
 - `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (opcionales; solo si se quiere el fallback S3)
 - `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (solo para desplegar; no hacen falta en Vercel)
@@ -50,7 +50,7 @@ Rotar el token de uploads: generar uno nuevo, `secret bulk` en `workers/uploads`
 
 ## Pendiente manual del usuario
 
-1. Cargar `UPLOADS_WORKER_URL` y `UPLOADS_WORKER_TOKEN` en Vercel (copiar desde `.env.local`) y redeployar.
+1. Cargar `UPLOADS_WORKER_TOKEN` (y `UPLOADS_WORKER_URL` solo si no hay service binding) en el entorno de la app y redeployar.
 2. (Opcional) Generar R2 API keys en Dashboard → R2 → Manage R2 API Tokens solo si se quiere el fallback S3. La API no permite crearlas.
 3. Entregar `WEBHOOK_SECRET` a quien vaya a llamar `pedidos-webhook` (hoy no hay llamador).
 4. (Opcional) Dominio propio para el bucket en vez de `r2.dev` (r2.dev tiene rate limit y no cachea en CDN); luego actualizar `PUBLIC_BASE_URL` en `workers/uploads/wrangler.toml` y `R2_PUBLIC_BASE_URL`.

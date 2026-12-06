@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { isDemoMode } from "@/lib/demo/mode";
-import { getUploadsWorkerConfig, uploadViaWorker } from "@/lib/storage/uploads-worker";
+import { resolveUploadsWorkerConfig, uploadViaWorker } from "@/lib/storage/uploads-worker";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 const MAX_SIZE_BYTES = 5 * 1024 * 1024;
@@ -77,7 +77,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 
   // Camino preferido: Worker `uploads` con binding R2 (no necesita R2 API keys).
-  const workerConfig = getUploadsWorkerConfig();
+  const workerConfig = await resolveUploadsWorkerConfig();
   if (workerConfig) {
     try {
       const url = await uploadViaWorker(workerConfig, await file.arrayBuffer(), file.type);

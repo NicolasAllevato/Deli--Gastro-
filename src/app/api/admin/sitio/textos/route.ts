@@ -3,7 +3,7 @@ import { GambetaError } from "@/lib/gambeta/client";
 import { publishDeps, textsSource } from "@/lib/gambeta/publish-server";
 import { gambetaClient, gambetaMessage, guard, serverError } from "@/lib/gambeta/server";
 import { SITE_LOGO_KEY, importFromSite, previewTexts, textsPatchFrom } from "@/lib/gambeta/texts";
-import { getUploadsWorkerConfig, uploadViaWorker } from "@/lib/storage/uploads-worker";
+import { resolveUploadsWorkerConfig, uploadViaWorker } from "@/lib/storage/uploads-worker";
 
 /** Lo que la app tiene cargado de textos y logo, y qué se publicaría ahora (si el sitio responde). */
 export async function GET(req: NextRequest) {
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
   const client = gambetaClient();
   if (!client.hasKey) return NextResponse.json({ error: "Falta cargar la clave de la API del sitio web." }, { status: 400 });
   try {
-    const workerConfig = getUploadsWorkerConfig();
+    const workerConfig = await resolveUploadsWorkerConfig();
     const result = await importFromSite(client, textsSource(actor), {
       publicBaseUrl: process.env.R2_PUBLIC_BASE_URL,
       storeLogo: workerConfig ? (bytes, contentType) => uploadViaWorker(workerConfig, bytes, contentType) : null,
