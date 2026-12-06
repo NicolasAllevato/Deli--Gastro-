@@ -8,6 +8,7 @@ import type { Product, Category } from "@/types/catalog";
 import { Field } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
+import { Modal } from "@/components/ui/Modal";
 
 interface Props {
   editingProduct: Product | null;
@@ -88,24 +89,24 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
   };
 
   return (
-    <div className="w-full lg:w-[450px] xl:w-[500px] h-full flex-shrink-0 animate-slide-in-right">
-      <div className="neumorphic h-full rounded-3xl p-6 md:p-8 flex flex-col">
-        <header className="flex items-center justify-between mb-8 shrink-0">
-          <h2 className="text-2xl font-headline font-black text-gray-800">
-            {editingProduct ? "Editar Producto" : "Nuevo Producto"}
-          </h2>
-          <Button
-            variant="icon"
-            aria-label="Cerrar panel"
-            onClick={onClose}
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
+    <Modal
+      open
+      onClose={onClose}
+      title={editingProduct ? "Editar Producto" : "Nuevo Producto"}
+      size="lg"
+      closeOnBackdrop={false}
+      footer={
+        <>
+          <Button variant="secondary" type="button" onClick={onClose}>
+            Cancelar
           </Button>
-        </header>
-
-        <form onSubmit={handleSubmit} className="flex-1 flex flex-col gap-5 overflow-y-auto pr-2 pb-4">
+          <Button type="submit" form="product-form" disabled={isUploading} loading={isUploading}>
+            Guardar
+          </Button>
+        </>
+      }
+    >
+      <form id="product-form" onSubmit={handleSubmit} className="flex flex-col gap-4 pr-1">
           {fromFudo && (
             <p role="note" className="badge-blue text-xs font-bold px-3 py-2 rounded-lg">
               Este producto viene de Fudo: nombre, categoría, precio y disponibilidad se cambian allá y se actualizan solos. Acá podés editar la foto, la descripción, los puntos y si se ve en el portal.
@@ -117,11 +118,11 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
-              className="w-full aspect-[4/3] neumorphic-inset rounded-2xl overflow-hidden relative flex items-center justify-center group disabled:opacity-70"
+              className="w-full max-w-xs mx-auto aspect-[4/3] neumorphic-inset rounded-2xl overflow-hidden relative flex items-center justify-center group disabled:opacity-70"
               aria-label={imageUrl ? "Cambiar imagen del producto" : "Subir imagen del producto"}
             >
               {imageUrl ? (
-                <NextImage src={imageUrl} alt={editingProduct?.name ?? "Producto"} fill sizes="450px" className="object-cover" />
+                <NextImage src={imageUrl} alt={editingProduct?.name ?? "Producto"} fill sizes="320px" className="object-cover" />
               ) : (
                 <ImageIcon size={32} className="text-gray-300" />
               )}
@@ -260,17 +261,7 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
             placeholder="Vacío = usa los de la categoría"
             defaultValue={editingProduct?.points_per_100 ?? undefined}
           />
-
-          <div className="mt-auto pt-4 flex gap-4">
-            <Button variant="secondary" type="button" onClick={onClose} fullWidth>
-              Cancelar
-            </Button>
-            <Button type="submit" fullWidth disabled={isUploading} loading={isUploading}>
-              Guardar
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Modal>
   );
 }
