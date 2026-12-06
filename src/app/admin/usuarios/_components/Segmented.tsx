@@ -24,7 +24,7 @@ export function Segmented<T extends string>({ name, legend, options, value, onCh
           <label
             key={o.value}
             className={cn(
-              "min-h-10 sm:min-h-0 inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors focus-within:ring-2 focus-within:ring-brand-orange/60",
+              "min-h-11 lg:min-h-0 inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors focus-within:ring-2 focus-within:ring-brand-orange/60",
               disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
               value === o.value ? "neumorphic text-brand-orange" : "text-gray-500 hover:text-gray-800",
             )}

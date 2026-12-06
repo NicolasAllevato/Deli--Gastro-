@@ -53,7 +53,7 @@ export function ConversationList({ list, loaded, selected, now, onSelect }: Conv
             type="button"
             aria-pressed={filter === f.id}
             onClick={() => setFilter(f.id)}
-            className={`min-h-10 sm:min-h-0 px-3.5 py-1 rounded-full text-[11px] font-bold ${filter === f.id ? "bg-brand-orange text-white" : "neumorphic text-gray-600"}`}
+            className={`min-h-11 lg:min-h-0 px-3.5 py-1 rounded-full text-[11px] font-bold ${filter === f.id ? "bg-brand-orange text-white" : "neumorphic text-gray-600"}`}
           >
             {f.label}
           </button>

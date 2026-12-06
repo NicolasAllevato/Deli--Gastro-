@@ -139,7 +139,7 @@ function AgentePageContent() {
           <Bot size={20} aria-hidden />
         </div>
         <div>
-          <h1 className="font-headline font-black text-xl text-gray-800 tracking-tight">Agente de pedidos</h1>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Agente de pedidos</h2>
           <p className="text-gray-500 text-xs mt-0.5 font-medium">{MODE_LABEL[state.mode]}</p>
         </div>
       </div>

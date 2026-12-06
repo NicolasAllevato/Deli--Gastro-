@@ -96,7 +96,7 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
                 type="button"
                 aria-pressed={filter === f}
                 onClick={() => setFilter(f)}
-                className={`min-h-10 sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-bold ${filter === f ? "bg-brand-orange text-white" : "neumorphic text-gray-600"}`}
+                className={`min-h-11 lg:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-bold ${filter === f ? "bg-brand-orange text-white" : "neumorphic text-gray-600"}`}
               >
                 {f === "todos" ? "Todos" : "Sin foto"}
               </button>

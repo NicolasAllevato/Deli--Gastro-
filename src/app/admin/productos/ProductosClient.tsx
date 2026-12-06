@@ -382,7 +382,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                       disabled={product.fudo_id != null || !canEdit}
                       title={product.fudo_id != null ? "La disponibilidad la define Fudo" : undefined}
                       aria-label={product.is_active ? "Desactivar producto" : "Activar producto"}
-                      className="min-h-10 sm:min-h-0 transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60 rounded-full"
+                      className="min-h-11 lg:min-h-0 transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60 rounded-full"
                     >
                       <Badge
                         tone={product.is_active ? "green" : "red"}

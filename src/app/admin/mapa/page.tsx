@@ -126,13 +126,11 @@ export default function MapaPage() {
         onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
       />
 
-      <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-4 lg:items-start">
       {/* Mapa */}
-      <div className="neumorphic rounded-2xl p-1 overflow-hidden lg:h-[calc(100dvh-14rem)]">
+      <div className="neumorphic rounded-2xl p-1 overflow-hidden">
         <MapComponent orders={visible} zones={zones} local={local} couriers={couriers} delivered={delivered.data?.markers ?? []} />
       </div>
 
-      <div className="space-y-5 lg:max-h-[calc(100dvh-14rem)] lg:overflow-y-auto lg:pr-1">
       {/* Búsqueda */}
       <div className="relative">
         <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
@@ -181,8 +179,6 @@ export default function MapaPage() {
       </div>
 
       <DeliveredPanel state={delivered} />
-      </div>
-      </div>
     </div>
   );
 }

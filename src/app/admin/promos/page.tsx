@@ -145,7 +145,7 @@ function PromosAdminPageContent() {
                         type="button"
                         aria-pressed={promo.tipo === tipo}
                         onClick={() => update(promo.id, { tipo })}
-                        className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-0 rounded-full px-3.5 py-1.5 text-xs font-bold text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
+                        className="inline-flex items-center gap-1.5 min-h-11 lg:min-h-0 rounded-full px-3.5 py-1.5 text-xs font-bold text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
                       >
                         {tipo === "sugerencia" ? <Lightbulb size={13} aria-hidden /> : <Tag size={13} aria-hidden />}
                         {tipo === "sugerencia" ? "Sugerencia" : "Promoción"}
@@ -187,7 +187,7 @@ function PromosAdminPageContent() {
                         type="button"
                         aria-pressed={promo.dias.includes(day)}
                         onClick={() => toggleDay(promo, day)}
-                        className="min-h-10 sm:min-h-0 rounded-full px-3.5 py-1.5 text-xs font-bold neumorphic text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
+                        className="min-h-11 lg:min-h-0 rounded-full px-3.5 py-1.5 text-xs font-bold neumorphic text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
                       >
                         {label}
                       </button>

@@ -80,9 +80,9 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="font-headline font-black text-xl text-gray-800 tracking-tight">
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">
             Programa de Puntos
-          </h1>
+          </h2>
           <p className="text-gray-500 text-xs mt-0.5">
             Puntos acumulados por cliente y promociones disponibles
           </p>

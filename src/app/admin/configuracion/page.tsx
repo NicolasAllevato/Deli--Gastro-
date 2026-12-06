@@ -128,7 +128,7 @@ function TabGeneral({
 }) {
   return (
     <div className="space-y-6">
-      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <Field
           label="Tiempo límite cancelación (min)"
           name="cancelacion_min"
@@ -177,7 +177,7 @@ function TabGeneral({
             Los usa el bot de WhatsApp, el seguimiento de retiros y el sitio web (se publican solos al guardar).
           </p>
         </div>
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           <Field
             label="Dirección del local"
             name="local_direccion"
@@ -271,7 +271,7 @@ function TabPuntos({
 
   return (
     <div className="space-y-6">
-      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <Field
           label="Puntos por $100 gastado"
           name="puntos_por_100"
@@ -316,7 +316,7 @@ function TabPuntos({
               ...prev,
               { id: crypto.randomUUID(), nombre: "Nuevo Nivel", desde: 0, hasta: null, multiplicador: 1 },
             ])}
-            className="flex items-center gap-1 min-h-10 sm:min-h-0 px-3.5 text-[11px] font-black text-brand-orange hover:text-orange-600 transition-colors"
+            className="flex items-center gap-1 min-h-11 lg:min-h-0 px-3.5 text-[11px] font-black text-brand-orange hover:text-orange-600 transition-colors"
           >
             <Plus size={13} /> Agregar nivel
           </button>
@@ -377,7 +377,7 @@ function TabNotificaciones({
 }) {
   return (
     <div className="space-y-6">
-      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <Field
           label="Email remitente"
           name="notif_email_from"

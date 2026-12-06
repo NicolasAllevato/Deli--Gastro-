@@ -135,7 +135,7 @@ export function EliminarDatosClient() {
   return (
     <div className="page-fade flex flex-col gap-5 p-2 max-w-4xl">
       <header>
-        <h1 className="font-headline text-2xl font-black text-gray-800">Eliminar usuarios de la app</h1>
+        <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Eliminar usuarios de la app</h2>
         <p className="text-sm text-gray-500 mt-1 max-w-2xl">
           Elegí a alguien del personal, mirá qué se borra y confirmá con tu contraseña y el email exacto del usuario. Solo se borra su cuenta de acceso (usuario,
           sesiones, contraseña y tokens): los pedidos, clientes, WhatsApp y el resto del historial quedan como están. Al terminar se le avisa por email.

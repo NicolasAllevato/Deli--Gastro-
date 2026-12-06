@@ -112,7 +112,7 @@ export default function ConocimientoPage() {
           <BookOpen size={20} aria-hidden />
         </div>
         <div>
-          <h1 className="font-headline font-black text-xl text-gray-800 tracking-tight">Conocimiento del agente</h1>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Conocimiento del agente</h2>
           <p className="text-gray-500 text-xs mt-0.5 font-medium">
             Lo que el agente de WhatsApp sabe del local. Los precios y el menú los toma siempre de Productos.
           </p>

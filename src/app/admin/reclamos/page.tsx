@@ -72,7 +72,7 @@ export default function ReclamosPage() {
                 type="button"
                 onClick={() => set("categoria", filtros.categoria === c ? "" : c)}
                 aria-pressed={filtros.categoria === c}
-                className={`min-h-10 sm:min-h-0 px-3.5 py-1.5 rounded-xl text-xs font-bold ${filtros.categoria === c ? "neumorphic-inset text-brand-orange" : "neumorphic text-gray-600"}`}
+                className={`min-h-11 lg:min-h-0 px-3.5 py-1.5 rounded-xl text-xs font-bold ${filtros.categoria === c ? "neumorphic-inset text-brand-orange" : "neumorphic text-gray-600"}`}
               >
                 {CATEGORIA_LABEL[c]} · {porCategoria?.[c] ?? "–"}
               </button>

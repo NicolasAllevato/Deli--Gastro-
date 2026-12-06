@@ -68,7 +68,7 @@ export default function EjecutivoClient() {
     <div className="exec-theme exec-page p-4 sm:p-6 flex flex-col gap-4 min-w-0" data-theme={theme}>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-headline font-black text-2xl">Tablero ejecutivo</h1>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Tablero ejecutivo</h2>
           <p className="text-sm exec-muted">Indicadores clave, comparados con el período anterior.</p>
           <DataStatus loading={loading} error={error} orders={data?.kpis.current.orders ?? null} />
         </div>

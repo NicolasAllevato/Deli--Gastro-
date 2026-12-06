@@ -433,7 +433,7 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
       <section className="neumorphic rounded-2xl p-5 space-y-3">
         <fieldset>
           <legend className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3">Forma de pago</legend>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {methods.map((method) => (
               <label
                 key={method}

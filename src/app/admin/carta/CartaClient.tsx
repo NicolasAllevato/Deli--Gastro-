@@ -91,7 +91,7 @@ export default function CartaClient({ initialProducts, categories }: Props) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-headline font-black text-2xl text-gray-800 tracking-tight">Carta</h1>
+        <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Carta</h2>
         <p className="text-gray-500 text-sm mt-1">
           {products.length} productos · Exportá la carta, editala en Excel (nombres, descripciones, categorías y puntos) y volvé a subirla. Los precios y si un producto está activo vienen de Fudo.
         </p>
