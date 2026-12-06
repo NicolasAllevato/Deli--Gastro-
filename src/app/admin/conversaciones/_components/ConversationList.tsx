@@ -53,7 +53,7 @@ export function ConversationList({ list, loaded, selected, now, onSelect }: Conv
             type="button"
             aria-pressed={filter === f.id}
             onClick={() => setFilter(f.id)}
-            className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${filter === f.id ? "bg-brand-orange text-white" : "neumorphic text-gray-600"}`}
+            className={`min-h-10 sm:min-h-0 px-3.5 py-1 rounded-full text-[11px] font-bold ${filter === f.id ? "bg-brand-orange text-white" : "neumorphic text-gray-600"}`}
           >
             {f.label}
           </button>
@@ -79,7 +79,7 @@ export function ConversationList({ list, loaded, selected, now, onSelect }: Conv
                 <span className="flex-1 font-bold text-sm text-gray-800 truncate">{c.name}</span>
                 {personAttends(c, now) && <Hand size={13} className="text-brand-orange shrink-0" aria-label="Atiende una persona" />}
                 {isWindowOpen(c.lastInboundAt, now) && <Clock size={13} className="text-green-600 shrink-0" aria-label="Ventana de 24 h abierta" />}
-                {c.last && <span className="text-[10px] text-gray-500 shrink-0">{shortTime(c.last.at, now)}</span>}
+                {c.last && <span className="text-[11px] text-gray-500 shrink-0">{shortTime(c.last.at, now)}</span>}
               </span>
               <span className="block text-xs text-gray-500 truncate mt-0.5">
                 {c.last ? `${c.last.direction === "out" ? "Vos: " : ""}${c.last.text}` : "Sin mensajes"}

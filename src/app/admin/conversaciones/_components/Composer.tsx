@@ -66,7 +66,7 @@ export function Composer({ lastInboundAt, now, busy, onSend }: ComposerProps) {
           Enviar
         </Button>
       </div>
-      <p className="text-[10px] text-gray-500 flex justify-between">
+      <p className="text-[11px] text-gray-500 flex justify-between">
         <span>Ventana de 24 h: quedan {formatRemaining(remaining)}</span>
         <span>{text.length}/{MAX_LENGTH}</span>
       </p>

@@ -79,9 +79,9 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="font-headline font-black text-xl text-gray-800 tracking-tight">
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">
             Gestión de Pedidos
-          </h1>
+          </h2>
           <p className="text-gray-500 text-xs mt-0.5">
             Historial completo de órdenes — {total} registro{total !== 1 ? "s" : ""}
             {pages > 1 ? ` · página ${page} de ${pages}` : ""}
@@ -124,7 +124,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
                 <Badge tone={STATUS_TONE[pedido.status] ?? "blue"}>{pedido.status}</Badge>
               </div>
               <p className="text-sm font-medium text-gray-700 truncate">{pedido.client_name}</p>
-              <div className="flex items-center justify-between gap-2 text-xs text-gray-500">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-gray-500">
                 <span>{formatDateTime(pedido.created_at)}</span>
                 {pedido.scheduled_for && <span className="font-bold text-brand-orange">Programado {describeScheduledBadge(pedido.scheduled_for, new Date(pedido.created_at))}</span>}
                 <ChannelTag order={pedido} />

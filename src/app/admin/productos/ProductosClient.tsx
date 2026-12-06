@@ -229,7 +229,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
         <div>
-          <h2 className="font-headline text-2xl sm:text-3xl font-black text-gray-800 tracking-tight">Catálogo</h2>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Catálogo</h2>
           <p className="text-xs font-bold text-gray-500 mt-1 uppercase tracking-widest">Gestiona tu menú</p>
         </div>
         {canEdit && (

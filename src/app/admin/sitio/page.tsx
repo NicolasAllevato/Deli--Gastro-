@@ -275,7 +275,7 @@ export default function SitioPage() {
     <EditableArea section="configuracion.sitio">
       <div className="page-fade flex flex-col gap-4 p-2">
         <header>
-          <h1 className="font-headline text-2xl font-black text-gray-800">Sitio web</h1>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Sitio web</h2>
           <p className="text-sm text-gray-500 mt-1">
             Vinculá cada producto de la app con su par en el sitio de la pizzería. Con el vínculo hecho, podés traer al sistema las fotos
             que ya están cargadas en el sitio. Los precios, estados y fotos se publican desde la sección de abajo.

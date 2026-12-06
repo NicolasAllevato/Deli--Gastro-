@@ -224,7 +224,7 @@ function WhatsAppPageContent() {
           <MessageCircle size={20} aria-hidden />
         </div>
         <div>
-          <h1 className="font-headline font-black text-xl text-gray-800 tracking-tight">WhatsApp</h1>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">WhatsApp</h2>
           <p className="text-gray-500 text-xs mt-0.5 font-medium">Conectá el número que va a recibir y tomar los pedidos.</p>
         </div>
       </div>

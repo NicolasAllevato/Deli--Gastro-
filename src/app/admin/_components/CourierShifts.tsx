@@ -111,7 +111,7 @@ function ShiftActions({ shift, busy, onDecide, stacked = false }: ActionsProps) 
         <button
           type="button"
           onClick={() => onDecide(shift.id, "approved")}
-          className={`flex items-center justify-center gap-1 ${fill} px-3 py-1.5 rounded-full btn-glow text-white text-xs font-black`}
+          className={`flex items-center justify-center gap-1 ${fill} min-h-10 sm:min-h-0 px-3.5 py-1.5 rounded-full btn-glow text-white text-xs font-black`}
         >
           <Check size={14} aria-hidden /> Habilitar
         </button>
@@ -120,7 +120,7 @@ function ShiftActions({ shift, busy, onDecide, stacked = false }: ActionsProps) 
         <button
           type="button"
           onClick={() => onDecide(shift.id, "rejected")}
-          className={`flex items-center justify-center gap-1 ${fill} px-3 py-1.5 rounded-full neumorphic-inset text-gray-600 text-xs font-black`}
+          className={`flex items-center justify-center gap-1 ${fill} min-h-10 sm:min-h-0 px-3.5 py-1.5 rounded-full neumorphic-inset text-gray-600 text-xs font-black`}
         >
           <X size={14} aria-hidden /> {shift.status === "approved" ? "Deshabilitar" : "Rechazar"}
         </button>

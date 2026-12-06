@@ -33,7 +33,7 @@ export function DeliveredFilters({ filters, couriers, onChange }: FiltersProps) 
             type="button"
             aria-pressed={filters.preset === p.value}
             onClick={() => onChange({ preset: p.value })}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${filters.preset === p.value ? "bg-brand-orange text-white" : "neumorphic neumorphic-hover text-gray-600"}`}
+            className={`min-h-10 sm:min-h-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${filters.preset === p.value ? "bg-brand-orange text-white" : "neumorphic neumorphic-hover text-gray-600"}`}
           >
             {p.label}
           </button>

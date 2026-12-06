@@ -104,7 +104,7 @@ function PromosAdminPageContent() {
     <div className="page-fade flex flex-col gap-4 p-2">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-headline text-2xl font-black text-gray-800">Promos del día</h1>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Promos del día</h2>
           <p className="text-sm text-gray-500 mt-1 max-w-2xl">
             Programá las promos de Fudo y cargá sugerencias propias. Un solo botón guarda todo.
           </p>
@@ -145,7 +145,7 @@ function PromosAdminPageContent() {
                         type="button"
                         aria-pressed={promo.tipo === tipo}
                         onClick={() => update(promo.id, { tipo })}
-                        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
+                        className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-0 rounded-full px-3.5 py-1.5 text-xs font-bold text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
                       >
                         {tipo === "sugerencia" ? <Lightbulb size={13} aria-hidden /> : <Tag size={13} aria-hidden />}
                         {tipo === "sugerencia" ? "Sugerencia" : "Promoción"}
@@ -187,7 +187,7 @@ function PromosAdminPageContent() {
                         type="button"
                         aria-pressed={promo.dias.includes(day)}
                         onClick={() => toggleDay(promo, day)}
-                        className="rounded-full px-3 py-1.5 text-xs font-bold neumorphic text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
+                        className="min-h-10 sm:min-h-0 rounded-full px-3.5 py-1.5 text-xs font-bold neumorphic text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
                       >
                         {label}
                       </button>
