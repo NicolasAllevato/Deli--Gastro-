@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { createClient } from "@/utils/db/server";
 import { courierDisplayName } from "@/lib/auth/courier";
 import { getUserRole } from "@/lib/auth/roles";
+import { HOME_BY_ROLE } from "@/lib/auth/portals";
 import { SignOutButton } from "@/components/ui/SignOutButton";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { INSTALL_PROMPT_CAPTURE_SCRIPT } from "@/lib/pwa-install";
@@ -25,7 +26,8 @@ export default async function RepartidorLayout({ children }: { children: React.R
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  if (getUserRole(user) !== "repartidor") redirect("/");
+  const role = getUserRole(user);
+  if (role !== "repartidor") redirect(HOME_BY_ROLE[role]);
 
   return (
     <div className="bg-surface text-on-surface font-body min-h-screen">

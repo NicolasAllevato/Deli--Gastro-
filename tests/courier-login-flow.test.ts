@@ -22,4 +22,30 @@ describe("finishCourierLogin", () => {
     assert.equal(err, "No se pudo iniciar sesión.");
     assert.equal(released, false);
   });
+
+  it("si startSession lanza, no libera el intento y propaga el error", async () => {
+    let released = false;
+    await assert.rejects(
+      finishCourierLogin(
+        { success: async () => { released = true; } },
+        async () => { throw new Error("boom"); },
+      ),
+      /boom/,
+    );
+    assert.equal(released, false);
+  });
+
+  it("si success lanza, el ingreso sigue OK (la sesión ya se creó)", async () => {
+    const original = console.error;
+    console.error = () => {};
+    try {
+      const err = await finishCourierLogin(
+        { success: async () => { throw new Error("kv caído"); } },
+        async () => null,
+      );
+      assert.equal(err, null);
+    } finally {
+      console.error = original;
+    }
+  });
 });
