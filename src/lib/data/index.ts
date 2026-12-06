@@ -230,6 +230,7 @@ export {
 } from "./reclamos.ts";
 export { decisionSchema, type KbError, type KbSugerencia } from "./kb-aprendizaje.ts";
 export { claimBotNonce } from "./bot-nonces.ts";
+export { courierLoginLock, lockedMessage, unlockCourierLogin } from "./pin-login-lock.ts";
 export {
   cartaApp,
   cartaInputSchema,

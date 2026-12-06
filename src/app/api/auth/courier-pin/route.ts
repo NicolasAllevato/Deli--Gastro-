@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { startCourierSession } from "@/lib/courier-auth";
+import { courierLoginLock, lockedMessage } from "@/lib/data";
 import { findCourierByPin, loginPinSchema } from "@/lib/courier-pins";
 
 // Ingreso del repartidor solo con su PIN de 6 dígitos (o de 4, durante la transición).
@@ -32,8 +33,18 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "El PIN tiene que tener 6 números." }, { status: 400 });
 
   try {
+    const lock = await courierLoginLock(getClientIp(req), device.success ? device.data : undefined);
+    const state = await lock.reserve();
+    if (state.locked) {
+      return NextResponse.json(
+        { error: lockedMessage(state.retryAfterSec) },
+        { status: 429, headers: { "Retry-After": String(state.retryAfterSec) } },
+      );
+    }
+
     const courier = await findCourierByPin(createAdminClient(), parsed.data.pin);
     if (!courier) return NextResponse.json({ error: "PIN incorrecto." }, { status: 401 });
+    await lock.success();
 
     const error = await startCourierSession(courier.userId);
     if (error) return NextResponse.json({ error }, { status: 500 });

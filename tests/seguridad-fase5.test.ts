@@ -46,6 +46,10 @@ describe("getClientIp", () => {
     assert.equal(getClientIp(req({ "x-real-ip": "7.7.7.7" })), "7.7.7.7");
     assert.equal(getClientIp(req({})), "unknown");
   });
+  it("en Workers sin cf-connecting-ip no lee x-forwarded-for ni x-real-ip", () => {
+    assert.equal(getClientIp(req({ "x-forwarded-for": "9.9.9.9", "x-real-ip": "7.7.7.7" }), true), "unknown");
+    assert.equal(getClientIp(req({ "cf-connecting-ip": "1.2.3.4" }), true), "1.2.3.4");
+  });
 });
 
 describe("pedidos-webhook anti-replay", () => {
