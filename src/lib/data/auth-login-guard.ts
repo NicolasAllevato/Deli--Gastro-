@@ -15,9 +15,10 @@ import { getClientIp } from "../../utils/client-ip.ts";
 import {
   LOGIN_ANY_MAX_FAILURES,
   LOGIN_MAX_FAILURES,
-  claimResetMail,
+  claimResetMailQuota,
   clearAllLoginAttempts,
   clearLoginAttempts,
+  releaseAnyAttempt,
   countLoginAttempt,
   isLoginLocked,
   type LoginCounts,
@@ -61,10 +62,10 @@ type GuardCtx = { opsynLogin?: LoginCounts & { ip: string }; opsynResetUserId?: 
 export function loginGuardPlugin(opts: LoginGuardOptions): BetterAuthPlugin {
   const { db } = opts;
 
-  async function sendRecovery(email: string): Promise<void> {
+  async function sendRecovery(email: string, ip: string): Promise<void> {
     const task = (async () => {
       try {
-        if (await claimResetMail(db, email)) await opts.requestReset(email);
+        if (await claimResetMailQuota(db, email, ip)) await opts.requestReset(email);
       } catch (error) {
         console.error("[auth] mail de recuperación tras bloqueo:", error);
       }
@@ -85,7 +86,8 @@ export function loginGuardPlugin(opts: LoginGuardOptions): BetterAuthPlugin {
             const ip = ipOf(ctx);
             if (await isLoginLocked(db, email, ip)) throw blocked();
             const counts = await countLoginAttempt(db, email, ip);
-            if (counts.pair > LOGIN_MAX_FAILURES || counts.any > LOGIN_ANY_MAX_FAILURES) throw blocked();
+            // El tope por mail solo no impide verificar: la contraseña correcta del dueño siempre entra (si su mail+IP no está bloqueada).
+            if (counts.pair > LOGIN_MAX_FAILURES) throw blocked();
             return { context: { opsynLogin: { ...counts, ip } } } as never;
           }),
         },
@@ -115,11 +117,12 @@ export function loginGuardPlugin(opts: LoginGuardOptions): BetterAuthPlugin {
             // Solo un login real (o la contraseña correcta con el mail sin confirmar) limpia el contador.
             if (isRealLogin(returned) || isEmailNotVerified(returned)) {
               await clearLoginAttempts(db, email, attempt.ip);
+              await releaseAnyAttempt(db, email, attempt.any === LOGIN_ANY_MAX_FAILURES);
               return;
             }
             if (!(returned instanceof APIError) || returned.statusCode !== 401) return;
             if (attempt.pair < LOGIN_MAX_FAILURES && attempt.any < LOGIN_ANY_MAX_FAILURES) return;
-            await sendRecovery(email);
+            await sendRecovery(email, attempt.ip);
             throw blocked();
           }),
         },

@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createTestDb } from "./helpers/sqlite-d1.ts";
 import { createAuth } from "../src/lib/data/auth.ts";
-import { LOGIN_BLOCKED_MESSAGE, claimResetMail, loginKey } from "../src/lib/data/login-attempts.ts";
+import { LOGIN_BLOCKED_MESSAGE, claimResetMail, claimResetMailQuota, loginKey } from "../src/lib/data/login-attempts.ts";
 
 const BASE = "https://opsyndely.la-gambeta.com";
 const SECRET = crypto.randomUUID() + crypto.randomUUID();
@@ -29,7 +29,7 @@ async function setup(opts: { verified?: boolean } = {}) {
     const res = await auth.handler(
       new Request(`${BASE}/api/auth${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": ip },
+        headers: { "content-type": "application/json", origin: BASE, ...(ip ? { "cf-connecting-ip": ip } : {}) },
         body: JSON.stringify(body),
       }),
     );
@@ -111,7 +111,48 @@ describe("límite de login: IP, contador por mail, limpieza y reseteo", () => {
     const tenth = await login("ana@x.test", "mala-1234567", "5.5.9.1");
     assert.equal(tenth.body.message, LOGIN_BLOCKED_MESSAGE);
     assert.equal(sent.length, 1);
-    assert.equal((await login("ana@x.test", PASS, "8.8.8.8")).status, 429);
+    // La contraseña correcta del dueño nunca queda bloqueada por el tope por mail solo.
+    assert.equal((await login("ana@x.test", PASS, "8.8.8.8")).status, 200);
+    // Un fallo más desde otra IP sigue respondiendo el bloqueo, sin reenviar el mail (tope 1/30 min).
+    assert.equal((await login("ana@x.test", "mala-1234567", "4.4.4.4")).body.message, LOGIN_BLOCKED_MESSAGE);
+    assert.equal(sent.length, 1);
+  });
+
+  it("el intento correcto descuenta el del tope por mail y levanta el bloqueo que provocó", async () => {
+    const { db, login } = await setup();
+    for (let i = 0; i < 9; i++) await login("ana@x.test", "mala-1234567", `3.3.${Math.floor(i / 2)}.1`);
+    assert.equal((await login("ana@x.test", PASS, "3.3.9.1")).status, 200);
+    const row = await db
+      .prepare("SELECT failures, locked_until FROM courier_pin_attempts WHERE key = 'login-mail-any:ana@x.test'")
+      .first<{ failures: number; locked_until: string | null }>();
+    assert.equal(row?.failures, 9);
+    assert.equal(row?.locked_until, null);
+  });
+
+  it("sin IP confiable usa la clave por mail (login-mail-noip) con máx. 3", async () => {
+    const { db, login } = await setup();
+    assert.equal((await login("ana@x.test", "mala-1234567", "")).status, 401);
+    assert.equal((await login("ana@x.test", "mala-1234567", "")).status, 401);
+    assert.equal((await login("ana@x.test", "mala-1234567", "")).body.message, LOGIN_BLOCKED_MESSAGE);
+    assert.equal((await login("ana@x.test", PASS, "")).status, 429);
+    const keys = db.raw.prepare("SELECT key FROM courier_pin_attempts WHERE key LIKE 'login-mail%:%'").all() as { key: string }[];
+    assert.ok(keys.some((k) => k.key === "login-mail-noip:ana@x.test"));
+    assert.ok(!keys.some((k) => k.key.startsWith("login-mail:")));
+  });
+
+  it("topes de mails de recuperación: 3 por IP por hora y 50 globales por hora", async () => {
+    const { db } = await setup();
+    const t = new Date("2026-12-05T10:00:00Z");
+    for (const m of ["a", "b", "c"]) assert.equal(await claimResetMailQuota(db, `${m}@x.test`, "1.1.1.1", t), true);
+    assert.equal(await claimResetMailQuota(db, "d@x.test", "1.1.1.1", t), false);
+    assert.equal(await claimResetMailQuota(db, "d@x.test", "2.2.2.2", new Date(t.getTime() + 61 * 60_000)), true);
+    // Global: ya van 4 reservas globales (3 + 1 + 1 = 5 con la anterior); se llega al tope de 50.
+    let granted = 0;
+    for (let i = 0; i < 60; i++) {
+      if (await claimResetMailQuota(db, `g${i}@x.test`, `9.9.${i}.1`, new Date(t.getTime() + 62 * 60_000))) granted++;
+    }
+    assert.ok(granted <= 50 && granted >= 45);
+    assert.equal(await claimResetMailQuota(db, "z@x.test", "8.8.8.8", new Date(t.getTime() + 62 * 60_000)), false);
   });
 
   it("un pedido que no es login real (400) no limpia el contador", async () => {
