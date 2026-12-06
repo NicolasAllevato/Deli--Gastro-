@@ -9,33 +9,34 @@ const BASE = "https://opsyndely.la-gambeta.com";
 const SECRET = crypto.randomUUID() + crypto.randomUUID();
 const PASS = "contraseña-correcta-1";
 
-async function setup() {
+async function setup(opts: { verified?: boolean } = {}) {
   const db = createTestDb();
-  const sent: string[] = [];
+  const sent: { to: string; url: string }[] = [];
   const auth = createAuth({
     database: db.raw,
     secret: SECRET,
     baseURL: BASE,
     allowSignUp: true,
     loginAttemptsDb: db,
-    sendResetPassword: async (to) => {
-      sent.push(to);
+    requireEmailVerification: opts.verified === false,
+    sendResetPassword: async (to, url) => {
+      sent.push({ to, url });
     },
   });
   await auth.api.signUpEmail({ body: { email: "Ana@x.test", password: PASS, name: "Ana" } });
-  db.raw.prepare(`UPDATE "user" SET emailVerified = 1`).run();
-  let ip = 0;
-  const login = async (email: string, password: string) => {
+  if (opts.verified !== false) db.raw.prepare(`UPDATE "user" SET emailVerified = 1`).run();
+  const call = async (path: string, body: unknown, ip: string) => {
     const res = await auth.handler(
-      new Request(`${BASE}/api/auth/sign-in/email`, {
+      new Request(`${BASE}/api/auth${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": `10.0.0.${++ip}` },
-        body: JSON.stringify({ email, password }),
+        headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": ip },
+        body: JSON.stringify(body),
       }),
     );
     return { status: res.status, body: (await res.json().catch(() => ({}))) as { message?: string } };
   };
-  return { db, sent, login };
+  const login = (email: string, password: string, ip = "10.0.0.1") => call("/sign-in/email", { email, password }, ip);
+  return { db, sent, login, call };
 }
 
 describe("límite de 3 intentos en el login con mail", () => {
@@ -47,7 +48,7 @@ describe("límite de 3 intentos en el login con mail", () => {
     // El 3.º conserva el 401 del intento fallido (Better Auth no cambia el status en el after); lo que importa es el mensaje.
     assert.equal(third.status, 401);
     assert.equal(third.body.message, LOGIN_BLOCKED_MESSAGE);
-    assert.deepEqual(sent, ["Ana@x.test".toLowerCase()]);
+    assert.deepEqual(sent.map((m) => m.to), ["ana@x.test"]);
     // Bloqueada: ni la contraseña correcta entra y no se reenvía el mail.
     const ok = await login("ana@x.test", PASS);
     assert.equal(ok.status, 429);
@@ -60,7 +61,7 @@ describe("límite de 3 intentos en el login con mail", () => {
     await login("ana@x.test", "mala-1234567");
     await login("ana@x.test", "mala-1234567");
     assert.equal((await login("ana@x.test", PASS)).status, 200);
-    const row = await db.prepare("SELECT 1 AS x FROM courier_pin_attempts WHERE key = ?").bind(loginKey("ana@x.test")).first();
+    const row = await db.prepare("SELECT 1 AS x FROM courier_pin_attempts WHERE key = ?").bind(loginKey("ana@x.test", "10.0.0.1")).first();
     assert.equal(row, null);
     // Vuelve a tener 3 intentos.
     assert.equal((await login("ana@x.test", "mala-1234567")).status, 401);
@@ -90,5 +91,56 @@ describe("límite de 3 intentos en el login con mail", () => {
     assert.equal(await claimResetMail(db, "a@x.test", t), true);
     assert.equal(await claimResetMail(db, "A@x.test", new Date(t.getTime() + 29 * 60_000)), false);
     assert.equal(await claimResetMail(db, "a@x.test", new Date(t.getTime() + 31 * 60_000)), true);
+  });
+});
+
+describe("límite de login: IP, contador por mail, limpieza y reseteo", () => {
+  it("bloquear desde una IP no bloquea a la dueña desde otra IP", async () => {
+    const { login } = await setup();
+    for (let i = 0; i < 3; i++) await login("ana@x.test", "mala-1234567", "6.6.6.6");
+    assert.equal((await login("ana@x.test", "mala-1234567", "6.6.6.6")).status, 429);
+    assert.equal((await login("ana@x.test", PASS, "7.7.7.7")).status, 200);
+  });
+
+  it("10 fallos de varias IP bloquean el mail entero y mandan el mail de recuperación", async () => {
+    const { sent, login } = await setup();
+    for (let i = 0; i < 9; i++) {
+      assert.equal((await login("ana@x.test", "mala-1234567", `5.5.${Math.floor(i / 2)}.1`)).status, 401);
+    }
+    assert.equal(sent.length, 0);
+    const tenth = await login("ana@x.test", "mala-1234567", "5.5.9.1");
+    assert.equal(tenth.body.message, LOGIN_BLOCKED_MESSAGE);
+    assert.equal(sent.length, 1);
+    assert.equal((await login("ana@x.test", PASS, "8.8.8.8")).status, 429);
+  });
+
+  it("un pedido que no es login real (400) no limpia el contador", async () => {
+    const { call, login } = await setup();
+    await login("ana@x.test", "mala-1234567");
+    await login("ana@x.test", "mala-1234567");
+    await call("/sign-in/email", { email: "ana@x.test" }, "10.0.0.1"); // sin password: 400
+    // Si hubiera limpiado, esta sería el 1.er fallo (401); el contador sigue en pie y se bloquea.
+    const next = await login("ana@x.test", "mala-1234567");
+    assert.notEqual(next.status, 200);
+    assert.equal(next.body.message, LOGIN_BLOCKED_MESSAGE);
+  });
+
+  it("403 EMAIL_NOT_VERIFIED (contraseña correcta) sí limpia el contador", async () => {
+    const { login } = await setup({ verified: false });
+    await login("ana@x.test", "mala-1234567");
+    await login("ana@x.test", "mala-1234567");
+    assert.equal((await login("ana@x.test", PASS)).status, 403);
+    assert.equal((await login("ana@x.test", "mala-1234567")).status, 401);
+    assert.equal((await login("ana@x.test", "mala-1234567")).status, 401);
+  });
+
+  it("restablecer la contraseña con éxito levanta el bloqueo", async () => {
+    const { sent, login, call } = await setup();
+    for (let i = 0; i < 3; i++) await login("ana@x.test", "mala-1234567");
+    assert.equal((await login("ana@x.test", PASS)).status, 429);
+    const token = new URL(sent[0].url).pathname.split("/").pop();
+    const reset = await call("/reset-password", { token, newPassword: "nueva-contraseña-123" }, "10.0.0.1");
+    assert.equal(reset.status, 200);
+    assert.equal((await login("ana@x.test", "nueva-contraseña-123")).status, 200);
   });
 });

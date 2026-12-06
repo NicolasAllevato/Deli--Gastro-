@@ -1,22 +1,31 @@
 /**
  * Plugin de Better Auth: límite de 3 intentos en /sign-in/email (ver login-attempts.ts).
- * - before: cuenta el intento (atómico); con la cuenta ya bloqueada o más de 3 intentos, rechaza sin verificar.
- * - after: login OK limpia el contador; el 3.º fallo manda el mail de recuperación (máx. 1 cada 30 min;
- *   si la cuenta no existe Better Auth no envía nada) y responde el mismo mensaje exista o no.
+ * - Contador por mail+IP (máx. 3) y por mail solo (máx. 10 en 15 min): nadie bloquea la cuenta de otro desde su IP.
+ * - before: cuenta el intento (atómico); con bloqueo vigente o tope superado, rechaza sin verificar.
+ * - after: SOLO un login real (con sesión) o el 403 EMAIL_NOT_VERIFIED (contraseña correcta) limpian el
+ *   contador; cualquier otro error no. El 3.er fallo (o el 10.º por mail) manda el mail de recuperación
+ *   (máx. 1 cada 30 min; si la cuenta no existe Better Auth no envía nada) y responde el mismo mensaje.
+ * - /reset-password con éxito borra los contadores de esa cuenta.
  */
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { BetterAuthPlugin } from "better-auth";
 import type { SqlDatabase } from "./sql.ts";
 import { LOGIN_BLOCKED_MESSAGE } from "../auth/login-blocked.ts";
+import { getClientIp } from "../../utils/client-ip.ts";
 import {
+  LOGIN_ANY_MAX_FAILURES,
   LOGIN_MAX_FAILURES,
   claimResetMail,
+  clearAllLoginAttempts,
   clearLoginAttempts,
   countLoginAttempt,
   isLoginLocked,
+  type LoginCounts,
 } from "./login-attempts.ts";
 
 const SIGN_IN = "/sign-in/email";
+const RESET = "/reset-password";
+const EMAIL_NOT_VERIFIED_CODE = "EMAIL_NOT_VERIFIED";
 
 export interface LoginGuardOptions {
   db: SqlDatabase;
@@ -31,6 +40,23 @@ function emailOf(body: unknown): string | null {
   const email = (body as { email?: unknown } | null)?.email;
   return typeof email === "string" && email.trim() ? email : null;
 }
+
+function ipOf(ctx: { request?: Request; headers?: Headers }): string {
+  if (ctx.request) return getClientIp(ctx.request);
+  return getClientIp(new Request("http://local.invalid", { headers: ctx.headers }));
+}
+
+/** Login real: respuesta de éxito con usuario y sesión (no un error ni una excepción). */
+function isRealLogin(returned: unknown): boolean {
+  return !!returned && typeof returned === "object" && !(returned instanceof Error) && "user" in returned && "token" in returned;
+}
+
+function isEmailNotVerified(returned: unknown): boolean {
+  if (!(returned instanceof APIError) || returned.statusCode !== 403) return false;
+  return (returned.body as { code?: string } | undefined)?.code === EMAIL_NOT_VERIFIED_CODE;
+}
+
+type GuardCtx = { opsynLogin?: LoginCounts & { ip: string }; opsynResetUserId?: string };
 
 export function loginGuardPlugin(opts: LoginGuardOptions): BetterAuthPlugin {
   const { db } = opts;
@@ -56,10 +82,25 @@ export function loginGuardPlugin(opts: LoginGuardOptions): BetterAuthPlugin {
           handler: createAuthMiddleware(async (ctx) => {
             const email = emailOf(ctx.body);
             if (!email) return;
-            if (await isLoginLocked(db, email)) throw blocked();
-            const failures = await countLoginAttempt(db, email);
-            if (failures > LOGIN_MAX_FAILURES) throw blocked();
-            return { context: { opsynLoginAttempt: failures } } as never;
+            const ip = ipOf(ctx);
+            if (await isLoginLocked(db, email, ip)) throw blocked();
+            const counts = await countLoginAttempt(db, email, ip);
+            if (counts.pair > LOGIN_MAX_FAILURES || counts.any > LOGIN_ANY_MAX_FAILURES) throw blocked();
+            return { context: { opsynLogin: { ...counts, ip } } } as never;
+          }),
+        },
+        {
+          // El token se borra al canjearlo: el usuario hay que leerlo antes.
+          matcher: (ctx) => ctx.path === RESET,
+          handler: createAuthMiddleware(async (ctx) => {
+            const token = (ctx.body as { token?: unknown } | null)?.token ?? (ctx.query as { token?: unknown } | undefined)?.token;
+            if (typeof token !== "string" || !token) return;
+            try {
+              const found = await ctx.context.internalAdapter.findVerificationValue(`reset-password:${token}`);
+              return found?.value ? ({ context: { opsynResetUserId: found.value } } as never) : undefined;
+            } catch {
+              return;
+            }
           }),
         },
       ],
@@ -68,18 +109,27 @@ export function loginGuardPlugin(opts: LoginGuardOptions): BetterAuthPlugin {
           matcher: (ctx) => ctx.path === SIGN_IN,
           handler: createAuthMiddleware(async (ctx) => {
             const email = emailOf(ctx.body);
-            const attempt = (ctx as unknown as { opsynLoginAttempt?: number }).opsynLoginAttempt;
-            if (!email || attempt === undefined) return;
+            const attempt = (ctx as unknown as GuardCtx).opsynLogin;
+            if (!email || !attempt) return;
             const returned = ctx.context.returned;
-            const status = returned instanceof APIError ? returned.statusCode : undefined;
-            // Sin error, o 403 (contraseña correcta pero mail sin confirmar): la contraseña era válida.
-            if (status === undefined || status === 403) {
-              await clearLoginAttempts(db, email);
+            // Solo un login real (o la contraseña correcta con el mail sin confirmar) limpia el contador.
+            if (isRealLogin(returned) || isEmailNotVerified(returned)) {
+              await clearLoginAttempts(db, email, attempt.ip);
               return;
             }
-            if (status !== 401 || attempt < LOGIN_MAX_FAILURES) return;
+            if (!(returned instanceof APIError) || returned.statusCode !== 401) return;
+            if (attempt.pair < LOGIN_MAX_FAILURES && attempt.any < LOGIN_ANY_MAX_FAILURES) return;
             await sendRecovery(email);
             throw blocked();
+          }),
+        },
+        {
+          matcher: (ctx) => ctx.path === RESET,
+          handler: createAuthMiddleware(async (ctx) => {
+            const userId = (ctx as unknown as GuardCtx).opsynResetUserId;
+            if (!userId || ctx.context.returned instanceof Error) return;
+            const user = await ctx.context.internalAdapter.findUserById(userId);
+            if (user?.email) await clearAllLoginAttempts(db, user.email);
           }),
         },
       ],
