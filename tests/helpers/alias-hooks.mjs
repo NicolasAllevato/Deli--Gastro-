@@ -22,6 +22,8 @@ export async function resolve(specifier, context, nextResolve) {
     }
     return nextResolve(specifier, context);
   }
+  // Next publica `next/server` sin extensión; el ESM puro de Node necesita `.js` (lo usa el test del proxy).
+  if (/^next\/(server|headers)$/.test(specifier)) return nextResolve(`${specifier}.js`, context);
   if (!specifier.startsWith("@/")) return nextResolve(specifier, context);
 
   const rest = specifier.slice(2);

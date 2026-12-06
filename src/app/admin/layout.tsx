@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { createClient } from "@/utils/db/server";
-import { NO_ACCESS, staffAccessOf } from "@/lib/auth/permissions";
+import { redirect } from "next/navigation";
+import { staffAccessOf } from "@/lib/auth/permissions";
+import { getUserRole } from "@/lib/auth/roles";
 import { isSuperOwnerEmail, superOwnerEmailFrom } from "@/lib/auth/owner-rules";
 import { AdminShell } from "./_components/AdminShell";
 
@@ -15,10 +17,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const {
     data: { user },
   } = await (await createClient()).auth.getUser();
-  const access = user ? staffAccessOf(user.app_metadata) : NO_ACCESS;
-  const superOwner = !!user && access.staffRole === "admin" && isSuperOwnerEmail(user.email, superOwnerEmailFrom(process.env));
-  const metaName = user?.user_metadata?.name;
+  // Defensa en profundidad: el proxy ya filtra, pero el servidor no confía solo en él. gerente y cajero entran con
+  // rol "admin" (su alcance lo da staffAccessOf); cualquier otro rol o sin sesión va a /login.
+  if (!user || getUserRole(user) !== "admin") redirect("/login");
+  const access = staffAccessOf(user.app_metadata);
+  const superOwner = access.staffRole === "admin" &&isSuperOwnerEmail(user.email, superOwnerEmailFrom(process.env));
+  const metaName = user.user_metadata?.name;
   const userName =
-    typeof metaName === "string" && metaName.trim() ? metaName.trim() : (user?.email?.split("@")[0] ?? "Usuario");
+    typeof metaName === "string" && metaName.trim() ? metaName.trim() : (user.email?.split("@")[0] ?? "Usuario");
   return <AdminShell access={access} superOwner={superOwner} userName={userName}>{children}</AdminShell>;
 }
