@@ -5,6 +5,7 @@ import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { startCourierSession } from "@/lib/courier-auth";
 import { courierLoginLock, lockedMessage } from "@/lib/data";
+import { finishCourierLogin } from "@/lib/auth/courier-login-flow";
 import { findCourierByPin, loginPinSchema } from "@/lib/courier-pins";
 
 // Ingreso del repartidor solo con su PIN de 6 dígitos (o de 4, durante la transición).
@@ -44,9 +45,8 @@ export async function POST(req: NextRequest) {
 
     const courier = await findCourierByPin(createAdminClient(), parsed.data.pin);
     if (!courier) return NextResponse.json({ error: "PIN incorrecto." }, { status: 401 });
-    await lock.success();
 
-    const error = await startCourierSession(courier.userId);
+    const error = await finishCourierLogin(lock, () => startCourierSession(courier.userId));
     if (error) return NextResponse.json({ error }, { status: 500 });
     return NextResponse.json({ ok: true, home: "/repartidor" });
   } catch (error: unknown) {
