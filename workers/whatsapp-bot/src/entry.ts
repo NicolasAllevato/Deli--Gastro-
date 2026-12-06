@@ -1,5 +1,5 @@
 /**
- * Entrada de mensajes del Worker (fase 3): guarda cada evento de Meta y pasa los mensajes al apilador.
+ * Entrada de mensajes del Worker: guarda cada evento de Meta y pasa los mensajes al apilador.
  * Todo mensaje queda en `wa_messages` aunque el bot no responda: así el panel muestra la conversación completa
  * (coexistencia con la atención humana desde /admin/conversaciones).
  */

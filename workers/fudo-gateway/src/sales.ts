@@ -424,7 +424,8 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
       if (status !== existing.status || sale.saleState !== existing.fudo_sale_state || totalChanged) {
         plan.updates.push({ id: existing.id, status, fudo_sale_state: sale.saleState, ...stageStamps(sale, existing, status, now), ...(totalChanged ? { total: sale.total } : {}) });
       }
-      // La auto-asignación solo ocurre al detectar la transición a «Enviado»; no es retroactiva: si el
+      // En una venta ya registrada la auto-asignación ocurre al detectar la transición a «Enviado» (una venta nueva que ya llega
+      // DELIVERY-SENT se asigna al insertarla); no es retroactiva: si el
       // repartidor se habilita después de ese momento, el pedido ya enviado queda sin asignar (decisión de producto).
       const justSent = sale.saleType === "DELIVERY" && sale.saleState === "DELIVERY-SENT" && existing.fudo_sale_state !== "DELIVERY-SENT";
       if (justSent && !existing.courier_name && status === "En Camino") {

@@ -113,7 +113,6 @@ paso es una tabla `order_items` (producto, cantidad, precio al momento).
 | `/api/products`, `/api/categories` | GET/POST/PATCH/DELETE | admin | Catálogo |
 | `/api/config` | GET, PATCH | admin | Reglas de negocio |
 | `/api/upload` | POST | admin | Imagen de producto |
-| `/api/dispatch` | POST | admin | Evento hacia n8n |
 | `/api/demo/*` | — | sólo modo demo | Sesión, consultas del navegador, reinicio |
 
 Seguridad ya aplicada: roles verificados en servidor, consultas del cliente

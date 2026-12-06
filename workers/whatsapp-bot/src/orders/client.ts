@@ -3,7 +3,8 @@
  * El Worker NO escribe pedidos por SQL: cotiza, confirma, cancela y consulta por acá.
  *
  * Sin dependencias de Node ni de Next: solo `fetch` y Web Crypto. La firma es la misma que verifica
- * `src/lib/bot-internal/signature.ts`: HMAC-SHA256 de `${timestamp}.${METHOD}.${path}.${sha256hex(cuerpo)}`.
+ * `src/lib/bot-internal/signature.ts`: HMAC-SHA256 de `${timestamp}.${nonce}.${METHOD}.${path}.${sha256hex(cuerpo)}`
+ * (sin el nonce si no se manda: `${timestamp}.${METHOD}.${path}.${sha256hex(cuerpo)}`).
  */
 
 export type OrderOp = "quote" | "confirm" | "cancel" | "status" | "reclamo";

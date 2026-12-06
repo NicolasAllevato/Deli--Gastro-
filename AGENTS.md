@@ -86,13 +86,13 @@ Todas las skills están en `./Skills/`. Leer el SKILL.md correspondiente antes d
 - Antes de desplegar, confirmar que el `account_id` del wrangler sea el de arriba. App: `bash scripts/cf-deploy.sh`.
 - Workers de esta cuenta: `opsyn-dely` (`opsyndely.la-gambeta.com`), `whatsapp-bot`, `fudo-gateway`, `uploads`, `pedidos-webhook`, `finanzas-sync`, `encuestas-cron`. Bucket R2: `deli-gastro-productos`.
 - Para desplegar un Worker de `workers/`: `wrangler deploy --config <ruta absoluta>/wrangler.toml` y `secret put --name <worker>`, comprobando el nombre en `Uploaded <worker>`. Sin esto wrangler usa la config de la app y pisa `opsyn-dely`.
-- `dely-proxy` queda sin uso cuando el webhook de Meta apunte directo a `whatsapp-bot`.
+- `dely-proxy` se borró del repo (el webhook de Meta apunta directo a `whatsapp-bot`); falta eliminar el Worker y el dominio `bot-dely.opsyn.app` de Cloudflare.
 
 ---
 
 ## Contexto del Design System Deli-Gastro
 
-**Stack:** Next.js 16.2.4 App Router · TypeScript · Tailwind CSS v4 · Supabase SSR · React-Leaflet · n8n
+**Stack:** Next.js 16.2.4 App Router · TypeScript · Tailwind CSS v4 · Supabase SSR · React-Leaflet
 
 **Tokens de color (globals.css):**
 - Fondo raised: `#f0f3f8` | Fondo inset: `#e0e5ec`

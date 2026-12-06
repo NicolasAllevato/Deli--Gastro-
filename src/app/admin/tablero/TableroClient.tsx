@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isSameDayAR } from "@/lib/time-ar";
-import { sendToDispatcher } from "@/utils/api";
 import { CalendarClock, Wallet, UtensilsCrossed, Timer } from "lucide-react";
 import { DEFAULT_SCHEDULE_SETTINGS } from "@/lib/scheduling";
 import { Modal } from "@/components/ui/Modal";
@@ -164,12 +163,6 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
         const json = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(json.error ?? "No se pudo actualizar el pedido.");
       }
-      // Los pedidos nacidos en Fudo se despachan desde Fudo: no se avisa al despachador.
-      if (previous.find((o) => o.id === id)?.channel !== "fudo") sendToDispatcher("status_update", {
-        orderId: id,
-        newStatus,
-        timestamp: new Date().toISOString(),
-      }).catch(() => null);
     } catch (e: unknown) {
       setOrders(previous);
       setMoveError(e instanceof Error ? e.message : "No se pudo actualizar el pedido.");
@@ -197,17 +190,8 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
       });
 
       if (!res.ok) throw new Error("Error al crear pedido");
-      const created = (await res.json()) as { id: string; items_desc: string; total: number };
       setIsNewOrderModalOpen(false);
       await refresh();
-
-      sendToDispatcher("new_order", {
-        orderId: created.id,
-        items: created.items_desc,
-        price: formatMoney(created.total),
-        customerName: formData.get("customer"),
-        timestamp: new Date().toISOString(),
-      }).catch(() => null);
     } catch {
       setNewOrderError("No se pudo crear el pedido. Intentá de nuevo.");
     } finally {

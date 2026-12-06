@@ -71,7 +71,6 @@ describe("migración del formato anterior (sin ensanchar)", () => {
     const a = access("gerente", { pedidos: "view" });
     assert.equal(P.evaluateAccess(a, "/api/orders", "GET").allowed, true);
     assert.equal(P.evaluateAccess(a, "/api/orders", "PATCH").allowed, false);
-    assert.equal(P.evaluateAccess(a, "/api/dispatch", "POST").allowed, false);
   });
 
   it("claves desconocidas (también de pestañas renombradas) y niveles inválidos se ignoran", () => {

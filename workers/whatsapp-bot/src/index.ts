@@ -40,7 +40,7 @@ export interface Env extends OpenWAEnv {
   WHATSAPP_ACCESS_TOKEN?: string;
   /** Clave AES-GCM (32 bytes base64) para leer `integration_settings` de D1; la misma que en opsyn-dely. */
   SETTINGS_ENC_KEY?: string;
-  /** Secret (wrangler secret put BOT_INTERNAL_SECRET, >= 32 caracteres, igual al de Vercel). Sin él los pedidos quedan apagados. */
+  /** Secret (wrangler secret put BOT_INTERNAL_SECRET, >= 32 caracteres, igual al de la app en Cloudflare). Sin él los pedidos quedan apagados. */
   BOT_INTERNAL_SECRET?: string;
   /** Secret (wrangler secret put OPENAI_API_KEY). Clasificador y respondedor (gpt-4o-mini) y aprendizaje nocturno; sin él el bot usa Workers AI. */
   OPENAI_API_KEY?: string;
@@ -186,7 +186,7 @@ async function outboundChannel(db: SqlDatabase, env: Env) {
   });
 }
 
-/** Consumidor de `wa-inbound` (fase 4): un turno agrupado → una respuesta. */
+/** Consumidor de `wa-inbound` un turno agrupado → una respuesta. */
 async function consumeTurns(batch: MessageBatch<InboundTurn>, env: Env): Promise<void> {
   const db = d1Db(env);
   const channel = await outboundChannel(db, env);
@@ -255,7 +255,7 @@ async function consumeDeadTurns(batch: MessageBatch<InboundTurn>, env: Env): Pro
   }
 }
 
-/** Cron nocturno (etapa 3): analiza las conversaciones del día y deja aprendizajes pendientes. */
+/** Cron nocturno: analiza las conversaciones del día y deja aprendizajes pendientes. */
 async function nightlyLearning(env: Env): Promise<void> {
   const key = env.OPENAI_API_KEY?.trim();
   await runNightlyLearning({ db: d1Db(env), judge: key ? openAiJudge(key) : null, log: workerLog });

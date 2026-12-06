@@ -19,7 +19,7 @@ Sacar el bot de Next/Vercel y correrlo en un Worker de Cloudflare (cuenta `53d56
 
 Lo puro (sin base) ya está separado y testeado: `signature`, `payload`, `phone`, `keywords`, `hours`,
 `limits`, `prompt`, `zones`, `client`. Eso se reusa sin cambios.
-Los Workers viejos `workers/chatbot` y `workers/dispatcher` (reemplazo de n8n, Anthropic) quedan fuera: se borran al final.
+Los Workers viejos `workers/chatbot` y `workers/dispatcher` (reemplazo de n8n, Anthropic) se borraron del repo.
 
 ## Arquitectura
 ```

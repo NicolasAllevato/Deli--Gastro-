@@ -106,33 +106,8 @@ export async function POST(req: Request) {
 
     }
 
-    const webhookUrl = process.env.N8N_WEBHOOK_URL_REVIEWS;
-
-    if (webhookUrl) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10_000);
-
-      try {
-        const response = await fetch(webhookUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: user.id, orderId, rating, feedback }),
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          return NextResponse.json({ error: "Error al registrar la reseña" }, { status: 502 });
-        }
-      } finally {
-        clearTimeout(timeoutId);
-      }
-    }
-
     return NextResponse.json({ success: true });
   } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      return NextResponse.json({ error: "Timeout al registrar la reseña" }, { status: 504 });
-    }
     console.error("Reviews API Error:", error instanceof Error ? error.message : "unknown");
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }

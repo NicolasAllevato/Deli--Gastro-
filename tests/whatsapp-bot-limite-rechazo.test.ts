@@ -13,12 +13,12 @@ test("no marca respuestas normales", () => {
 });
 
 test("cantidad por encima del tope de unidades", () => {
-  assert.equal(asksHugeQuantity("quiero 150 empanadas de carne"), true);
-  assert.equal(asksHugeQuantity("quiero 2 muzzarellas"), false);
-  assert.equal(asksHugeQuantity("100 empanadas"), false);
-  assert.equal(asksHugeQuantity("2 cafés para Juramento 1500"), false);
-  assert.equal(asksHugeQuantity("2 muzza a Av. Santa Fe 1234, Palermo"), false);
-  assert.equal(asksHugeQuantity("150 de carne a Santa Fe 1234"), true);
+  assert.equal(asksHugeQuantity("quiero 150 empanadas de carne", 100), true);
+  assert.equal(asksHugeQuantity("quiero 2 muzzarellas", 100), false);
+  assert.equal(asksHugeQuantity("100 empanadas", 100), false);
+  assert.equal(asksHugeQuantity("2 cafés para Juramento 1500", 100), false);
+  assert.equal(asksHugeQuantity("2 muzza a Av. Santa Fe 1234, Palermo", 100), false);
+  assert.equal(asksHugeQuantity("150 de carne a Santa Fe 1234", 100), true);
 });
 
 test("último mensaje es un resumen editable", () => {

@@ -33,17 +33,17 @@ test("«…la dirección de entrega. ¿Cuál es?» se reemplaza por la guardada"
 
 test("pedido enorme dicho un mensaje antes de confirmar la dirección", () => {
   const texts = ["Hola, quiero 150 empanadas de carne para mañana", "Si, ahi"];
-  assert.equal(asksHugeQuantity(texts.join("\n")), true);
-  assert.equal(asksHugeQuantity("Si, ahi"), false);
-  assert.equal(asksHugeQuantity("1 muzzarella grande para delivery a Juramento 1500 entre Cabildo y Mendoza, Belgrano"), false);
-  assert.equal(asksHugeQuantity("2 muzza a avenida 1500 casi Cabildo"), false);
-  assert.equal(asksHugeQuantity("Quiero 150 empanadas"), true);
-  assert.equal(asksHugeQuantity("Hola, mandame 200 de jamón y queso"), true);
+  assert.equal(asksHugeQuantity(texts.join("\n"), 100), true);
+  assert.equal(asksHugeQuantity("Si, ahi", 100), false);
+  assert.equal(asksHugeQuantity("1 muzzarella grande para delivery a Juramento 1500 entre Cabildo y Mendoza, Belgrano", 100), false);
+  assert.equal(asksHugeQuantity("2 muzza a avenida 1500 casi Cabildo", 100), false);
+  assert.equal(asksHugeQuantity("Quiero 150 empanadas", 100), true);
+  assert.equal(asksHugeQuantity("Hola, mandame 200 de jamón y queso", 100), true);
 });
 
 test("altura de calle al inicio del mensaje con barrio no cuenta como cantidad", () => {
-  assert.equal(asksHugeQuantity("Paraguay 2200 Palermo"), false);
-  assert.equal(asksHugeQuantity("Santa Fe 3500 Palermo"), false);
-  assert.equal(asksHugeQuantity("Quiero 150 empanadas"), true);
-  assert.equal(asksHugeQuantity("150 empanadas"), true);
+  assert.equal(asksHugeQuantity("Paraguay 2200 Palermo", 100), false);
+  assert.equal(asksHugeQuantity("Santa Fe 3500 Palermo", 100), false);
+  assert.equal(asksHugeQuantity("Quiero 150 empanadas", 100), true);
+  assert.equal(asksHugeQuantity("150 empanadas", 100), true);
 });

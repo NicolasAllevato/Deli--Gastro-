@@ -1,6 +1,6 @@
 /**
- * Reclamos del bot: SIEMPRE quedan registrados (un ticket por conversación, que se actualiza en vez de duplicarse),
- * se vinculan al pedido más reciente (48 h), se clasifican por categoría y suman las fotos que mande el cliente.
+ * Reclamos del bot: se registran siempre que se pueda (un ticket por conversación, que se actualiza en vez de duplicarse; con reintentos y, si
+ * igual falla, un registro `RECLAMO SIN REGISTRAR` en el log), se vinculan al pedido más reciente (48 h), se clasifican por categoría y suman las fotos que mande el cliente.
  * Local abierto: ticket + derivación a una persona. Cerrado: ticket sin derivar y aviso de cuándo lo contactan.
  * El aviso al local (mail) lo manda la app: el bot la llama por `/api/internal/bot/reclamo` firmado.
  */
@@ -18,6 +18,8 @@ export interface ComplaintDeps {
   /** Descarga la foto de Meta y la guarda en R2; devuelve la clave o null. Sin él las fotos no se guardan. */
   storePhoto?: (ticketId: string, mediaId: string) => Promise<string | null>;
   log: (message: string, detail?: unknown) => void;
+  /** Esperas entre los reintentos del registro del reclamo (ms); hay un reintento por cada valor. Por defecto `COMPLAINT_RETRY_DELAYS_MS`. */
+  complaintRetryDelaysMs?: readonly number[];
 }
 
 export interface TurnImage {
@@ -182,4 +184,42 @@ export async function registerComplaint(
       })
     : complaintUpdateReply(ticket.numero, input.mode, input.openAt, clean.length === 0 && photos > 0);
   return { ticket, text };
+}
+
+/** Esperas (ms) antes de cada reintento del registro: 1 intento + 2 reintentos. */
+export const COMPLAINT_RETRY_DELAYS_MS: readonly number[] = [300, 900];
+
+type ComplaintInputArgs = Parameters<typeof registerComplaint>[2];
+
+/**
+ * Registra el reclamo con reintentos: si `registerComplaint` falla (devuelve null o lanza) se repite tras una espera corta.
+ * Si el repo no soporta reclamos devuelve null sin reintentar. Si tras el último reintento sigue fallando, deja
+ * un registro `RECLAMO SIN REGISTRAR` en el log del Worker (observabilidad activa; el mensaje del cliente ya está guardado en la conversación)
+ * y devuelve null: quien llama sigue derivando, pero sin ticket.
+ */
+export async function registerComplaintWithRetry(
+  deps: ComplaintDeps,
+  conversation: BotConversation,
+  input: ComplaintInputArgs,
+): Promise<Registered | null> {
+  if (!deps.repo.createComplaint) return null;
+  const delays = deps.complaintRetryDelaysMs ?? COMPLAINT_RETRY_DELAYS_MS;
+  let lastError = "sin ticket";
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, delays[attempt - 1]));
+    try {
+      const done = await registerComplaint(deps, conversation, input);
+      if (done) return done;
+    } catch (error: unknown) {
+      lastError = error instanceof Error ? error.message : "error";
+    }
+  }
+  deps.log("[whatsapp-bot] RECLAMO SIN REGISTRAR: no hay ticket, el caso sigue derivándose", {
+    conversation: conversation.id,
+    kind: input.kind ?? "reclamo",
+    inboundWamid: input.inboundWamid ?? null,
+    attempts: delays.length + 1,
+    error: lastError,
+  });
+  return null;
 }

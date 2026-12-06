@@ -457,7 +457,6 @@ const API_RULES: readonly ApiRule[] = [
   { prefix: "/api/categories", tabs: ["catalogo.productos"] },
   { prefix: "/api/config", tabs: CONFIG_TABS },
   { prefix: "/api/couriers", tabs: ["pedidos.tablero", "pedidos.mapa", "pedidos.repartidores"] },
-  { prefix: "/api/dispatch", tabs: ["pedidos.tablero", "pedidos.mapa"] },
   { prefix: "/api/orders", tabs: ["pedidos.tablero", "pedidos.historial", "pedidos.mapa"] },
   { prefix: "/api/products", tabs: ["catalogo.productos", "configuracion.carta", "configuracion.promos"] },
   { prefix: "/api/upload", tabs: ["catalogo.productos", "configuracion.carta"] },
