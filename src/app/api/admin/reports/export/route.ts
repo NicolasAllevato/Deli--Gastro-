@@ -40,7 +40,6 @@ export async function GET(req: NextRequest) {
       o.delivery_fee,
     ]);
 
-  // BOM para que Excel abra los acentos bien.
   return new NextResponse(`﻿${toCsv(HEADERS, rows)}`, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

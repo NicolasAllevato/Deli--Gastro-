@@ -83,7 +83,6 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
     // desplazar por scrollIntoView/foco (con overflow-hidden sí, y la página quedaba cortada).
     <div className="fixed inset-0 flex bg-background overflow-clip">
 
-      {/* Backdrop mobile */}
       {drawerOpen && (
         <div
           aria-hidden
@@ -115,7 +114,6 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
           <X size={18} />
         </button>
 
-        {/* Usuario: nombre y rol */}
         <div className="flex items-center gap-3 mb-4 pr-10 md:pr-0 shrink-0">
           <div aria-hidden className="w-9 h-9 rounded-full neumorphic flex items-center justify-center text-gray-500 flex-shrink-0">
             <User size={18} />
@@ -126,7 +124,6 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
           </div>
         </div>
 
-        {/* Nav */}
         <nav aria-label="Navegación principal" className="flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col gap-0.5 -mx-1 px-1">
           {sections.map((item) => {
             const isActive = activeSection === item;
@@ -179,10 +176,8 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
         </div>
       </aside>
 
-      {/* Main */}
       <main inert={drawerOpen} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-clip">
 
-        {/* TopBar */}
         <header className="flex items-center justify-between gap-3 px-4 md:px-5 py-2 md:py-2.5 m-2 md:m-3 mb-2 neumorphic rounded-2xl flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             {/* Hamburguesa — solo mobile */}

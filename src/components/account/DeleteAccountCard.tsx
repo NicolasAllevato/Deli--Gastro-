@@ -76,7 +76,6 @@ export function DeleteAccountCard({ role = "admin" }: { role?: AccountRole }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Carga inicial: el setState ocurre dentro de la promesa, no en el cuerpo del efecto.
   useEffect(() => {
     let alive = true;
     loadEligibility()

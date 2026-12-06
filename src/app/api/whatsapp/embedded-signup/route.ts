@@ -44,7 +44,8 @@ function overrideWarnings(): string[] {
 /**
  * Cierra el alta con Facebook (Embedded Signup). El modo lo decide el evento que mandó Meta:
  * `coexistence` (sin PIN ni registro) solo si el interruptor guardado está activo; `standard` siempre.
- * Se persiste únicamente si todo salió bien. El código y el token nunca se loguean ni se devuelven.
+ * Las credenciales se guardan una vez verificados el número y el registro, antes de suscribir el webhook; lo que falle
+ * después no deshace la conexión. El código y el token nunca se loguean ni se devuelven.
  */
 export async function POST(req: NextRequest) {
   if (!(await rateLimit(getClientIp(req), 5, 60_000))) {

@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     // reseña (y potencialmente generar un ticket) para el pedido de otro
     // cliente adivinando/enumerando UUIDs (IDOR).
     if (usesD1()) {
-      // D1 única fuente: dueño, estado y unicidad los resuelve la capa con el user_id de la sesión.
+      // Dueño, estado y unicidad los resuelve la capa con el user_id de la sesión.
       const data = await dataFor({ kind: "cliente", userId: user.id });
       const verdict = await data.reviews.eligibility(orderId);
       if (verdict === "forbidden") return NextResponse.json({ error: "No autorizado para reseñar este pedido." }, { status: 403 });
@@ -86,8 +86,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Sólo se pueden reseñar pedidos entregados." }, { status: 409 });
     }
 
-    // Una reseña por pedido. Si la tabla `reviews` no existe en la base,
-    // la consulta devuelve error y se sigue.
+    // Una reseña por pedido: si ya hay una para este pedido, se responde 409.
     const { data: existingReview } = await adminClient
       .from("reviews")
       .select("id")

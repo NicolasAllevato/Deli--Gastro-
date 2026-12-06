@@ -126,7 +126,7 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
       setOrders((await res.json()) as EnrichedOrder[]);
       setListIssue(null);
     } catch {
-      // fetch solo rechaza cuando no hay red: se conserva la lista y se reintenta en el próximo ciclo.
+      // fetch rechaza por falta de red, abort o bloqueo de CORS: se conserva la lista y se reintenta en el próximo ciclo.
       setListIssue("network");
     }
   }, []);

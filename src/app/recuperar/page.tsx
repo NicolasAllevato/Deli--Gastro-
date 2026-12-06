@@ -6,10 +6,8 @@ import Script from "next/script";
 import { Loader2, Mail } from "lucide-react";
 
 /**
- * "Olvidé mi contraseña" (Better Auth, etapa 3). Siempre muestra el mismo mensaje, exista o no
- * la cuenta, para no revelar qué emails están registrados.
- * Con NEXT_PUBLIC_TURNSTILE_SITE_KEY muestra Cloudflare Turnstile (verificación de humano);
- * el servidor lo exige si tiene TURNSTILE_SECRET_KEY.
+ * "Olvidé mi contraseña" (Better Auth). Muestra el mismo mensaje exista o no la cuenta, para no revelar qué
+ * emails están registrados; la única excepción es un captcha rechazado, que pide verificar de nuevo.
  */
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 

@@ -39,7 +39,6 @@ export async function POST(req: NextRequest) {
   const parsed = zoneInputSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: firstIssue(parsed.error) }, { status: 400 });
 
-  // El id se genera acá, antes de escribir.
   const id = crypto.randomUUID();
   try {
     const outcome = await demoOrD1<Outcome, Outcome>(

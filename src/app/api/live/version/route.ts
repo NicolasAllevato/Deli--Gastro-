@@ -4,8 +4,8 @@ import { requireAuth, isAuthorizationError } from "@/lib/auth/requireRole";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 
 /**
- * Etapa 4 del corte: versión de cada topic, consultada cada 5 s por las
- * pantallas en vivo en lugar de Supabase Realtime. No trae datos; si la versión cambió, la
+ * Versión de cada topic, consultada cada 5 s por las pantallas en vivo.
+ * No trae datos; si la versión cambió, la
  * pantalla vuelve a pedir sus datos a la API de siempre. En demo responde 404.
  */
 export async function GET(req: NextRequest) {

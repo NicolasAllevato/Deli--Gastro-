@@ -6,9 +6,7 @@ import { sendDueSurveys } from "@/lib/whatsapp/notify";
 export const maxDuration = 60;
 
 /**
- * Envía las encuestas de satisfacción pendientes. Lo dispara el Worker de Cloudflare
- * `workers/encuestas-cron` cada 15 minutos con `Authorization: Bearer $CRON_SECRET`.
- * Sin `CRON_SECRET` configurado rechaza todo.
+ * Envía las encuestas de satisfacción pendientes.
  */
 export async function GET(req: NextRequest) {
   if (!isCronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET)) {

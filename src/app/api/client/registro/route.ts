@@ -12,7 +12,7 @@ const GLOBAL_SIGNUPS_PER_HOUR = 30;
 const MIN_SIGNUP_MS = 700;
 
 /**
- * Registro público de clientes del portal. Valida en el servidor, exige Turnstile si hay secreto, crea la
+ * Registro público de clientes del portal. Valida en el servidor, verifica el captcha, crea la
  * cuenta (rol "cliente") y su ficha, y manda el mail de confirmación. Responde siempre lo mismo exista o no
  * el email, para no revelar qué cuentas hay.
  */
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Hay muchas altas en este momento. Probá de nuevo más tarde." }, { status: 429 });
   }
   const ip = getClientIp(req);
-  // 5 altas cada 10 minutos por IP (el alta de Better Auth ya no se expone: este es el único tope).
+  // 5 altas cada 10 minutos por IP, además del tope global de arriba.
   if (!(await rateLimit(`registro:${ip}`, 5, 10 * 60_000))) {
     return NextResponse.json({ error: "Demasiados intentos. Probá de nuevo en unos minutos." }, { status: 429 });
   }

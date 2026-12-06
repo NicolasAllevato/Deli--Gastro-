@@ -3,7 +3,7 @@ import { usesD1, getAuth } from "@/lib/data";
 import { sendResetPassword, sendVerificationEmail } from "@/lib/email/auth-mail";
 
 /**
- * Better Auth (etapa 3 del corte). Solo existe: con Supabase responde 404
+ * Better Auth. Solo existe en producción (D1): en demo responde 404
  * para que nadie pueda crear sesiones paralelas. /api/auth/courier-pin es una ruta propia y
  * tiene prioridad sobre este catch-all.
  *

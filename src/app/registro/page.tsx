@@ -9,7 +9,6 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 /**
  * Registro público de clientes del portal. Al enviar se crea la cuenta y se manda un mail de confirmación:
  * hasta confirmarlo no se puede ingresar. La respuesta es la misma exista o no el email (sin enumeración).
- * Con NEXT_PUBLIC_TURNSTILE_SITE_KEY muestra Cloudflare Turnstile; el servidor lo exige si tiene el secreto.
  */
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 

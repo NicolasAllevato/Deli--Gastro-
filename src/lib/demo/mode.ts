@@ -1,6 +1,6 @@
 /**
  * Modo demo: toda la plataforma corre contra una base en memoria, sin
- * Supabase, R2, n8n ni Upstash. Nada se persiste: al reiniciar el servidor
+ * Supabase, R2 ni Upstash. Nada se persiste: al reiniciar el servidor
  * (o con "Reiniciar demo") vuelven los datos de ejemplo.
  *
  * Se activa con NEXT_PUBLIC_DEMO_MODE=true (lo setea `npm run demo`) y, además:

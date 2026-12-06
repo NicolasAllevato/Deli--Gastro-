@@ -5,7 +5,8 @@ import { guardAdmin } from "@/lib/auth/adminGuard";
 import { courierAuth } from "@/lib/courier-auth";
 import { courierNameSchema, createCourier, listCouriers, pinSchema } from "@/lib/courier-pins";
 
-// Alta de repartidores con PIN desde el admin. El PIN se devuelve una sola vez (se guarda su hash).
+// Alta de repartidores con PIN desde el admin. El PIN se guarda como hash y, si hay COURIER_PIN_KEY, también cifrado:
+// con esa clave el admin puede volver a verlo.
 
 const createSchema = z.object({ name: courierNameSchema, pin: pinSchema.optional() });
 

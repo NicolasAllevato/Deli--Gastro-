@@ -21,7 +21,7 @@ export interface ReclamosResumen {
 const POLL_MS = FALLBACK_POLL_MS;
 
 /**
- * Contadores de reclamos para el panel (badge del menú y aviso). Se refresca cada minuto.
+ * Contadores de reclamos para el panel (badge del menú y aviso). Se refresca cada 30 s.
  * `enabled` en false (usuario sin acceso a Comunicación) no consulta nada.
  */
 export function useReclamosResumen(enabled = true): ReclamosResumen | null {

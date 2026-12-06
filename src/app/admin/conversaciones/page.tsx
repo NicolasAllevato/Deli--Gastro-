@@ -16,7 +16,7 @@ interface Thread {
   messages: ThreadMessage[];
 }
 
-/** Consulta periódica del modo demo; en producción se refresca cuando cambia la versión del topic. */
+/** Consulta periódica del modo demo; en producción se refresca cuando cambia la versión del topic, con un respaldo periódico de 30 s. */
 const DEMO_POLL_MS = 5000;
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {

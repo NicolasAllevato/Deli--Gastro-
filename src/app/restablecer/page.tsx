@@ -7,7 +7,7 @@ import { Eye, EyeOff, KeyRound, Loader2 } from "lucide-react";
 
 const MIN_PASSWORD = 10;
 
-/** Elegir contraseña nueva con el link de un solo uso (Better Auth, etapa 3). */
+/** Elegir contraseña nueva con el link de un solo uso (Better Auth). */
 function RestablecerContent() {
   const params = useSearchParams();
   const token = params.get("token") ?? "";

@@ -10,7 +10,6 @@ interface Props {
   status: string;
 }
 
-/** Marca el nodo cuando React ya lo hidrató: los tests esperan esta señal antes de hacer clic. */
 function markHydrated(node: HTMLElement | null): void {
   if (node) node.dataset.hydrated = "true";
 }

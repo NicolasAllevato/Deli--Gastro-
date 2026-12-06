@@ -1,7 +1,7 @@
 # Modo demo — probar toda la plataforma en local
 
 El modo demo corre **toda** la plataforma con datos de ejemplo en memoria. No usa
-Supabase, Cloudflare R2, n8n ni Upstash, y **no guarda nada**: al reiniciar el
+Supabase, Cloudflare R2 ni Upstash, y **no guarda nada**: al reiniciar el
 servidor (o con el botón **Reiniciar** de la cinta inferior) vuelven los datos
 originales.
 
@@ -63,8 +63,8 @@ sesiones a la vez.
 | Base de datos | Memoria del servidor (`src/lib/demo/`) con el mismo contrato que Supabase | Supabase (`supabase/migrations/`) |
 | Login | Cookie `demo_session` con el rol | Supabase Auth, rol en `app_metadata` |
 | Fotos de productos | Se leen en el navegador y quedan como data URL | Subida a Cloudflare R2 |
-| Asistente | Reglas locales con datos reales del demo | n8n + IA |
-| Notificaciones / promos (admin → Puntos) | Mensaje "(simulado)" | Webhook n8n / WhatsApp |
+| Asistente | Reglas locales con datos reales del demo | Aviso de chat no disponible con enlace a WhatsApp |
+| Notificaciones / promos (admin → Puntos) | Mensaje "(simulado)" | WhatsApp |
 | Tiempo real | Consulta cada 4–5 s | Supabase Realtime |
 | Mapa | Tiles de OpenStreetMap, direcciones de ejemplo | Geocodificación de direcciones reales |
 

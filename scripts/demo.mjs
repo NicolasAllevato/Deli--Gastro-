@@ -1,5 +1,5 @@
 // Levanta la plataforma en modo demo: datos de ejemplo en memoria, sin
-// Supabase, Cloudflare R2, n8n ni Upstash. Nada se guarda.
+// Supabase, Cloudflare R2 ni Upstash. Nada se guarda.
 //
 //   npm run demo            -> http://localhost:5178 (modo desarrollo: compila cada pantalla al abrirla)
 //   npm run demo:rapido     -> compila todo una vez y sirve la versión optimizada (pantallas al instante)
@@ -20,7 +20,6 @@ const DIST_DIR = ".next-demo";
 const EXTERNAL = [
   "UPSTASH_REDIS_REST_URL",
   "UPSTASH_REDIS_REST_TOKEN",
-  "N8N_WEBHOOK_URL_CHATBOT",
   "R2_ENDPOINT",
   "R2_ACCESS_KEY_ID",
   "R2_SECRET_ACCESS_KEY",

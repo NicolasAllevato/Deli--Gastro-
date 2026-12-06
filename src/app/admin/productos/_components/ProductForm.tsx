@@ -118,7 +118,7 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
             Este producto viene de Fudo: nombre, categoría, precio y disponibilidad se cambian allá y se actualizan solos. Acá podés editar la foto, la descripción, los puntos y si se ve en el portal.
           </p>
         )}
-        {/* Imagen del producto: preview + upload a R2 */}
+        {/* Sube la imagen a R2 */}
         <div>
           <button
             type="button"
@@ -178,7 +178,6 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
           defaultValue={editingProduct?.name}
         />
 
-        {/* Categoría con select custom */}
         <div>
           <div className="flex items-center justify-between mb-2 ml-4 mr-2">
             <label htmlFor="product-category" className="text-xs font-bold text-gray-600 uppercase tracking-widest">Categoría</label>

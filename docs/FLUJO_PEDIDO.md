@@ -12,7 +12,7 @@ lo que sigue es conectarlo a los servicios reales.
 | Cliente | `/cliente` | Mira el menú, arma el carrito, confirma, sigue el pedido, cancela, califica, acumula y canjea puntos, chatea con el asistente |
 | Admin / cocina | `/admin` | Recibe y mueve pedidos en el tablero, ve el mapa, gestiona catálogo, puntos y configuración, atiende tickets |
 | Repartidor | `/repartidor` | Ve los pedidos "En Camino", toma uno, lo entrega |
-| Sistema | APIs + n8n/Workers | Valida, recalcula, acredita puntos, notifica |
+| Sistema | APIs + Workers | Valida, recalcula, acredita puntos, notifica |
 
 Cada portal es exclusivo de su rol (`app_metadata.role`: `admin`, `cliente`,
 `repartidor`), forzado en `src/proxy.ts` y otra vez en cada API.
@@ -126,7 +126,7 @@ Zod en cada borde, límite de peticiones por IP y tipo de límite.
 | **0 · Demo local** | Hecho. `npm run demo` | — |
 | **1 · Supabase real** | Aplicar migración 004; alta de usuarios con fila en `clients` (registro de cliente); crear cuentas admin y repartidor con `app_metadata.role`; activar Leaked Password Protection | Dashboard Supabase |
 | **2 · Imágenes (R2)** | Generar claves R2 y cargarlas en `.env.local` y Vercel | Dashboard Cloudflare |
-| **3 · Notificaciones** | Deploy de Workers `pedidos-webhook` y `finanzas-sync`; flujo n8n para `new_order` / `status_update`; avisar al cliente (WhatsApp/email); notificaciones y promos de Puntos; asistente con IA real | Fase 1 |
+| **3 · Notificaciones** | Deploy de Workers `pedidos-webhook` y `finanzas-sync`; avisar al cliente (WhatsApp/email); notificaciones y promos de Puntos; asistente con IA real | Fase 1 |
 | **4 · Tiempo real** | Reemplazar el polling por Supabase Realtime (tablero, seguimiento, repartidor) | Fase 1 |
 | **5 · Dirección y pagos** | Geocodificar direcciones reales (hoy hay 5 zonas de ejemplo); cobro online con Mercado Pago | Claves externas |
 | **6 · Calidad** | Tests unitarios/integración de `lib/orders*` y rutas, E2E del flujo con Playwright, cobertura ≥ 80 %, subir Next.js a ≥ 16.3.3 (advisories) | — |

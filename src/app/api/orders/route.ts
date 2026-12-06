@@ -24,9 +24,9 @@ const VALID_STATUSES: OrderStatus[] = [
 ];
 
 // Esta API es la del personal (admin y repartidor). Los pedidos que hace un
-// cliente desde su portal viven en /api/client/orders, donde se valida la
-// propiedad del pedido contra `clients.user_id` y los precios se recalculan
-// en el servidor.
+// cliente desde su portal viven en /api/client/orders, donde la
+// propiedad del pedido se valida por la sesión (`auth.client.id`) y los precios se
+// recalculan en el servidor.
 
 const createOrderSchema = z.object({
   items_desc: z.string().trim().min(1, "items_desc es requerido").max(2000),

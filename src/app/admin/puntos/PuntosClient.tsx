@@ -61,7 +61,7 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
   const [notice, setNotice] = useState<string | null>(null);
   const [visible, setVisible] = useState(PAGE_SIZE);
 
-  // Las notificaciones todavía no salen por n8n/WhatsApp: se simula el envío.
+  // Las notificaciones todavía no se envían: se simula el envío.
   const announce = (message: string) => {
     setNotice(message);
     window.setTimeout(() => setNotice(null), 3500);

@@ -9,7 +9,7 @@ import { type Outcome, isSuccess, respond, serverError } from "@/lib/catalog/out
 import { publishAfterCatalogSync, publishProductChange } from "@/lib/gambeta/publish-server";
 import { bulkPatch, bulkVisibilitySchema } from "@/lib/catalog/bulk-visibility";
 
-// Imagen: vacía, URL https (R2) o data URL (modo demo, sin R2).
+// Imagen: vacía, cualquier URL https o data URL de imagen (modo demo, sin R2).
 const MAX_DATA_URL_LENGTH = 7_000_000;
 const imageSchema = z
   .string()
@@ -114,7 +114,6 @@ export async function POST(req: NextRequest) {
   const parsed = productSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail(parsed.error);
 
-  // El id se genera acá, antes de escribir.
   const id = crypto.randomUUID();
   try {
     const outcome = await demoOrD1<Outcome, Outcome>(

@@ -8,15 +8,14 @@ export const maxDuration = 60;
 
 /**
  * Envía el resumen del día por mail y WhatsApp cuando pasó la hora de cierre configurada.
- * Lo dispara el Worker `workers/encuestas-cron` cada 15 minutos con `Authorization: Bearer $CRON_SECRET`;
- * la app decide si corresponde y evita el envío doble. Sin `CRON_SECRET` rechaza todo.
+ * La app decide si corresponde y evita el envío doble.
  */
 export async function GET(req: NextRequest) {
   if (!isCronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: "No autorizado." }, { status: 401 });
   }
   if (usesD1()) {
-    // Etapa 4: limpieza de versiones viejas de pantallas en vivo. Un fallo no frena el resumen.
+    // Limpieza de versiones viejas de pantallas en vivo. Un fallo no frena el resumen.
     await dataFor(systemActor("cron-live-purge"))
       .then((d) => d.purgeLiveVersions())
       .catch((e: unknown) => console.error("[cron] purga live_versions", e instanceof Error ? e.message : e));

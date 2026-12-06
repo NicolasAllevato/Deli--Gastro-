@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
   const headers = { "Cache-Control": "no-store", "Content-Disposition": `attachment; filename="carta.${format}"` };
 
   if (format === "csv") {
-    // `;` y BOM: así Excel en español abre las columnas y los acentos bien.
+    // `;` para que Excel en español separe bien las columnas.
     return new NextResponse(`\uFEFF${toCsv(CATALOG_HEADERS, rows, ";")}`, {
       headers: { ...headers, "Content-Type": "text/csv; charset=utf-8" },
     });
