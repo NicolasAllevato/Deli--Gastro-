@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Bike, KeyRound, Loader2, Pencil, Plus, Power, Shuffle } from "lucide-react";
+import { AlertTriangle, Bike, KeyRound, Loader2, LockOpen, Pencil, Plus, Power, Shuffle } from "lucide-react";
+import { useCanEdit } from "../_components/AdminAccess";
 import type { Courier } from "@/lib/courier-pins";
 import { CourierShiftsToday } from "../_components/CourierShifts";
 import { EditCourierModal, PinReveal } from "./CourierRowTools";
@@ -37,6 +38,46 @@ function PinBanner({ notice, onClose }: { notice: PinNotice; onClose: () => void
         Listo, ya lo anoté
       </button>
     </section>
+  );
+}
+
+/** Libera los bloqueos por intentos fallidos del ingreso por PIN. Solo con permiso de edición (el servidor lo vuelve a exigir). */
+function UnlockPinLogin() {
+  const canEdit = useCanEdit("pedidos.repartidores");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  if (!canEdit) return null;
+
+  const unlock = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await send<{ ok: boolean }>("/api/admin/couriers/pin-lock", "POST", {});
+      setMessage("Listo: los repartidores ya pueden volver a intentar con su PIN.");
+    } catch (e: unknown) {
+      setMessage(e instanceof Error ? e.message : "No se pudo destrabar el ingreso.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="neumorphic rounded-2xl p-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+      <p className="text-sm text-gray-600 sm:flex-1">
+        Si un repartidor quedó bloqueado por intentos fallidos, destrabá el ingreso por PIN de todos.
+      </p>
+      <button
+        type="button"
+        onClick={unlock}
+        disabled={busy}
+        aria-label="Destrabar ingreso por PIN"
+        className="min-h-11 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl neumorphic-inset text-xs font-black text-brand-orange disabled:opacity-50"
+      >
+        {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <LockOpen size={14} aria-hidden />} Destrabar ingreso por PIN
+      </button>
+      {message && <p role="status" className="text-xs font-bold text-gray-600 sm:basis-full">{message}</p>}
+    </div>
   );
 }
 
@@ -150,6 +191,9 @@ export default function CouriersAdminPage() {
       </header>
 
       {notice && <PinBanner notice={notice} onClose={() => setNotice(null)} />}
+
+      <UnlockPinLogin />
+
 
       <CourierShiftsToday />
 
