@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import NextImage from "next/image";
-import { Plus, Edit2, Trash2, Settings2, Image as ImageIcon, Tag } from "lucide-react";
+import { Plus, Edit2, Trash2, Settings2, Image as ImageIcon, Tag, Search } from "lucide-react";
 import type { Category, Product } from "@/types/catalog";
 import { ProductForm } from "./_components/ProductForm";
 import { CategoryFormModal } from "./_components/CategoryFormModal";
@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/Switch";
 import { useCanEdit } from "../_components/AdminAccess";
 import { VisibilityBulkBar, patchVisibility, type VisibilityKey } from "../_components/VisibilityBulkBar";
 import { hasComboWord } from "@/lib/promo-names";
+import { matchesSearch } from "@/lib/catalog/search";
 
 type ProductFilter = "all" | "visible" | "hidden" | "no_photo" | "combos";
 const FILTERS: { id: ProductFilter; label: string }[] = [
@@ -73,6 +74,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
   const [products, setProducts]     = useState<Product[]>(initialProducts);
   const [error, setError]           = useState<string | null>(null);
   const [filter, setFilter]         = useState<ProductFilter>("all");
+  const [query, setQuery]           = useState("");
   const [savingPortal, setSavingPortal] = useState<ReadonlySet<string>>(new Set());
   const [savingSite, setSavingSite] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -80,8 +82,8 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
   const [notice, setNotice] = useState<string | null>(null);
   const categoryNameOf = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
   const shown = useMemo(
-    () => products.filter((p) => matchesFilter(p, filter, categoryNameOf.get(p.category_id))),
-    [products, filter, categoryNameOf],
+    () => products.filter((p) => matchesFilter(p, filter, categoryNameOf.get(p.category_id)) && matchesSearch(p.name, query)),
+    [products, filter, categoryNameOf, query],
   );
   const counts = useMemo(
     () => Object.fromEntries(FILTERS.map((f) => [f.id, products.filter((p) => matchesFilter(p, f.id, categoryNameOf.get(p.category_id))).length])) as Record<ProductFilter, number>,
@@ -222,12 +224,12 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
   };
 
   return (
-    <div className="flex flex-col h-full gap-6 relative overflow-hidden px-2 md:px-6 py-4">
+    <div className="flex flex-col h-full gap-4 relative overflow-hidden px-2 md:px-6 py-4">
 
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
         <div>
-          <h2 className="font-headline text-3xl font-black text-gray-800 tracking-tight">Catálogo</h2>
+          <h2 className="font-headline text-2xl sm:text-3xl font-black text-gray-800 tracking-tight">Catálogo</h2>
           <p className="text-xs font-bold text-gray-500 mt-1 uppercase tracking-widest">Gestiona tu menú</p>
         </div>
         {canEdit && (
@@ -261,6 +263,18 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
         <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100 shrink-0">{notice}</p>
       )}
 
+      <div className="relative shrink-0 w-full sm:max-w-sm">
+        <Search size={16} aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Buscar producto por nombre"
+          aria-label="Buscar producto por nombre"
+          className="w-full pl-10 pr-4 py-2.5 rounded-2xl neumorphic-inset text-sm text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 bg-transparent"
+        />
+      </div>
+
       <div role="group" aria-label="Filtrar productos" className="flex gap-2 flex-wrap shrink-0">
         {FILTERS.map((f) => (
           <button
@@ -289,71 +303,86 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
       )}
 
       {/* Products + Sidebar */}
-      <div className="flex h-full gap-8 relative overflow-hidden">
+      <div className="flex h-full gap-8 relative overflow-hidden min-h-0">
 
         {/* Grid de productos */}
-        <div className={`flex-1 flex flex-col gap-6 transition-all duration-300 ${isProductFormOpen ? "hidden lg:flex lg:w-1/2" : "w-full"}`}>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 overflow-y-auto pb-8 pr-2 content-start">
+        <div className="flex-1 flex flex-col gap-6 w-full min-h-0">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 overflow-y-auto pb-8 pr-1 content-start">
             {shown.length === 0 && (
-              <p className="text-sm text-gray-500 col-span-full">No hay productos en este filtro.</p>
+              <div className="col-span-full flex flex-col items-start gap-3 text-sm text-gray-500">
+                {query.trim() !== "" ? (
+                  <>
+                    <p>No hay productos que coincidan.</p>
+                    <Button variant="secondary" size="sm" onClick={() => setQuery("")}>
+                      Limpiar búsqueda
+                    </Button>
+                  </>
+                ) : products.length === 0 ? (
+                  <p>Todavía no hay productos cargados.</p>
+                ) : (
+                  <p>No hay productos en este filtro.</p>
+                )}
+              </div>
             )}
             {shown.map((product) => {
               const category = categories.find((c) => c.id === product.category_id);
               return (
-                <div key={product.id} className="neumorphic p-5 rounded-3xl flex flex-col gap-4 relative group hover:-translate-y-1 transition-transform duration-300">
+                <div key={product.id} className="neumorphic p-3 rounded-2xl flex flex-col gap-2 relative group hover:-translate-y-0.5 transition-transform duration-300 min-w-0">
                   {canEdit && (
                     <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-600">
                       <input type="checkbox" checked={selected.has(product.id)} onChange={() => toggleSelected(product.id)} aria-label={`Seleccionar ${product.name}`} />
                       Seleccionar
                     </label>
                   )}
-                  <div className="h-40 neumorphic-inset rounded-2xl flex items-center justify-center overflow-hidden relative">
+                  <div className="aspect-[4/3] neumorphic-inset rounded-xl flex items-center justify-center overflow-hidden relative">
                     {product.image_url ? (
-                      <NextImage src={product.image_url} alt={product.name} fill sizes="300px" className="object-cover" />
+                      <NextImage src={product.image_url} alt={product.name} fill sizes="(min-width: 1280px) 20vw, (min-width: 640px) 33vw, 50vw" className="object-cover" />
                     ) : (
-                      <ImageIcon size={40} className="text-gray-300" />
+                      <ImageIcon size={28} className="text-gray-300" />
                     )}
-                    <div className="absolute top-3 left-3 px-3 py-1 bg-white/90 backdrop-blur-sm rounded-full flex items-center gap-1.5 border border-white/50">
-                      <Tag size={12} className="text-brand-orange" />
-                      <span className="text-[10px] font-black text-gray-800 uppercase tracking-widest">
+                    <div className="absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] px-2 py-0.5 bg-white/90 backdrop-blur-sm rounded-full flex items-center gap-1.5 border border-white/50">
+                      <Tag size={10} className="text-brand-orange shrink-0" />
+                      <span className="text-[10px] font-black text-gray-800 uppercase tracking-wider truncate">
                         {category?.name ?? "Sin Categoría"}
                       </span>
                     </div>
                   </div>
 
                   <div className="flex-1">
-                    <div className="flex justify-between items-start mb-2 gap-4">
-                      <h3 className="font-headline font-bold text-lg text-gray-800 leading-tight">{product.name}</h3>
-                      <span className="font-headline font-black text-brand-orange text-lg whitespace-nowrap">${product.price.toLocaleString("es-AR")}</span>
+                    <div className="flex flex-col mb-1 gap-0.5">
+                      <h3 className="font-headline font-bold text-sm text-gray-800 leading-tight line-clamp-2">{product.name}</h3>
+                      <span className="font-headline font-black text-brand-orange text-sm whitespace-nowrap">${product.price.toLocaleString("es-AR")}</span>
                     </div>
-                    <p className="text-gray-500 text-sm font-medium line-clamp-2">{product.description}</p>
+                    <p className="text-gray-500 text-xs font-medium line-clamp-2">{product.description}</p>
                   </div>
 
+                  <div title={product.show_in_portal === false ? "Oculto: el cliente no lo ve." : product.is_active ? undefined : "Inactivo: no se ve aunque esté prendido."}>
                   <Switch
                     checked={product.show_in_portal !== false}
                     onChange={(next) => toggleVisibility(product.id, "show_in_portal", next)}
                     disabled={savingPortal.has(product.id) || !canEdit}
-                    label="Mostrar en el portal"
+                    label="Portal"
                     aria-label={`Mostrar en el portal: ${product.name}`}
-                    hint={product.show_in_portal === false ? "Oculto: el cliente no lo ve." : product.is_active ? undefined : "Inactivo: no se ve aunque esté prendido."}
                   />
+                  </div>
 
+                  <div title={product.show_in_site === false ? "Oculto en el sitio de la pizzería." : undefined}>
                   <Switch
                     checked={product.show_in_site !== false}
                     onChange={(next) => toggleVisibility(product.id, "show_in_site", next)}
                     disabled={savingSite.has(product.id) || !canEdit}
-                    label="Mostrar en el sitio web"
+                    label="Sitio web"
                     aria-label={`Mostrar en el sitio web: ${product.name}`}
-                    hint={product.show_in_site === false ? "Oculto en el sitio de la pizzería." : undefined}
                   />
+                  </div>
 
-                  <div className="mt-auto flex items-center justify-between pt-4 border-t border-gray-200/50">
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-200/50">
                     <button
                       onClick={() => toggleProductActive(product.id)}
                       disabled={product.fudo_id != null || !canEdit}
                       title={product.fudo_id != null ? "La disponibilidad la define Fudo" : undefined}
                       aria-label={product.is_active ? "Desactivar producto" : "Activar producto"}
-                      className="transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60 rounded-full"
+                      className="min-h-10 sm:min-h-0 transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60 rounded-full"
                     >
                       <Badge
                         tone={product.is_active ? "green" : "red"}
@@ -366,10 +395,11 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                     </button>
 
                     {canEdit && (
-                      <div className="flex gap-2">
+                      <div className="flex gap-3 sm:gap-2">
                         <Button
                           variant="icon"
                           size="sm"
+                          className="min-w-10 min-h-10 sm:min-w-0 sm:min-h-0"
                           aria-label={`Editar ${product.name}`}
                           onClick={() => openProductForm(product)}
                         >
@@ -381,7 +411,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                           aria-label={`Eliminar ${product.name}`}
                           onClick={() => deleteProduct(product.id)}
                           disabled={product.fudo_id != null}
-                          className="hover:text-red-500"
+                          className="min-w-10 min-h-10 sm:min-w-0 sm:min-h-0 hover:text-red-500"
                         >
                           <Trash2 size={14} />
                         </Button>
@@ -394,7 +424,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
           </div>
         </div>
 
-        {/* Sidebar formulario producto */}
+        {/* Modal formulario producto */}
         {isProductFormOpen && (
           <ProductForm
             editingProduct={editingProduct}

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useFocusTrap } from "@/lib/useFocusTrap";
+import { modalStack } from "@/lib/modal-stack";
 
 type ModalSize = "sm" | "md" | "lg";
 
@@ -41,27 +42,32 @@ export function Modal({
 
   useFocusTrap(panelRef, open);
 
-  // Escape key closes the modal
+  // onClose en ref: un callback nuevo en cada render no re-registra el modal en la pila.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  // Pila global: solo el modal de arriba responde a Escape; el body queda bloqueado mientras haya alguno abierto.
+  const stackId = useId();
   useEffect(() => {
     if (!open) return;
+    modalStack.push(stackId);
+    document.body.style.overflow = "hidden";
 
     const handleKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") {
-        onClose();
+      if (e.key === "Escape" && modalStack.isTop(stackId)) {
+        onCloseRef.current();
       }
     };
 
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
-
-  // Lock body scroll while open
-  useEffect(() => {
-    document.body.style.overflow = open ? "hidden" : "";
     return () => {
-      document.body.style.overflow = "";
+      document.removeEventListener("keydown", handleKeyDown);
+      modalStack.remove(stackId);
+      if (modalStack.size() === 0) document.body.style.overflow = "";
     };
-  }, [open]);
+  }, [open, stackId]);
 
   if (typeof document === "undefined") return null;
   if (!open) return null;
