@@ -33,23 +33,29 @@ describe("webhook: reemplazo completo", () => {
       const calls: Call[] = [];
       const f = fakeFetch({
         [`GET ${LIST}`]: list,
-        "DELETE https://wa.x/api/webhooks/a": {},
-        "DELETE https://wa.x/api/webhooks/b": {},
+        [`DELETE ${LIST}/a`]: {},
+        [`DELETE ${LIST}/b`]: {},
         [`POST ${LIST}`]: { id: "n1" },
-        "POST https://wa.x/api/webhooks/n1/test": { ok: true },
+        [`POST ${LIST}/n1/test`]: { success: true, statusCode: 200 },
       }, calls);
       const r = await runOpenWAAction("webhook", ENV, f, noLog);
-      assert.deepEqual(r, { status: 200, body: { ok: true, removed: 2, tested: true } });
+      assert.deepEqual(r, { status: 200, body: { ok: true, removed: 2, tested: { ok: true, botStatus: 200 } } });
       assert.deepEqual(calls.map((c) => c.method), ["GET", "DELETE", "DELETE", "POST", "POST"]);
       assert.deepEqual(calls[3].body, expected);
       assert.equal(calls.some((c) => c.method === "PATCH"), false);
     });
   }
 
-  it("si la prueba falla, igual queda creado y se informa tested:false", async () => {
+  it("si la prueba falla, igual queda creado y se informa tested.ok:false", async () => {
     const f = fakeFetch({ [`GET ${LIST}`]: [], [`POST ${LIST}`]: { id: "n1" } }, []);
     const r = await runOpenWAAction("webhook", ENV, f, noLog);
-    assert.deepEqual(r.body, { ok: true, removed: 0, tested: false });
+    assert.deepEqual(r.body, { ok: true, removed: 0, tested: { ok: false, botStatus: null } });
+  });
+
+  it("con proveedor meta el bot responde 403: se informa botStatus 403", async () => {
+    const f = fakeFetch({ [`GET ${LIST}`]: [], [`POST ${LIST}`]: { id: "n1" }, [`POST ${LIST}/n1/test`]: { success: false, statusCode: 403 } }, []);
+    const r = await runOpenWAAction("webhook", ENV, f, noLog);
+    assert.deepEqual(r.body.tested, { ok: false, botStatus: 403 });
   });
 
   it("OPENWA_WEBHOOK_URL https se respeta; http o vacío vuelve al del bot", () => {

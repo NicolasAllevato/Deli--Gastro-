@@ -41,8 +41,8 @@ export interface QrInfo {
 export interface WebhookSetup {
   /** Webhooks viejos de la sesión que se borraron. */
   removed: number;
-  /** `POST /api/webhooks/{id}/test` dio 200. */
-  tested: boolean;
+  /** Prueba del webhook: `ok` si OpenWA informó éxito; `botStatus` es el código con que respondió el bot (403 si el proveedor es meta). */
+  tested: { ok: boolean; botStatus: number | null };
 }
 
 const sessionSchema = z.object({
@@ -51,6 +51,7 @@ const sessionSchema = z.object({
   pushName: z.string().nullish(),
 });
 const qrSchema = z.object({ qrCode: z.string().nullish(), status: z.string().optional() });
+const testResultSchema = z.object({ success: z.boolean().optional(), statusCode: z.number().optional() });
 const webhookItem = z.object({ id: z.union([z.string(), z.number()]), url: z.string().optional() });
 /** OpenWA devuelve un array plano; se acepta también `{ data: [...] }`. */
 const webhookListSchema = z.union([z.array(webhookItem), z.object({ data: z.array(webhookItem) }).transform((o) => o.data)]);
@@ -83,16 +84,18 @@ export function createOpenWAAdmin(cfg: OpenWAConfig, fetchImpl: typeof fetch = f
   /**
    * Deja UN solo webhook en la sesión, el del bot: borra con DELETE todos los existentes (los ajenos, que podrían
    * desviar los mensajes a otro destino, y el propio viejo), crea el nuevo y lo prueba. Procedimiento verificado en
-   * la instancia: DELETE + POST /api/sessions/{id}/webhooks {url, events, secret} + POST /api/webhooks/{id}/test.
-   * SUPUESTO: la ruta del DELETE es `/api/webhooks/{id}`.
+   * la instancia: DELETE /api/sessions/{s}/webhooks/{id} (204) + POST /api/sessions/{s}/webhooks {url, events, secret}
+   * + POST /api/sessions/{s}/webhooks/{id}/test (200 {success, statusCode}; statusCode es lo que respondió el bot).
    */
   async function setWebhook(secret: string, url: string = OPENWA_WEBHOOK_URL): Promise<WebhookSetup> {
     const existing = webhookListSchema.parse(await call(`${sessionPath}/webhooks`));
-    for (const hook of existing) await call(`/api/webhooks/${encodeURIComponent(String(hook.id))}`, { method: "DELETE" });
+    for (const hook of existing) await call(`${sessionPath}/webhooks/${encodeURIComponent(String(hook.id))}`, { method: "DELETE" });
     const created = z.object({ id: z.union([z.string(), z.number()]) }).parse(
       await call(`${sessionPath}/webhooks`, { method: "POST", body: JSON.stringify({ url, events: OPENWA_WEBHOOK_EVENTS, secret }) }),
     );
-    const tested = await call(`/api/webhooks/${encodeURIComponent(String(created.id))}/test`, { method: "POST" }).then(() => true, () => false);
+    const testBody = await call(`${sessionPath}/webhooks/${encodeURIComponent(String(created.id))}/test`, { method: "POST" }).catch(() => null);
+    const parsedTest = testResultSchema.safeParse(testBody);
+    const tested = parsedTest.success ? { ok: parsedTest.data.success === true, botStatus: parsedTest.data.statusCode ?? null } : { ok: false, botStatus: null };
     return { removed: existing.length, tested };
   }
 

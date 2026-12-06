@@ -128,9 +128,12 @@ export function OpenWATestNumber() {
   }
 
   const connectWebhook = () =>
-    act("/api/whatsapp/openwa/webhook", (res) =>
-      setNotice(res.tested ? "Webhook conectado y probado: OpenWA ya le avisa al bot." : "Webhook conectado, pero la prueba no dio OK: revisá OpenWA."),
-    );
+    act("/api/whatsapp/openwa/webhook", (res) => {
+      const tested = res.tested as { ok: boolean; botStatus: number | null } | undefined;
+      if (tested?.botStatus === 403) setNotice("Conectado. El bot lo va a aceptar cuando actives “Usar OpenWA (pruebas)”.");
+      else if (tested?.ok) setNotice("Webhook conectado y probado: OpenWA ya le avisa al bot.");
+      else setNotice("Webhook conectado, pero la prueba no dio OK: revisá OpenWA.");
+    });
   const startSession = () =>
     act("/api/whatsapp/openwa/iniciar", () => {
       setNotice("Sesión iniciándose: en unos segundos aparece el QR.");
