@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bike } from "lucide-react";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { createClient } from "@/utils/db/server";
 import { courierDisplayName } from "@/lib/auth/courier";
 import { getUserRole } from "@/lib/auth/roles";
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#0c0a1d" };
 
 export default async function RepartidorLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   const supabase = await createClient();
   const {
     data: { user },
@@ -28,7 +30,7 @@ export default async function RepartidorLayout({ children }: { children: React.R
   return (
     <div className="bg-surface text-on-surface font-body min-h-screen">
       {/* Chrome dispara beforeinstallprompt al cargar, antes de hidratar React: se guarda para el aviso. */}
-      <script dangerouslySetInnerHTML={{ __html: INSTALL_PROMPT_CAPTURE_SCRIPT }} />
+      <script nonce={nonce} dangerouslySetInnerHTML={{ __html: INSTALL_PROMPT_CAPTURE_SCRIPT }} />
       <header className="bg-white/80 backdrop-blur-md sticky top-0 z-50 border-b border-gray-100/80 pt-[env(safe-area-inset-top)]">
         <div className="max-w-2xl mx-auto flex items-center justify-between px-5 py-3">
           <div className="flex items-center gap-3">

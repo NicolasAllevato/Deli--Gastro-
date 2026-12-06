@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { SITE_PHOTO_HOST } from "./src/lib/gambeta/photos.ts";
+import { buildCsp } from "./src/lib/security/csp.ts";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -30,23 +30,17 @@ const buildSecurityHeaders = (embebible: boolean) => [
   // allow-popups: el popup de Facebook Login (Embedded Signup) necesita comunicarse con la página.
   { key: "Cross-Origin-Opener-Policy",        value: "same-origin-allow-popups" },
   { key: "Cross-Origin-Resource-Policy",      value: "same-site" },
-  {
-    key: "Content-Security-Policy",
-    value: [
-      "default-src 'self'",
-      `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://connect.facebook.net https://challenges.cloudflare.com`,
-      "frame-src 'self' https://*.facebook.com https://challenges.cloudflare.com",
-      "style-src 'self' 'unsafe-inline'",
-      `img-src 'self' data: blob: https://picsum.photos https://lh3.googleusercontent.com https://*.tile.openstreetmap.org${r2Host ? ` https://${r2Host}` : ""} https://${SITE_PHOTO_HOST}`,
-      "font-src 'self'",
-      "connect-src 'self' https://*.facebook.com https://graph.facebook.com",
-      embebible ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
-      "form-action 'self'",
-      "base-uri 'self'",
-    ].join("; "),
-  },
 ];
 const securityHeaders = buildSecurityHeaders(false);
+
+/**
+ * La CSP de las páginas HTML la arma src/proxy.ts con un nonce por request (sin 'unsafe-inline' en script-src).
+ * Acá queda solo la CSP estática de lo que no pasa por el proxy: /api/* y la carta en PDF.
+ */
+const staticCsp = (embebible: boolean) => ({
+  key: "Content-Security-Policy",
+  value: buildCsp({ isDev, r2Host, embebible }),
+});
 
 /** Rutas de la carta en PDF (la ve el admin en un iframe; el bot y el QR la abren directo). */
 const CARTA_PDF_PATHS = ["/carta.pdf", "/api/public/carta.pdf"];
@@ -76,7 +70,12 @@ const nextConfig: NextConfig = {
         source: "/:path((?!carta\\.pdf$|api/public/carta\\.pdf$).*)",
         headers: securityHeaders,
       },
-      ...CARTA_PDF_PATHS.map((source) => ({ source, headers: buildSecurityHeaders(true) })),
+      {
+        // API: CSP estática (no hay HTML con scripts). La carta PDF tiene la suya abajo.
+        source: "/api/:path((?!public/carta\\.pdf$).*)",
+        headers: [staticCsp(false)],
+      },
+      ...CARTA_PDF_PATHS.map((source) => ({ source, headers: [...buildSecurityHeaders(true), staticCsp(true)] })),
       {
         // La APK del repartidor: que el teléfono la reconozca como instalable y la baje, no la abra.
         source: "/descargas/dely-repartidor.apk",

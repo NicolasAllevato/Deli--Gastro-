@@ -5,18 +5,14 @@ import { DEMO_COOKIE, isDemoMode } from "@/lib/demo/mode";
 import { accountByRole } from "@/lib/demo/users";
 import { DEMO_LEGAL_COOKIE, LEGAL_BUNDLE_VERSION } from "@/lib/legal/documents";
 import { sessionUser, type SessionUser } from "@/lib/data";
-
-const PORTAL_PREFIXES = ["/admin", "/cliente", "/repartidor"] as const;
+import { portalOf } from "@/lib/auth/portals";
+import { buildCsp, generateNonce } from "@/lib/security/csp";
 
 const HOME_BY_ROLE = {
   admin: "/admin/ejecutivo",
   cliente: "/cliente",
   repartidor: "/repartidor",
 } as const;
-
-function portalOf(pathname: string) {
-  return PORTAL_PREFIXES.find((p) => pathname === p || pathname.startsWith(`${p}/`));
-}
 
 function toLogin(req: NextRequest): NextResponse {
   const url = new URL("/login", req.url);
@@ -32,7 +28,7 @@ function toLegal(req: NextRequest): NextResponse {
 }
 
 // Modo demo: la sesión es una cookie con el rol de ejemplo.
-function demoProxy(req: NextRequest): NextResponse {
+function demoProxy(req: NextRequest, res: NextResponse): NextResponse {
   const account = accountByRole(req.cookies.get(DEMO_COOKIE)?.value);
   if (!account) return toLogin(req);
 
@@ -41,7 +37,7 @@ function demoProxy(req: NextRequest): NextResponse {
     return NextResponse.redirect(new URL(account.home, req.url));
   }
   if (req.cookies.get(DEMO_LEGAL_COOKIE)?.value !== LEGAL_BUNDLE_VERSION) return toLegal(req);
-  return NextResponse.next();
+  return res;
 }
 
 /**
@@ -69,16 +65,51 @@ function guardPortal(req: NextRequest, user: Pick<SessionUser, "app_metadata"> |
 }
 
 // Sesión de Better Auth en D1.
-async function d1Proxy(req: NextRequest): Promise<NextResponse> {
+async function d1Proxy(req: NextRequest, res: NextResponse): Promise<NextResponse> {
   const user = await sessionUser(req.headers);
-  return guardPortal(req, user, NextResponse.next());
+  return guardPortal(req, user, res);
 }
 
+function r2Hostname(): string | null {
+  try {
+    return process.env.R2_PUBLIC_BASE_URL ? new URL(process.env.R2_PUBLIC_BASE_URL).hostname : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Cada página HTML sale con una CSP con nonce propio (sin 'unsafe-inline' en script-src). El nonce viaja al layout por
+ * el header `x-nonce` del request. El guard de sesión solo corre en los portales: las páginas públicas (login,
+ * registro, inicio) pasan sin consultar la sesión ni forzar login.
+ */
 export async function proxy(req: NextRequest): Promise<NextResponse> {
-  if (isDemoMode()) return demoProxy(req);
-  return d1Proxy(req);
+  const nonce = generateNonce();
+  const csp = buildCsp({ nonce, isDev: process.env.NODE_ENV === "development", r2Host: r2Hostname() });
+
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", csp);
+  const next = NextResponse.next({ request: { headers: requestHeaders } });
+
+  let res: NextResponse = next;
+  if (portalOf(req.nextUrl.pathname)) {
+    res = isDemoMode() ? demoProxy(req, next) : await d1Proxy(req, next);
+  }
+  // También en los redirects del guard.
+  res.headers.set("Content-Security-Policy", csp);
+  return res;
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/cliente/:path*", "/repartidor/:path*"],
+  matcher: [
+    {
+      // Todas las páginas (para el nonce); fuera la API, los estáticos y los archivos que no son HTML.
+      source: "/((?!api|_next/static|_next/image|favicon.ico|carta\\.pdf|descargas).*)",
+      missing: [
+        { type: "header", key: "next-router-prefetch" },
+        { type: "header", key: "purpose", value: "prefetch" },
+      ],
+    },
+  ],
 };
