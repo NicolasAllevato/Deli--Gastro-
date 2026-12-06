@@ -227,7 +227,6 @@ function CampanasPageContent() {
   );
 }
 
-/** Con acceso de solo lectura la pantalla se ve completa, pero sus campos y botones quedan deshabilitados. */
 export default function CampanasPage() {
   return (
     <EditableArea section="comunicacion.campanas">

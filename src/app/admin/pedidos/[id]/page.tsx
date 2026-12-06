@@ -45,7 +45,7 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
   const id = z.string().uuid().safeParse((await params).id);
   if (!id.success) notFound();
 
-  // Defensa en profundidad: además del proxy, esta página (37 columnas, con datos personales) exige rol admin.
+  // Defensa en profundidad: además del proxy, esta página (muestra datos personales del pedido) exige rol admin.
   const {
     data: { user },
   } = await (await createClient()).auth.getUser();

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guardAdmin } from "@/lib/auth/adminGuard";
 import { runOpenWAAction } from "@/lib/whatsapp/openwa-actions";
 
-/** Arranca la sesión de OpenWA si quedó desconectada. Solo dueño; `requireRole` aplica CSRF al POST. */
+/** Arranca la sesión de OpenWA si quedó desconectada. Solo dueño. */
 export async function POST(req: NextRequest) {
   const denied = await guardAdmin(req, 10);
   if (denied) return denied;

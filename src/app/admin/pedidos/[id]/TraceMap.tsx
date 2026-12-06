@@ -9,7 +9,7 @@ interface Point {
   lng: number;
 }
 
-// divIcon: sin imágenes externas (la CSP solo permite imágenes propias y tiles de OpenStreetMap).
+// divIcon: sin imágenes externas (la CSP limita los orígenes permitidos en img-src).
 function dot(color: string, label: string) {
   return L.divIcon({
     className: "",

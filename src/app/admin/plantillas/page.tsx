@@ -134,7 +134,6 @@ function PlantillasPageContent() {
   );
 }
 
-/** Con acceso de solo lectura la pantalla se ve completa, pero sus campos y botones quedan deshabilitados. */
 export default function PlantillasPage() {
   return (
     <EditableArea section="comunicacion.plantillas">

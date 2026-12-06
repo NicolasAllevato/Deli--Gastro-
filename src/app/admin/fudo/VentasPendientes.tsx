@@ -39,7 +39,6 @@ export function VentasPendientes() {
   }, []);
 
   useEffect(() => {
-    // Carga inicial: el setState ocurre después del fetch (asíncrono), no en el cuerpo del efecto.
     const t = setTimeout(() => void load(), 0);
     return () => clearTimeout(t);
   }, [load]);

@@ -28,7 +28,7 @@ export interface UseExecutiveData {
   saveSettings: (patch: ExecutiveSettingsPatch) => Promise<string | null>;
 }
 
-/** En demo se refresca cada 30 s. En producción, cuando cambia la versión del topic de pedidos. */
+/** Intervalo de consulta en demo; en producción rige el respaldo periódico. */
 const DEMO_POLL_MS = 30_000;
 
 const FALLBACK_ERROR = "No se pudo cargar el tablero ejecutivo.";

@@ -642,7 +642,6 @@ function ConfiguracionPageContent() {
   );
 }
 
-/** Con acceso de solo lectura la pantalla se ve completa, pero sus campos y botones quedan deshabilitados. */
 export default function ConfiguracionPage() {
   return (
     <EditableArea section="configuracion.general">

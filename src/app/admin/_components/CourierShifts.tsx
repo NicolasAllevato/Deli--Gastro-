@@ -40,12 +40,11 @@ function useCourierShifts() {
       if (!res.ok) return;
       applyShifts((await res.json()) as CourierShift[]);
     } catch {
-      /* sin red: se reintenta con el próximo aviso */
+      /* sin red: se reintenta con el próximo aviso o la consulta periódica */
     }
   }, [applyShifts]);
 
-  // Carga inicial: useLiveRefresh solo recarga ante un aviso o una reconexión, no al montar.
-  // El setState queda en el callback de la promesa, no en el cuerpo del efecto.
+  // Carga inicial: useLiveRefresh no recarga al montar, solo ante un aviso o la consulta periódica.
   useEffect(() => {
     let alive = true;
     fetch("/api/admin/courier-shifts", { cache: "no-store" })
@@ -54,7 +53,7 @@ function useCourierShifts() {
         if (alive && next) applyShifts(next);
       })
       .catch(() => {
-        /* sin red: carga con el próximo aviso */
+        /* sin red: carga con el próximo aviso o la consulta periódica */
       });
     return () => {
       alive = false;

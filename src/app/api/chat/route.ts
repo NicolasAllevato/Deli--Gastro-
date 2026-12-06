@@ -5,22 +5,15 @@ import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { rejectCrossOrigin } from "@/lib/auth/requireRole";
 import { isDemoMode } from "@/lib/demo/mode";
 import { buildDemoReply } from "@/lib/demo/chatbot";
+import { createAdminClient } from "@/utils/db/admin";
+import { readConfig } from "@/lib/orders-server";
+import { chatUnavailableReply } from "@/lib/chat-unavailable";
 
 const MAX_MESSAGE_LENGTH = 2000;
 
 const chatSchema = z.object({
   message: z.string().trim().min(1, "Message is required").max(MAX_MESSAGE_LENGTH, "Message too long"),
-  clientId: z.string().max(100).optional(),
 });
-
-function isValidN8nReply(data: unknown): data is { reply: string } {
-  return (
-    typeof data === "object" &&
-    data !== null &&
-    "reply" in data &&
-    typeof (data as Record<string, unknown>).reply === "string"
-  );
-}
 
 export async function POST(req: Request) {
   const crossOrigin = rejectCrossOrigin(req);
@@ -51,51 +44,17 @@ export async function POST(req: Request) {
     }
     const { message } = parsed.data;
 
-    const n8nWebhookUrl = process.env.N8N_WEBHOOK_URL_CHATBOT;
-
-    if (n8nWebhookUrl) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10_000);
-
-      try {
-        const response = await fetch(n8nWebhookUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ clientId: user.id, message }),
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          return NextResponse.json({ error: "Error al contactar el asistente" }, { status: 502 });
-        }
-
-        let n8nData: unknown;
-        try {
-          n8nData = await response.json();
-        } catch {
-          return NextResponse.json({ error: "Respuesta inválida del asistente" }, { status: 502 });
-        }
-
-        if (!isValidN8nReply(n8nData)) {
-          return NextResponse.json({ error: "Respuesta inesperada del asistente" }, { status: 502 });
-        }
-
-        return NextResponse.json({ reply: n8nData.reply });
-      } finally {
-        clearTimeout(timeoutId);
-      }
-    }
-
     if (isDemoMode()) {
       return NextResponse.json({ reply: await buildDemoReply(user.id, message) });
     }
 
-    return NextResponse.json({ reply: "Hola, soy el asistente virtual de Deli-Gastro. (Conectá n8n para activarme)" });
+    const config = await readConfig(createAdminClient()).catch((error: unknown) => {
+      console.error("[chat] no se pudo leer la configuración del local:", error instanceof Error ? error.message : "error desconocido");
+      return {};
+    });
+    return NextResponse.json(chatUnavailableReply(config));
 
   } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      return NextResponse.json({ error: "El asistente tardó demasiado. Intentá de nuevo." }, { status: 504 });
-    }
     console.error("Chat API Error:", error instanceof Error ? error.message : "unknown");
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }

@@ -42,7 +42,7 @@ export default async function ClienteDashboardPage() {
   ]);
 
   const categories = (categoriesRes.data ?? []) as MenuCategory[];
-  // Solo lo que el admin marcó "Visible en el portal" (los nuevos de Fudo entran ocultos).
+  // Solo productos activos (is_active) que el admin marcó "Visible en el portal" (los nuevos de Fudo entran ocultos).
   const products = (productsRes.data ?? []).filter(isPortalVisible).map((p) => ({
     id: p.id,
     name: p.name,

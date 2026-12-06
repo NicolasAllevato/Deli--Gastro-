@@ -88,7 +88,7 @@ export default function OrderTracker(props: Props) {
 
   const active = isActiveStatus(order.status);
 
-  // Mientras el pedido siga activo, un aviso en tiempo real dispara la consulta del estado.
+  // Mientras el pedido siga activo, se consulta el estado cuando cambia su versión (se revisa cada 5 s; respaldo cada 30 s).
   useLiveRefresh({ topic: orderTopic(props.initial.id), refresh, demoPollMs: DEMO_POLL_MS, enabled: active });
 
   // La cuenta regresiva del ETA solo necesita avanzar de a poco.

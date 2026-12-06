@@ -59,7 +59,6 @@ export function EliminarDatosClient() {
     setRecent(r.recent);
   }, []);
 
-  // Carga inicial: el setState ocurre dentro de la promesa, no en el cuerpo del efecto.
   useEffect(() => {
     let alive = true;
     call<DeletionAdminListing>("/api/admin/eliminar-datos")

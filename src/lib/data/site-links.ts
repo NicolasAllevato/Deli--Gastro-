@@ -139,20 +139,3 @@ export async function removeSiteLink(db: SqlDatabase, actor: Actor, appProductId
   const r = await db.prepare("DELETE FROM site_links WHERE app_product_id = ?").bind(appProductId).run();
   return r.meta.changes === 1;
 }
-
-/** Guarda la foto solo si el producto sigue sin ninguna (nunca pisa una existente). */
-export async function setProductPhotoIfEmpty(db: SqlDatabase, actor: Actor, productId: string, url: string): Promise<boolean> {
-  requireStaff(actor);
-  const r = await db
-    .prepare("UPDATE products SET image_url = ? WHERE id = ? AND TRIM(image_url) = ''")
-    .bind(url, productId)
-    .run();
-  return r.meta.changes === 1;
-}
-
-/** Guarda cuál es la última foto de la app que el sitio ya tiene (la que se trajo del sitio o la que se mandó). */
-export async function setPushedImage(db: SqlDatabase, actor: Actor, appProductId: string, url: string): Promise<boolean> {
-  requireStaff(actor);
-  const r = await db.prepare("UPDATE site_links SET pushed_image_url = ? WHERE app_product_id = ?").bind(url, appProductId).run();
-  return r.meta.changes === 1;
-}

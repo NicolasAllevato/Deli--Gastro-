@@ -16,8 +16,7 @@ import type { CourierLocation } from "@/lib/courier-location";
 import { CHANNEL_MARKER, channelLabel, clusterPoints, deliveredChannel, type DeliveredChannel, type DeliveredItem, type MarkerGroup } from "@/lib/delivered-map";
 import { deliveredPoint, deliveryTimes, distanceMeters } from "@/lib/delivery-metrics";
 
-// Marcadores como divIcon: no dependen de imágenes externas (la CSP del proyecto
-// sólo permite imágenes propias y tiles de OpenStreetMap).
+// Marcadores como divIcon: no cargan imágenes externas (la CSP limita los orígenes permitidos en img-src).
 function dot(color: string, label?: string) {
   return L.divIcon({
     className: "",

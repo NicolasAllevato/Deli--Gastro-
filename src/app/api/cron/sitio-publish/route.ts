@@ -7,9 +7,8 @@ import { isCronAuthorized } from "@/lib/whatsapp/cron-auth";
 export const maxDuration = 60;
 
 /**
- * Publica al sitio web los cambios de la app (precios, activo/oculto, fotos). Lo dispara el Worker
- * `workers/encuestas-cron` cada 15 minutos con `Authorization: Bearer $CRON_SECRET`. Sin `CRON_SECRET` rechaza todo;
- * sin clave del sitio responde 200 con `skipped`.
+ * Publica al sitio web los cambios de la app (precios, activo/oculto, fotos). Sin clave del sitio
+ * responde 200 con `skipped`.
  */
 export async function GET(req: NextRequest) {
   if (!isCronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET)) {

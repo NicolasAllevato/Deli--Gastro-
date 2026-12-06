@@ -8,7 +8,7 @@ import {
 
 export type { LegalUserRow };
 
-/** Aceptaciones, de la más reciente a la más vieja: con D1 salen de D1 (única fuente), si no, de Supabase. */
+/** Aceptaciones, de la más reciente a la más vieja: en producción salen de D1; en demo, del store en memoria. */
 async function readAcceptances(): Promise<LegalAcceptanceListRow[]> {
   if (usesD1()) {
     // El permiso ya lo resolvió guardAdmin (rol admin y sección Configuración); la lista no depende de un usuario en particular.

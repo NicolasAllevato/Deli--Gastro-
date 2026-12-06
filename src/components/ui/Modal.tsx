@@ -91,7 +91,6 @@ export function Modal({
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
         <div className="flex justify-between items-start mb-4 shrink-0">
           <div>
             <h2
@@ -119,10 +118,8 @@ export function Modal({
           </button>
         </div>
 
-        {/* Body */}
         <div className="overflow-y-auto min-h-0 flex-1">{children}</div>
 
-        {/* Footer */}
         {footer !== undefined && (
           <div className="border-t border-gray-200/50 mt-6 pt-6 flex justify-end gap-3 shrink-0">
             {footer}

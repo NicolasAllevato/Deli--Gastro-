@@ -4,8 +4,8 @@ import { getClientByUserId, numberConfig, readConfig } from "@/lib/orders-server
 
 /**
  * Asistente del modo demo: responde por reglas con datos reales del store
- * (pedido del cliente, menú, puntos, config). Reemplaza al flujo de n8n/IA
- * mientras no haya conexiones externas.
+ * (pedido del cliente, menú, puntos, config). Solo se usa en el modo demo,
+ * sin conexiones externas.
  */
 
 function normalize(text: string): string {

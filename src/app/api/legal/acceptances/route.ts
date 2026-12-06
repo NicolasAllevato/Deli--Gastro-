@@ -20,7 +20,7 @@ type Db = ReturnType<typeof createAdminClient>;
 
 async function statusFor(db: Db, userId: string, role?: string | null): Promise<LegalStatus> {
   if (usesD1()) {
-    // D1 única fuente: cada usuario lee solo sus aceptaciones (la capa toma el user_id del actor).
+    // Cada usuario lee solo sus aceptaciones (la capa toma el user_id del actor).
     return legalStatus(await (await dataFor(actorFromSession({ userId, role }))).legal.own());
   }
   const { data, error } = await db
@@ -32,8 +32,8 @@ async function statusFor(db: Db, userId: string, role?: string | null): Promise<
 }
 
 /**
- * Deja la marca que lee el proxy para dejar pasar a los portales. En Supabase va en
- * `app_metadata` (solo la escribe el servidor); en demo, en una cookie httpOnly.
+ * Deja la marca que lee el proxy para dejar pasar a los portales. En producción (D1) va en la columna
+ * `legal_version` de `user` (solo la escribe el servidor); en demo, en una cookie httpOnly.
  */
 async function markComplete(res: NextResponse, db: Db, userId: string, appMetadata: Record<string, unknown>) {
   if (isDemoMode()) {
@@ -41,7 +41,6 @@ async function markComplete(res: NextResponse, db: Db, userId: string, appMetada
     return;
   }
   if (usesD1()) {
-    // Etapa 3: columna legal_version de "user" (input:false; solo el servidor la escribe).
     if (!(await setLegalVersion(userId, LEGAL_BUNDLE_VERSION))) throw new Error("No se pudo registrar la aceptación en la sesión");
     return;
   }

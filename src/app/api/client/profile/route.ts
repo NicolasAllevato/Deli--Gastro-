@@ -6,8 +6,7 @@ import { isAuthorizationError } from "@/lib/auth/requireRole";
 import { dataFor, usesD1 } from "@/lib/data";
 
 /**
- * Perfil del cliente autenticado (etapa 3): reemplaza las lecturas directas a `clients` y
- * `orders` que el navegador hacía con RLS de Supabase. Solo sus propios datos (client.id).
+ * Perfil del cliente autenticado: solo sus propios datos (client.id).
  */
 export async function GET(req: NextRequest) {
   if (!(await rateLimit(getClientIp(req), 60, 60_000))) {
@@ -17,7 +16,7 @@ export async function GET(req: NextRequest) {
   if (isAuthorizationError(auth)) return auth.error;
 
   if (usesD1()) {
-    // D1 única fuente: la capa resuelve la ficha desde el user_id de la sesión.
+    // La capa resuelve la ficha desde el user_id de la sesión.
     const profile = await (await dataFor({ kind: "cliente", userId: auth.user.id })).clients.ownProfile();
     if (!profile) return NextResponse.json({ error: "Error interno." }, { status: 500 });
     return NextResponse.json({ email: auth.user.email ?? null, ...profile });

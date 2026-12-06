@@ -1,7 +1,7 @@
 /**
  * Esquemas de las respuestas de la API del sitio web de la pizzería (`/api/v1`).
  * Son tolerantes a propósito: un campo extra (passthrough) o uno nuevo no rompe la integración; solo se exige lo que
- * esta app usa para vincular y traer fotos.
+ * esta app usa para vincular y publicar.
  */
 import { z } from "zod";
 

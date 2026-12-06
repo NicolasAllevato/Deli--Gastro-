@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, Bot, User, ArrowLeft } from "lucide-react";
+import { Send, Bot, User, ArrowLeft, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { buttonClasses } from "@/lib/buttonClasses";
 
@@ -10,6 +10,8 @@ type Message = {
   text: string;
   sender: "bot" | "user";
   isError?: boolean;
+  /** Enlace a WhatsApp del local; solo viene si hay un número configurado. */
+  whatsappUrl?: string;
 };
 
 export default function ChatPage() {
@@ -45,7 +47,7 @@ export default function ChatPage() {
         body: JSON.stringify({ message: userMessage }),
       });
 
-      const data = await res.json() as { reply?: string; error?: string };
+      const data = await res.json() as { reply?: string; error?: string; whatsappUrl?: string | null };
 
       const replyText = data.reply
         ?? (data.error ? `Error del servicio: ${data.error}` : null)
@@ -53,7 +55,7 @@ export default function ChatPage() {
 
       setMessages([
         ...withUser,
-        { id: crypto.randomUUID(), text: replyText, sender: "bot", isError: !res.ok },
+        { id: crypto.randomUUID(), text: replyText, sender: "bot", isError: !res.ok, whatsappUrl: data.whatsappUrl ?? undefined },
       ]);
     } catch {
       setMessages([
@@ -97,7 +99,7 @@ export default function ChatPage() {
             <div key={msg.id} className={`flex w-full ${msg.sender === "user" ? "justify-end" : "justify-start"}`}>
               <div className={`flex gap-2.5 max-w-[80%] ${msg.sender === "user" ? "flex-row-reverse" : "flex-row"}`}>
 
-                <div className={`w-8 h-8 rounded-full neumorphic-inset flex items-center justify-center flex-shrink-0 ${msg.sender === "user" ? "text-brand-orange" : "text-brand-orange"}`} aria-hidden>
+                <div className="w-8 h-8 rounded-full neumorphic-inset flex items-center justify-center flex-shrink-0 text-brand-orange" aria-hidden>
                   {msg.sender === "user" ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
                 </div>
 
@@ -109,6 +111,18 @@ export default function ChatPage() {
                       : "neumorphic-inset text-gray-700 rounded-tl-none"
                 }`}>
                   <p className="whitespace-pre-wrap">{msg.text}</p>
+                  {msg.whatsappUrl && (
+                    <a
+                      href={msg.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Escribir por WhatsApp al local (se abre en una pestaña nueva)"
+                      className={`${buttonClasses("secondary", "sm")} mt-3`}
+                    >
+                      <MessageCircle className="w-4 h-4" aria-hidden />
+                      Escribir por WhatsApp
+                    </a>
+                  )}
                 </div>
               </div>
             </div>

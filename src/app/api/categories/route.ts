@@ -21,7 +21,6 @@ const categorySchema = z.object({
   points_per_100: categoryFields.points_per_100.default(null),
 });
 
-// Sin `.default()`: un PATCH parcial no debe pisar descripción, visibilidad ni puntos (ver /api/products).
 const updateSchema = z.object(categoryFields).partial().extend({ id: z.string().uuid() });
 
 const FUDO_LOCKED_MSG = (ignored: string[]) =>
@@ -45,7 +44,6 @@ export async function POST(req: NextRequest) {
   const parsed = categorySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail(parsed.error);
 
-  // El id se genera acá, antes de escribir.
   const id = crypto.randomUUID();
   try {
     const outcome = await demoOrD1<Outcome, Outcome>(

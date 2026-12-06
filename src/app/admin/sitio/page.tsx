@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCheck, ImageDown, Loader2, PlusCircle, Save, Send, Sparkles, WifiOff, Wifi } from "lucide-react";
+import { AlertTriangle, Loader2, PlusCircle, Save, Send, Sparkles, WifiOff, Wifi } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatMoney } from "@/lib/orders";
@@ -38,8 +38,6 @@ interface SitioState {
   suggestions: Suggestion[];
   site: SiteSummary | null;
 }
-interface PhotoOutcome { productId: string; name: string; reason?: string }
-interface PhotoResult { copied: PhotoOutcome[]; skipped: PhotoOutcome[]; failed: PhotoOutcome[] }
 
 const TRIGGER_LABEL: Record<string, string> = { manual: "a mano", cron: "automática", cambio: "por un cambio en la app" };
 
@@ -134,12 +132,11 @@ export default function SitioPage() {
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [onlyUnlinked, setOnlyUnlinked] = useState(false);
-  const [busy, setBusy] = useState<"save" | "photos" | "publish" | "create" | "blocked" | null>(null);
+  const [busy, setBusy] = useState<"save" | "publish" | "create" | "blocked" | null>(null);
   const [confirmBlocked, setConfirmBlocked] = useState(false);
   const [preview, setPreview] = useState<PublishPreview | null>(null);
   const [createCat, setCreateCat] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
-  const [photos, setPhotos] = useState<PhotoResult | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -249,21 +246,6 @@ export default function SitioPage() {
     }
   }
 
-  async function importPhotos() {
-    setBusy("photos");
-    setNotice(null);
-    setError(null);
-    setPhotos(null);
-    try {
-      setPhotos(await api<PhotoResult & { success: true }>("/api/admin/sitio/import-photos", { method: "POST", body: "{}" }));
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudieron traer las fotos.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
   // Aviso de bajas frenadas: lo vivo (vista previa) manda; si ya no hay, se muestra lo que dejó la última corrida.
   const liveBlocked = (preview?.blocked?.length ?? 0) > 0;
   const blockedItems: BlockedItem[] = liveBlocked ? preview!.blocked! : (preview?.lastRun?.summary?.blocked ?? []);
@@ -277,8 +259,7 @@ export default function SitioPage() {
         <header>
           <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Sitio web</h2>
           <p className="text-sm text-gray-500 mt-1">
-            Vinculá cada producto de la app con su par en el sitio de la pizzería. Con el vínculo hecho, podés traer al sistema las fotos
-            que ya están cargadas en el sitio. Los precios, estados y fotos se publican desde la sección de abajo.
+            Vinculá cada producto de la app con su par en el sitio de la pizzería. Los precios, estados y fotos se publican desde la app hacia el sitio, desde la sección de abajo.
           </p>
         </header>
 
@@ -442,30 +423,6 @@ export default function SitioPage() {
                     );
                   })}
                 </ul>
-
-                <section className="neumorphic rounded-2xl p-4 flex flex-col gap-3" aria-label="Fotos del sitio">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex-1 min-w-48">
-                      <p className="font-bold text-gray-800 text-sm">Traer fotos del sitio</p>
-                      <p className="text-xs text-gray-500">
-                        Copia la foto del sitio a los productos vinculados que todavía no tienen una. Las fotos que ya cargaste no se tocan.
-                      </p>
-                    </div>
-                    <Button variant="secondary" size="sm" onClick={() => void importPhotos()} loading={busy === "photos"}
-                      disabled={changes.length > 0 || linkedCount === 0} leftIcon={<ImageDown size={14} aria-hidden />}>
-                      Traer fotos
-                    </Button>
-                  </div>
-                  {changes.length > 0 && <p className="text-xs text-gray-500">Guardá los cambios antes de traer las fotos.</p>}
-                  {photos && (
-                    <div role="status" className="text-sm text-gray-700 flex flex-col gap-1">
-                      <p className="flex items-center gap-2 font-bold"><CheckCheck size={14} aria-hidden />
-                        {photos.copied.length} copiadas · {photos.skipped.length} salteadas · {photos.failed.length} con error
-                      </p>
-                      {photos.failed.map((f) => <p key={f.productId} className="text-xs text-gray-600">{f.name}: {f.reason}</p>)}
-                    </div>
-                  )}
-                </section>
               </>
             )}
           </>

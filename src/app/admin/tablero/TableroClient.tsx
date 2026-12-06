@@ -211,7 +211,6 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
 
   return (
     <section className="p-1 md:p-3 gap-3 md:gap-4 flex flex-col">
-      {/* KPIs */}
       <div className="grid grid-cols-3 gap-2 md:gap-3 shrink-0">
         <div className="card-3d px-2.5 py-2 md:px-4 md:py-3 neumorphic rounded-2xl flex items-center justify-between gap-2 min-w-0 group fade-up-1">
           <div>
@@ -247,7 +246,6 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
         </div>
       </div>
 
-      {/* Kanban */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3 px-1 shrink-0">
           <h2 className="font-headline font-bold text-base md:text-lg text-gray-800 tracking-tight">Órdenes en tiempo real</h2>
@@ -332,7 +330,6 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
         </div>
       </div>
 
-      {/* Modal: Nuevo Pedido (mostrador) */}
       <Modal
         open={isNewOrderModalOpen}
         onClose={() => { setIsNewOrderModalOpen(false); setNewOrderError(null); }}

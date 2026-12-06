@@ -9,7 +9,7 @@ import { readLimited } from "./read-body.ts";
 import { MAX_BODY_BYTES } from "./signature.ts";
 import type { BotOperation } from "./schemas.ts";
 
-/** Adaptador fino entre un `route.ts` de Next y los handlers testeables. */
+/** Adaptador fino entre un `route.ts` de Next y los handlers testeables. Es la llamada interna firmada del Worker del bot (ver docs/PLAN_WORKER_BOT.md). */
 export async function runBotRoute(op: BotOperation, req: NextRequest): Promise<NextResponse> {
   const declared = Number(req.headers.get("content-length") ?? 0);
   if (declared > MAX_BODY_BYTES) {
