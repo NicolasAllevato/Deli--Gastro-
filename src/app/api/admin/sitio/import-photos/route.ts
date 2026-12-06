@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { siteLinksApp, sitePublishApp } from "@/lib/data";
 import { downloadSitePhoto, PhotoError, sitePhotoFor } from "@/lib/gambeta/photos";
 import { gambetaClient, gambetaMessage, guard, loadSite, serverError } from "@/lib/gambeta/server";
-import { getUploadsWorkerConfig, uploadViaWorker } from "@/lib/storage/uploads-worker";
+import { resolveUploadsWorkerConfig, uploadViaWorker } from "@/lib/storage/uploads-worker";
 
 interface PhotoOutcome {
   productId: string;
@@ -17,7 +17,7 @@ interface PhotoOutcome {
 export async function POST(req: NextRequest) {
   const { denied, actor } = await guard(req, 5);
   if (denied || !actor) return denied;
-  const workerConfig = getUploadsWorkerConfig();
+  const workerConfig = await resolveUploadsWorkerConfig();
   if (!workerConfig) {
     return NextResponse.json({ error: "El servicio de fotos no está configurado en el servidor." }, { status: 500 });
   }

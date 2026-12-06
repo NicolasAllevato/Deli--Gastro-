@@ -32,3 +32,43 @@ test("uploadViaWorker propaga el error del Worker", async () => {
     /no es una imagen válida/,
   );
 });
+
+test("config: el binding reemplaza a la URL pero el token sigue siendo obligatorio", () => {
+  assert.deepEqual(getUploadsWorkerConfig({ UPLOADS_WORKER_TOKEN: "t" }, true), { url: "", token: "t" });
+  assert.equal(getUploadsWorkerConfig({ UPLOADS_WORKER_TOKEN: "t" }, false), null);
+  assert.equal(getUploadsWorkerConfig({}, true), null);
+});
+
+test("uploadViaWorker usa el service binding UPLOADS si existe", async () => {
+  let seen: Request | null = null;
+  const binding = {
+    fetch: async (req: Request) => {
+      seen = req;
+      return new Response(JSON.stringify({ success: true, key: "productos/b.png", url: "https://pub.r2.dev/productos/b.png" }), { status: 201 });
+    },
+  };
+  const noFetch = (async () => {
+    throw new Error("no debe usar fetch global");
+  }) as unknown as typeof fetch;
+  const url = await uploadViaWorker({ url: "", token: "tok" }, new Uint8Array([1]).buffer, "image/png", noFetch, async () => binding);
+  assert.equal(url, "https://pub.r2.dev/productos/b.png");
+  assert.equal(seen!.url, "https://uploads/upload");
+  assert.equal(seen!.method, "POST");
+  assert.equal(seen!.headers.get("authorization"), "Bearer tok");
+  assert.equal(seen!.headers.get("content-type"), "image/png");
+});
+
+test("uploadViaWorker con binding propaga el error del Worker", async () => {
+  const binding = { fetch: async () => new Response(JSON.stringify({ error: "Archivo demasiado grande." }), { status: 413 }) };
+  await assert.rejects(
+    uploadViaWorker({ url: "", token: "tok" }, new Uint8Array([1]).buffer, "image/png", fetch, async () => binding),
+    /demasiado grande/,
+  );
+});
+
+test("uploadViaWorker sin binding ni URL falla con mensaje claro", async () => {
+  await assert.rejects(
+    uploadViaWorker({ url: "", token: "tok" }, new Uint8Array([1]).buffer, "image/png", fetch, async () => null),
+    /sin configurar/,
+  );
+});

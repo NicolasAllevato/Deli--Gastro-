@@ -5,7 +5,7 @@ import { isAllowedAppPhotoUrl } from "@/lib/gambeta/photos";
 import { importPromosFromSite, parsePromoEdit, previewPromos, promoStatus } from "@/lib/gambeta/promos";
 import { linkedPromoIds, publishPromosChange } from "@/lib/gambeta/promos-server";
 import { gambetaClient, gambetaMessage, guard, serverError } from "@/lib/gambeta/server";
-import { getUploadsWorkerConfig, uploadViaWorker } from "@/lib/storage/uploads-worker";
+import { resolveUploadsWorkerConfig, uploadViaWorker } from "@/lib/storage/uploads-worker";
 
 /**
  * Promos del sitio editables desde la app. Mismo guard que el resto de /api/admin/sitio (solo admin = sección
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
   const client = gambetaClient();
   if (!client.hasKey) return NextResponse.json({ error: "Falta cargar la clave de la API del sitio web." }, { status: 400 });
   try {
-    const workerConfig = getUploadsWorkerConfig();
+    const workerConfig = await resolveUploadsWorkerConfig();
     const result = await importPromosFromSite(client, (await sitePromosApp.repo(actor)).source, {
       storeImage: workerConfig ? (bytes, contentType) => uploadViaWorker(workerConfig, bytes, contentType) : null,
     });
