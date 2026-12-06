@@ -2,9 +2,9 @@ name = "uploads"
 account_id = "e7351dd776e005da826ba6f2a5aae4c1"
 main = "src/index.ts"
 compatibility_date = "2026-08-27"
-# La app lo llama por service binding UPLOADS (wrangler.jsonc de la app); UPLOADS_WORKER_URL (*.workers.dev) queda solo para dev local.
-# Aun con el binding, workers_dev sigue prendido hasta confirmar el corte en produccion.
-workers_dev = true
+# Solo lo llama la app por service binding UPLOADS (wrangler.jsonc de la app); sin URL *.workers.dev.
+# UPLOADS_WORKER_URL solo sirve en dev local si se corre este Worker con `wrangler dev`.
+workers_dev = false
 
 [[r2_buckets]]
 binding = "BUCKET"
