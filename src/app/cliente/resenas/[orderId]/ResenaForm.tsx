@@ -8,8 +8,8 @@ import { formatOrderId } from "@/lib/orders";
 
 interface ResenaFormProps {
   orderId: string;
-  /** Link «Dejar reseña en Google» (global_config.google_maps_url). */
-  mapsUrl: string;
+  /** Link «Dejar reseña en Google»; null = sin dato, no se muestra el botón. */
+  mapsUrl: string | null;
 }
 
 export default function ResenaForm({ orderId, mapsUrl }: ResenaFormProps) {
@@ -139,6 +139,7 @@ export default function ResenaForm({ orderId, mapsUrl }: ResenaFormProps) {
               <p className="mt-1 text-blue-600">¿Nos ayudarías dejando una reseña en Google Maps?</p>
             </div>
 
+            {mapsUrl && (
             <a
               href={mapsUrl}
               target="_blank"
@@ -157,6 +158,7 @@ export default function ResenaForm({ orderId, mapsUrl }: ResenaFormProps) {
               <ExternalLink className="w-4 h-4" />
               Dejar Reseña en Google
             </a>
+            )}
           </div>
         )}
       </div>

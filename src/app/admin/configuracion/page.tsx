@@ -6,7 +6,7 @@ import { EditableArea } from "../_components/AdminAccess";
 import Link from "next/link";
 import { useState, useEffect, useCallback, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import {
-  Save, Settings, Star, Bell, ChevronRight, Plus, Trash2,
+  Save, Settings, Star, Bell, ChevronRight, Plus, Trash2, Search,
 } from "lucide-react";
 import { Field } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
@@ -51,7 +51,7 @@ interface ConfigState {
 
 const DEFAULT_CONFIG: ConfigState = {
   cancelacion_min: 15,
-  google_maps_url: "https://maps.google.com/?q=Deli+Gastro",
+  google_maps_url: "",
   google_place_id: "",
   costo_por_km: 150,
   tiempo_entrega_min: 30,
@@ -113,6 +113,71 @@ const DEFAULT_NIVELES: Nivel[] = [
   { id: "platino", nombre: "Platino", desde: 500, hasta: null, multiplicador: 2.0 },
 ];
 
+interface PlaceCandidateView { placeId: string; name: string; address: string }
+
+/** «Buscar Place ID automáticamente»: el admin elige un candidato y se completa el campo (se guarda con el botón de siempre). */
+function PlaceIdFinder({ onPick }: { onPick: (id: string) => void }) {
+  const [searching, setSearching] = useState(false);
+  const [candidates, setCandidates] = useState<PlaceCandidateView[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const [finderUrl, setFinderUrl] = useState<string | null>(null);
+
+  const search = async () => {
+    setSearching(true);
+    setMessage(null);
+    setFinderUrl(null);
+    setCandidates([]);
+    try {
+      const res = await fetch("/api/admin/resenas-google/buscar-place", { method: "POST" });
+      const data = (await res.json()) as { candidates?: PlaceCandidateView[]; error?: string; finderUrl?: string };
+      if (!res.ok) {
+        setMessage(data.error ?? "No se pudo buscar el local.");
+        setFinderUrl(data.finderUrl ?? null);
+        return;
+      }
+      setCandidates(data.candidates ?? []);
+      if (!data.candidates?.length) setMessage("Google no encontró el local. Cargá el Place ID a mano.");
+    } catch {
+      setMessage("No se pudo buscar el local.");
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <Button type="button" variant="secondary" size="sm" loading={searching} onClick={search}>
+        <Search size={14} aria-hidden="true" /> Buscar Place ID automáticamente
+      </Button>
+      {message && (
+        <p role="status" className="text-xs text-gray-500">
+          {message}{" "}
+          {finderUrl && (
+            <a href={finderUrl} target="_blank" rel="noopener noreferrer" className="font-bold underline">
+              Place ID Finder
+            </a>
+          )}
+        </p>
+      )}
+      {candidates.length > 0 && (
+        <ul className="space-y-1.5">
+          {candidates.map(c => (
+            <li key={c.placeId} className="flex items-center justify-between gap-2 rounded-xl neumorphic-inset px-3 py-2">
+              <span className="min-w-0 text-xs text-gray-700">
+                <span className="block font-bold truncate">{c.name || c.placeId}</span>
+                <span className="block text-gray-500 truncate">{c.address}</span>
+              </span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => { onPick(c.placeId); setCandidates([]); }}>
+                Usar este
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function TabGeneral({
   config,
   onChange,
@@ -145,13 +210,16 @@ function TabGeneral({
           onChange={e => onChange("google_maps_url", e.target.value)}
           hint="Enlace para reseñas y direcciones del local."
         />
-        <Field
-          label="Google Place ID"
-          name="google_place_id"
-          value={config.google_place_id}
-          onChange={e => onChange("google_place_id", e.target.value.trim())}
-          hint="Para mostrar las reseñas de Google. Buscá el local en el Place ID Finder de Google (developers.google.com/maps/documentation/places/web-service/place-id) y pegá el ID (empieza con ChIJ). Hace falta además el secreto GOOGLE_PLACES_API_KEY."
-        />
+        <div className="space-y-2">
+          <Field
+            label="Google Place ID"
+            name="google_place_id"
+            value={config.google_place_id}
+            onChange={e => onChange("google_place_id", e.target.value.trim())}
+            hint="Para mostrar las reseñas de Google y abrir directo el formulario de reseña. Buscalo automáticamente o pegá el ID (empieza con ChIJ). Hace falta además el secreto GOOGLE_PLACES_API_KEY."
+          />
+          <PlaceIdFinder onPick={id => onChange("google_place_id", id)} />
+        </div>
         <Field
           label="Costo por Km ($)"
           name="costo_por_km"
@@ -418,7 +486,7 @@ function ConfiguracionPageContent() {
       .then((data: Record<string, unknown>) => {
         const fromServer: ConfigState = {
           cancelacion_min:         Number(data.cancelacion_min         ?? DEFAULT_CONFIG.cancelacion_min),
-          google_maps_url:         String(data.google_maps_url         ?? DEFAULT_CONFIG.google_maps_url),
+          google_maps_url:         String(data.google_maps_url         ?? ""),
           google_place_id:         String(data.google_place_id         ?? ""),
           costo_por_km:            Number(data.costo_por_km            ?? DEFAULT_CONFIG.costo_por_km),
           tiempo_entrega_min:      Number(data.tiempo_entrega_min      ?? DEFAULT_CONFIG.tiempo_entrega_min),
