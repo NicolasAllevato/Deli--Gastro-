@@ -213,7 +213,7 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
           </div>
         </header>
 
-        <div className="max-h-[30dvh] overflow-y-auto">
+        <div className="max-h-[40dvh] sm:max-h-none overflow-y-auto px-0.5 pb-1 border-b border-transparent [&:not(:empty)]:shadow-[inset_0_-10px_8px_-10px_var(--app-border)]">
           {canSeeShifts && <CourierShiftAlerts />}
           <DerivacionAlert enabled={canSeeDerivadas} />
           <ReclamosAlert resumen={reclamos} />

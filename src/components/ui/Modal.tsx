@@ -113,7 +113,7 @@ export function Modal({
             type="button"
             aria-label="Cerrar"
             onClick={onClose}
-            className="ml-4 flex-shrink-0 rounded-full w-10 h-10 flex items-center justify-center text-gray-500 hover:text-gray-600 neumorphic neumorphic-hover transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60"
+            className="ml-4 flex-shrink-0 rounded-full w-11 h-11 sm:w-10 sm:h-10 flex items-center justify-center text-gray-500 hover:text-gray-600 neumorphic neumorphic-hover transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60"
           >
             <X size={20} />
           </button>

@@ -97,13 +97,13 @@ export function Field(props: FieldProps) {
         <p
           id={errorId}
           role="alert"
-          className="text-[11px] font-bold text-red-500 ml-4 mt-1"
+          className="text-[11px] font-bold text-red-500 ml-1 mt-1"
         >
           {error}
         </p>
       )}
       {hint !== undefined && (
-        <p id={hintId} className="text-[11px] text-gray-500 ml-4 mt-1">
+        <p id={hintId} className="text-[11px] text-gray-500 ml-1 mt-1">
           {hint}
         </p>
       )}

@@ -91,9 +91,12 @@ interface ActionsProps {
   shift: CourierShift;
   busy: boolean;
   onDecide: (id: string, status: "approved" | "rejected") => void;
+  /** Apila y estira los botones en móvil (solo el aviso del panel). */
+  stacked?: boolean;
 }
 
-function ShiftActions({ shift, busy, onDecide }: ActionsProps) {
+function ShiftActions({ shift, busy, onDecide, stacked = false }: ActionsProps) {
+  const fill = stacked ? "w-full sm:w-auto min-h-11" : "";
   if (busy) {
     return (
       <>
@@ -103,12 +106,12 @@ function ShiftActions({ shift, busy, onDecide }: ActionsProps) {
     );
   }
   return (
-    <div className="flex gap-2 shrink-0 w-full sm:w-auto">
+    <div className={stacked ? "flex gap-2 shrink-0 w-full sm:w-auto" : "flex gap-2 shrink-0"}>
       {shift.status !== "approved" && (
         <button
           type="button"
           onClick={() => onDecide(shift.id, "approved")}
-          className="flex items-center justify-center gap-1 w-full sm:w-auto min-h-11 px-3 py-1.5 rounded-full btn-glow text-white text-xs font-black"
+          className={`flex items-center justify-center gap-1 ${fill} px-3 py-1.5 rounded-full btn-glow text-white text-xs font-black`}
         >
           <Check size={14} aria-hidden /> Habilitar
         </button>
@@ -117,7 +120,7 @@ function ShiftActions({ shift, busy, onDecide }: ActionsProps) {
         <button
           type="button"
           onClick={() => onDecide(shift.id, "rejected")}
-          className="flex items-center justify-center gap-1 w-full sm:w-auto min-h-11 px-3 py-1.5 rounded-full neumorphic-inset text-gray-600 text-xs font-black"
+          className={`flex items-center justify-center gap-1 ${fill} px-3 py-1.5 rounded-full neumorphic-inset text-gray-600 text-xs font-black`}
         >
           <X size={14} aria-hidden /> {shift.status === "approved" ? "Deshabilitar" : "Rechazar"}
         </button>
@@ -145,7 +148,7 @@ export function CourierShiftAlerts() {
                   <strong>{shift.courierName}</strong> abrió su sesión a las {time(shift.requestedAt)}. ¿Lo habilitás hoy?
                 </span>
               </p>
-              <ShiftActions shift={shift} busy={busyId === shift.id} onDecide={decide} />
+              <ShiftActions shift={shift} busy={busyId === shift.id} onDecide={decide} stacked />
             </div>
           ))}
           {error && <p role="alert" className="text-xs font-bold text-red-600 px-2">{error}</p>}
@@ -175,7 +178,7 @@ export function CourierShiftsToday() {
           {shifts.map((shift) => {
             const label = STATUS_LABEL[shift.status];
             return (
-              <li key={shift.id} className="flex items-center justify-between gap-3 py-2.5">
+              <li key={shift.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                 <div className="min-w-0">
                   <p className="font-bold text-sm text-gray-800 truncate">{shift.courierName}</p>
                   <p className="text-[11px] text-gray-500">Pidió a las {time(shift.requestedAt)}</p>
