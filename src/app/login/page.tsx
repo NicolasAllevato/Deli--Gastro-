@@ -1,6 +1,7 @@
 ﻿"use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import Script from "next/script";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, LogIn, Loader2 } from "lucide-react";
 import { createClient } from "@/utils/db/client";
@@ -11,6 +12,16 @@ import { Copyright } from "@/components/Copyright";
 import { CourierPinLogin } from "@/components/auth/CourierPinLogin";
 import { EMAIL_NOT_VERIFIED } from "@/lib/d1-browser-client";
 import { safeRedirect } from "@/lib/legal/documents";
+import { CAPTCHA_REQUIRED, LOGIN_BLOCKED_MESSAGE } from "@/lib/auth/login-blocked";
+
+const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+
+declare global {
+  interface Window {
+    onLoginTurnstileOk?: (token: string) => void;
+    onLoginTurnstileExpired?: () => void;
+  }
+}
 
 type LoginMode = "personal" | "repartidor";
 
@@ -32,6 +43,18 @@ function LoginContent() {
   const [error, setError]       = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
   const [resendNote, setResendNote] = useState<string | null>(null);
+  // Turnstile condicional: el servidor lo pide (CAPTCHA_REQUIRED) cuando el mail acumuló fallos.
+  const [needCaptcha, setNeedCaptcha] = useState(false);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.onLoginTurnstileOk = (token) => { setCaptcha(token); setError(null); };
+    window.onLoginTurnstileExpired = () => setCaptcha(null);
+    return () => {
+      delete window.onLoginTurnstileOk;
+      delete window.onLoginTurnstileExpired;
+    };
+  }, []);
 
   // Cuenta sin confirmar: reenvía el mail con el link (el servidor limita la cantidad de reenvíos).
   const resendVerification = async () => {
@@ -56,9 +79,29 @@ function LoginContent() {
     setLoading(true);
 
     const supabase = createClient();
-    const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
+    const { error: authError } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+      ...(captcha ? { options: { captchaToken: captcha } } : {}),
+    });
+
+    if (authError?.message === CAPTCHA_REQUIRED) {
+      // Se pide (o se vuelve a pedir, si el token venció o era inválido) y el usuario reintenta con el token.
+      setNeedCaptcha(true);
+      setCaptcha(null);
+      (window as unknown as { turnstile?: { reset: () => void } }).turnstile?.reset();
+      setError("Confirmá que no sos un robot para continuar.");
+      setLoading(false);
+      return;
+    }
 
     if (authError) {
+      if (authError.message === LOGIN_BLOCKED_MESSAGE) {
+        setUnverified(false);
+        setError(LOGIN_BLOCKED_MESSAGE);
+        setLoading(false);
+        return;
+      }
       const notVerified = authError.message === EMAIL_NOT_VERIFIED;
       setUnverified(notVerified);
       setError(notVerified
@@ -122,6 +165,20 @@ function LoginContent() {
           </button>
         </div>
       </div>
+
+      {needCaptcha && SITE_KEY && (
+        <div className="flex justify-center">
+          <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />
+          <div
+            className="cf-turnstile"
+            data-sitekey={SITE_KEY}
+            data-action="login"
+            data-callback="onLoginTurnstileOk"
+            data-expired-callback="onLoginTurnstileExpired"
+            data-language="es"
+          />
+        </div>
+      )}
 
       {/* Error */}
       {error && (

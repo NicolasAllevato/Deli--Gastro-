@@ -155,6 +155,7 @@ function buildRuntimeAuth(
     requireEmailVerification: true,
     backgroundTask: backgroundHandler,
     allowSignUp: opts.allowSignUp,
+    loginAttemptsDb: db,
     turnstileSecret: process.env.TURNSTILE_SECRET_KEY?.trim() || undefined,
   });
 }

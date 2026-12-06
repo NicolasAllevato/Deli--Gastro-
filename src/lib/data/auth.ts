@@ -17,6 +17,8 @@ import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { captcha } from "better-auth/plugins/captcha";
 import { courierSessionPlugin } from "./auth-courier.ts";
+import { loginGuardPlugin } from "./auth-login-guard.ts";
+import type { SqlDatabase } from "./sql.ts";
 
 export interface AuthEnv {
   /** Binding D1 o, en tests, una base node:sqlite (Better Auth detecta ambos). */
@@ -46,6 +48,13 @@ export interface AuthEnv {
   sendVerificationEmail?: (to: string, url: string) => Promise<void>;
   /** Saca el trabajo en segundo plano (Cloudflare `waitUntil`); sin él, Better Auth espera cada tarea. */
   backgroundTask?: (task: Promise<unknown>) => void;
+  /**
+   * Base SqlDatabase para el límite de 3 intentos del login (courier_pin_attempts). Sin ella el límite
+   * no se activa (tests de otras capas); el runtime siempre la pasa.
+   */
+  loginAttemptsDb?: SqlDatabase;
+  /** Solo tests: reemplaza fetch en la validación de Turnstile del login. */
+  turnstileFetch?: typeof fetch;
 }
 
 /** Endpoints protegidos con captcha: solo el pedido de recuperación (anti-bots/spam de emails). */
@@ -143,6 +152,25 @@ export function createAuth(env: AuthEnv) {
     },
     plugins: [
       courierSessionPlugin(),
+      ...(env.loginAttemptsDb
+        ? [
+            loginGuardPlugin({
+              db: env.loginAttemptsDb,
+              backgroundTask: env.backgroundTask,
+              turnstile: {
+                secret: env.turnstileSecret,
+                hostnames: (env.trustedOrigins ?? [env.baseURL]).flatMap((o) => {
+                  try { return [new URL(o).hostname]; } catch { return []; }
+                }),
+                fetchImpl: env.turnstileFetch,
+              },
+              // `auth` se asigna recién al terminar betterAuth(); el hook corre mucho después.
+              requestReset: async (email) => {
+                await auth.api.requestPasswordReset({ body: { email, redirectTo: "/restablecer" } });
+              },
+            }),
+          ]
+        : []),
       ...(env.turnstileSecret
         ? [captcha({ provider: "cloudflare-turnstile", secretKey: env.turnstileSecret, endpoints: CAPTCHA_ENDPOINTS })]
         : []),

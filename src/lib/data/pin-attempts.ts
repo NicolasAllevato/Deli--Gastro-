@@ -35,7 +35,10 @@ export async function recordPinFailure(db: SqlDatabase, actor: Actor, key: strin
   return isPinLocked(db, actor, key, now);
 }
 
-function failureStatement(db: SqlDatabase, key: string, max: number, now: Date) {
+const RETURNING_SQL = " RETURNING failures, locked_until";
+
+/** `returning` agrega RETURNING para saber, en la misma sentencia atómica, cuántos fallos lleva la clave. */
+export function failureStatement(db: SqlDatabase, key: string, max: number, now: Date, returning = false) {
   const nowIso = now.toISOString();
   const windowStart = new Date(now.getTime() - PIN_WINDOW_MS).toISOString();
   const lockUntil = new Date(now.getTime() + PIN_LOCK_MS).toISOString();
@@ -45,7 +48,7 @@ function failureStatement(db: SqlDatabase, key: string, max: number, now: Date) 
        ON CONFLICT (key) DO UPDATE SET
          failures     = CASE WHEN window_start < ? THEN 1 ELSE failures + 1 END,
          window_start = CASE WHEN window_start < ? THEN ? ELSE window_start END,
-         locked_until = CASE WHEN (CASE WHEN window_start < ? THEN 1 ELSE failures + 1 END) >= ? THEN ? ELSE locked_until END`,
+         locked_until = CASE WHEN (CASE WHEN window_start < ? THEN 1 ELSE failures + 1 END) >= ? THEN ? ELSE locked_until END` + (returning ? RETURNING_SQL : ""),
     )
     .bind(key, nowIso, windowStart, windowStart, nowIso, windowStart, max, lockUntil);
 }
