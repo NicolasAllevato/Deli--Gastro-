@@ -23,6 +23,24 @@ describe("tope de unidades: se usa el configurado (bot_max_units)", () => {
     assert.equal(asksHugeQuantity("quiero 12 empanadas", 12), false);
   });
 
+  it("asksHugeQuantity con tope 12 no dispara con horarios, personas ni distancias", () => {
+    for (const frase of [
+      "una muzza para las 21 horas",
+      "somos 15 personas, mandame 3 muzzas",
+      "una pizza para dentro de 30 minutos",
+      "una muzza para las 21 hs",
+      "retiro a las 21:30 una muzza",
+      "vivo a 20 cuadras, una muzza",
+      "una muzza para las 21 para cenar",
+    ]) assert.equal(asksHugeQuantity(frase, 12), false, frase);
+  });
+
+  it("asksHugeQuantity con tope 12 sigue detectando cantidades grandes", () => {
+    assert.equal(asksHugeQuantity("18 de carne", 12), true);
+    assert.equal(asksHugeQuantity("docena y media de empanadas", 12), true);
+    assert.equal(asksHugeQuantity("docena y media de empanadas", 24), false);
+  });
+
   it("el aviso de empanadas no dice que no hay máximo", () => {
     assert.doesNotMatch(empanadaHint("150 empanadas de carne") ?? "", /NO existe ningún máximo|hasta 100/);
     assert.match(empanadaHint("150 empanadas de carne") ?? "", /una persona/);

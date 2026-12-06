@@ -143,14 +143,24 @@ export async function applyModifiers(env: DbEnv, plan: ModifierSyncPlan): Promis
   // Lo que Fudo ya no lista se borra (opciones primero, por la clave foránea hacia el grupo).
   const keepGroups = new Set(plan.groups.map((g) => g.fudo_id));
   const keepOptions = new Set(plan.options.map((o) => o.fudo_id));
-  for (const ids of chunk(haveOptions.map((o) => o.fudo_id).filter((id) => !keepOptions.has(id)), ID_BATCH)) await del(`fudo_modifier_options?fudo_id=in.(${ids.join(",")})`);
+  // Sin opciones en la respuesta (con grupos sí) es más probable un listado roto que un local sin opciones: no se borran.
+  if (plan.options.length === 0) {
+    console.warn("[fudo.catalog] el plan trae grupos pero ninguna opción: no se borran opciones");
+  } else {
+    for (const ids of chunk(haveOptions.map((o) => o.fudo_id).filter((id) => !keepOptions.has(id)), ID_BATCH)) await del(`fudo_modifier_options?fudo_id=in.(${ids.join(",")})`);
+  }
   for (const ids of chunk(haveGroups.map((g) => g.fudo_id).filter((id) => !keepGroups.has(id)), ID_BATCH)) await del(`fudo_modifier_groups?fudo_id=in.(${ids.join(",")})`);
 
   const linkKey = (l: { product_fudo_id: number; group_fudo_id: number }) => `${l.product_fudo_id}:${l.group_fudo_id}`;
   const wanted = new Set(plan.productGroups.map(linkKey));
   const had = new Set(haveLinks.map(linkKey));
-  for (const l of haveLinks.filter((l) => !wanted.has(linkKey(l)) && keepGroups.has(l.group_fudo_id))) {
-    await del(`fudo_product_groups?product_fudo_id=eq.${l.product_fudo_id}&group_fudo_id=eq.${l.group_fudo_id}`);
+  // Igual que con las opciones: sin vínculos en la respuesta no se borran los existentes.
+  if (plan.productGroups.length === 0) {
+    console.warn("[fudo.catalog] el plan trae grupos pero ningún vínculo producto-grupo: no se borran vínculos");
+  } else {
+    for (const l of haveLinks.filter((l) => !wanted.has(linkKey(l)) && keepGroups.has(l.group_fudo_id))) {
+      await del(`fudo_product_groups?product_fudo_id=eq.${l.product_fudo_id}&group_fudo_id=eq.${l.group_fudo_id}`);
+    }
   }
   for (const row of plan.productGroups.filter((l) => !had.has(linkKey(l)))) {
     await rest(env, "fudo_product_groups?on_conflict=product_fudo_id,group_fudo_id", { method: "POST", headers: byFudoId, body: JSON.stringify([row]) });

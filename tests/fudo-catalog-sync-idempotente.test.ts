@@ -107,6 +107,30 @@ describe("modificadores", () => {
     assert.deepEqual(db.raw.prepare("SELECT product_fudo_id FROM fudo_product_groups").all().map((r) => (r as { product_fudo_id: number }).product_fudo_id), [213]);
   });
 
+  it("un grupo que desaparece se borra, con sus opciones y vínculos", async () => {
+    const two: ModifierSyncPlan = {
+      groups: [...plan().groups, { fudo_id: 2, name: "Salsa", min_qty: 0, max_qty: 1, required: 0, kind: null }],
+      options: [...plan().options, { fudo_id: 20, group_fudo_id: 2, product_fudo_id: 300, name: "Barbacoa", price_cents: 0, position: 0, is_active: 1 }],
+      productGroups: [...plan().productGroups, { product_fudo_id: 214, group_fudo_id: 2 }],
+    };
+    await applyModifiers(env(), two);
+    assert.deepEqual([count("fudo_modifier_groups"), count("fudo_modifier_options"), count("fudo_product_groups")], [2, 3, 2]);
+    await applyModifiers(env(), plan());
+    assert.deepEqual([count("fudo_modifier_groups"), count("fudo_modifier_options"), count("fudo_product_groups")], [1, 2, 1]);
+  });
+
+  it("un plan con grupos pero sin opciones no borra opciones", async () => {
+    await applyModifiers(env(), plan());
+    await applyModifiers(env(), { ...plan(), options: [] });
+    assert.equal(count("fudo_modifier_options"), 2);
+  });
+
+  it("un plan con grupos pero sin vínculos no borra vínculos", async () => {
+    await applyModifiers(env(), plan());
+    await applyModifiers(env(), { ...plan(), productGroups: [] });
+    assert.equal(count("fudo_product_groups"), 1);
+  });
+
   it("una respuesta sin grupos no borra nada", async () => {
     await applyModifiers(env(), plan());
     writes = [];

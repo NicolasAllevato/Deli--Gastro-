@@ -149,17 +149,24 @@ export function editsLastSummary(lastBot: string | null | undefined): lastBot is
  * (el mismo que aplica el servidor). Pasado el tope no cotiza el modelo: lo toma una persona.
  */
 export function asksHugeQuantity(text: string, maxUnits: number): boolean {
+  // «Docena y media» son 18 unidades aunque no lleve ningún dígito.
+  if (/\bdocena y media\b/i.test(text) && 18 > maxUnits) return true;
   // Solo números seguidos de un producto («150 empanadas»), no alturas de calle («Juramento 1500», «Santa Fe 1234, Palermo»).
   return [...text.matchAll(/(?:^|[^\p{L}\d])(\d+)\s+(?:de\s+)?(\p{L}{3,})/gu)].some((m) => {
     const n = Number(m[1]);
-    if (n <= maxUnits || n >= 100000 || ADDRESS_NEXT_WORD.test(m[2])) return false;
-    const before = text.slice(0, m.index + m[0].indexOf(m[1])).trimEnd();
+    if (n <= maxUnits || n >= 100000 || ADDRESS_NEXT_WORD.test(m[2]) || NOT_A_PRODUCT_WORD.test(m[2])) return false;
+    const rawBefore = text.slice(0, m.index + m[0].indexOf(m[1]));
+    // Minutos de un horario («21:30 para cenar»): el número viene pegado a «hh:».
+    if (/\d:$/.test(rawBefore)) return false;
+    const before = rawBefore.trimEnd();
     // «Paraguay 2200 Palermo»: calle con mayúscula + altura + barrio con mayúscula, aunque la calle abra el mensaje.
     if (/^\p{Lu}/u.test(m[2]) && /(?:^|\s)\p{Lu}\p{L}+$/u.test(before)) return false;
     return !ADDRESS_BEFORE.test(before);
   });
 }
 
+/** Palabras que siguen a un número y no son un producto: horas, personas, distancias, plata o conectores («21 para cenar»). */
+const NOT_A_PRODUCT_WORD = /^(?:horas?|hs|minutos?|min|personas?|gente|chicos?|a[nñ]os?|cuadras?|km|metros?|pesos|d[ií]as?|porciones|cubiertos|para|por|con)$/i;
 /** Palabras que siguen a una altura de calle («1500 entre Cabildo y Mendoza», «2000 piso 4»). */
 const ADDRESS_NEXT_WORD = /^(?:entre|esquina|esq|piso|dto|depto|departamento|casi|bis|timbre|barrio|torre|lote|casa|local|oficina)$/i;
 /** Lo anterior al número es una calle: marcador de calle o un nombre propio que no abre la frase («Juramento 1500»). */
