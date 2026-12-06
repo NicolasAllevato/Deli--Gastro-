@@ -13,7 +13,7 @@ export default function ClienteLayout({ children }: { children: React.ReactNode 
 
       {/* TopBar */}
       <header className="bg-white/80 backdrop-blur-md sticky top-0 z-50 border-b border-gray-100/80">
-        <div className="flex items-center justify-between px-5 py-3">
+        <div className="flex items-center justify-between px-5 py-3 max-w-2xl mx-auto w-full">
           <h1 className="font-headline text-lg font-black text-gray-900">
             Opsyn <span className="text-brand-orange">Dely</span>
           </h1>

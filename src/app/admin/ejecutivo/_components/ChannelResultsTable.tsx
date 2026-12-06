@@ -26,7 +26,7 @@ export function ChannelResultsTable({ channels }: { channels: ChannelRow[] }) {
         <p className="text-sm exec-muted py-10 text-center">Sin datos para este período.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[560px] text-sm">
             <caption className="sr-only">Pedidos, entregas, cancelaciones y facturación por canal de venta</caption>
             <thead>
               <tr className="text-xs exec-muted text-right">
@@ -39,7 +39,7 @@ export function ChannelResultsTable({ channels }: { channels: ChannelRow[] }) {
                 <th scope="col" className="font-semibold py-2 pl-2">Part.</th>
               </tr>
             </thead>
-            <tbody className="tabular-nums text-right">
+            <tbody className="tabular-nums text-right whitespace-nowrap">
               {channels.map((c) => (
                 <tr key={c.channel} className="border-t border-current/10">
                   <th scope="row" className="text-left font-semibold py-2 pr-3">{CHANNEL_LABELS[c.channel] ?? c.channel}</th>
@@ -52,7 +52,7 @@ export function ChannelResultsTable({ channels }: { channels: ChannelRow[] }) {
                 </tr>
               ))}
             </tbody>
-            <tfoot className="tabular-nums text-right font-black">
+            <tfoot className="tabular-nums text-right font-black whitespace-nowrap">
               <tr className="border-t-2 border-current/20">
                 <th scope="row" className="text-left py-2 pr-3">Total</th>
                 <td className="py-2 px-2">{nf(total.orders)}</td>

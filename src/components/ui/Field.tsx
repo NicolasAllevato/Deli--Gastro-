@@ -41,7 +41,7 @@ export function Field(props: FieldProps) {
   const labelEl = (
     <label
       htmlFor={id}
-      className="block text-xs font-bold text-gray-600 ml-4 mb-2 uppercase tracking-widest"
+      className="block text-xs font-bold text-gray-600 ml-1 mb-1.5 uppercase tracking-widest"
     >
       {label}
       {required && (
@@ -53,7 +53,7 @@ export function Field(props: FieldProps) {
   );
 
   const controlClasses = cn(
-    "w-full px-6 py-4 rounded-2xl neumorphic-inset text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 transition-all font-bold",
+    "w-full px-4 py-3 md:px-5 md:py-2.5 rounded-xl neumorphic-inset text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 transition-all font-bold",
     as === "textarea" && "resize-none",
     className
   );

@@ -103,12 +103,12 @@ function ShiftActions({ shift, busy, onDecide }: ActionsProps) {
     );
   }
   return (
-    <div className="flex gap-2 shrink-0">
+    <div className="flex gap-2 shrink-0 w-full sm:w-auto">
       {shift.status !== "approved" && (
         <button
           type="button"
           onClick={() => onDecide(shift.id, "approved")}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-full btn-glow text-white text-xs font-black"
+          className="flex items-center justify-center gap-1 w-full sm:w-auto min-h-11 px-3 py-1.5 rounded-full btn-glow text-white text-xs font-black"
         >
           <Check size={14} aria-hidden /> Habilitar
         </button>
@@ -117,7 +117,7 @@ function ShiftActions({ shift, busy, onDecide }: ActionsProps) {
         <button
           type="button"
           onClick={() => onDecide(shift.id, "rejected")}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-full neumorphic-inset text-gray-600 text-xs font-black"
+          className="flex items-center justify-center gap-1 w-full sm:w-auto min-h-11 px-3 py-1.5 rounded-full neumorphic-inset text-gray-600 text-xs font-black"
         >
           <X size={14} aria-hidden /> {shift.status === "approved" ? "Deshabilitar" : "Rechazar"}
         </button>
@@ -138,10 +138,10 @@ export function CourierShiftAlerts() {
       {pending.length > 0 && (
         <section aria-label="Repartidores esperando habilitación" className="mx-3 mb-2 space-y-2">
           {pending.map((shift) => (
-            <div key={shift.id} className="neumorphic rounded-2xl px-4 py-3 flex items-center justify-between gap-3 border border-brand-orange/40">
+            <div key={shift.id} className="neumorphic rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-brand-orange/40">
               <p className="flex items-center gap-2 text-sm text-gray-700 min-w-0">
                 <Bike size={16} className="text-brand-orange shrink-0" aria-hidden />
-                <span className="truncate">
+                <span>
                   <strong>{shift.courierName}</strong> abrió su sesión a las {time(shift.requestedAt)}. ¿Lo habilitás hoy?
                 </span>
               </p>

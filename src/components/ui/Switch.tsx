@@ -47,7 +47,7 @@ export function Switch({
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       className={[
-        "relative w-12 h-6 rounded-full neumorphic-inset transition-colors shrink-0",
+        "relative w-12 h-6 rounded-full neumorphic-inset transition-colors shrink-0 before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-['']",
         checked ? "bg-brand-orange/15" : "",
         disabled ? "opacity-40 cursor-not-allowed" : "cursor-pointer",
       ]

@@ -397,7 +397,7 @@ function FudoMapPageContent() {
                 <p className="text-xs text-gray-500">Ventas importadas de los últimos 30 días. Un pago mixto suma su monto real en cada medio.</p>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full min-w-[560px] text-sm">
                   <thead>
                     <tr className="text-left text-xs text-gray-500">
                       <th className="py-1 pr-3 font-bold">Id</th>
