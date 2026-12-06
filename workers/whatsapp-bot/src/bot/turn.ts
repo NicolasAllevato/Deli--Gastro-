@@ -13,7 +13,7 @@ import { inspectInbound, inspectOutbound, wrapUntrusted } from "../guardrails.ts
 import type { BotConversation, BotRepo } from "../repo/types.ts";
 import { detectKeyword } from "../../../../src/lib/whatsapp/keywords.ts";
 import { decideInboundLimit } from "../../../../src/lib/agent/limits.ts";
-import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
+import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
 import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
 import { deniesExistingProduct, hoursMismatch, zoneMismatch } from "./draft-checks.ts";
 import { greetingName, isPureGreeting, promosForToday, renderGreeting, shouldGreetNow } from "./greeting.ts";
@@ -190,7 +190,7 @@ function complaintMode(settings: BotSettings): ComplaintMode {
  * Queja o pedido de una persona. Una queja intenta quedar siempre registrada (reclamo nuevo o el abierto, actualizado; con reintentos):
  * local abierto y fuera de entrenamiento -> reclamo + derivación a una persona; cerrado o en entrenamiento -> reclamo sin silenciar al bot.
  * Si el registro falla tras los reintentos queda constancia en el log (`RECLAMO SIN REGISTRAR`) y igual se deriva, sin ticket:
- * con el local abierto (también en entrenamiento) pasa a una persona, cerrado se manda el aviso de local cerrado.
+ * con el local abierto (también en entrenamiento) pasa a una persona; cerrado se manda un aviso honesto (no registramos nada, lo revisa una persona al abrir).
  * Un pedido de hablar con una persona SIN queja, con el local abierto, solo deriva.
  */
 async function complaintFlow(
@@ -231,7 +231,12 @@ async function consultaFlow(deps: TurnDeps, conversation: BotConversation, setti
   }
   // Sin ticket tras los reintentos (queda el log): con el local abierto y fuera de entrenamiento se pasa a una persona; cerrado o en entrenamiento, solo se avisa.
   deps.log("[whatsapp-bot] no se pudo registrar la consulta sin respuesta", { conversation: conversation.id });
-  if (settings.trainingMode || !openNow(settings)) {
+  if (!openNow(settings)) {
+    // Cerrado sin ticket: no se promete un registro que no existe.
+    await reply(deps, conversation, closedConsultaNoTicketReply(settings));
+    return "answered";
+  }
+  if (settings.trainingMode) {
     await reply(deps, conversation, consultaReply(complaintMode(settings), settings.hours.open));
     return "answered";
   }

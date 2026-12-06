@@ -148,3 +148,29 @@ describe("reclamo: siempre ticket, con reintentos", () => {
     assert.equal((entry!.detail as { error: string }).error, "D1 caída");
   });
 });
+
+describe("local cerrado: el aviso no afirma un registro que no existe", () => {
+  const CLOSED = { horario_apertura: "03:00", horario_cierre: "03:01" };
+  const QUEJA = "quiero hacer un reclamo, el pedido llegó frío";
+
+  it("cerrado y falla el alta: texto honesto, sin «dejé registrado»", async () => {
+    const w = world({ intent: "humano", config: CLOSED, createComplaint: async () => null });
+    assert.equal(await w.send(QUEJA), "ticket");
+    const text = w.sent.at(-1)!;
+    assert.match(text, /No pude registrarlo en el sistema en este momento/);
+    assert.match(text, /03:00/);
+    assert.doesNotMatch(text, /dejé registrado|Lo registramos/);
+  });
+
+  it("cerrado y el alta funciona: texto actual con el número de reclamo", async () => {
+    const w = world({ intent: "humano", config: CLOSED, createComplaint: async () => ({ ...w.ticket }) });
+    assert.equal(await w.send(QUEJA), "ticket");
+    assert.match(w.sent.at(-1)!, /Lo registramos \(reclamo #7\)\. Te contactamos cuando abramos a las 03:00\./);
+  });
+
+  it("abierto y falla el alta: solo deriva, sin afirmar un registro", async () => {
+    const w = world({ intent: "humano", createComplaint: async () => null });
+    assert.equal(await w.send(QUEJA), "answered");
+    assert.doesNotMatch(w.sent.at(-1)!, /registr/i);
+  });
+});

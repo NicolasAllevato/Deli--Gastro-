@@ -27,9 +27,14 @@ export function orderReply(appUrl: string, settings: BotSettings): string {
   return `¡Genial! Podés hacer tu pedido acá: ${appUrl}/cliente`;
 }
 
-/** Local cerrado: no hay a quién derivar. Se registró un ticket de reclamo y el local contacta al cliente al abrir. */
+/** Local cerrado y el reclamo NO quedó registrado (falló el alta del ticket): no se afirma ningún registro; lo revisa una persona al abrir. */
 export function closedTicketReply(settings: BotSettings): string {
-  return `Perdón por el mal momento 🙏 Ahora el local está cerrado, así que dejé registrado tu reclamo y te contactamos apenas abramos, a las ${settings.hours.open}. Si mientras tanto te puedo ayudar con algo, decime.`;
+  return `Recibimos tu mensaje sobre el reclamo. No pude registrarlo en el sistema en este momento; una persona lo va a revisar apenas abra el local, a las ${settings.hours.open}.`;
+}
+
+/** Local cerrado y la consulta sin respuesta NO quedó registrada: igual que el reclamo, sin afirmar un registro. */
+export function closedConsultaNoTicketReply(settings: BotSettings): string {
+  return `Recibimos tu consulta. No pude registrarla en el sistema en este momento; una persona la va a revisar apenas abra el local, a las ${settings.hours.open}.`;
 }
 
 const FOCUS: Partial<Record<Intent, string>> = {
