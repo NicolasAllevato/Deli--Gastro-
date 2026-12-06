@@ -5,7 +5,7 @@ import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { rejectCrossOrigin } from "@/lib/auth/requireRole";
 import { isDemoMode } from "@/lib/demo/mode";
 import { buildDemoReply } from "@/lib/demo/chatbot";
-import { readBotWhatsappNumber } from "@/lib/whatsapp/bot-number";
+import { readBotWhatsappNumberCached } from "@/lib/whatsapp/bot-number";
 import { chatUnavailableReply } from "@/lib/chat-unavailable";
 
 const MAX_MESSAGE_LENGTH = 2000;
@@ -47,10 +47,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ reply: await buildDemoReply(user.id, message) });
     }
 
-    const botNumber = await readBotWhatsappNumber().catch((error: unknown) => {
-      console.error("[chat] no se pudo leer el número del bot:", error instanceof Error ? error.message : "error desconocido");
-      return null;
-    });
+    const botNumber = await readBotWhatsappNumberCached();
     return NextResponse.json(chatUnavailableReply(botNumber));
 
   } catch (error) {
