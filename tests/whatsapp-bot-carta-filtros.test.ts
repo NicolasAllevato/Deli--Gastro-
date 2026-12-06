@@ -133,9 +133,18 @@ test("la URL de la carta lleva versión por hora para que WhatsApp no mande una 
 });
 
 test("estado del pedido: respuesta fija con el estado real", () => {
-  assert.match(renderStatusReply({ found: true, order_code: "#ABC", status: "Recibido", minutes_since_order: 10 }, 30)!, /#ABC ya lo recibimos[\s\S]*unos 20 minutos/);
+  assert.match(renderStatusReply({ found: true, order_code: "#ABC", status: "Recibidos", minutes_since_order: 10 }, 30)!, /#ABC ya lo recibimos[\s\S]*unos 20 minutos/);
   assert.match(renderStatusReply({ found: true, order_code: "#ABC", status: "En Preparación" }, 30)!, /en preparación/);
-  assert.match(renderStatusReply({ found: true, order_code: "#ABC", status: "En Camino", courier: "Juan Pérez" }, 30)!, /en camino[\s\S]*Lo lleva Juan\./);
+  assert.match(renderStatusReply({ found: true, order_code: "#ABC", status: "En Camino", courier: "Juan Pérez", picked_up: true }, 30)!, /ya salió y va en camino[\s\S]*Lo lleva Juan\./);
+  const listo = renderStatusReply({ found: true, order_code: "#ABC", status: "En Camino", courier: "Juan Pérez", picked_up: false }, 30)!;
+  assert.match(listo, /#ABC está listo y en breve sale con el repartidor/);
+  assert.doesNotMatch(listo, /ya salió|Lo lleva/);
+  assert.equal(renderStatusReply({ found: true, order_code: "#ABC", status: "Finalizados" }, 30), "Tu pedido #ABC figura entregado ✅ ¿Llegó todo bien?");
+  assert.equal(renderStatusReply({ found: true, order_code: "#ABC", status: "Cancelado" }, 30), "Tu pedido #ABC fue cancelado. Si tenés dudas, escribinos.");
+  assert.equal(renderStatusReply({ found: true, order_code: "#ABC", status: "Recibidos" }, null), "Tu pedido #ABC ya lo recibimos 🧾 y entra a la cocina en breve.");
+  const raro = renderStatusReply({ found: true, order_code: "#ABC", status: "Algo Nuevo" }, 30)!;
+  assert.doesNotMatch(raro, /Algo Nuevo|estado/);
+  assert.match(raro, /#ABC está siendo gestionado/);
   assert.match(renderStatusReply({ found: false }, 30)!, /No encontré un pedido/);
   assert.match(renderStatusReply({ found: true, awaiting_payment: true, payment_url: "https://mpago.la/x" }, 30)!, /esperando el pago[\s\S]*mpago/);
   assert.equal(renderStatusReply({ found: true }, 30), null);

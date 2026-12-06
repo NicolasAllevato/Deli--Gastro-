@@ -140,6 +140,7 @@ describe("retiro en el local: seguimiento y avisos al cliente", () => {
     const retiro = renderStatusReply({ ...base, fulfillment: "pickup" }, 30)!;
     assert.match(retiro, /listo para retirar en Paraguay 4402/);
     assert.doesNotMatch(retiro, /Diego|camino|🛵/);
-    assert.match(renderStatusReply(base, 30)!, /va en camino/);
+    assert.match(renderStatusReply({ ...base, picked_up: true }, 30)!, /ya salió y va en camino/);
+    assert.match(renderStatusReply(base, 30)!, /sale con el repartidor/);
   });
 });
