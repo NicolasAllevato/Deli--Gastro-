@@ -37,7 +37,10 @@ export async function getUploadsBinding(): Promise<UploadsBinding | null> {
     const { getCloudflareContext } = await import("@opennextjs/cloudflare");
     const binding = (getCloudflareContext().env as { UPLOADS?: UploadsBinding }).UPLOADS;
     return binding && typeof binding.fetch === "function" ? binding : null;
-  } catch {
+  } catch (error: unknown) {
+    if (process.env.NODE_ENV === "production") {
+      console.warn("[uploads] binding UPLOADS no disponible", error instanceof Error ? error.name : "desconocido");
+    }
     return null;
   }
 }
@@ -60,16 +63,22 @@ export async function uploadViaWorker(
   fetchImpl: typeof fetch = fetch,
   resolveBinding: () => Promise<UploadsBinding | null> = getUploadsBinding,
 ): Promise<string> {
+  const baseHeaders = { authorization: `Bearer ${config.token}`, "content-type": contentType };
   const init: RequestInit = {
     method: "POST",
-    headers: { authorization: `Bearer ${config.token}`, "content-type": contentType },
+    headers: baseHeaders,
     body: bytes,
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   };
   const binding = await resolveBinding();
   if (!binding && !config.url) throw new Error("Worker de uploads sin configurar (falta binding UPLOADS o UPLOADS_WORKER_URL).");
   const res = binding
-    ? await binding.fetch(new Request("https://uploads/upload", init))
+    ? await binding.fetch(
+        new Request("https://uploads/upload", {
+          ...init,
+          headers: { ...baseHeaders, "content-length": String(bytes.byteLength) },
+        }),
+      )
     : await fetchImpl(`${config.url}/upload`, init);
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
