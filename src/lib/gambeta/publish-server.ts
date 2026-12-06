@@ -1,7 +1,7 @@
 /** Armado de dependencias reales del ejecutor (D1, clave del sitio, bucket público) y disparo en segundo plano. */
 import { dataFor, demoOrD1, siteCategoriesApp, siteProductsApp, sitePublishApp, systemActor, type Actor } from "@/lib/data";
 import { createAdminClient } from "@/utils/db/admin";
-import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
+import { readBotWhatsappNumber } from "@/lib/whatsapp/bot-number";
 import type { Json } from "@/types/database";
 import type { BusinessSource } from "./business";
 import type { TextsSource } from "./texts";
@@ -16,8 +16,7 @@ export function businessSource(actor: Actor): BusinessSource {
     readConfig: async () => Object.fromEntries((await (await dataFor(actor)).catalog.listConfig()).map((r) => [r.key, r.value])),
     readWhatsappNumber: async () => {
       try {
-        const wa = clientFor(await loadWhatsAppSettings(createAdminClient()));
-        return wa ? (await wa.getPhoneInfo()).display_phone_number ?? null : null;
+        return await readBotWhatsappNumber();
       } catch {
         return null;
       }

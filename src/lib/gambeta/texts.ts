@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { GambetaError, type GambetaClient } from "./client.ts";
 import { LOGO_URL_MAX, TEXT_LIMITS } from "./texts-limits.ts";
-import { downloadAppPhoto, downloadSitePhoto, isAllowedAppPhotoUrl, PhotoError } from "./photos.ts";
+import { downloadAppPhoto, isAllowedAppPhotoUrl, PhotoError } from "./photos.ts";
 
 /** Claves de global_config. `SITE_LOGO_SYNC_KEY` es solo del servidor (no entra en PATCH /api/config). */
 export const SITE_TEXTS_KEY = "sitio_textos";
@@ -212,24 +212,17 @@ export function textsLine(result: TextsResult): string | null {
 
 // ---- «Traer del sitio» ----
 
-export interface ImportDeps extends TextsContext {
-  /** Sube el logo descargado a nuestro bucket y devuelve su URL pública; null si el servicio de fotos no está configurado. */
-  storeLogo: ((bytes: ArrayBuffer, contentType: string) => Promise<string>) | null;
-}
-
 export interface ImportResult {
   /** Campos (en palabras) que se copiaron del sitio a la app. */
   imported: string[];
-  /** Cosas que no se pudieron traer (el logo, sobre todo). */
   warnings: string[];
 }
 
 /**
- * Copia a la app los textos y el logo que el sitio tiene hoy. Solo llena lo que la app tiene vacío: nunca pisa lo
- * que ya se cargó. El logo se guarda en nuestro bucket (la URL del sitio no entra en la CSP de la app) junto con el par
- * app↔sitio, así la primera publicación no lo vuelve a subir.
+ * Copia a la app los textos que el sitio tiene hoy. Solo llena lo que la app tiene vacío: nunca pisa lo que ya se
+ * cargó. El logo no se trae: se carga en la app y se publica al sitio.
  */
-export async function importFromSite(client: GambetaClient, source: TextsSource, deps: ImportDeps): Promise<ImportResult> {
+export async function importFromSite(client: GambetaClient, source: TextsSource): Promise<ImportResult> {
   const [config, brand] = await Promise.all([source.readConfig(), client.getBrand()]);
   const have = textsPatchFrom(config);
   const site = normalizeTexts(brand);
@@ -246,18 +239,6 @@ export async function importFromSite(client: GambetaClient, source: TextsSource,
   }
   if (Object.keys(fill).length > 0) rows.push({ key: SITE_TEXTS_KEY, value: { ...have, ...fill } });
 
-  const siteLogo = str(brand.logo_url);
-  if (siteLogo && !str(config[SITE_LOGO_KEY])) {
-    try {
-      if (!deps.storeLogo) throw new PhotoError("El servicio de fotos no está configurado en el servidor.");
-      const photo = await downloadSitePhoto(siteLogo, deps.fetchImpl);
-      const url = await deps.storeLogo(photo.bytes, photo.contentType);
-      rows.push({ key: SITE_LOGO_KEY, value: url }, { key: SITE_LOGO_SYNC_KEY, value: { app: url, site: siteLogo } });
-      imported.push(LOGO_LABEL);
-    } catch (err) {
-      warnings.push(`Logo: ${err instanceof PhotoError ? err.message : "no se pudo copiar."}`);
-    }
-  }
   if (rows.length > 0) await source.writeConfig(rows);
   return { imported, warnings };
 }

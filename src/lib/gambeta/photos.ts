@@ -1,7 +1,6 @@
 /**
- * Fotos del sitio web → nuestro bucket. La URL del sitio vive en otro host de R2 que no está en la CSP ni en los
- * remotePatterns de next/image, así que no se usa directo: se descarga (solo https, host exacto, jpg/png/webp, ≤5 MB)
- * y se vuelve a subir por el mismo mecanismo que `/api/upload`.
+ * Fotos de la app → sitio web: se descargan de nuestro bucket (solo https, host exacto, jpg/png/webp, ≤5 MB) para
+ * subirlas al sitio. Nunca se traen fotos del sitio.
  */
 
 export const SITE_PHOTO_HOST = "pub-8442be6f8cd2447fa1e48235f4be6411.r2.dev";
@@ -13,16 +12,6 @@ export class PhotoError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PhotoError";
-  }
-}
-
-/** Solo https y el host exacto del sitio (sin puerto ni credenciales). */
-export function isAllowedSitePhotoUrl(raw: string): boolean {
-  try {
-    const u = new URL(raw);
-    return u.protocol === "https:" && u.hostname === SITE_PHOTO_HOST && u.port === "" && u.username === "" && u.password === "";
-  } catch {
-    return false;
   }
 }
 
@@ -41,11 +30,6 @@ export function isAllowedAppPhotoUrl(raw: string, publicBaseUrl: string | null |
   } catch {
     return false;
   }
-}
-
-export async function downloadSitePhoto(url: string, fetchImpl: typeof fetch = fetch): Promise<DownloadedPhoto> {
-  if (!isAllowedSitePhotoUrl(url)) throw new PhotoError("La foto no viene del sitio de la pizzería.");
-  return downloadPhoto(url, fetchImpl);
 }
 
 /** Descarga una foto de nuestro bucket para mandarla al sitio. */

@@ -141,12 +141,12 @@ export function TextsSection({ onChanged }: { onChanged: () => void }) {
           <p className="font-bold text-gray-800 text-sm">Textos y logo</p>
           <p className="text-xs text-gray-500">
             Lema, bajada, marquesina y nota de promociones de la portada, más el logo. Solo se publica lo que está cargado acá; un campo
-            vacío no toca el sitio.
+            vacío no toca el sitio. «Traer datos del sitio» copia solo los textos: el logo se carga acá y se publica al sitio.
           </p>
         </div>
         <Button variant="secondary" size="sm" onClick={() => void importFromSite()} loading={busy === "import"} disabled={busy !== null || !state?.hasKey}
           leftIcon={<Download size={14} aria-hidden />}>
-          Traer del sitio
+          Traer datos del sitio
         </Button>
       </div>
 
@@ -156,7 +156,7 @@ export function TextsSection({ onChanged }: { onChanged: () => void }) {
 
       {state?.empty && (
         <p className="text-xs text-gray-600">
-          Todavía no hay textos ni logo cargados: no se publica nada. Usá «Traer del sitio» para empezar con lo que hoy se ve en la página.
+          Todavía no hay textos ni logo cargados: no se publica nada. Usá «Traer datos del sitio» para copiar los textos de la página y cargá el logo acá.
         </p>
       )}
       {state?.siteError && <p className="text-xs text-gray-600">No se pudo comparar con el sitio: {state.siteError}</p>}

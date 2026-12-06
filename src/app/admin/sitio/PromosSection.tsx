@@ -176,12 +176,12 @@ export function PromosSection({ onChanged }: { onChanged: () => void }) {
           <p className="font-bold text-gray-800 text-sm">Promos del sitio</p>
           <p className="text-xs text-gray-500">
             Nombre, qué incluye, vigencia, condiciones y foto de cada promo. Si una promo está vinculada a un producto de la app, su precio, estado y
-            foto salen del producto. Con la lista vacía no se publica nada: usá «Traer del sitio».
+            foto salen del producto. La foto se carga acá y se publica al sitio. Con la lista vacía no se publica nada: usá «Traer datos del sitio».
           </p>
         </div>
         <Button variant="secondary" size="sm" onClick={() => void importFromSite()} loading={busy === "import"} disabled={busy !== null || !state?.hasKey}
           leftIcon={<Download size={14} aria-hidden />}>
-          Traer del sitio
+          Traer datos del sitio
         </Button>
         <Button variant="secondary" size="sm" onClick={() => { setDraft({ ...EMPTY }); setNotice(null); }} disabled={busy !== null}
           leftIcon={<Plus size={14} aria-hidden />}>
@@ -192,7 +192,7 @@ export function PromosSection({ onChanged }: { onChanged: () => void }) {
       {error && <div role="alert" className="badge-red text-xs font-bold px-3 py-2 rounded-lg">{error}</div>}
       {notice && <div role="status" className="badge-green text-xs font-bold px-3 py-2 rounded-lg">{notice}</div>}
       {!state && !error && <p className="text-sm text-gray-500 flex items-center gap-2"><Loader2 size={14} className="animate-spin" aria-hidden /> Cargando…</p>}
-      {state?.empty && <p className="text-xs text-gray-600">Todavía no hay promos cargadas en la app: no se publica nada. Usá «Traer del sitio» para empezar.</p>}
+      {state?.empty && <p className="text-xs text-gray-600">Todavía no hay promos cargadas en la app: no se publica nada. Usá «Traer datos del sitio» para empezar y cargá las fotos acá.</p>}
       {state?.siteError && <p className="text-xs text-gray-600">No se pudo comparar con el sitio: {state.siteError}</p>}
       {state && state.pending.length > 0 && <p className="text-xs font-bold text-gray-700">Pendiente de publicar: {state.pending.join("; ")}.</p>}
       {state?.warnings?.map((w) => <p key={w} className="text-xs text-gray-600">{w}</p>)}

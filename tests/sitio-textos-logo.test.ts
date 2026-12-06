@@ -150,38 +150,37 @@ describe("publishTexts", () => {
 
 describe("importFromSite («Traer del sitio»)", () => {
   const brand = { logo_url: SITE_LOGO, hero_kicker: "Desde 1990", hero_lead: "Pizzas", marquee_items: ["Muzza"], promos_note: null };
-  const importFetch = (async () => new Response(new Uint8Array([9]), { status: 200, headers: { "content-type": "image/webp" } })) as unknown as typeof fetch;
-
-  it("copia textos y logo a la app y anota el par para no volver a subirlo", async () => {
+  it("copia solo los textos a la app y deja el logo para cargarlo acá", async () => {
     const site = fakeSite(brand);
     const { config, source } = memorySource({});
-    const out = await importFromSite(site.client, source, { ...ctx, fetchImpl: importFetch, storeLogo: async () => `${APP_BASE}/copia.webp` });
-    assert.deepEqual(out.imported, ["lema", "bajada", "marquesina", "logo"]);
+    const realFetch = globalThis.fetch;
+    let fetched = 0;
+    globalThis.fetch = (async () => { fetched++; return new Response(new Uint8Array([9])); }) as typeof fetch;
+    let out;
+    try {
+      out = await importFromSite(site.client, source);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    assert.equal(fetched, 0);
+    assert.deepEqual(out.imported, ["lema", "bajada", "marquesina"]);
+    assert.deepEqual(out.warnings, []);
     assert.deepEqual(config[SITE_TEXTS_KEY], { hero_kicker: "Desde 1990", hero_lead: "Pizzas", marquee_items: ["Muzza"] });
-    assert.equal(config[SITE_LOGO_KEY], `${APP_BASE}/copia.webp`);
-    // Recién importado: no hay nada que publicar.
+    assert.ok(!(SITE_LOGO_KEY in config));
+    assert.ok(!("sitio_logo_sync" in config));
     assert.deepEqual(planBrand(config, brand, APP_BASE).texts, {});
-    assert.equal(planBrand(config, brand, APP_BASE).logo.kind, "none");
     assert.ok(!site.calls.some((c) => c.method !== "GET"));
   });
 
   it("no pisa lo que la app ya tiene cargado", async () => {
     const site = fakeSite(brand);
     const { config, source } = memorySource({ [SITE_TEXTS_KEY]: { hero_kicker: "Mío" }, [SITE_LOGO_KEY]: APP_LOGO });
-    const out = await importFromSite(site.client, source, { ...ctx, fetchImpl: importFetch, storeLogo: async () => "x" });
+    const out = await importFromSite(site.client, source);
     assert.deepEqual(out.imported, ["bajada", "marquesina"]);
     assert.equal((config[SITE_TEXTS_KEY] as { hero_kicker: string }).hero_kicker, "Mío");
     assert.equal(config[SITE_LOGO_KEY], APP_LOGO);
   });
 
-  it("si no se puede copiar el logo trae los textos y avisa", async () => {
-    const site = fakeSite(brand);
-    const { config, source } = memorySource({});
-    const out = await importFromSite(site.client, source, { ...ctx, fetchImpl: importFetch, storeLogo: null });
-    assert.ok(out.imported.includes("lema") && !out.imported.includes("logo"));
-    assert.match(out.warnings[0], /^Logo:/);
-    assert.ok(!(SITE_LOGO_KEY in config));
-  });
 });
 
 describe("validación de /api/config", () => {

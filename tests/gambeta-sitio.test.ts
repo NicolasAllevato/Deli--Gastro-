@@ -7,7 +7,7 @@ const { suggestLinks, parseAppName } = await import("../src/lib/gambeta/match.ts
 const { catalogSchema, promotionsSchema, envelopeSchema } = await import("../src/lib/gambeta/schemas.ts");
 const { createGambetaClient, GambetaError, readGambetaApiKey } = await import("../src/lib/gambeta/client.ts");
 const { putLinksSchema, validateAgainstSite } = await import("../src/lib/gambeta/links-input.ts");
-const { isAllowedSitePhotoUrl, downloadSitePhoto, SITE_PHOTO_HOST } = await import("../src/lib/gambeta/photos.ts");
+const { isAllowedAppPhotoUrl, downloadAppPhoto, SITE_PHOTO_HOST } = await import("../src/lib/gambeta/photos.ts");
 const links = await import("../src/lib/data/site-links.ts");
 
 const KEY = "lg_supersecreta_123456";
@@ -217,16 +217,18 @@ describe("guardado de vínculos: validación", () => {
   });
 });
 
-describe("fotos del sitio", () => {
-  it("solo https y el host exacto", () => {
-    assert.ok(isAllowedSitePhotoUrl(`https://${SITE_PHOTO_HOST}/a.jpg`));
-    for (const bad of [`http://${SITE_PHOTO_HOST}/a.jpg`, "https://evil.com/a.jpg", `https://${SITE_PHOTO_HOST}.evil.com/a.jpg`,
-      `https://user@${SITE_PHOTO_HOST}/a.jpg`, `https://${SITE_PHOTO_HOST}:8443/a.jpg`, "no es url"]) {
-      assert.equal(isAllowedSitePhotoUrl(bad), false, bad);
+describe("fotos de la app", () => {
+  const BASE = "https://pub-app.r2.dev";
+  it("solo https y el host exacto del bucket", () => {
+    assert.ok(isAllowedAppPhotoUrl(`${BASE}/a.jpg`, BASE));
+    for (const bad of [`http://pub-app.r2.dev/a.jpg`, "https://evil.com/a.jpg", `${BASE}.evil.com/a.jpg`,
+      "https://user@pub-app.r2.dev/a.jpg", "https://pub-app.r2.dev:8443/a.jpg", "no es url", `https://${SITE_PHOTO_HOST}/a.jpg`]) {
+      assert.equal(isAllowedAppPhotoUrl(bad, BASE), false, bad);
     }
   });
   it("descarga con tipo y tamaño controlados", async () => {
-    const url = `https://${SITE_PHOTO_HOST}/a.png`;
+    const url = `${BASE}/a.png`;
+    const downloadSitePhoto = (u: string, f: typeof fetch) => downloadAppPhoto(u, BASE, f);
     const mk = (type: string, size: number, len?: string) =>
       (async () => new Response(new Uint8Array(size), { status: 200, headers: { "content-type": type, ...(len ? { "content-length": len } : {}) } })) as unknown as typeof fetch;
     assert.equal((await downloadSitePhoto(url, mk("image/png", 10))).contentType, "image/png");
