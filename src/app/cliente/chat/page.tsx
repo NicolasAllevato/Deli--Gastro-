@@ -99,7 +99,7 @@ export default function ChatPage() {
             <div key={msg.id} className={`flex w-full ${msg.sender === "user" ? "justify-end" : "justify-start"}`}>
               <div className={`flex gap-2.5 max-w-[80%] ${msg.sender === "user" ? "flex-row-reverse" : "flex-row"}`}>
 
-                <div className={`w-8 h-8 rounded-full neumorphic-inset flex items-center justify-center flex-shrink-0 ${msg.sender === "user" ? "text-brand-orange" : "text-brand-orange"}`} aria-hidden>
+                <div className="w-8 h-8 rounded-full neumorphic-inset flex items-center justify-center flex-shrink-0 text-brand-orange" aria-hidden>
                   {msg.sender === "user" ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
                 </div>
 

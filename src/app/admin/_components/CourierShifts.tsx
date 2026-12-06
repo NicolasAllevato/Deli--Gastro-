@@ -40,10 +40,11 @@ function useCourierShifts() {
       if (!res.ok) return;
       applyShifts((await res.json()) as CourierShift[]);
     } catch {
-      /* sin red: se reintenta con el próximo aviso o la consulta periódica (30 s; 15 s en demo) */
+      /* sin red: se reintenta con el próximo aviso o la consulta periódica */
     }
   }, [applyShifts]);
 
+  // Carga inicial: useLiveRefresh no recarga al montar, solo ante un aviso o la consulta periódica.
   useEffect(() => {
     let alive = true;
     fetch("/api/admin/courier-shifts", { cache: "no-store" })

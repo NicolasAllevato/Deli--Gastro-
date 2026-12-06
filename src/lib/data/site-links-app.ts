@@ -1,7 +1,7 @@
 /** `site_links` desde la app: binding D1 único (getDb). Las rutas no tocan el binding directo. */
 import type { Actor } from "./actor.ts";
 import {
-  listAppProductsForSite, listSiteLinks, removeSiteLink, saveSiteLinks, setProductPhotoIfEmpty,
+  listAppProductsForSite, listSiteLinks, removeSiteLink, saveSiteLinks,
   type AppProductRow, type SiteLink,
 } from "./site-links.ts";
 import type { SqlDatabase } from "./sql.ts";
@@ -17,6 +17,4 @@ export const siteLinksApp = {
   save: async (actor: Actor, changes: Parameters<typeof saveSiteLinks>[2], linkedBy: string | null) =>
     saveSiteLinks(await appDb(), actor, changes, linkedBy),
   remove: async (actor: Actor, appProductId: string): Promise<boolean> => removeSiteLink(await appDb(), actor, appProductId),
-  setPhotoIfEmpty: async (actor: Actor, productId: string, url: string): Promise<boolean> =>
-    setProductPhotoIfEmpty(await appDb(), actor, productId, url),
 };

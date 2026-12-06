@@ -7,7 +7,7 @@ const { suggestLinks, parseAppName } = await import("../src/lib/gambeta/match.ts
 const { catalogSchema, promotionsSchema, envelopeSchema } = await import("../src/lib/gambeta/schemas.ts");
 const { createGambetaClient, GambetaError, readGambetaApiKey } = await import("../src/lib/gambeta/client.ts");
 const { putLinksSchema, validateAgainstSite } = await import("../src/lib/gambeta/links-input.ts");
-const { isAllowedSitePhotoUrl, downloadSitePhoto, sitePhotoFor, SITE_PHOTO_HOST } = await import("../src/lib/gambeta/photos.ts");
+const { isAllowedSitePhotoUrl, downloadSitePhoto, SITE_PHOTO_HOST } = await import("../src/lib/gambeta/photos.ts");
 const links = await import("../src/lib/data/site-links.ts");
 
 const KEY = "lg_supersecreta_123456";
@@ -235,11 +235,6 @@ describe("fotos del sitio", () => {
     await assert.rejects(downloadSitePhoto(url, mk("image/png", 0)));
     await assert.rejects(downloadSitePhoto("https://evil.com/a.png", mk("image/png", 10)));
   });
-  it("busca la foto del producto o de la promoción", () => {
-    assert.match(sitePhotoFor({ kind: "product", siteId: "muzza" }, catalog, promos) ?? "", /muzza\.jpg$/);
-    assert.equal(sitePhotoFor({ kind: "product", siteId: "fuga" }, catalog, promos), null);
-    assert.equal(sitePhotoFor({ kind: "promotion", siteId: "bombazo" }, catalog, promos), null);
-  });
 });
 
 describe("site_links (D1)", () => {
@@ -279,16 +274,6 @@ describe("site_links (D1)", () => {
     await links.saveSiteLinks(db, actor, [{ appProductId: "p1", link: { kind: "promotion", siteId: "s", siteVariantId: null } }], null);
     db.raw.prepare("DELETE FROM products WHERE id = 'p1'").run();
     assert.equal((await links.listSiteLinks(db, actor)).length, 0);
-  });
-
-  it("la foto solo se guarda si no había ninguna", async () => {
-    const db = createTestDb();
-    seed(db, "p1", "A");
-    seed(db, "p2", "B", "https://x/foto.jpg");
-    assert.equal(await links.setProductPhotoIfEmpty(db, actor, "p1", "https://nuestro/a.jpg"), true);
-    assert.equal(await links.setProductPhotoIfEmpty(db, actor, "p2", "https://nuestro/b.jpg"), false);
-    const rows = await links.listAppProductsForSite(db, actor);
-    assert.deepEqual(rows.map((r) => [r.id, r.hasPhoto]), [["p1", true], ["p2", true]]);
   });
 
   it("solo staff", async () => {

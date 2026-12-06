@@ -3,8 +3,6 @@
  * remotePatterns de next/image, así que no se usa directo: se descarga (solo https, host exacto, jpg/png/webp, ≤5 MB)
  * y se vuelve a subir por el mismo mecanismo que `/api/upload`.
  */
-import type { SiteCategory, SitePromotion } from "./schemas.ts";
-import type { SiteLink } from "../data/site-links.ts";
 
 export const SITE_PHOTO_HOST = "pub-8442be6f8cd2447fa1e48235f4be6411.r2.dev";
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -26,18 +24,6 @@ export function isAllowedSitePhotoUrl(raw: string): boolean {
   } catch {
     return false;
   }
-}
-
-/** URL de la foto del sitio para un vínculo (producto o promoción), o null si no tiene. */
-export function sitePhotoFor(link: Pick<SiteLink, "kind" | "siteId">, catalog: readonly SiteCategory[], promos: readonly SitePromotion[]): string | null {
-  if (link.kind === "promotion") {
-    return promos.find((p) => p.id === link.siteId)?.image_url?.trim() || null;
-  }
-  for (const c of catalog) {
-    const p = c.products.find((x) => x.id === link.siteId);
-    if (p) return p.image_url?.trim() || null;
-  }
-  return null;
 }
 
 export interface DownloadedPhoto {

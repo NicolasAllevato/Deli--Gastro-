@@ -13,7 +13,6 @@ const MAX_MESSAGE_LENGTH = 2000;
 
 const chatSchema = z.object({
   message: z.string().trim().min(1, "Message is required").max(MAX_MESSAGE_LENGTH, "Message too long"),
-  clientId: z.string().max(100).optional(),
 });
 
 export async function POST(req: Request) {
@@ -49,7 +48,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ reply: await buildDemoReply(user.id, message) });
     }
 
-    const config = await readConfig(createAdminClient()).catch(() => ({}));
+    const config = await readConfig(createAdminClient()).catch((error: unknown) => {
+      console.error("[chat] no se pudo leer la configuración del local:", error instanceof Error ? error.message : "error desconocido");
+      return {};
+    });
     return NextResponse.json(chatUnavailableReply(config));
 
   } catch (error) {
