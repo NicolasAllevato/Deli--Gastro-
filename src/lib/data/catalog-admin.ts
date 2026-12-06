@@ -43,7 +43,7 @@ export interface CategoryDbRow {
   fudo_synced_at: string | null;
 }
 
-/** Forma que devuelve la API hoy (la de Supabase): precio en pesos y booleanos. */
+/** Forma que devuelve la API: precio en pesos y booleanos. */
 export type ApiProduct = Omit<ProductDbRow, "price_cents" | "is_active" | "show_in_portal" | "show_in_site"> & {
   price: number;
   is_active: boolean;

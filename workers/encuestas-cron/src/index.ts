@@ -76,9 +76,9 @@ export function statusOf(message: string): number | null {
 }
 
 /**
- * Worker cron (cada 15 min): dispara el envío de encuestas post-entrega de la app.
- * La app decide qué pedidos corresponden, la ventana horaria y evita los envíos dobles;
- * este Worker solo es el reloj (en Vercel Hobby un cron de 15 min hace fallar el deploy).
+ * Worker cron (cada 15 min): dispara en la app tres tareas: encuestas post-entrega, resumen diario
+ * y publicación al sitio. La app decide qué corresponde, la ventana horaria y evita los envíos dobles;
+ * este Worker solo es el reloj.
  *
  * Deploy: ver README.md de este directorio.
  */

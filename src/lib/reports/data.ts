@@ -12,7 +12,7 @@ const ORDER_COLUMNS =
   "id, client_id, status, total, delivery_fee, channel, payment_method, fulfillment, fudo_source, fudo_sale_type, fudo_payment, fudo_payments, items_desc, created_at, accepted_at, ready_at, picked_up_at, delivered_at";
 
 /**
- * Trae todas las filas de a páginas de 1000 (el tope por consulta de Supabase), de la más
+ * Trae todas las filas de a páginas de `PAGE_SIZE`, de la más
  * nueva a la más vieja, usando `created_at` como cursor.
  */
 async function fetchAll<Row extends { created_at: string }>(
@@ -80,7 +80,7 @@ export async function loadReportData(db: Db): Promise<ReportData> {
   const [orders, clients, reviews, products] = await Promise.all([
     fetchAll((before) => {
       // Con las líneas guardadas, las ventas por producto agrupan por product_id (ver productSalesKey).
-      // `order_items(*)`: las columnas de Fudo (migración 031) aparecen solas cuando están; sin ellas igual funciona.
+      // `order_items(*)`: incluye las columnas de Fudo cuando existen.
       let query = db.from("orders").select(`${ORDER_COLUMNS}, order_items(*)`);
       if (before) query = query.lt("created_at", before);
       return query.order("created_at", { ascending: false }).limit(PAGE_SIZE) as unknown as PromiseLike<{ data: Array<ReportOrder> | null; error: { message: string } | null }>;

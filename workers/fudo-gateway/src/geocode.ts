@@ -88,7 +88,7 @@ function configNumber(rows: ReadonlyArray<{ key: string; value: unknown }>, key:
 }
 
 /**
- * Sin la migración 027 la consulta falla y el paso queda inactivo sin afectar nada.
+ * Sin la columna `geocode_attempts` la consulta falla y el paso queda inactivo sin afectar nada.
  * Si el geocodificador falla se corta la tanda: insistir solo gasta subrequests y la cuota del servicio.
  */
 export async function geocodeNewOrders(env: DbEnv, priorWrites: number, deps: GeocodeDeps = {}): Promise<GeocodeRunSummary> {

@@ -204,7 +204,6 @@ export const SECTION_HOME: Readonly<Record<Section, string>> = {
   configuracion: "/admin/configuracion",
 };
 
-// "all" alcanza lo mismo que "edit".
 const RANK: Readonly<Record<AccessLevel, number>> = { none: 0, view: 1, edit: 2, all: 2 };
 
 export const isSection = (v: unknown): v is Section => typeof v === "string" && (SECTIONS as readonly string[]).includes(v);

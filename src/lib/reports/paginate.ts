@@ -1,4 +1,4 @@
-/** Tope de filas por consulta de Supabase. */
+/** Filas por página al recorrer una consulta larga. */
 export const PAGE_SIZE = 1000;
 const MAX_PAGES = 20;
 

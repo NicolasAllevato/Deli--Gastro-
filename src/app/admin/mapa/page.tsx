@@ -108,7 +108,6 @@ export default function MapaPage() {
   return (
     <div className="space-y-5">
 
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Mapa Logístico</h2>
@@ -126,12 +125,10 @@ export default function MapaPage() {
         onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
       />
 
-      {/* Mapa */}
       <div className="neumorphic rounded-2xl p-1 overflow-hidden">
         <MapComponent orders={visible} zones={zones} local={local} couriers={couriers} delivered={delivered.data?.markers ?? []} />
       </div>
 
-      {/* Búsqueda */}
       <div className="relative">
         <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
         <input
@@ -144,7 +141,6 @@ export default function MapaPage() {
         />
       </div>
 
-      {/* Lista de entregas activas */}
       <div>
         <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3 px-1">Entregas activas</p>
         {loaded && visible.length === 0 ? (

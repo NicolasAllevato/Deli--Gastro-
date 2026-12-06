@@ -1,5 +1,5 @@
 /**
- * Pedidos nacidos en Fudo (`channel = 'fudo'`, migración 023): los importa el Worker `fudo-gateway` desde las
+ * Pedidos nacidos en Fudo (`channel = 'fudo'`): los importa el Worker `fudo-gateway` desde las
  * ventas de delivery y take away. El local ya los gestiona en Fudo, así que la app NO dispara sobre ellos
  * avisos de WhatsApp, puntos, encuestas, reembolsos ni reenvío a Fudo. Solo se ven en el tablero y suman en reportes.
  */
@@ -25,7 +25,7 @@ export function canAssignCourier(order: { status: string; channel: string | null
 
 const SALE_TYPE_LABEL: Readonly<Record<string, string>> = { DELIVERY: "Delivery", TAKEAWAY: "Take away", "EAT-IN": "Salón" };
 
-/** Canal de venta deducido por el gateway del medio de pago de Fudo (migración 024). */
+/** Canal de venta deducido por el gateway del medio de pago de Fudo. */
 const SOURCE_LABEL: Readonly<Record<string, string>> = { pedidosya: "PedidosYa", rappi: "Rappi", morfy: "Morfy", local: "Fudo" };
 
 /** Clase de color de la etiqueta según el canal (las de apps se distinguen del local). */

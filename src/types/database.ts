@@ -354,7 +354,7 @@ export interface Database {
           contact_name: string | null
           state: Json
           human_takeover: boolean
-          /** Pausa temporal del bot por eco de la app WhatsApp Business (migración 021). */
+          /** Pausa temporal del bot por eco de la app WhatsApp Business. */
           bot_paused_until?: string | null
           last_inbound_at: string | null
           created_at: string

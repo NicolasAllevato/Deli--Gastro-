@@ -1,7 +1,7 @@
 import type { UserRole } from "@/lib/auth/roles";
 
 /**
- * Compuerta de habilitación diaria en `PATCH /api/orders` (migración 029), sin acceso a la base:
+ * Compuerta de habilitación diaria en `PATCH /api/orders`, sin acceso a la base:
  * decide a QUIÉN hay que comprobar contra `isCourierApproved`. La ruta hace la consulta y responde.
  */
 

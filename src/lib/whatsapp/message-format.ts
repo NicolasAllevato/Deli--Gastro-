@@ -9,10 +9,9 @@
  * - bold / italic / strike: container with children (allows nesting)
  * - code: inline `code`; value rendered literally, no link detection
  * - codeblock: ```block```; value rendered literally with newlines preserved
- * - mention: a resolved "@Name" substitution (see chatMessages.ts#resolveMentions); rendered as
- *   its own element so Linkify (which walks the rendered tree, not this raw string) never touches
- *   it — a push name is attacker-controlled text and linkify-react treats a bare word like
- *   "localhost" as a URL, which character-stripping alone cannot prevent.
+ * - mention: un "@Nombre" ya resuelto; se dibuja como elemento propio para que un linkificador
+ *   no lo toque (un nombre de perfil lo controla un tercero y una palabra suelta como "localhost"
+ *   podría tomarse por URL). Esta app no resuelve menciones: salen solo si el texto ya trae los delimitadores.
  */
 export type MessageNode =
   | { type: 'text'; value: string }
@@ -31,54 +30,41 @@ const FORMATS: Record<string, 'bold' | 'italic' | 'strike'> = {
 
 const BOUNDARY_CHAR = /^[\s.,;:!?()[\]{}'"<>]$/;
 
-// Private-use-area delimiters resolveMentions wraps a resolved name in. Raw text is stripped of
-// both before it gets here (chatMessages.ts#stripMentionDelimiters), so a pair in the input is
-// always one resolveMentions placed.
+// Delimitadores del área de uso privado de Unicode que envuelven un nombre ya resuelto como mención.
 export const MENTION_OPEN = '';
 export const MENTION_CLOSE = '';
 
 /**
- * Parse a WhatsApp-formatted text string into a list of MessageNode.
+ * Convierte un texto con formato de WhatsApp en una lista de MessageNode.
  *
- * Algorithm:
- * 1. Extract code segments (triple-backtick blocks first, then single-backtick inline)
- *    by walking the string and emitting `codeblock` / `code` nodes for them; the
- *    remaining text segments are passed to the format parser.
- * 2. The format parser scans for the next opening marker (`*`, `_`, `~`) that has a valid
- *    boundary on the outside and a non-whitespace char immediately inside, finds the matching
- *    closing marker with the same boundary rules, and re-parses the inner content. Sibling
- *    segments are emitted iteratively and nesting is depth-capped (MAX_FORMAT_DEPTH), so a
- *    pathological message can't exhaust the call stack; beyond the cap the rest stays literal.
- * 3. Unbalanced or boundary-violating markers fall through as literal text.
- * 4. Each text leaf is split on the `MENTION_OPEN...MENTION_CLOSE` spans resolveMentions wraps a
- *    resolved name in (see chatMessages.ts), emitting `mention` nodes. This runs at the leaf, after
- *    code and format parsing, so a mention inside *bold* keeps the bold; the format scanner steps
- *    over a span whole, so a `*` in a push name can neither open nor close a span.
+ * Primero se separan los bloques de código (``` y `), y el resto se procesa por formato. Un
+ * marcador (`*`, `_`, `~`) solo abre si tiene un borde válido afuera y un no-espacio adentro, y cierra
+ * con las mismas reglas; si no, queda como texto literal. Las menciones se separan en cada hoja,
+ * después del código y el formato, así una mención dentro de *negrita* conserva la negrita, y un `*`
+ * dentro de una mención no abre ni cierra formato.
  */
 export function parseMessageBody(input: string): MessageNode[] {
   if (input.length === 0) return [];
 
-  // Step 1: peel off code segments, emit nodes between them.
   const nodes: MessageNode[] = [];
   let cursor = 0;
 
   const flushText = (end: number) => {
     if (end <= cursor) return;
     const slice = input.slice(cursor, end);
-    // Loop instead of nodes.push(...parsed): spreading a huge segment list into push() hits the
-    // engine's argument-count limit and throws the same RangeError as a stack overflow.
+    // Bucle en vez de nodes.push(...parsed): expandir una lista enorme en push() supera el límite
+    // de argumentos del motor y lanza el mismo RangeError que un desborde de pila.
     for (const node of parseFormatting(slice)) nodes.push(node);
     cursor = end;
   };
 
-  // The next triple backtick is searched for again only once the cursor has passed it: looking from
-  // the cursor on every turn scans the whole remainder each time when none follows.
+  // El próximo ``` se busca de nuevo solo cuando el cursor lo pasó: buscar desde el cursor en cada
+  // vuelta recorre todo el resto cada vez cuando no hay ninguno.
   let tripleStart = input.indexOf('```');
   while (cursor < input.length) {
-    // Look for next ``` first (longer marker wins).
     if (tripleStart !== -1 && tripleStart < cursor) tripleStart = input.indexOf('```', cursor);
-    // A single backtick only wins when it comes before the triple, so the search stops there: running
-    // on to the end of the body at every turn is quadratic in a message made of code blocks.
+    // Un ` simple solo gana si viene antes del ```, así que la búsqueda se corta ahí: seguir hasta el
+    // final en cada vuelta es cuadrático en un mensaje hecho de bloques de código.
     const singleStart = findSingleBacktick(input, cursor, tripleStart === -1 ? input.length : tripleStart);
 
     let nextCode: 'triple' | 'single' | null = null;
@@ -100,7 +86,7 @@ export function parseMessageBody(input: string): MessageNode[] {
     if (nextCode === 'triple') {
       const closeIdx = input.indexOf('```', nextIdx + 3);
       if (closeIdx === -1) {
-        // Unclosed: treat the rest as plain.
+        // Sin cierre: el resto es texto plano.
         flushText(input.length);
         break;
       }
@@ -111,7 +97,6 @@ export function parseMessageBody(input: string): MessageNode[] {
       continue;
     }
 
-    // single backtick
     const closeIdx = input.indexOf('`', nextIdx + 1);
     if (closeIdx === -1) {
       flushText(input.length);
@@ -126,22 +111,17 @@ export function parseMessageBody(input: string): MessageNode[] {
   return nodes;
 }
 
-/**
- * Find next single-backtick, before `limit`, that is NOT part of a triple-backtick.
- * Returns -1 if none.
- */
+/** Próximo ` simple antes de `limit` que no sea parte de un ```; -1 si no hay. */
 function findSingleBacktick(s: string, from: number, limit: number): number {
   let i = from;
   while (i < limit) {
     const idx = s.indexOf('`', i);
     if (idx === -1 || idx >= limit) return -1;
-    // Skip if part of a triple-backtick sequence.
     if (s.slice(idx, idx + 3) === '```') {
       i = idx + 3;
       continue;
     }
     if (idx > 0 && s.slice(idx - 1, idx + 2) === '```') {
-      // The '`' is the middle of a triple backtick; skip past all three.
       i = idx + 2;
       continue;
     }
@@ -151,19 +131,14 @@ function findSingleBacktick(s: string, from: number, limit: number): number {
 }
 
 /**
- * Deepest nesting of format markers the parser will honour. A hostile message can alternate
- * openers (`*_*_*_…`) to nest thousands of levels, or repeat segments (`*a* *a* …`) to queue
- * thousands of sibling splits; an unbounded recursive descent overflows the call stack and
- * freezes the tab. Segments at one level are emitted iteratively (no stack growth), and past
- * this depth the remaining content falls back to a literal text node — markers and all — so
- * the message still renders, just without the deeper formatting.
+ * Profundidad máxima de anidado de formatos. Un mensaje hostil puede alternar marcadores
+ * (`*_*_*_…`) para anidar miles de niveles; una recursión sin tope desborda la pila y congela la
+ * pestaña. Los hermanos de un mismo nivel se emiten en bucle (sin recursión) y, pasado el tope,
+ * el resto queda como texto literal con sus marcadores: el mensaje se ve, sin el formato más profundo.
  */
 const MAX_FORMAT_DEPTH = 20;
 
-/**
- * Emit a text leaf, splitting out the `MENTION_OPEN...MENTION_CLOSE` spans resolveMentions wraps a
- * resolved name in as `mention` nodes. An unterminated marker stays literal text.
- */
+/** Agrega una hoja de texto separando los tramos `MENTION_OPEN...MENTION_CLOSE` como nodos `mention`. */
 function pushText(nodes: MessageNode[], value: string): MessageNode[] {
   let cursor = 0;
   while (cursor < value.length) {
@@ -180,23 +155,19 @@ function pushText(nodes: MessageNode[], value: string): MessageNode[] {
   return nodes;
 }
 
-/** Index of the MENTION_CLOSE ending a span that opens at `i`, or -1 when no span opens there. */
+/** Índice del MENTION_CLOSE del tramo que abre en `i`, o -1 si ahí no abre ninguno. */
 function mentionEnd(input: string, i: number): number {
   return input[i] === MENTION_OPEN ? input.indexOf(MENTION_CLOSE, i + 1) : -1;
 }
 
-/**
- * Parse a text segment (no code in it) for *bold*, _italic_, ~strike~.
- * Inner content is parsed again (depth-bounded) so *_a_* nests; sibling segments after a
- * formatted span are handled by the loop, not by recursion.
- */
+/** Procesa un tramo sin código en busca de *negrita*, _cursiva_, ~tachado~; lo de adentro se reprocesa (con tope de profundidad). */
 function parseFormatting(input: string, depth = 0): MessageNode[] {
   if (input.length === 0) return [];
   if (depth >= MAX_FORMAT_DEPTH) return pushText([], input);
 
   const nodes: MessageNode[] = [];
-  // Shared across the loop because every `rest` is a suffix of `input`, so a marker that found no
-  // closer stays without one; not shared with the recursive call, whose `inner` ends earlier.
+  // Se comparte en el bucle porque cada `rest` es un sufijo de `input`: un marcador sin cierre
+  // sigue sin cierre. No se comparte con la llamada recursiva, cuyo `inner` termina antes.
   const exhausted = new Set<string>();
   let rest = input;
   while (rest.length > 0) {
@@ -213,16 +184,12 @@ function parseFormatting(input: string, depth = 0): MessageNode[] {
 }
 
 /**
- * Locate the first usable format span: an opening marker (`*`, `_`, `~`) with a valid boundary
- * on the outside and a non-whitespace char immediately inside, paired with the first closing
- * marker satisfying the same boundary rules. Returns the text before the span, the format, the
- * inner content, and the unconsumed remainder — or null when the segment holds no valid span
- * (unbalanced or boundary-violating markers stay literal).
+ * Busca el primer tramo con formato válido y devuelve el texto previo, el formato, el contenido
+ * y el resto; null si no hay ninguno (los marcadores desbalanceados quedan literales).
  *
- * `exhausted` holds the markers an earlier opener already scanned to the end without a closer. A
- * closer's validity depends only on its neighbours, so a later opener of the same marker would see
- * a subset of those candidates and cannot succeed either; skipping it keeps the parse linear instead
- * of rescanning the rest of the message for every unmatched opener.
+ * `exhausted` guarda los marcadores cuyo opener ya recorrió todo sin hallar cierre. Que un cierre
+ * valga depende solo de sus vecinos, así que un opener posterior del mismo marcador tampoco
+ * lo encontraría; saltearlo mantiene el parseo lineal en vez de releer el mensaje por cada opener sin par.
  */
 function splitFirstFormat(
   input: string,
@@ -238,15 +205,12 @@ function splitFirstFormat(
     const fmt = FORMATS[ch];
     if (!fmt || exhausted.has(ch)) continue;
 
-    // Boundary outside the opener: previous char must be a boundary or string-start.
     const prev = i === 0 ? '' : input[i - 1];
     if (prev !== '' && !BOUNDARY_CHAR.test(prev)) continue;
 
-    // Char immediately inside (right after the opener) must NOT be whitespace.
     const inside = input[i + 1];
     if (!inside || /\s/.test(inside)) continue;
 
-    // Find the matching closing marker.
     for (let j = i + 1; j < input.length; j++) {
       const skipInner = mentionEnd(input, j);
       if (skipInner !== -1) {
@@ -254,10 +218,8 @@ function splitFirstFormat(
         continue;
       }
       if (input[j] !== ch) continue;
-      // Char immediately before closer must NOT be whitespace.
       const beforeCloser = input[j - 1];
       if (/\s/.test(beforeCloser)) continue;
-      // Boundary after closer: must be boundary or string-end.
       const after = j === input.length - 1 ? '' : input[j + 1];
       if (after !== '' && !BOUNDARY_CHAR.test(after)) continue;
 
@@ -268,7 +230,6 @@ function splitFirstFormat(
         after: input.slice(j + 1),
       };
     }
-    // No matching closer for this opener, so none for any later one of the same marker either.
     exhausted.add(ch);
   }
 

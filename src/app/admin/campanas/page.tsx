@@ -93,7 +93,7 @@ function CampanasPageContent() {
     void loadHistory();
   }, [loadHistory]);
 
-  // Avance de envío en vivo (migración 011); en demo se consulta cada 5 s como antes.
+  // Avance de envío en vivo; en demo se consulta cada 5 s.
   useLiveRefresh({ topic: TOPIC_WA_CAMPAIGNS, refresh: loadHistory, demoPollMs: 5000 });
 
   const run = async (action: () => Promise<void>) => {

@@ -2,9 +2,8 @@ import { requireStaff, type Actor } from "./actor.ts";
 import type { SqlDatabase } from "./sql.ts";
 
 /**
- * G16/G17: equivalentes en el servidor de `fudo_anonymous_client` (SECURITY
- * DEFINER, revocada para anon/authenticated) y del trigger
- * `orders_link_fudo_client` (migración 025). Solo staff/sistema.
+ * Cliente "anónimo" por nombre y canal para los pedidos de Fudo (alta idempotente y vínculo del
+ * pedido). Se hace en código porque D1 no tiene triggers. Solo staff/sistema.
  */
 const CHANNELS = ["app", "local", "pedidosya", "rappi", "morfy"] as const;
 type Channel = (typeof CHANNELS)[number];

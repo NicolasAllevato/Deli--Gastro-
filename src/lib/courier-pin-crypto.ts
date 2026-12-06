@@ -2,7 +2,7 @@ import { demoModeFor } from "@/lib/demo/mode";
 import { cleanEnv } from "@/lib/clean-env";
 
 /**
- * Copia cifrada y reversible del PIN de cada repartidor (migración 030), para que el admin pueda
+ * Copia cifrada y reversible del PIN de cada repartidor, para que el admin pueda
  * volver a verla. AES-256-GCM con WebCrypto (anda igual en Node y en Workers). La clave vive en
  * el secreto de servidor COURIER_PIN_KEY (32 bytes en base64) y nunca llega al navegador.
  * El ingreso del repartidor sigue validando contra pin_hash: esto es solo para mostrarlo.

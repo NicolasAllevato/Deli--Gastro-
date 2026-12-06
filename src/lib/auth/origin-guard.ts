@@ -18,7 +18,7 @@ function firstValue(raw: string | null): string | undefined {
   return raw?.split(",")[0]?.trim() || undefined;
 }
 
-/** Host efectivo de la request: el que escribió el navegador (detrás del proxy de Vercel/EasyPanel). */
+/** Host efectivo de la request: el que escribió el navegador (detrás del proxy de Cloudflare). */
 function effectiveHost(headers: HeaderReader): string | null {
   const raw = firstValue(headers.get("x-forwarded-host")) ?? firstValue(headers.get("host"));
   if (!raw) return null;

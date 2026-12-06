@@ -27,7 +27,6 @@ export async function isPinLocked(db: SqlDatabase, actor: Actor, key: string, no
   return !!row?.locked_until && row.locked_until > now.toISOString();
 }
 
-/** Registra un fallo de forma atómica (UPSERT por clave y global) y devuelve si quedó bloqueado. */
 export async function recordPinFailure(db: SqlDatabase, actor: Actor, key: string, now = new Date()): Promise<boolean> {
   requireStaff(actor);
   if (key === PIN_GLOBAL_KEY) throw new Error("Clave reservada");

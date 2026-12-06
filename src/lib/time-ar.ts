@@ -39,8 +39,7 @@ export function dayKeyAR(value: DateInput): string {
 
 /**
  * Medianoche argentina de un día 'YYYY-MM-DD' (+ offsetDays). Argentina usa
- * UTC-3 fijo, sin horario de verano desde 2009 (igual que reports/range.ts y
- * daily-summary).
+ * UTC-3 fijo, sin horario de verano desde 2009.
  */
 export function startOfDayKeyAR(dayKey: string, offsetDays = 0): Date {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) throw new Error("Día inválido");

@@ -66,12 +66,12 @@ function close(topic: string, entry: Entry): void {
 
 /**
  * Suscribe a los avisos de un topic compartiendo un único canal por topic.
- * `supabase.channel(topic)` devuelve el canal existente aunque se esté cerrando, y suscribirse
+ * En el modo demo, `channel(topic)` devuelve el canal existente aunque se esté cerrando, y suscribirse
  * a ese canal no hace nada: sin este registro, pasar de una pantalla a otra con el mismo topic
  * dejaba a la segunda sin avisos.
  */
 export function subscribeToTopic(topic: string, onPing: () => void, onReconnect: () => void): () => void {
-  // Etapa 4 del corte: con D1 no hay Realtime; se consulta la versión del topic cada 5 s.
+  // Con D1 no hay Realtime: se consulta la versión del topic cada 5 s.
   if (usesVersionPolling()) return versionPollers().subscribe(topic, onPing, onReconnect);
   let cancelled = false;
   let entry: Entry | undefined;

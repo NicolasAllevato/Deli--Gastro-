@@ -1,6 +1,5 @@
 /**
- * reports_daily en D1: upsert por fecha (lo que hoy hace finanzas-sync contra
- * PostgREST). Solo staff/sistema. Monto en pesos hacia afuera, centavos en D1.
+ * reports_daily en D1: upsert por fecha. Solo staff/sistema. Monto en pesos hacia afuera, centavos en D1.
  */
 import { requireStaff, type Actor } from "./actor.ts";
 import { assertCents, toCents } from "./money.ts";

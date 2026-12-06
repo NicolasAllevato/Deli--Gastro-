@@ -102,7 +102,6 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
         </p>
       )}
 
-      {/* KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {[
           { label: "Clientes",  value: clientes.length.toLocaleString("es-AR"),                                        icon: <Users size={16} className="text-brand-orange" /> },
@@ -123,7 +122,6 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
         ))}
       </div>
 
-      {/* Buscador */}
       <div className="relative">
         <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
         <input
@@ -135,7 +133,6 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
         />
       </div>
 
-      {/* Lista de clientes */}
       {filtrados.length === 0 ? (
         <div className="neumorphic rounded-2xl p-10 text-center">
           <p className="text-gray-500 text-sm">
@@ -191,7 +188,6 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
                   <div className="border-t border-gray-200/60 px-4 pb-4 pt-3 space-y-4 animate-rise-in">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
-                      {/* Historial de puntos */}
                       <div>
                         <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-2">
                           Historial de puntos
@@ -218,7 +214,6 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
                         )}
                       </div>
 
-                      {/* Promociones */}
                       <div>
                         <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-2">
                           Promociones disponibles

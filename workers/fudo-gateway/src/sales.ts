@@ -341,7 +341,7 @@ export interface SalesPlanInput {
   paymentLinesBySale?: ReadonlyMap<number, FudoPaymentLine[]>;
   /** Hora de esta corrida (ISO), para fechar los cambios de estado detectados. */
   now?: string;
-  /** Único repartidor habilitado hoy (migración 029): recibe solo los deliveries que Fudo marca "Enviado". */
+  /** Único repartidor habilitado hoy: recibe solo los deliveries que Fudo marca "Enviado". */
   soleCourier?: string | null;
   /**
    * Modo automático (`courier_assign_mode`): elige repartidor para cada delivery recién "Enviado". Tiene
@@ -434,7 +434,7 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
       // Solo se completa un cliente faltante; nunca se pisa uno ya asignado.
       const relinkTo = existing.client_id === null ? clientFor(sale, input) : null;
       if (relinkTo) relinks.set(relinkTo, [...(relinks.get(relinkTo) ?? []), existing.id]);
-      // Pedidos importados antes de la migración 024: se completan canal, nombre y medio de pago una vez.
+      // Pedidos importados antes de tener canal: se completan canal, nombre y medio de pago una vez.
       if (existing.fudo_source === null && input.paymentNamesBySale) plan.enrich.push({ id: existing.id, ...saleMeta(sale, input) });
       const paymentLines = input.paymentLinesBySale?.get(sale.id);
       if (existing.fudo_payments === null && paymentLines?.length) plan.paymentFills.push({ id: existing.id, fudo_payments: paymentLines });

@@ -4,7 +4,7 @@ import { shiftDay, type ShiftStatus } from "@/lib/courier-shift-day";
 
 type Db = ReturnType<typeof createAdminClient>;
 
-/** Habilitación diaria de repartidores (migración 029). En modo demo todos quedan habilitados. */
+/** Habilitación diaria de repartidores. En modo demo todos quedan habilitados. */
 
 export interface CourierShift {
   id: string;

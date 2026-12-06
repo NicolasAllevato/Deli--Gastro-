@@ -41,8 +41,8 @@ function demoProxy(req: NextRequest, res: NextResponse): NextResponse {
 }
 
 /**
- * Permisos por sección del personal (gerente, cajero) sobre las páginas del panel. Sin al menos "ver" en la
- * sección de la página, va a la primera sección permitida (o a /login si no tiene ninguna). El dueño pasa siempre.
+ * Permisos por pestaña del personal (gerente, cajero) sobre las páginas del panel. Sin al menos "ver" en la
+ * pestaña de la página, va a la primera pestaña permitida (o a /login si no tiene ninguna). El dueño pasa siempre.
  * Los endpoints /api no pasan por acá: los cubre requireRole en cada ruta.
  */
 function guardStaffSection(req: NextRequest, user: Pick<SessionUser, "app_metadata">, res: NextResponse): NextResponse {
@@ -104,7 +104,6 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
   if (portalOf(req.nextUrl.pathname)) {
     res = isDemoMode() ? demoProxy(req, next) : await d1Proxy(req, next);
   }
-  // También en los redirects del guard.
   if (csp) res.headers.set("Content-Security-Policy", csp);
   return res;
 }

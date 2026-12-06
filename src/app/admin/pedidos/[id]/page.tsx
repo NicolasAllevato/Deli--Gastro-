@@ -62,7 +62,7 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
       ? db.from("clients").select("address").eq("id", row.client_id).maybeSingle()
       : Promise.resolve({ data: null }),
     db.from("order_events").select("event, actor, detail, created_at").eq("order_id", row.id).order("created_at", { ascending: true }),
-    // `*`: las columnas de Fudo (migración 031) aparecen solas cuando la migración está aplicada.
+    // `*`: trae también las columnas de Fudo cuando existen.
     db.from("order_items").select("*").eq("order_id", row.id).order("created_at", { ascending: true }),
     readConfig(db),
   ]);
@@ -81,7 +81,6 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
   return (
     <div className="space-y-5 max-w-4xl mx-auto pb-10">
 
-      {/* Cabecera */}
       <div className="flex items-center gap-4">
         <Link
           href="/admin/pedidos"
@@ -106,7 +105,6 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
         </div>
       </div>
 
-      {/* Ticket interno */}
       {hasTicket && (
         <div className="neumorphic p-5 rounded-2xl border border-orange-300/60 flex gap-4 items-start bg-orange-50/50">
           <AlertTriangle className="w-5 h-5 text-orange-500 flex-shrink-0 mt-0.5" />
@@ -125,10 +123,8 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
         </p>
       )}
 
-      {/* Cards de info */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
-        {/* Cliente */}
         <div className="neumorphic p-5 rounded-2xl">
           <div className="flex items-center gap-2 mb-4 text-gray-700">
             <User className="w-4 h-4" />
@@ -162,7 +158,6 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
           </div>
         </div>
 
-        {/* Detalle de items */}
         <div className="neumorphic p-5 rounded-2xl">
           <div className="flex items-center gap-2 mb-4 text-gray-700">
             <Receipt className="w-4 h-4" />
@@ -201,7 +196,6 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
         </div>
       </div>
 
-      {/* Tiempos */}
       <div className="neumorphic p-5 rounded-2xl">
         <div className="flex items-center gap-2 mb-4 text-gray-700">
           <Timer className="w-4 h-4" />

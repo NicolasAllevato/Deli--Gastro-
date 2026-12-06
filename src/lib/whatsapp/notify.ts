@@ -197,7 +197,7 @@ export async function sendDueSurveys(db: Db, appUrl: string, now: Date = new Dat
         .update({ survey_sent_at: null })
         .eq("id", orderId)
         .eq("survey_sent_at", nowIso);
-      // supabase-js no lanza: sin esto un pedido quedaría reclamado sin encuesta y sin rastro.
+      // El cliente no lanza: sin esto un pedido quedaría reclamado sin encuesta y sin rastro.
       if (error) throw new Error(`No se pudo liberar la encuesta: ${error.message}`);
     },
     send: (order, target) =>

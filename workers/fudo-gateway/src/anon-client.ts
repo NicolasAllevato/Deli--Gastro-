@@ -1,5 +1,5 @@
 /**
- * Reemplazo en código del trigger orders_link_fudo_client (migración 025 de Supabase), que D1 no tiene:
+ * Reemplazo en código del trigger orders_link_fudo_client, que D1 no tiene:
  * un pedido de Fudo sin cliente queda vinculado al cliente "anónimo" de su nombre + canal.
  */
 

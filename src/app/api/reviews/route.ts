@@ -86,8 +86,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Sólo se pueden reseñar pedidos entregados." }, { status: 409 });
     }
 
-    // Una reseña por pedido. Si la tabla `reviews` todavía no existe en la
-    // base (migración 004 pendiente) la consulta devuelve error y se sigue.
+    // Una reseña por pedido. Si la tabla `reviews` no existe en la base,
+    // la consulta devuelve error y se sigue.
     const { data: existingReview } = await adminClient
       .from("reviews")
       .select("id")

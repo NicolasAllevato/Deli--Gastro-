@@ -6,8 +6,8 @@
  * - `cliente`: userId de la sesión; la capa resuelve su client_id.
  * - `repartidor`: userId de la sesión del repartidor.
  * - `admin`: rol tomado de la sesión del servidor (nunca de un campo editable).
- * - `system`: crons, webhooks y Workers autenticados por secreto. Equivale al
- *   service-role de hoy; `reason` queda en el código para auditar quién lo usa.
+ * - `system`: crons, webhooks y Workers autenticados por secreto. No filtra por
+ *   usuario; `reason` queda en el código para auditar quién lo usa.
  */
 export type Actor =
   | { kind: "anon" }

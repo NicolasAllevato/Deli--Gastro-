@@ -1,4 +1,3 @@
-/** IP del cliente (sin dependencias, usable desde la capa de datos y los tests). */
 const isWorkersRuntime = (): boolean => typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
 
 export function getClientIp(req: Request, workers: boolean = isWorkersRuntime()): string {

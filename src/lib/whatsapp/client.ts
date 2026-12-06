@@ -54,7 +54,8 @@ export const RETRY_DELAYS_MS: readonly number[] = [1_000, 3_000];
  */
 export function isTransientError(error: unknown): boolean {
   if (error instanceof WhatsAppApiError) return error.status >= 500 || error.status === 429;
-  return error instanceof Error;
+  if (error instanceof TypeError) return true;
+  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

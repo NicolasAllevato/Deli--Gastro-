@@ -100,7 +100,7 @@ export async function updateZone(db: SqlDatabase, actor: Actor, id: string, patc
   return getZone(db, id);
 }
 
-/** Idempotente como en Supabase: true si borró una fila. */
+/** Idempotente: true si borró una fila. */
 export async function deleteZone(db: SqlDatabase, actor: Actor, id: string): Promise<boolean> {
   requireStaff(actor);
   const r = await db.prepare("DELETE FROM delivery_zones WHERE id = ?").bind(id).run();

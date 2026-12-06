@@ -9,8 +9,8 @@ import { executePlanInD1, type D1Plan } from "@/lib/data";
 /**
  * Cliente "admin" con la forma de supabase-js que ejecuta en D1.
  * Reusa el constructor de consultas del modo demo; el motor (src/lib/data/plan-sql.ts) traduce cada
- * plan a SQL parametrizado sobre las tablas de la app. Equivale al service-role de hoy: la
- * autorización sigue en cada ruta. La parte de Auth (usuarios, sesiones) pasa a Better Auth en la etapa 3.
+ * plan a SQL parametrizado sobre las tablas de la app. No filtra por usuario: la
+ * autorización va en cada ruta. Usuarios y sesiones los maneja Better Auth, no este cliente.
  */
 export function createD1AdminClient(): SupabaseClient<Database> {
   const transport: DemoTransport = {

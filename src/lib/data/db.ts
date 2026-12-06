@@ -6,7 +6,7 @@ import type { SqlDatabase } from "./sql.ts";
  * tests/data-guard.test.ts.
  */
 export async function getDb(): Promise<SqlDatabase> {
-  // Import dinámico (como email-binding.ts): el módulo no se carga fuera de Cloudflare (tests, demo).
+  // Import dinámico: el módulo no se carga fuera de Cloudflare (tests, demo).
   const { getCloudflareContext } = await import("@opennextjs/cloudflare");
   const { env } = await getCloudflareContext({ async: true });
   const db = (env as unknown as { DB?: SqlDatabase }).DB;
