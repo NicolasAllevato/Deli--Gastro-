@@ -13,7 +13,7 @@ import { inspectInbound, inspectOutbound, wrapUntrusted } from "../guardrails.ts
 import type { BotConversation, BotRepo } from "../repo/types.ts";
 import { detectKeyword } from "../../../../src/lib/whatsapp/keywords.ts";
 import { decideInboundLimit } from "../../../../src/lib/agent/limits.ts";
-import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
+import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, CONSULTA_NO_TICKET_TRAINING_REPLY, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
 import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
 import { deniesExistingProduct, hoursMismatch, zoneMismatch } from "./draft-checks.ts";
 import { greetingName, isPureGreeting, promosForToday, renderGreeting, shouldGreetNow } from "./greeting.ts";
@@ -237,7 +237,8 @@ async function consultaFlow(deps: TurnDeps, conversation: BotConversation, setti
     return "answered";
   }
   if (settings.trainingMode) {
-    await reply(deps, conversation, consultaReply(complaintMode(settings), settings.hours.open));
+    // Entrenamiento con el local abierto sin ticket: tampoco se promete una respuesta que nadie va a ver en el panel.
+    await reply(deps, conversation, CONSULTA_NO_TICKET_TRAINING_REPLY);
     return "answered";
   }
   await deps.repo.setTakeover(conversation.id);

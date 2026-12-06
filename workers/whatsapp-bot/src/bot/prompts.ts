@@ -37,6 +37,10 @@ export function closedConsultaNoTicketReply(settings: BotSettings): string {
   return `Recibimos tu consulta. No pude registrarla en el sistema en este momento; una persona la va a revisar apenas abra el local, a las ${settings.hours.open}.`;
 }
 
+/** Modo entrenamiento con el local abierto y la consulta sin respuesta NO quedó registrada: no se promete respuesta; se invita a reintentar o pedir una persona. */
+export const CONSULTA_NO_TICKET_TRAINING_REPLY =
+  "Recibimos tu consulta, pero no pude registrarla en el sistema en este momento. Si querés, volvé a escribirnos en un rato o pedí hablar con una persona.";
+
 const FOCUS: Partial<Record<Intent, string>> = {
   consulta_local: "El cliente pregunta por el local (horario, zonas, pagos, si está abierto). Usá get_business_info.",
   consulta_menu: "El cliente pregunta por el menú o precios. Si pide la carta o el menú en general: llamá get_menu y respondé SOLO con la lista de categorías (una por línea, con su emoji) y ofrecé mostrarle cualquiera en detalle (la carta en PDF se le manda aparte). Si pregunta por una categoría o familia (pizzas, empanadas, bebidas, postres, promos, cafetería): llamá get_categoria y listá TODOS sus productos, uno por línea con su price_text. Si pregunta por un producto puntual, buscalo con get_categoria o get_menu. Si ya dijo qué productos quiere y la dirección, cotizá directo con quote_order (product_id de get_menu): el total exacto sale en el resumen.",

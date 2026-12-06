@@ -33,6 +33,7 @@ interface WorldOptions {
   config?: Record<string, unknown>;
   intent: string;
   draft?: string;
+  toolCalls?: Array<{ name: string; arguments: unknown }>;
   status?: OrderResponse;
   createComplaint?: (input: ComplaintInput, attempt: number) => Promise<ComplaintTicket | null>;
 }
@@ -69,6 +70,9 @@ function world(opts: WorldOptions) {
   };
   const run: TurnDeps["run"] = async (_m, input) => {
     if ("response_format" in input) return { response: JSON.stringify({ intent: opts.intent, confidence: 0.95 }) };
+    const toolCalls = opts.toolCalls ?? [];
+    const used = (input.messages as { role: string }[]).filter((m) => m.role === "tool").length;
+    if (used < toolCalls.length) return { tool_calls: [toolCalls[used]] };
     return { response: opts.draft ?? "Dale 😊" };
   };
   let n = 0;
@@ -172,5 +176,25 @@ describe("local cerrado: el aviso no afirma un registro que no existe", () => {
     const w = world({ intent: "humano", createComplaint: async () => null });
     assert.equal(await w.send(QUEJA), "answered");
     assert.doesNotMatch(w.sent.at(-1)!, /registr/i);
+  });
+
+  it("consulta sin ticket, entrenamiento y local abierto: no promete respuesta", async () => {
+    const w = world({
+      intent: "consulta_local", config: { bot_modo_entrenamiento: true }, createComplaint: async () => null,
+      toolCalls: [{ name: "handoff_to_human", arguments: { reason: "consulta: ¿hacen sin gluten?" } }],
+    });
+    await w.send("¿hacen pizza sin gluten?");
+    const text = w.sent.at(-1)!;
+    assert.match(text, /no pude registrarla en el sistema en este momento/);
+    assert.doesNotMatch(text, /te escribimos por acá/);
+  });
+
+  it("consulta con ticket en entrenamiento: sin cambios", async () => {
+    const w = world({
+      intent: "consulta_local", config: { bot_modo_entrenamiento: true }, createComplaint: async () => ({ ...w.ticket }),
+      toolCalls: [{ name: "handoff_to_human", arguments: { reason: "consulta: ¿hacen sin gluten?" } }],
+    });
+    await w.send("¿hacen pizza sin gluten?");
+    assert.doesNotMatch(w.sent.at(-1)!, /no pude registrarla/);
   });
 });
