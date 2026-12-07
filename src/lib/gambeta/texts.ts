@@ -215,7 +215,6 @@ export function textsLine(result: TextsResult): string | null {
 export interface ImportResult {
   /** Campos (en palabras) que se copiaron del sitio a la app. */
   imported: string[];
-  warnings: string[];
 }
 
 /**
@@ -228,7 +227,6 @@ export async function importFromSite(client: GambetaClient, source: TextsSource)
   const site = normalizeTexts(brand);
   const rows: Array<{ key: string; value: unknown }> = [];
   const imported: string[] = [];
-  const warnings: string[] = [];
 
   const fill: SiteTexts = {};
   for (const field of TEXT_FIELDS) {
@@ -240,5 +238,5 @@ export async function importFromSite(client: GambetaClient, source: TextsSource)
   if (Object.keys(fill).length > 0) rows.push({ key: SITE_TEXTS_KEY, value: { ...have, ...fill } });
 
   if (rows.length > 0) await source.writeConfig(rows);
-  return { imported, warnings };
+  return { imported };
 }

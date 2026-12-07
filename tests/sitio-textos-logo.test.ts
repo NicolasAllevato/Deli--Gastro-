@@ -164,7 +164,6 @@ describe("importFromSite («Traer del sitio»)", () => {
     }
     assert.equal(fetched, 0);
     assert.deepEqual(out.imported, ["lema", "bajada", "marquesina"]);
-    assert.deepEqual(out.warnings, []);
     assert.deepEqual(config[SITE_TEXTS_KEY], { hero_kicker: "Desde 1990", hero_lead: "Pizzas", marquee_items: ["Muzza"] });
     assert.ok(!(SITE_LOGO_KEY in config));
     assert.ok(!("sitio_logo_sync" in config));

@@ -38,6 +38,8 @@ export interface AuthEnv {
    * recuperación exige el token del widget (header x-captcha-response). El login no lo pide.
    */
   turnstileSecret?: string;
+  /** Site key pública de Turnstile: sin ella el login no exige captcha (el widget no podría mostrarse). */
+  turnstileSiteKey?: string;
   /**
    * Confirmación de cuenta por mail: sin confirmar no se abre sesión con email y contraseña.
    * Solo afecta a quien tenga emailVerified=0: el personal (alta por el servidor) y los repartidores
@@ -157,6 +159,7 @@ export function createAuth(env: AuthEnv) {
               backgroundTask: env.backgroundTask,
               turnstile: {
                 secret: env.turnstileSecret,
+                siteKey: env.turnstileSiteKey,
                 hostnames: (env.trustedOrigins ?? [env.baseURL]).flatMap((o) => {
                   try { return [new URL(o).hostname]; } catch { return []; }
                 }),

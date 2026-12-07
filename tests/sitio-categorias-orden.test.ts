@@ -206,14 +206,39 @@ describe("«Traer del sitio» y almacenamiento", () => {
     assert.equal(state.categories.find((c) => c.siteId === "c3")?.visible, false);
     assert.deepEqual(state.products.filter((p) => p.siteCategoryId === "c2").map((p) => p.name), ["Agua", "Gaseosa"]);
     assert.equal(writes(site.calls).length, 0);
-    await importCategoriesFromSite(fakeSite([SITE()[0]]).client, store);
-    assert.equal((await store.read()).categories.length, 1);
+  });
+
+  it("reimportar no pisa, borra ni reordena lo que la app ya tiene; solo agrega lo nuevo al final", async () => {
+    const db = createTestDb();
+    const store = createSiteCategoriesStore(db, systemActor("test"));
+    await importCategoriesFromSite(fakeSite([SITE()[0], SITE()[1]]).client, store);
+    await store.save({
+      categories: [
+        { siteId: "c2", name: "Mi Bebidas", subtitle: "", visible: false },
+        { siteId: "c1", name: "Mis Pizzas", subtitle: "x", visible: true },
+      ],
+      productIds: (await store.read()).products.map((p) => p.siteProductId).reverse(),
+    });
+    const before = await store.read();
+    const none = await importCategoriesFromSite(fakeSite([SITE()[0], SITE()[1]]).client, store);
+    assert.deepEqual(none, { categories: 0, products: 0 });
+    assert.deepEqual(await store.read(), before);
+
+    // El sitio ya no tiene c1 pero suma c3: c1 se queda y c3 va al final.
+    const out = await importCategoriesFromSite(fakeSite([SITE()[1], SITE()[2]]).client, store);
+    assert.equal(out.categories, 1);
+    const after = await store.read();
+    assert.deepEqual(after.categories.map((c) => c.siteId), ["c2", "c1", "c3"]);
+    assert.equal(after.categories[0].name, "Mi Bebidas");
+    assert.equal(after.categories[0].visible, false);
+    const kept = before.products.map((p) => p.siteProductId);
+    assert.deepEqual(after.products.map((p) => p.siteProductId).slice(0, kept.length), kept);
   });
 
   it("save: guarda el orden de la pantalla, acepta altas new:, rechaza ids desconocidos", async () => {
     const db = createTestDb();
     const store = createSiteCategoriesStore(db, systemActor("test"));
-    await store.replaceAll(stateFromCatalog(SITE()));
+    await store.addMissing(stateFromCatalog(SITE()));
     await store.save({
       categories: [
         { siteId: "c2", name: "Bebidas", subtitle: "", visible: true },
@@ -258,7 +283,7 @@ describe("runPublish integra categorías y orden", () => {
     assert.equal(first.status, "ok");
     assert.equal(writes(empty.calls).length, 0);
 
-    await cats.replaceAll(stateFromCatalog(SITE()));
+    await cats.addMissing(stateFromCatalog(SITE()));
     await cats.save({ categories: [{ siteId: "c1", name: "Pizzas!", subtitle: "Entera", visible: true }, { siteId: "c2", name: "Bebidas", subtitle: "", visible: true }, { siteId: "c3", name: "Oculta", subtitle: "", visible: false }], productIds: ["p1", "p2", "p3", "p4", "p5"] });
     const site = fakeSite(SITE());
     const out = await runPublish({ store, client: site.client, publicBaseUrl: null, categories: source }, { trigger: "manual" });

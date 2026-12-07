@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/** «Traer del sitio»: copia nombre, descripción, variantes y precios; las filas con cambios sin publicar se conservan salvo `force`. */
+/** «Traer productos nuevos del sitio»: solo agrega los que la app no tiene; nunca pisa los existentes. */
 export async function POST(req: NextRequest) {
   const { denied, actor } = await guard(req, 5);
   if (denied || !actor) return denied;
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
   const client = gambetaClient();
   if (!client.hasKey) return NextResponse.json({ error: "Falta cargar la clave de la API del sitio web." }, { status: 400 });
   try {
-    const result = await importProductsFromSite(client, await siteProductsApp.repo(actor), parsed.data.force);
+    const result = await importProductsFromSite(client, await siteProductsApp.repo(actor));
     return NextResponse.json({ success: true, ...result });
   } catch (err) {
     if (err instanceof GambetaError) return NextResponse.json({ error: gambetaMessage(err) }, { status: 502 });

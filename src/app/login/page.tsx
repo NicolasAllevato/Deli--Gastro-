@@ -166,6 +166,12 @@ function LoginContent() {
         </div>
       </div>
 
+      {needCaptcha && !SITE_KEY && (
+        <div role="alert" className="px-4 py-3 rounded-xl bg-red-50 border border-red-100 text-xs font-bold text-red-600">
+          La verificación de seguridad no está disponible. Avisá al local.
+        </div>
+      )}
+
       {needCaptcha && SITE_KEY && (
         <div className="flex justify-center">
           <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />

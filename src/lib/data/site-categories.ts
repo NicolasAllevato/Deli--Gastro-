@@ -36,8 +36,8 @@ interface ProdRow { site_product_id: string; site_category_id: string; name: str
 
 export interface SiteCategoriesStore {
   read(): Promise<SiteCategoriesState>;
-  /** Reemplaza todo por lo que trae el sitio. */
-  replaceAll(state: SiteCategoriesState): Promise<void>;
+  /** Agrega lo que la app no tiene (por id del sitio). Nunca borra, renombra ni reordena lo existente. */
+  addMissing(state: SiteCategoriesState): Promise<void>;
   /** Guarda lo editado en la pantalla. Lanza si una categoría o un producto no está registrado. */
   save(input: SaveCategoriesInput): Promise<void>;
   markPushed(siteIds: readonly string[], pushedAt: string): Promise<void>;
@@ -58,19 +58,17 @@ export function createSiteCategoriesStore(db: SqlDatabase, actor: Actor): SiteCa
       };
     },
 
-    async replaceAll(state) {
+    async addMissing(state) {
       const at = nowIso();
       await db.batch([
-        db.prepare("DELETE FROM site_categories"),
-        db.prepare("DELETE FROM site_product_order"),
         ...state.categories.map((c) =>
           db
-            .prepare("INSERT INTO site_categories (site_id, name, subtitle, visible, sort_order, updated_at, pushed_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .prepare("INSERT INTO site_categories (site_id, name, subtitle, visible, sort_order, updated_at, pushed_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(site_id) DO NOTHING")
             .bind(c.siteId, c.name, c.subtitle, c.visible ? 1 : 0, c.sortOrder, at, at),
         ),
         ...state.products.map((p) =>
           db
-            .prepare("INSERT INTO site_product_order (site_product_id, site_category_id, name, sort_order, updated_at, pushed_at) VALUES (?, ?, ?, ?, ?, ?)")
+            .prepare("INSERT INTO site_product_order (site_product_id, site_category_id, name, sort_order, updated_at, pushed_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(site_product_id) DO NOTHING")
             .bind(p.siteProductId, p.siteCategoryId, p.name, p.sortOrder, at, at),
         ),
       ]);

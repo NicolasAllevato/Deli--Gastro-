@@ -93,7 +93,6 @@ describe("promos: importar del sitio", () => {
     try {
       const r = await t.imp();
       assert.equal(r.imported, 1);
-      assert.deepEqual(r.warnings, []);
     } finally {
       globalThis.fetch = realFetch;
     }

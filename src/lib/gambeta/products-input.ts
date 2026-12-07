@@ -28,4 +28,4 @@ export const saveProductSchema = z
 export type SaveProductInput = z.infer<typeof saveProductSchema>;
 
 export const publishProductsSchema = z.object({ siteIds: z.array(idText).min(1).max(20) }).strict();
-export const importProductsSchema = z.object({ force: z.boolean().default(false) }).strict();
+export const importProductsSchema = z.object({}).strict();

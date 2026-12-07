@@ -86,9 +86,9 @@ export function TextsSection({ onChanged }: { onChanged: () => void }) {
     setError(null);
     setNotice(null);
     try {
-      const r = await call<{ imported: string[]; warnings: string[] }>("/api/admin/sitio/textos", { method: "POST", body: "{}" });
+      const r = await call<{ imported: string[] }>("/api/admin/sitio/textos", { method: "POST", body: "{}" });
       const done = r.imported.length > 0 ? `Se copió del sitio: ${r.imported.join(", ")}.` : "No había nada nuevo para copiar.";
-      setNotice([done, ...r.warnings].join(" "));
+      setNotice(done);
       await load();
       onChanged();
     } catch (err) {

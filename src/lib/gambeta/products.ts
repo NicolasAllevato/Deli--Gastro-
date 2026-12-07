@@ -15,12 +15,12 @@ export function importedFromCatalog(catalog: readonly SiteCategory[]): ImportedP
 }
 
 export interface ProductsImportSink {
-  importAll(products: readonly ImportedProduct[], force: boolean): Promise<ImportResult>;
+  importAll(products: readonly ImportedProduct[]): Promise<ImportResult>;
 }
 
-/** «Traer del sitio»: sin `force`, las filas con cambios sin publicar se conservan. */
-export async function importProductsFromSite(client: GambetaClient, sink: ProductsImportSink, force = false): Promise<ImportResult> {
-  return sink.importAll(importedFromCatalog(await client.getCatalog()), force);
+/** «Traer productos nuevos del sitio»: solo agrega los que la app no tiene. */
+export async function importProductsFromSite(client: GambetaClient, sink: ProductsImportSink): Promise<ImportResult> {
+  return sink.importAll(importedFromCatalog(await client.getCatalog()));
 }
 
 /**

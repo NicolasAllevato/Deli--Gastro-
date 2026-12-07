@@ -167,10 +167,10 @@ export function ProductsSection({ onChanged }: { onChanged: () => void }) {
     }
   }
 
-  const importFromSite = (force: boolean) =>
+  const importFromSite = () =>
     run("import", async () => {
-      const r = await call<{ imported: number; kept: number }>("/api/admin/sitio/productos", { method: "POST", body: JSON.stringify({ force }) });
-      return `Se trajo del sitio: ${r.imported} productos${r.kept > 0 ? ` (${r.kept} con cambios sin publicar se conservaron)` : ""}.`;
+      const r = await call<{ imported: number; skipped: number }>("/api/admin/sitio/productos", { method: "POST", body: "{}" });
+      return r.imported > 0 ? `Se trajeron ${r.imported} productos nuevos del sitio.` : "No había productos nuevos para traer.";
     });
 
   const save = (p: StoredProduct, d: Draft, confirmDeletes: boolean) =>
@@ -208,19 +208,19 @@ export function ProductsSection({ onChanged }: { onChanged: () => void }) {
           <p className="font-bold text-gray-800 text-sm">Carta del sitio: productos</p>
           <p className="text-xs text-gray-500">
             Nombre, descripción y variantes (alta, renombrar y baja con confirmación). Los precios y si se muestra salen siempre de Fudo.
-            Sin cambios sin publicar, «Traer del sitio» actualiza la copia.
+            «Traer productos nuevos del sitio» solo agrega los que faltan: no cambia los que ya están en la app.
           </p>
         </div>
-        <Button variant="secondary" size="sm" onClick={() => void importFromSite(false)} loading={busy === "import"} disabled={busy !== null || !state?.hasKey}
+        <Button variant="secondary" size="sm" onClick={() => void importFromSite()} loading={busy === "import"} disabled={busy !== null || !state?.hasKey}
           leftIcon={<Download size={14} aria-hidden />}>
-          Traer del sitio
+          Traer productos nuevos del sitio
         </Button>
       </div>
 
       {error && <div role="alert" className="badge-red text-xs font-bold px-3 py-2 rounded-lg">{error}</div>}
       {notice && <div role="status" className="badge-green text-xs font-bold px-3 py-2 rounded-lg">{notice}</div>}
       {!state && !error && <p className="text-sm text-gray-500 flex items-center gap-2"><Loader2 size={14} className="animate-spin" aria-hidden /> Cargando…</p>}
-      {state?.empty && <p className="text-xs text-gray-600">Todavía no hay productos cargados: no se publica nada. Usá «Traer del sitio» para empezar.</p>}
+      {state?.empty && <p className="text-xs text-gray-600">Todavía no hay productos cargados: no se publica nada. Usá «Traer productos nuevos del sitio» para empezar.</p>}
       {state?.siteError && <p className="text-xs text-gray-600">No se pudo comparar con el sitio: {state.siteError}</p>}
 
       {state && state.pending.length > 0 && (

@@ -209,7 +209,8 @@ export interface CategoriesSource {
 }
 
 export interface CategoriesImportSource {
-  replaceAll(state: CategoriesState): Promise<void>;
+  read(): Promise<CategoriesState>;
+  addMissing(state: CategoriesState): Promise<void>;
 }
 
 export interface CategoriesImportResult {
@@ -217,11 +218,22 @@ export interface CategoriesImportResult {
   products: number;
 }
 
-/** «Traer del sitio»: la app queda con las categorías y el orden que hoy tiene el sitio (reemplaza lo que había). */
+const nextOrder = (items: ReadonlyArray<{ sortOrder: number }>): number => items.reduce((max, i) => Math.max(max, i.sortOrder + 1), 0);
+
+/**
+ * «Traer del sitio»: agrega las categorías y los productos con orden que la app no tiene, al final del orden actual.
+ * Lo que ya está en la app (nombres, visibilidad, orden) no se toca ni se borra.
+ */
 export async function importCategoriesFromSite(client: GambetaClient, source: CategoriesImportSource): Promise<CategoriesImportResult> {
-  const state = stateFromCatalog(await client.getCatalog());
-  await source.replaceAll(state);
-  return { categories: state.categories.length, products: state.products.length };
+  const [site, app] = await Promise.all([client.getCatalog().then(stateFromCatalog), source.read()]);
+  const haveCategory = new Set(app.categories.map((c) => c.siteId));
+  const haveProduct = new Set(app.products.map((p) => p.siteProductId));
+  const categoryStart = nextOrder(app.categories);
+  const productStart = nextOrder(app.products);
+  const categories = site.categories.filter((c) => !haveCategory.has(c.siteId)).map((c, i) => ({ ...c, sortOrder: categoryStart + i }));
+  const products = site.products.filter((p) => !haveProduct.has(p.siteProductId)).map((p, i) => ({ ...p, sortOrder: productStart + i }));
+  if (categories.length > 0 || products.length > 0) await source.addMissing({ categories, products });
+  return { categories: categories.length, products: products.length };
 }
 
 export type CategoriesStatus = "publicado" | "sin_cambios" | "error";
