@@ -39,7 +39,7 @@ function formatDateTime(iso: string) {
   });
 }
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 35;
 
 const CHANNEL_LABEL: Record<string, string> = { web: "Web", whatsapp: "WhatsApp", mostrador: "Mostrador" };
 
@@ -146,7 +146,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
         </div>
       ) : (
         <>
-        <ul className="md:hidden flex flex-col gap-2" aria-label="Pedidos">
+        <ul className="md:hidden flex flex-col gap-2 max-h-[70dvh] overflow-y-auto pr-1" aria-label="Pedidos">
           {pedidos.map((pedido) => (
             <li key={pedido.id} className="neumorphic rounded-2xl p-4 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
@@ -174,9 +174,9 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
           ))}
         </ul>
         <div className="hidden md:block neumorphic rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[calc(100dvh-16rem)] overflow-y-auto">
             <table className="w-full text-left border-collapse">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-[var(--app-bg)]">
                 <tr className="border-b border-gray-200 text-gray-500">
                   <th scope="col" className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">ID Pedido</th>
                   <th scope="col" className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">Fecha</th>
