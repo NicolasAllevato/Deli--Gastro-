@@ -5,7 +5,6 @@ import { isAllowedAppPhotoUrl } from "@/lib/gambeta/photos";
 import { importPromosFromSite, parsePromoEdit, previewPromos, promoStatus } from "@/lib/gambeta/promos";
 import { linkedPromoIds, publishPromosChange } from "@/lib/gambeta/promos-server";
 import { gambetaClient, gambetaMessage, guard, serverError } from "@/lib/gambeta/server";
-import { resolveUploadsWorkerConfig, uploadViaWorker } from "@/lib/storage/uploads-worker";
 
 /**
  * Promos del sitio editables desde la app. Mismo guard que el resto de /api/admin/sitio (solo admin = sección
@@ -56,17 +55,14 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/** «Traer del sitio»: copia las promos del sitio que la app todavía no tiene. */
+/** «Traer del sitio»: copia los datos de las promos del sitio que la app todavía no tiene (sin fotos). */
 export async function POST(req: NextRequest) {
   const { denied, actor } = await guard(req, 5);
   if (denied || !actor) return denied;
   const client = gambetaClient();
   if (!client.hasKey) return NextResponse.json({ error: "Falta cargar la clave de la API del sitio web." }, { status: 400 });
   try {
-    const workerConfig = await resolveUploadsWorkerConfig();
-    const result = await importPromosFromSite(client, (await sitePromosApp.repo(actor)).source, {
-      storeImage: workerConfig ? (bytes, contentType) => uploadViaWorker(workerConfig, bytes, contentType) : null,
-    });
+    const result = await importPromosFromSite(client, (await sitePromosApp.repo(actor)).source);
     return NextResponse.json({ success: true, ...result });
   } catch (err) {
     if (err instanceof GambetaError) return NextResponse.json({ error: gambetaMessage(err) }, { status: 502 });

@@ -16,7 +16,7 @@ import { z } from "zod";
 import type { ImportedPromo, PromoEdit, PromoItem, PromoRow, PromosSource } from "../data/site-promos.ts";
 import { isoOrNull } from "./promos-dates.ts";
 import { GambetaError, type GambetaClient } from "./client.ts";
-import { downloadAppPhoto, downloadSitePhoto, isAllowedAppPhotoUrl, PhotoError } from "./photos.ts";
+import { downloadAppPhoto, isAllowedAppPhotoUrl, PhotoError } from "./photos.ts";
 import type { SitePromotion } from "./schemas.ts";
 
 export const PROMO_LIMITS = { name: 160, description: 1000, terms: 2000, imageUrl: 500, items: 30, notes: 300, group: 120 } as const;
@@ -85,12 +85,12 @@ export function normalizeItems(raw: unknown): PromoItem[] {
 const isOn = (flag: unknown): boolean => flag !== false && flag !== 0;
 const pesos = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null);
 
-/** Promo del sitio → campos de la app (la foto se resuelve aparte). */
+/** Promo del sitio → campos de la app. La foto nunca se trae: se carga en la app y se publica al sitio. */
 export function siteToImported(site: SitePromotion, id: string): ImportedPromo {
   const extra = site as Record<string, unknown>;
   return {
     id, siteId: site.id, name: site.name.trim(), description: str(site.description), items: normalizeItems(site.items),
-    startAt: isoOrNull(site.start_at), endAt: isoOrNull(site.end_at), terms: str(site.terms), imageUrl: "", imageSiteUrl: str(site.image_url),
+    startAt: isoOrNull(site.start_at), endAt: isoOrNull(site.end_at), terms: str(site.terms), imageUrl: "", imageSiteUrl: "",
     price: pesos(site.price), channel: orNull(site.channel), active: isOn(site.active),
     sortOrder: typeof extra.sort_order === "number" ? extra.sort_order : null,
   };
@@ -305,9 +305,6 @@ export function promosLine(result: PromosResult): string | null {
 // ---- «Traer del sitio» ----
 
 export interface PromosImportDeps {
-  fetchImpl?: typeof fetch;
-  /** Guarda la foto descargada en nuestro bucket y devuelve su URL pública; null si el servicio no está configurado. */
-  storeImage: ((bytes: ArrayBuffer, contentType: string) => Promise<string>) | null;
   newId?: () => string;
 }
 
@@ -319,32 +316,14 @@ export interface PromosImportResult {
 
 /**
  * Copia a la app las promos del sitio que todavía no están (por id del sitio). Nunca pisa una promo ya importada.
- * La foto se copia a nuestro bucket (la URL del sitio no entra en la CSP) y queda el par app↔sitio, así la primera
- * publicación no la vuelve a subir. Si la foto no se puede copiar, la promo entra sin foto y se avisa.
+ * Trae solo datos: la foto no se copia, se carga en la app y se publica al sitio.
  */
-export async function importPromosFromSite(client: GambetaClient, source: PromosSource, deps: PromosImportDeps): Promise<PromosImportResult> {
+export async function importPromosFromSite(client: GambetaClient, source: PromosSource, deps: PromosImportDeps = {}): Promise<PromosImportResult> {
   const [sitePromos, existing] = await Promise.all([client.getPromotions(), source.list()]);
   const have = new Set(existing.map((r) => r.siteId).filter((x): x is string => x !== null));
   const fresh = sitePromos.filter((p) => !have.has(p.id));
   const newId = deps.newId ?? (() => crypto.randomUUID());
-  const warnings: string[] = [];
-  const rows: ImportedPromo[] = [];
-  for (const site of fresh) {
-    const row = siteToImported(site, newId());
-    if (row.imageSiteUrl) {
-      try {
-        if (!deps.storeImage) throw new PhotoError("El servicio de fotos no está configurado en el servidor.");
-        const photo = await downloadSitePhoto(row.imageSiteUrl, deps.fetchImpl);
-        rows.push({ ...row, imageUrl: await deps.storeImage(photo.bytes, photo.contentType) });
-        continue;
-      } catch (err) {
-        warnings.push(`Foto de ${row.name}: ${err instanceof PhotoError ? err.message : "no se pudo copiar."}`);
-        rows.push({ ...row, imageSiteUrl: "" });
-        continue;
-      }
-    }
-    rows.push(row);
-  }
+  const rows: ImportedPromo[] = fresh.map((site) => siteToImported(site, newId()));
   const imported = await source.insertImported(rows);
-  return { imported, skipped: sitePromos.length - fresh.length, warnings };
+  return { imported, skipped: sitePromos.length - fresh.length, warnings: [] };
 }

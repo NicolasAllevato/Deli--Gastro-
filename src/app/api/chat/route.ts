@@ -5,8 +5,7 @@ import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { rejectCrossOrigin } from "@/lib/auth/requireRole";
 import { isDemoMode } from "@/lib/demo/mode";
 import { buildDemoReply } from "@/lib/demo/chatbot";
-import { createAdminClient } from "@/utils/db/admin";
-import { readConfig } from "@/lib/orders-server";
+import { readBotWhatsappNumberCached } from "@/lib/whatsapp/bot-number";
 import { chatUnavailableReply } from "@/lib/chat-unavailable";
 
 const MAX_MESSAGE_LENGTH = 2000;
@@ -48,11 +47,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ reply: await buildDemoReply(user.id, message) });
     }
 
-    const config = await readConfig(createAdminClient()).catch((error: unknown) => {
-      console.error("[chat] no se pudo leer la configuración del local:", error instanceof Error ? error.message : "error desconocido");
-      return {};
-    });
-    return NextResponse.json(chatUnavailableReply(config));
+    const botNumber = await readBotWhatsappNumberCached();
+    return NextResponse.json(chatUnavailableReply(botNumber));
 
   } catch (error) {
     console.error("Chat API Error:", error instanceof Error ? error.message : "unknown");

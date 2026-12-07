@@ -49,7 +49,7 @@ function setup(promos: Array<Record<string, unknown>> = [sitePromo()], opts: Par
   const repo = createPromosRepo(db, systemActor("test"));
   const site = fakeSite(promos, opts);
   const ctx = { fetchImpl: photoFetch, publicBaseUrl: BASE, now: () => NOW };
-  const imp = () => P.importPromosFromSite(site.client, repo.source, { fetchImpl: photoFetch, storeImage: async () => `${BASE}/copiada.jpg`, newId: () => crypto.randomUUID() });
+  const imp = () => P.importPromosFromSite(site.client, repo.source, { newId: () => crypto.randomUUID() });
   const writes = () => site.calls.filter((c) => c.method !== "GET");
   return { db, repo, site, ctx, imp, writes };
 }
@@ -57,7 +57,7 @@ function setup(promos: Array<Record<string, unknown>> = [sitePromo()], opts: Par
 const noLinks: ReadonlySet<string> = new Set();
 
 describe("promos: importar del sitio", () => {
-  it("copia las promos con ítems, fechas, términos y foto (a nuestro bucket)", async () => {
+  it("copia las promos con ítems, fechas y términos, sin traer la foto", async () => {
     const t = setup([sitePromo({ end_at: "2026-12-31T02:59:59.999Z" }), sitePromo({ id: "otra", name: "Otra", active: false, image_url: null })]);
     const r = await t.imp();
     assert.equal(r.imported, 2);
@@ -67,8 +67,8 @@ describe("promos: importar del sitio", () => {
     assert.equal(b.terms, "Solo delivery");
     assert.equal(b.endAt, "2026-12-31T02:59:59.999Z");
     assert.deepEqual(b.items, [{ product_id: "muzza", quantity: 2, variant_id: null, choice_group: null, notes: null }]);
-    assert.equal(b.imageUrl, `${BASE}/copiada.jpg`);
-    assert.equal(b.imageSiteUrl, SITE_PHOTO);
+    assert.equal(b.imageUrl, "");
+    assert.equal(b.imageSiteUrl, "");
     assert.equal(rows.find((x) => x.siteId === "otra")!.active, false);
   });
 
@@ -82,12 +82,26 @@ describe("promos: importar del sitio", () => {
     assert.equal((await t.repo.source.list())[0].name, "Editada");
   });
 
-  it("si la foto no se puede copiar, entra sin foto y avisa", async () => {
+  it("nunca descarga fotos del sitio y la promo queda sin foto de la app", async () => {
     const t = setup();
-    const r = await P.importPromosFromSite(t.site.client, t.repo.source, { fetchImpl: photoFetch, storeImage: null });
-    assert.equal(r.imported, 1);
-    assert.match(r.warnings[0], /Foto de Bombazo/);
-    assert.equal((await t.repo.source.list())[0].imageUrl, "");
+    const realFetch = globalThis.fetch;
+    const fetched: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      fetched.push(String(input));
+      return new Response(new Uint8Array([1]), { status: 200, headers: { "content-type": "image/jpeg" } });
+    }) as typeof fetch;
+    try {
+      const r = await t.imp();
+      assert.equal(r.imported, 1);
+      assert.deepEqual(r.warnings, []);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    assert.equal(fetched.length, 0);
+    const [row] = await t.repo.source.list();
+    assert.equal(row.imageUrl, "");
+    assert.equal(row.imageSiteUrl, "");
+    assert.ok(!t.site.calls.some((c) => c.path.includes("r2.dev")));
   });
 });
 

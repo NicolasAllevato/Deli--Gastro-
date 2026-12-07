@@ -3,7 +3,6 @@ import { GambetaError } from "@/lib/gambeta/client";
 import { publishDeps, textsSource } from "@/lib/gambeta/publish-server";
 import { gambetaClient, gambetaMessage, guard, serverError } from "@/lib/gambeta/server";
 import { SITE_LOGO_KEY, importFromSite, previewTexts, textsPatchFrom } from "@/lib/gambeta/texts";
-import { resolveUploadsWorkerConfig, uploadViaWorker } from "@/lib/storage/uploads-worker";
 
 /** Lo que la app tiene cargado de textos y logo, y qué se publicaría ahora (si el sitio responde). */
 export async function GET(req: NextRequest) {
@@ -29,21 +28,17 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/** «Traer del sitio»: copia a la app los textos y el logo del sitio que la app todavía no tiene cargados. */
+/** «Traer del sitio»: copia a la app los textos del sitio que la app todavía no tiene cargados (no el logo). */
 export async function POST(req: NextRequest) {
   const { denied, actor } = await guard(req, 5);
   if (denied || !actor) return denied;
   const client = gambetaClient();
   if (!client.hasKey) return NextResponse.json({ error: "Falta cargar la clave de la API del sitio web." }, { status: 400 });
   try {
-    const workerConfig = await resolveUploadsWorkerConfig();
-    const result = await importFromSite(client, textsSource(actor), {
-      publicBaseUrl: process.env.R2_PUBLIC_BASE_URL,
-      storeLogo: workerConfig ? (bytes, contentType) => uploadViaWorker(workerConfig, bytes, contentType) : null,
-    });
+    const result = await importFromSite(client, textsSource(actor));
     return NextResponse.json({ success: true, ...result });
   } catch (err) {
     if (err instanceof GambetaError) return NextResponse.json({ error: gambetaMessage(err) }, { status: 502 });
-    return serverError("traer textos y logo", err);
+    return serverError("traer textos", err);
   }
 }
