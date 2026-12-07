@@ -3,6 +3,7 @@ import { loginAs } from "./helpers";
 
 // El guard de `src/proxy.ts` es la barrera de acceso por rol: se prueba desde el navegador.
 test.describe("control de acceso por rol", () => {
+  // El e2e corre en modo demo: ahí todo portal sin sesión va a /login (en producción, /cliente* va a /ingresar).
   for (const ruta of ["/admin", "/admin/tablero", "/repartidor", "/cliente/pedidos"]) {
     test(`sin sesión, ${ruta} redirige al login`, async ({ page }) => {
       await page.goto(ruta);

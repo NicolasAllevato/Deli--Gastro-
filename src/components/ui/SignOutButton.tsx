@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Loader2, LogOut } from "lucide-react";
 import { createClient } from "@/utils/db/client";
+import { loginPathFor } from "@/lib/auth/login-paths";
 
 interface Props {
   /** Solo ícono (cabeceras angostas en móvil). El texto queda para lectores de pantalla. */
@@ -11,9 +12,10 @@ interface Props {
   className?: string;
 }
 
-/** Cierra la sesión (Supabase o demo) y vuelve al login. Igual en los tres portales. */
+/** Cierra la sesión (Supabase o demo) y vuelve al login de su portal (/ingresar para clientes). Igual en los tres portales. */
 export function SignOutButton({ compact = false, className = "" }: Props) {
   const router = useRouter();
+  const pathname = usePathname();
   const [busy, setBusy] = useState(false);
 
   const signOut = async () => {
@@ -21,7 +23,7 @@ export function SignOutButton({ compact = false, className = "" }: Props) {
     try {
       await createClient().auth.signOut();
     } finally {
-      router.push("/login");
+      router.push(loginPathFor(pathname));
       router.refresh();
     }
   };

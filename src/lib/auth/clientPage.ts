@@ -13,7 +13,7 @@ export async function requireClientPage() {
   const {
     data: { user },
   } = await authClient.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/ingresar");
 
   const db = createAdminClient();
   const client = await getClientByUserId(db, user.id);

@@ -4,6 +4,7 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, KeyRound, Loader2 } from "lucide-react";
+import { CLIENT_LOGIN, STAFF_LOGIN } from "@/lib/auth/login-paths";
 
 const MIN_PASSWORD = 10;
 
@@ -13,6 +14,7 @@ function RestablecerContent() {
   const token = params.get("token") ?? "";
   // Better Auth redirige con ?error=INVALID_TOKEN si el link venció o ya se usó.
   const linkError = params.get("error");
+  const loginPath = params.get("para") === "cliente" ? CLIENT_LOGIN : STAFF_LOGIN;
   const [show, setShow] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -45,7 +47,7 @@ function RestablecerContent() {
     return <p className="text-sm text-gray-600" role="alert">{linkError ? "El link venció o ya se usó." : "El link no es válido."} <Link href="/recuperar" className="font-bold text-brand-orange">Pedí uno nuevo</Link>.</p>;
   }
   if (done) {
-    return <p className="text-sm text-gray-600" role="status">Listo. <Link href="/login" className="font-bold text-brand-orange">Ingresá con tu contraseña nueva</Link>.</p>;
+    return <p className="text-sm text-gray-600" role="status">Listo. <Link href={loginPath} className="font-bold text-brand-orange">Ingresá con tu contraseña nueva</Link>.</p>;
   }
   return (
     <form onSubmit={submit} className="space-y-4">

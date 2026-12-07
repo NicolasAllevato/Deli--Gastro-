@@ -13,7 +13,7 @@ import { HOME_BY_ROLE } from "@/lib/auth/portals";
 export default async function ClienteLayout({ children }: { children: React.ReactNode }) {
   // Defensa en profundidad: el proxy ya filtra, pero el servidor no confía solo en él.
   const user = await getServerSessionUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/ingresar");
   const role = getUserRole(user);
   if (role !== "cliente") redirect(HOME_BY_ROLE[role]);
   return (

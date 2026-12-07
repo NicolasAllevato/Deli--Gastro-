@@ -75,7 +75,7 @@ export default function RegistroPage() {
     const res = await fetch("/api/auth/send-verification-email", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: form.email, callbackURL: "/login?confirmada=1" }),
+      body: JSON.stringify({ email: form.email, callbackURL: "/ingresar?confirmada=1" }),
     }).catch(() => null);
     setResendNote(
       res?.ok
@@ -107,7 +107,7 @@ export default function RegistroPage() {
                 Reenviar el mail de confirmación
               </button>
               {resendNote && <p className="text-xs text-gray-600">{resendNote}</p>}
-              <Link href="/login" className="block text-xs font-bold text-gray-500 hover:text-brand-orange">
+              <Link href="/ingresar" className="block text-xs font-bold text-gray-500 hover:text-brand-orange">
                 Ya confirmé mi cuenta: ingresar
               </Link>
             </div>
@@ -170,7 +170,7 @@ export default function RegistroPage() {
                 {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> Creando cuenta...</> : <><UserPlus size={16} aria-hidden /> Crear cuenta</>}
               </button>
               <p className="text-center text-xs text-gray-500">
-                ¿Ya tenés cuenta? <Link href="/login" className="font-bold text-brand-orange">Ingresá</Link>
+                ¿Ya tenés cuenta? <Link href="/ingresar" className="font-bold text-brand-orange">Ingresá</Link>
               </p>
             </form>
           )}

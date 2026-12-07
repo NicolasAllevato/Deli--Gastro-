@@ -18,6 +18,7 @@ import { betterAuth } from "better-auth";
 import { captcha } from "better-auth/plugins/captcha";
 import { courierSessionPlugin } from "./auth-courier.ts";
 import { loginGuardPlugin } from "./auth-login-guard.ts";
+import { resetRedirectFor } from "../auth/login-paths.ts";
 import type { SqlDatabase } from "./sql.ts";
 
 export interface AuthEnv {
@@ -167,7 +168,8 @@ export function createAuth(env: AuthEnv) {
               },
               // `auth` se asigna recién al terminar betterAuth(); el hook corre mucho después.
               requestReset: async (email) => {
-                await auth.api.requestPasswordReset({ body: { email, redirectTo: "/restablecer" } });
+                const found = await (await auth.$context).internalAdapter.findUserByEmail(email);
+                await auth.api.requestPasswordReset({ body: { email, redirectTo: resetRedirectFor(found?.user) } });
               },
             }),
           ]
@@ -188,7 +190,8 @@ export function createAuth(env: AuthEnv) {
     const ctx = await auth.$context;
     await ctx.internalAdapter.deleteUserSessions(user.id);
     await ctx.internalAdapter.updatePassword(user.id, await ctx.password.hash(randomUUID() + randomUUID()));
-    await auth.api.requestPasswordReset({ body: { email: user.email, redirectTo: "/restablecer" } });
+    const found = await ctx.internalAdapter.findUserByEmail(user.email);
+    await auth.api.requestPasswordReset({ body: { email: user.email, redirectTo: resetRedirectFor(found?.user) } });
   };
   return auth;
 }

@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import Script from "next/script";
+import { useSearchParams } from "next/navigation";
 import { Loader2, Mail } from "lucide-react";
+import { CLIENT_LOGIN, STAFF_LOGIN } from "@/lib/auth/login-paths";
 
 /**
  * "Olvidé mi contraseña" (Better Auth). Muestra el mismo mensaje exista o no la cuenta, para no revelar qué
@@ -17,7 +19,9 @@ declare global {
     onTurnstileExpired?: () => void;
   }
 }
-export default function RecuperarPage() {
+function RecuperarContent() {
+  // El cliente vuelve a /ingresar; el personal a /login. El mismo param viaja en el link del mail.
+  const forClient = useSearchParams().get("para") === "cliente";
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -43,7 +47,7 @@ export default function RecuperarPage() {
     const res = await fetch("/api/auth/request-password-reset", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(captcha ? { "x-captcha-response": captcha } : {}) },
-      body: JSON.stringify({ email, redirectTo: "/restablecer" }),
+      body: JSON.stringify({ email, redirectTo: forClient ? "/restablecer?para=cliente" : "/restablecer" }),
     }).catch(() => null);
     setBusy(false);
     // Captcha rechazado o vencido: se pide de nuevo. Cualquier otro caso muestra el mensaje neutro.
@@ -91,10 +95,18 @@ export default function RecuperarPage() {
             </button>
           </form>
         )}
-        <Link href="/login" className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">
+        <Link href={forClient ? CLIENT_LOGIN : STAFF_LOGIN} className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">
           Volver al ingreso
         </Link>
       </div>
     </main>
+  );
+}
+
+export default function RecuperarPage() {
+  return (
+    <Suspense>
+      <RecuperarContent />
+    </Suspense>
   );
 }
