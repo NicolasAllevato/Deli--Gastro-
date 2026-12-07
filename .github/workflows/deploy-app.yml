@@ -52,6 +52,15 @@ jobs:
           fi
           bash scripts/guard-no-demo.sh
 
+      - name: Guard - captcha de login configurado
+        env:
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+        run: |
+          if [ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY// }" ]; then
+            echo "Falta la variable NEXT_PUBLIC_TURNSTILE_SITE_KEY en el environment produccion: sin ella el captcha del login quedaría apagado." >&2
+            exit 1
+          fi
+
       - name: Archivo env de build (solo valores públicos)
         env:
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}

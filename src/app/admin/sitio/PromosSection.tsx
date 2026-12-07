@@ -134,9 +134,9 @@ export function PromosSection({ onChanged }: { onChanged: () => void }) {
 
   const importFromSite = () =>
     run("import", async () => {
-      const r = await call<{ imported: number; skipped: number; warnings: string[] }>("/api/admin/sitio/promos", { method: "POST", body: "{}" });
+      const r = await call<{ imported: number; skipped: number }>("/api/admin/sitio/promos", { method: "POST", body: "{}" });
       const done = r.imported > 0 ? `Se copiaron ${r.imported} promos del sitio.` : "No había promos nuevas para copiar.";
-      setNotice([done, ...r.warnings].join(" "));
+      setNotice(done);
       await load();
       onChanged();
     }, "No se pudo traer del sitio.");

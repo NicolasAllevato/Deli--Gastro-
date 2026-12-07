@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { createCachedNumberReader } from "../src/lib/cached-number-reader.ts";
 
 describe("lector de número con caché y timeout", () => {
-  it("cachea el número 10 min", async () => {
+  it("cachea el número 2 min", async () => {
     let t = 0;
     let calls = 0;
     const get = createCachedNumberReader({ read: async () => { calls++; return "+54 9 11 3084-8283"; }, onError: () => {}, now: () => t });
     assert.equal(await get(), "+54 9 11 3084-8283");
-    t = 9 * 60_000;
+    t = 90_000;
     await get();
     assert.equal(calls, 1);
-    t = 10 * 60_000 + 1;
+    t = 2 * 60_000 + 1;
     await get();
     assert.equal(calls, 2);
   });

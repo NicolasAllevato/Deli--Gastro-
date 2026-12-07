@@ -269,14 +269,27 @@ describe("productos del sitio: ejecución", () => {
     assert.equal((await t.repo.list())[0].dirty, false);
   });
 
-  it("traer del sitio conserva las filas con cambios sin publicar salvo force", async () => {
+  it("traer del sitio nunca pisa productos que ya están en la app (editados o no)", async () => {
     const t = setup();
     await importProductsFromSite(t.client, t.repo);
     await t.repo.save({ siteId: "muzza", name: "Mi cambio", description: "", variants: [] });
-    const soft = await importProductsFromSite(t.client, t.repo);
-    assert.equal(soft.kept, 1);
-    assert.equal((await t.repo.list())[0].name, "Mi cambio");
-    await importProductsFromSite(t.client, t.repo, true);
-    assert.equal((await t.repo.list())[0].name, "Muzzarella");
+    const before = (await t.repo.list())[0];
+    const again = await importProductsFromSite(t.client, t.repo);
+    assert.deepEqual(again, { imported: 0, skipped: 1 });
+    assert.deepEqual((await t.repo.list())[0], before);
+  });
+
+  it("traer del sitio agrega solo los productos nuevos y no borra los que el sitio ya no tiene", async () => {
+    const t = setup();
+    await importProductsFromSite(t.client, t.repo);
+    const [muzza] = await t.repo.list();
+    const extra = { ...muzza, siteId: "solo-en-app", name: "Solo en la app", variants: [], prices: [] };
+    const r = await t.repo.importAll([{ ...extra, sortOrder: 9 }, { ...muzza, name: "Otro nombre", sortOrder: 0 }]);
+    assert.deepEqual(r, { imported: 1, skipped: 1 });
+    const names = Object.fromEntries((await t.repo.list()).map((p) => [p.siteId, p.name]));
+    assert.equal(names.muzza, "Muzzarella");
+    assert.equal(names["solo-en-app"], "Solo en la app");
+    await importProductsFromSite(t.client, t.repo);
+    assert.equal((await t.repo.list()).length, 2);
   });
 });

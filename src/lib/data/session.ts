@@ -157,5 +157,6 @@ function buildRuntimeAuth(
     allowSignUp: opts.allowSignUp,
     loginAttemptsDb: db,
     turnstileSecret: process.env.TURNSTILE_SECRET_KEY?.trim() || undefined,
+    turnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || undefined,
   });
 }

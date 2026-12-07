@@ -69,16 +69,15 @@ export interface ImportedProduct extends EditProduct {
 
 export interface ImportResult {
   imported: number;
-  /** Filas con cambios sin publicar que no se tocaron. */
-  kept: number;
-  removed: number;
+  /** Productos que ya estaban en la app y no se tocaron. */
+  skipped: number;
 }
 
 export interface ProductsRepo {
   source: ProductsSource;
   list(): Promise<StoredProduct[]>;
-  /** Trae lo del sitio. Sin `force`, las filas con cambios sin publicar se conservan. */
-  importAll(products: readonly ImportedProduct[], force: boolean): Promise<ImportResult>;
+  /** Trae del sitio solo los productos que la app no tiene: nunca pisa ni borra lo que ya existe. */
+  importAll(products: readonly ImportedProduct[]): Promise<ImportResult>;
   /** Guarda lo editado (nombre, descripción y variantes; los precios salen de Fudo). false si el producto no está registrado. */
   save(edit: Pick<EditProduct, "siteId" | "name" | "description" | "variants">): Promise<boolean>;
 }
@@ -197,28 +196,21 @@ export function createProductsRepo(db: SqlDatabase, actor: Actor): ProductsRepo 
     source,
     list,
 
-    async importAll(products, force) {
+    async importAll(products) {
       const at = nowIso();
-      const current = new Map((await list()).map((p) => [p.siteId, p]));
-      const incoming = new Set(products.map((p) => p.siteId));
-      const keep = (id: string): boolean => !force && current.get(id)?.dirty === true;
-      const removedIds = [...current.keys()].filter((id) => !incoming.has(id) && !keep(id));
-      const toWrite = products.filter((p) => !keep(p.siteId));
-      const stmts = [
-        ...removedIds.map((id) => db.prepare("DELETE FROM site_products WHERE site_id = ?").bind(id)),
-        ...toWrite.map((p) =>
-          db
-            .prepare(
-              `INSERT INTO site_products (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL)
-               ON CONFLICT(site_id) DO UPDATE SET category_id = excluded.category_id, name = excluded.name, description = excluded.description,
-                 review_status = excluded.review_status, review_note = excluded.review_note, variants = excluded.variants, prices = excluded.prices,
-                 sort_order = excluded.sort_order, dirty = 0, updated_at = excluded.updated_at, pushed_at = excluded.pushed_at, last_error = NULL`,
-            )
-            .bind(p.siteId, p.categoryId, p.name, p.description, p.reviewStatus, p.reviewNote, JSON.stringify(p.variants), JSON.stringify(p.prices), p.sortOrder, at, at),
-        ),
-      ];
+      const have = new Set((await list()).map((p) => p.siteId));
+      const toWrite = products.filter((p) => !have.has(p.siteId));
+      // DO NOTHING además del filtro: una importación en paralelo tampoco puede pisar una fila recién creada.
+      const stmts = toWrite.map((p) =>
+        db
+          .prepare(
+            `INSERT INTO site_products (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL)
+             ON CONFLICT(site_id) DO NOTHING`,
+          )
+          .bind(p.siteId, p.categoryId, p.name, p.description, p.reviewStatus, p.reviewNote, JSON.stringify(p.variants), JSON.stringify(p.prices), p.sortOrder, at, at),
+      );
       if (stmts.length > 0) await db.batch(stmts);
-      return { imported: toWrite.length, kept: [...current.keys()].filter(keep).length, removed: removedIds.length };
+      return { imported: toWrite.length, skipped: products.length - toWrite.length };
     },
 
     async save(edit) {

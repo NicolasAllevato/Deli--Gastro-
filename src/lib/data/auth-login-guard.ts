@@ -37,14 +37,22 @@ export interface LoginGuardOptions {
   backgroundTask?: (task: Promise<unknown>) => void;
   /**
    * Turnstile condicional: con >= 3 fallos del mail en la ventana se exige `x-captcha-response`, validado a mano
-   * (success + hostname + action). Sin `secret` no se exige (desarrollo y tests).
+   * (success + hostname + action). Sin `secret` o sin `siteKey` no se exige: sin site key el navegador no puede
+   * mostrar el widget y el usuario quedaría bloqueado.
    */
-  turnstile?: { secret?: string; hostnames: string[]; fetchImpl?: typeof fetch };
+  turnstile?: { secret?: string; siteKey?: string; hostnames: string[]; fetchImpl?: typeof fetch };
 }
 
 export const LOGIN_CAPTCHA_ACTION = "login";
 /** Fallos del mail (cualquier IP) a partir de los cuales el login exige captcha. */
 export const LOGIN_CAPTCHA_AFTER = 3;
+
+let warnedMissingSiteKey = false;
+function warnMissingSiteKey(): void {
+  if (warnedMissingSiteKey) return;
+  warnedMissingSiteKey = true;
+  console.warn("[auth] hay TURNSTILE_SECRET_KEY pero falta NEXT_PUBLIC_TURNSTILE_SITE_KEY: el login no exige captcha");
+}
 
 const blocked = () => new APIError("TOO_MANY_REQUESTS", { message: LOGIN_BLOCKED_MESSAGE });
 
@@ -89,6 +97,10 @@ export function loginGuardPlugin(opts: LoginGuardOptions): BetterAuthPlugin {
   async function requireCaptcha(ctx: { request?: Request; headers?: Headers }, email: string, ip: string): Promise<void> {
     const t = opts.turnstile;
     if (!t?.secret) return;
+    if (!t.siteKey) {
+      warnMissingSiteKey();
+      return;
+    }
     if ((await peekAnyFailures(db, email)) < LOGIN_CAPTCHA_AFTER) return;
     const token = (ctx.request?.headers ?? ctx.headers)?.get("x-captcha-response")?.trim() || null;
     const ok = await verifyTurnstileStrict(

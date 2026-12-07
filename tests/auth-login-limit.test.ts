@@ -11,7 +11,7 @@ const PASS = "contraseña-correcta-1";
 
 type SiteVerify = { success: boolean; hostname?: string; action?: string };
 
-async function setup(opts: { verified?: boolean; captcha?: SiteVerify } = {}) {
+async function setup(opts: { verified?: boolean; captcha?: SiteVerify; siteKey?: false } = {}) {
   const verifyCalls: string[] = [];
   const db = createTestDb();
   const sent: { to: string; url: string }[] = [];
@@ -25,6 +25,7 @@ async function setup(opts: { verified?: boolean; captcha?: SiteVerify } = {}) {
     ...(opts.captcha
       ? {
           turnstileSecret: "secreto-de-prueba",
+          turnstileSiteKey: opts.siteKey === false ? undefined : "site-key-de-prueba",
           turnstileFetch: (async (_url: unknown, init?: { body?: URLSearchParams }) => {
             verifyCalls.push(String(init?.body?.get("response")));
             return new Response(JSON.stringify(opts.captcha), { status: 200 });
@@ -228,6 +229,14 @@ describe("Turnstile condicional en el login", () => {
       const r = await login("ana@x.test", PASS, "4.4.4.4", "token-malo");
       assert.equal(r.body.code, "CAPTCHA_REQUIRED");
     }
+  });
+
+  it("sin site key no exige captcha aunque haya secreto (si no, el usuario quedaría bloqueado)", async () => {
+    const { login, verifyCalls } = await setup({ captcha: GOOD, siteKey: false });
+    for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) await login("ana@x.test", "mala-1234567", ip);
+    const r = await login("ana@x.test", PASS, "4.4.4.4");
+    assert.notEqual(r.body.code, "CAPTCHA_REQUIRED");
+    assert.deepEqual(verifyCalls, []);
   });
 
   it("sin fallos acumulados no pide captcha", async () => {

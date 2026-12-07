@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { OpenWAApiError, type OpenWAConfig } from "./openwa.ts";
+import { normalizePhone } from "./phone.ts";
 import { maskPhone } from "./privacy.ts";
 
 // Administración de la sesión de OpenWA desde el panel (estado, QR y webhook). Solo servidor: la API key no sale al navegador.
@@ -75,6 +76,16 @@ export function createOpenWAAdmin(cfg: OpenWAConfig, fetchImpl: typeof fetch = f
     return { status: normalizeSessionState(parsed.status), phone: parsed.phone ? maskPhone(parsed.phone) : null, pushName: parsed.pushName ?? null };
   }
 
+  /**
+   * Número crudo (solo dígitos) de la sesión, solo si está conectada. Es únicamente para armar el enlace wa.me del chat
+   * del portal: no se devuelve al navegador ni se loguea (`session()` es la que lo enmascara).
+   */
+  async function connectedPhone(): Promise<string | null> {
+    const parsed = sessionSchema.parse(await call(sessionPath));
+    if (normalizeSessionState(parsed.status) !== "connected") return null;
+    return parsed.phone ? normalizePhone(parsed.phone) || null : null;
+  }
+
   async function qr(): Promise<QrInfo> {
     const parsed = qrSchema.parse(await call(`${sessionPath}/qr`));
     const image = parsed.qrCode && IMAGE_DATA_URL.test(parsed.qrCode) ? parsed.qrCode : null;
@@ -104,5 +115,5 @@ export function createOpenWAAdmin(cfg: OpenWAConfig, fetchImpl: typeof fetch = f
     await call(`${sessionPath}/start`, { method: "POST" });
   }
 
-  return { session, qr, start, setWebhook };
+  return { session, connectedPhone, qr, start, setWebhook };
 }

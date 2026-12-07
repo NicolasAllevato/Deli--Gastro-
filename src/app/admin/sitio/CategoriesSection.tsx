@@ -101,13 +101,13 @@ export function CategoriesSection({ onChanged }: { onChanged: () => void }) {
   }
 
   async function importFromSite() {
-    if (dirty && !window.confirm("Hay cambios sin guardar. Traer del sitio los reemplaza. ¿Seguir?")) return;
+    if (dirty && !window.confirm("Hay cambios sin guardar. Al traer lo nuevo del sitio se recarga la pantalla y se pierden. ¿Seguir?")) return;
     setBusy("import");
     setError(null);
     setNotice(null);
     try {
       const r = await call<{ categories: number; products: number }>("/api/admin/sitio/categorias", { method: "POST", body: "{}" });
-      setNotice(`Se trajo del sitio: ${r.categories} categorías y ${r.products} productos.`);
+      setNotice(r.categories + r.products > 0 ? `Se agregaron del sitio ${r.categories} categorías y ${r.products} productos en el orden.` : "No había categorías ni productos nuevos para traer.");
       await load();
       onChanged();
     } catch (err) {
@@ -144,13 +144,13 @@ export function CategoriesSection({ onChanged }: { onChanged: () => void }) {
         <div className="flex-1 min-w-48">
           <p className="font-bold text-gray-800 text-sm">Carta del sitio: categorías y orden</p>
           <p className="text-xs text-gray-500">
-            Nombre, subtítulo, visibilidad y orden de las categorías, y el orden de los productos dentro de cada una. Las categorías no se
+            Nombre, subtítulo, visibilidad y orden de las categorías, y el orden de los productos dentro de cada una. «Traer lo nuevo del sitio» solo agrega lo que falta, al final: no reemplaza lo que ya está en la app. Las categorías no se
             borran: se ocultan. Los precios, variantes y fotos no se tocan desde acá.
           </p>
         </div>
         <Button variant="secondary" size="sm" onClick={() => void importFromSite()} loading={busy === "import"} disabled={busy !== null || !state?.hasKey}
           leftIcon={<Download size={14} aria-hidden />}>
-          Traer del sitio
+          Traer lo nuevo del sitio
         </Button>
       </div>
 
@@ -158,7 +158,7 @@ export function CategoriesSection({ onChanged }: { onChanged: () => void }) {
       {notice && <div role="status" className="badge-green text-xs font-bold px-3 py-2 rounded-lg">{notice}</div>}
       {!draft && !error && <p className="text-sm text-gray-500 flex items-center gap-2"><Loader2 size={14} className="animate-spin" aria-hidden /> Cargando…</p>}
       {state?.empty && (
-        <p className="text-xs text-gray-600">Todavía no hay categorías cargadas: no se publica nada. Usá «Traer del sitio» para empezar con la carta actual.</p>
+        <p className="text-xs text-gray-600">Todavía no hay categorías cargadas: no se publica nada. Usá «Traer lo nuevo del sitio» para empezar con la carta actual.</p>
       )}
       {state?.siteError && <p className="text-xs text-gray-600">No se pudo comparar con el sitio: {state.siteError}</p>}
       {state && state.pending.length > 0 && <p className="text-xs font-bold text-gray-700">Pendiente de publicar: {state.pending.join(", ")}.</p>}

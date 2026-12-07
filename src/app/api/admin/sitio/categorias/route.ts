@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/** «Traer del sitio»: la app queda con las categorías y el orden que hoy tiene el sitio. */
+/** «Traer del sitio»: agrega las categorías y el orden de productos que la app no tiene; no toca lo existente. */
 export async function POST(req: NextRequest) {
   const { denied, actor } = await guard(req, 5);
   if (denied || !actor) return denied;

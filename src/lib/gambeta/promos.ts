@@ -311,7 +311,6 @@ export interface PromosImportDeps {
 export interface PromosImportResult {
   imported: number;
   skipped: number;
-  warnings: string[];
 }
 
 /**
@@ -325,5 +324,5 @@ export async function importPromosFromSite(client: GambetaClient, source: Promos
   const newId = deps.newId ?? (() => crypto.randomUUID());
   const rows: ImportedPromo[] = fresh.map((site) => siteToImported(site, newId()));
   const imported = await source.insertImported(rows);
-  return { imported, skipped: sitePromos.length - fresh.length, warnings: [] };
+  return { imported, skipped: sitePromos.length - fresh.length };
 }
