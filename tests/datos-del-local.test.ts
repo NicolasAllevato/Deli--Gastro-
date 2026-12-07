@@ -17,7 +17,7 @@ import {
 import { buildResponderPrompt } from "../workers/whatsapp-bot/src/bot/prompts.ts";
 import { renderStatusReply } from "../workers/whatsapp-bot/src/bot/turn.ts";
 import {
-  businessPatchFrom, diffBusiness, whatsappDigits, openingHoursFrom, publishBusiness, previewBusiness, businessLine,
+  businessPatchFrom, diffBusiness, whatsappDigits, openingHoursFrom, publishBusiness, previewBusiness, businessLine, SITE_BUSINESS_KEYS,
 } from "../src/lib/gambeta/business.ts";
 import { createGambetaClient } from "../src/lib/gambeta/client.ts";
 const { paramsFor } = await import("../src/lib/whatsapp/notify.ts");
@@ -95,29 +95,75 @@ describe("avisos de WhatsApp (notify)", () => {
 });
 
 describe("datos del local para el sitio", () => {
-  const config = { local_direccion: NEW_ADDRESS, local_telefono: "011 4444-5555", horario_apertura: "12:00", horario_cierre: "23:30", local_lat: -34.6, local_lng: -58.4, google_maps_url: "https://maps.google.com/?q=x", sitio_whatsapp_del_bot: true };
+  const config = { local_direccion: NEW_ADDRESS, local_telefono: "4444-5555", horario_apertura: "12:00", horario_cierre: "23:30", local_lat: -34.6, local_lng: -58.4, google_maps_url: "https://maps.google.com/?q=x" };
+
+  const localWa = { ...config, local_telefono: "+54 9 11 5555-1234" };
 
   it("arma los campos del contrato y omite los vacíos", () => {
     const patch = businessPatchFrom(config, "+54 9 11 3084-8283");
     assert.deepEqual(patch, {
-      address: NEW_ADDRESS, phone: "011 4444-5555", whatsapp_number: "5491130848283",
+      address: NEW_ADDRESS, phone: "4444-5555", whatsapp_link_number: "5491130848283",
       opening_hours: [{ days: "Todos los días", time: "12:00-23:30" }],
       map_lat: -34.6, map_lng: -58.4, maps_url: "https://maps.google.com/?q=x",
     });
-    const minimal = businessPatchFrom({}, null);
-    assert.deepEqual(Object.keys(minimal).sort(), ["address", "opening_hours"]);
+    assert.deepEqual(Object.keys(businessPatchFrom({})).sort(), ["address", "opening_hours"]);
   });
 
-  it("con la clave apagada (por defecto) no publica el número del bot", () => {
-    const { sitio_whatsapp_del_bot: _off, ...sinClave } = config;
-    assert.ok(!("whatsapp_number" in businessPatchFrom(sinClave, "+54 9 11 3084-8283")));
-    assert.ok(!("whatsapp_number" in businessPatchFrom({ ...config, sitio_whatsapp_del_bot: "false" }, "+54 9 11 3084-8283")));
+  it("local + Meta: muestra el número del local y el enlace va al del bot", () => {
+    const patch = businessPatchFrom(localWa, "+54 9 11 3084-8283");
+    assert.equal(patch.whatsapp_number, "5491155551234");
+    assert.equal(patch.whatsapp_link_number, "5491130848283");
   });
 
-  it("sin número del bot (o inválido) no manda whatsapp_number", () => {
-    assert.ok(!("whatsapp_number" in businessPatchFrom(config, null)));
-    assert.ok(!("whatsapp_number" in businessPatchFrom(config, "12345")));
+  it("local + OpenWA conectado: el enlace va al número conectado", () => {
+    const patch = businessPatchFrom(localWa, "5491199998888");
+    assert.equal(patch.whatsapp_number, "5491155551234");
+    assert.equal(patch.whatsapp_link_number, "5491199998888");
+  });
+
+  it("OpenWA desconectado o número inválido: enlace null para que el sitio use el del local", () => {
+    assert.equal(businessPatchFrom(localWa, null).whatsapp_link_number, null);
+    assert.equal(businessPatchFrom(localWa, "12345").whatsapp_link_number, null);
     assert.equal(whatsappDigits("+54 11 3084-8283"), "5491130848283");
+  });
+
+  it("local_telefono inválido: no manda whatsapp_number", () => {
+    assert.ok(!("whatsapp_number" in businessPatchFrom(config, "+54 9 11 3084-8283")));
+    assert.ok(!("whatsapp_number" in businessPatchFrom({ ...config, local_telefono: "" }, null)));
+  });
+
+  it("cambiar de proveedor republica los datos del local", () => {
+    assert.equal(SITE_BUSINESS_KEYS.has("whatsapp_proveedor"), true);
+  });
+
+  it("local_telefono de 10 dígitos de celular argentino sin prefijo se normaliza", () => {
+    assert.equal(businessPatchFrom({ ...config, local_telefono: "11 3084-8283" }).whatsapp_number, "5491130848283");
+    assert.equal(businessPatchFrom({ ...config, local_telefono: "011 3084-8283" }).whatsapp_number, "5491130848283");
+    assert.equal(businessPatchFrom({ ...config, local_telefono: "4444-555" }).whatsapp_number, undefined);
+  });
+
+  it("si el proveedor tarda más del tope no se manda el enlace y se publica igual", async () => {
+    const calls: Array<{ method: string; body: unknown }> = [];
+    const fetchImpl = (async (_u: string | URL | Request, init?: RequestInit) => {
+      calls.push({ method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      return new Response(JSON.stringify({ success: true, data: {} }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const slow = { readConfig: async () => config, readWhatsappNumber: () => new Promise<string>((r) => setTimeout(() => r("+54 9 11 3084-8283"), 500)) };
+    const out = await publishBusiness(createGambetaClient({ apiKey: "k", fetchImpl }), slow, 20);
+    assert.equal(out.status, "publicado");
+    assert.ok(!("whatsapp_link_number" in (calls.find((c) => c.method === "PUT")!.body as object)));
+  });
+
+  it("sin poder leer el proveedor (undefined) no toca el enlace", () => {
+    assert.ok(!("whatsapp_link_number" in businessPatchFrom(localWa)));
+  });
+
+  it("diff: el enlace null se manda solo si el sitio tiene uno", () => {
+    const patch = businessPatchFrom(localWa, null);
+    const same = { address: NEW_ADDRESS, phone: "+54 9 11 5555-1234", whatsapp_number: "5491155551234", opening_hours: [{ days: "Todos los días", time: "12:00-23:30" }], map_lat: -34.6, map_lng: -58.4, maps_url: "https://maps.google.com/?q=x" };
+    assert.deepEqual(diffBusiness(patch, { ...same, whatsapp_link_number: null }), {});
+    assert.deepEqual(diffBusiness(patch, { ...same, whatsapp_link_number: "5491130848283" }), { whatsapp_link_number: null });
+    assert.deepEqual(diffBusiness(businessPatchFrom(localWa, "5491130848283"), { ...same, whatsapp_link_number: null }), { whatsapp_link_number: "5491130848283" });
   });
 
   it("los horarios salen de días + apertura/cierre (el texto libre se ignora)", () => {
@@ -130,9 +176,9 @@ describe("datos del local para el sitio", () => {
 
   it("diff: manda solo lo que cambió contra lo publicado", () => {
     const patch = businessPatchFrom(config, "+54 9 11 3084-8283");
-    const current = { address: NEW_ADDRESS, phone: "otro", whatsapp_number: "5491130848283", opening_hours: [{ days: "Todos los días", time: "12:00-23:30" }], map_lat: -34.6, map_lng: -58.4, maps_url: "https://maps.google.com/?q=x", instagram: "@x" };
-    assert.deepEqual(diffBusiness(patch, current), { phone: "011 4444-5555" });
-    assert.deepEqual(diffBusiness(patch, { ...current, phone: "011 4444-5555" }), {});
+    const current = { address: NEW_ADDRESS, phone: "otro", whatsapp_link_number: "5491130848283", opening_hours: [{ days: "Todos los días", time: "12:00-23:30" }], map_lat: -34.6, map_lng: -58.4, maps_url: "https://maps.google.com/?q=x", instagram: "@x" };
+    assert.deepEqual(diffBusiness(patch, current), { phone: "4444-5555" });
+    assert.deepEqual(diffBusiness(patch, { ...current, phone: "4444-5555" }), {});
   });
 
   function fakeSite(current: Record<string, unknown>) {
@@ -165,7 +211,7 @@ describe("datos del local para el sitio", () => {
     const site = fakeSite({});
     const out = await publishBusiness(site.client, { ...source, readWhatsappNumber: async () => { throw new Error("meta caída"); } });
     assert.equal(out.status, "publicado");
-    assert.ok(!("whatsapp_number" in (site.calls.find((c) => c.method === "PUT")!.body as object)));
+    assert.ok(!("whatsapp_link_number" in (site.calls.find((c) => c.method === "PUT")!.body as object)));
 
     const failing = createGambetaClient({ apiKey: "k", fetchImpl: (async () => new Response("{}", { status: 500 })) as unknown as typeof fetch });
     const bad = await publishBusiness(failing, source);

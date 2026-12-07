@@ -96,6 +96,7 @@ export const siteBusinessSchema = z
     address: nullableString,
     phone: nullableString,
     whatsapp_number: nullableString,
+    whatsapp_link_number: nullableString,
     whatsapp_default_message: nullableString,
     instagram: nullableString,
     delivery_terms: nullableString,
@@ -108,7 +109,7 @@ export const siteBusinessSchema = z
 
 /** Lo que la app puede mandar en `PUT /business` (parcial). */
 export const businessPatchSchema = siteBusinessSchema
-  .pick({ address: true, phone: true, whatsapp_number: true, whatsapp_default_message: true, instagram: true, delivery_terms: true, opening_hours: true, map_lat: true, map_lng: true, maps_url: true })
+  .pick({ address: true, phone: true, whatsapp_number: true, whatsapp_link_number: true, whatsapp_default_message: true, instagram: true, delivery_terms: true, opening_hours: true, map_lat: true, map_lng: true, maps_url: true })
   .partial();
 
 /** Marca y textos del sitio (`GET /brand`): logo y textos editables; el resto (colores, tipografías) pasa sin tocarse. */

@@ -8,7 +8,6 @@ import { WHATSAPP_PROVIDER_KEY, parseWhatsAppProvider } from "./provider";
 
 /**
  * Número conectado del bot en Meta (`display_phone_number`); null si no hay bot conectado. Lanza si Meta o la base fallan.
- * Lo usa la publicación al sitio, que siempre es el número de Meta.
  */
 export async function readBotWhatsappNumber(): Promise<string | null> {
   const wa = clientFor(await loadWhatsAppSettings(createAdminClient()));
