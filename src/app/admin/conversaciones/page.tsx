@@ -129,7 +129,7 @@ export default function ConversacionesPage() {
   const open = selected !== null;
 
   return (
-    <div className="space-y-5 max-w-5xl mx-auto pb-10">
+    <div className="space-y-5 max-w-none pb-10">
       <div>
         <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Conversaciones</h2>
         <p className="text-gray-500 text-xs mt-0.5 font-medium">Lo que hablan tus clientes con el agente por WhatsApp.</p>
@@ -137,12 +137,12 @@ export default function ConversacionesPage() {
 
       {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
 
-      <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-[340px_1fr] gap-4">
         <section aria-label="Lista de conversaciones" className={open ? "hidden md:block" : ""}>
           <ConversationList list={list} loaded={loaded} selected={selected} now={now} onSelect={setSelected} />
         </section>
 
-        <section aria-label="Conversación" className={`neumorphic rounded-2xl p-4 flex flex-col gap-3 min-h-[420px] ${open ? "" : "hidden md:flex"}`}>
+        <section aria-label="Conversación" className={`neumorphic rounded-2xl p-4 flex flex-col gap-3 min-h-[420px] lg:h-[calc(100dvh-14rem)] ${open ? "" : "hidden md:flex"}`}>
           {!thread || selected !== thread.conversation.id ? (
             <div className="flex-1 flex flex-col items-center justify-center text-gray-400 gap-2 text-sm">
               <MessageSquare size={26} aria-hidden /> Elegí una conversación

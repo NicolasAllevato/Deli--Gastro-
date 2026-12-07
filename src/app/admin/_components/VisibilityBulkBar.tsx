@@ -45,14 +45,14 @@ export function VisibilityBulkBar({ selectedCount, totalCount, busy, onSelectAll
       <button type="button" onClick={onClear} disabled={busy || selectedCount === 0} className="text-xs font-bold text-gray-500 underline disabled:opacity-50">
         Limpiar
       </button>
-      <div className="flex flex-wrap gap-2 ml-auto">
+      <div className={`flex gap-2 ml-auto max-sm:w-full max-sm:overflow-x-auto sm:flex-wrap ${selectedCount === 0 ? "max-sm:hidden" : ""}`}>
         {ACTIONS.map((a) => (
           <button
             key={`${a.key}-${a.next}`}
             type="button"
             disabled={busy || selectedCount === 0}
             onClick={() => onApply(a.key, a.next)}
-            className="neumorphic neumorphic-hover rounded-full px-3 py-1.5 text-xs font-bold text-gray-700 inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="neumorphic neumorphic-hover rounded-full px-3 py-1.5 text-xs font-bold text-gray-700 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
           >
             {a.next ? <Eye size={14} aria-hidden /> : <EyeOff size={14} aria-hidden />} {a.label}
           </button>

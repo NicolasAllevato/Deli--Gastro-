@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { ChevronDown, RotateCcw } from "lucide-react";
 import { Switch } from "@/components/ui/Switch";
 import { formatMoney } from "@/lib/orders";
 import { VisibilityBulkBar, type VisibilityKey } from "../../_components/VisibilityBulkBar";
@@ -16,6 +16,12 @@ interface Props {
   onChange: (next: PromoSchedule) => void;
   /** Guarda «Mostrar en el portal / sitio web» de uno o varios combos (API de productos). Lanza si falla. */
   onVisibility: (ids: readonly string[], key: VisibilityKey, next: boolean) => Promise<void>;
+}
+
+function resumenProgramacion(entry: PromoScheduleEntry): string {
+  const dias = entry.dias.length === 0 || entry.dias.length === 7 ? "Todos los días" : entry.dias.map((d) => DIAS_SEMANA[d]).join(" ");
+  const horas = entry.desde || entry.hasta ? `${entry.desde ?? "00:00"} a ${entry.hasta ?? "24:00"}` : "todo el día";
+  return `${entry.activa ? "" : "Inactiva · "}${dias} · ${horas}`;
 }
 
 const inputClass = "rounded-2xl px-3 py-2 text-sm text-gray-800 bg-white border border-gray-300";
@@ -111,6 +117,14 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
                 Seleccionar
               </label>
 
+              <p className="text-xs text-gray-500">{resumenProgramacion(entry)}</p>
+
+              <details className="group">
+                <summary className="cursor-pointer list-none inline-flex items-center gap-1.5 text-xs font-bold text-gray-700 rounded-full neumorphic px-3 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60">
+                  <ChevronDown size={14} aria-hidden className="transition-transform group-open:rotate-180" /> Programación y visibilidad
+                </summary>
+                <div className="mt-3 flex flex-col gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <Switch checked={entry.activa} onChange={(activa) => patch(promo, { activa })} label="Activa" />
 
               <Switch
@@ -129,6 +143,7 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
                 aria-label={`Mostrar en el portal del cliente: ${promo.name}`}
                 hint={promo.showInPortal ? undefined : "Oculto: el cliente y el agente no lo ven."}
               />
+              </div>
 
               <fieldset>
                 <legend className="text-xs font-bold text-gray-600 uppercase tracking-widest">Días</legend>
@@ -139,7 +154,7 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
                       type="button"
                       aria-pressed={entry.dias.includes(day)}
                       onClick={() => patch(promo, { dias: entry.dias.includes(day) ? entry.dias.filter((d) => d !== day) : [...entry.dias, day].sort() })}
-                      className="rounded-full px-3 py-1.5 text-xs font-bold neumorphic text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
+                      className="rounded-full px-3 py-1.5 max-sm:min-h-11 text-xs font-bold neumorphic text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
                     >
                       {label}
                     </button>
@@ -192,6 +207,8 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
               >
                 <RotateCcw size={14} aria-hidden /> Volver a automático
               </button>
+                </div>
+              </details>
             </li>
           );
         })}

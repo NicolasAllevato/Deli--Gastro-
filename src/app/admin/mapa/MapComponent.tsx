@@ -100,7 +100,7 @@ export default function MapComponent({ orders, zones = [], local = RESTAURANT_LO
         center={[local.lat, local.lng]}
         zoom={13}
         scrollWheelZoom
-        className={cn("w-full z-0 md:h-[360px]", expanded ? "h-[75dvh]" : "h-[45dvh] min-h-[280px]")}
+        className={cn("w-full z-0 md:h-[360px] lg:h-[calc(100dvh-16rem)] lg:min-h-[420px]", expanded ? "h-[75dvh]" : "h-[45dvh] min-h-[280px]")}
       >
         <DragControl enabled={!isMobile || expanded} layoutKey={`${isMobile}-${expanded}`} />
         <TileLayer

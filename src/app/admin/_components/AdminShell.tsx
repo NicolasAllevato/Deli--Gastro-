@@ -100,7 +100,7 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
           "fixed inset-y-0 left-0 z-50 flex flex-col",
           "w-64 my-3 ml-3 p-4 neumorphic rounded-2xl",
           "transition-transform duration-300 ease-in-out",
-          sidebarOpen ? "translate-x-0" : "-translate-x-full",
+          sidebarOpen ? "translate-x-0" : "-translate-x-[calc(100%+1.5rem)]",
           "md:relative md:inset-auto md:translate-x-0 md:w-52 md:my-3 md:ml-3 md:mr-0 md:flex-shrink-0 md:h-[calc(100%-1.5rem)]",
         )}
       >

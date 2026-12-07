@@ -106,7 +106,7 @@ export default function ConocimientoPage() {
   const atLimit = (entries?.length ?? 0) >= limit;
 
   return (
-    <div className="space-y-5 max-w-3xl mx-auto pb-10">
+    <div className="space-y-5 max-w-6xl mx-auto pb-10">
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-full neumorphic flex items-center justify-center text-brand-orange">
           <BookOpen size={20} aria-hidden />
@@ -122,6 +122,8 @@ export default function ConocimientoPage() {
       {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
       {notice && <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100">{notice}</p>}
 
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,26rem)_1fr] items-start">
+      <div className="space-y-5 xl:sticky xl:top-3 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto">
       <section className="neumorphic rounded-2xl p-5 space-y-4" aria-label={draft.id ? "Editar entrada" : "Nueva entrada"}>
         <h2 className="font-headline font-bold text-sm uppercase tracking-widest text-gray-700">{draft.id ? "Editar entrada" : "Nueva entrada"}</h2>
         <label className="block text-xs font-bold text-gray-600">
@@ -153,7 +155,9 @@ export default function ConocimientoPage() {
       </section>
 
       <ImportarFaq onSaved={() => void load()} />
+      </div>
 
+      <div className="space-y-5 min-w-0">
       <Reclamos />
       <Aprendizaje onApproved={() => void load()} />
 
@@ -185,7 +189,7 @@ export default function ConocimientoPage() {
                   checked={e.activo}
                   disabled={busy}
                   onChange={(activo) => void run(() => request("PATCH", { id: e.id, activo }), activo ? "Entrada activada." : "Entrada desactivada.")}
-                  label={`Activa: ${e.tema}`}
+                  aria-label={`Activa: ${e.tema}`}
                 />
                 <button type="button" aria-label={`Editar ${e.tema}`} className="p-2 rounded-lg text-gray-600 hover:text-brand-orange" onClick={() => setDraft(e)}>
                   <Pencil size={16} aria-hidden />
@@ -204,6 +208,8 @@ export default function ConocimientoPage() {
           </ul>
         </section>
       ))}
+      </div>
+      </div>
     </div>
   );
 }

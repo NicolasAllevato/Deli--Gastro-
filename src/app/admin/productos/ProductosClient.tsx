@@ -304,7 +304,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
       <div className="flex h-full gap-8 relative overflow-hidden min-h-0">
 
         <div className="flex-1 flex flex-col gap-6 w-full min-h-0">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 overflow-y-auto pb-8 pr-1 content-start">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4 overflow-y-auto pb-8 pr-1 content-start">
             {shown.length === 0 && (
               <div className="col-span-full flex flex-col items-start gap-3 text-sm text-gray-500">
                 {query.trim() !== "" ? (
@@ -331,11 +331,11 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                       Seleccionar
                     </label>
                   )}
-                  <div className="aspect-[4/3] neumorphic-inset rounded-xl flex items-center justify-center overflow-hidden relative">
+                  <div className={`${product.image_url ? "aspect-[4/3]" : "aspect-[16/5]"} neumorphic-inset rounded-xl flex items-center justify-center overflow-hidden relative`}>
                     {product.image_url ? (
                       <NextImage src={product.image_url} alt={product.name} fill sizes="(min-width: 1280px) 20vw, (min-width: 640px) 33vw, 50vw" className="object-cover" />
                     ) : (
-                      <ImageIcon size={28} className="text-gray-300" />
+                      <ImageIcon size={20} className="text-gray-300" />
                     )}
                     <div className="absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] px-2 py-0.5 bg-white/90 backdrop-blur-sm rounded-full flex items-center gap-1.5 border border-white/50">
                       <Tag size={10} className="text-brand-orange shrink-0" />
@@ -381,14 +381,21 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                       aria-label={product.is_active ? "Desactivar producto" : "Activar producto"}
                       className="min-h-11 lg:min-h-0 transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60 rounded-full"
                     >
+                      {product.is_active ? (
+                        <span title="Activo" className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500 px-1">
+                          <span className="w-2 h-2 rounded-full bg-brand-green" aria-hidden />
+                          <span className="sr-only">Activo</span>
+                        </span>
+                      ) : (
                       <Badge
-                        tone={product.is_active ? "green" : "red"}
+                        tone="red"
                         icon={
-                          <span className={`w-2 h-2 rounded-full ${product.is_active ? "bg-brand-green" : "bg-red-500"}`} />
+                          <span className="w-2 h-2 rounded-full bg-red-500" />
                         }
                       >
-                        {product.is_active ? "Activo" : "Inactivo"}
+                        Inactivo
                       </Badge>
+                      )}
                     </button>
 
                     {canEdit && (

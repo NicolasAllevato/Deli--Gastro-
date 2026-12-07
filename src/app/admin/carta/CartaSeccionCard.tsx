@@ -99,7 +99,7 @@ export function CartaSeccionCard({ seccion: s, index, total, products, onChange,
         {s.items.length === 0 && <p className="px-4 py-4 text-xs text-gray-500">Esta sección todavía no tiene líneas.</p>}
         <ul className="divide-y divide-[var(--app-border)]">
           {s.items.map((it, ii) => (
-            <li key={it.id} className={`px-4 py-4 space-y-3 ${it.activo ? "" : "opacity-60"}`}>
+            <li key={it.id} className={`px-4 py-3 space-y-2 ${it.activo ? "" : "opacity-60"}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="grid place-items-center size-6 shrink-0 rounded-full border border-[var(--app-border)] text-[11px] font-bold text-gray-600" aria-hidden>{ii + 1}</span>
                 <span className="flex-1 min-w-0 truncate text-xs font-bold text-gray-700">{it.nombre || "Línea sin nombre"}</span>
@@ -108,7 +108,7 @@ export function CartaSeccionCard({ seccion: s, index, total, products, onChange,
                 <Button size="sm" variant="icon" aria-label={`Bajar ${it.nombre}`} disabled={ii === s.items.length - 1} onClick={() => onChange({ items: move(s.items, ii, ii + 1) })}><ArrowDown size={14} aria-hidden /></Button>
                 <Button size="sm" variant="icon" aria-label={`Borrar ${it.nombre}`} onClick={() => onChange({ items: s.items.filter((_, i) => i !== ii) })}><Trash2 size={14} aria-hidden /></Button>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-2 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label htmlFor={`${it.id}-nombre`} className={labelClass}>Nombre en la carta</label>
                   <input id={`${it.id}-nombre`} className={it.nombre.trim() === "" ? controlErrorClass : controlClass} value={it.nombre} maxLength={80} aria-invalid={it.nombre.trim() === ""} onChange={(e) => editItem(ii, { nombre: e.target.value })} />
@@ -118,7 +118,7 @@ export function CartaSeccionCard({ seccion: s, index, total, products, onChange,
                   <input id={`${it.id}-nota`} className={controlClass} value={it.nota ?? ""} maxLength={120} onChange={(e) => editItem(ii, { nota: e.target.value })} />
                 </div>
               </div>
-              <div className={`grid gap-3 ${s.columnas.length >= 2 ? "sm:grid-cols-2" : ""}`}>
+              <div className={`grid gap-2 ${s.columnas.length >= 2 ? "grid-cols-1 sm:grid-cols-2" : ""}`}>
                 <ProductPicker label={s.columnas[0] ?? "Producto (precio)"} value={it.producto_id} products={products} onChange={(v) => editItem(ii, { producto_id: v })} />
                 {s.columnas.length >= 2 && (
                   <ProductPicker label={s.columnas[1]} value={it.producto_id_2} products={products} onChange={(v) => editItem(ii, { producto_id_2: v })} />

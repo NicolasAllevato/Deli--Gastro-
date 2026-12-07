@@ -18,7 +18,7 @@ export function ClosingTimesTable({ rows }: { rows: ClosingTimeRow[] }) {
         <p className="text-sm exec-muted py-10 text-center">Sin datos para este período.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
+          <table className="w-full min-w-[480px] text-sm">
             <caption className="sr-only">Mediana de minutos hasta el cierre por canal de venta</caption>
             <thead>
               <tr className="text-xs exec-muted text-right">
