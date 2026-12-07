@@ -1,7 +1,7 @@
 /** Armado de dependencias reales del ejecutor (D1, clave del sitio, bucket público) y disparo en segundo plano. */
 import { dataFor, demoOrD1, siteCategoriesApp, siteProductsApp, sitePublishApp, systemActor, type Actor } from "@/lib/data";
 import { createAdminClient } from "@/utils/db/admin";
-import { readBotWhatsappNumber } from "@/lib/whatsapp/bot-number";
+import { readActiveBotWhatsappNumber } from "@/lib/whatsapp/bot-number";
 import type { Json } from "@/types/database";
 import type { BusinessSource } from "./business";
 import type { TextsSource } from "./texts";
@@ -10,17 +10,11 @@ import type { CategoriesSource } from "./categories";
 import { runPublish, runPublishBusiness, runPublishCategories, runPublishTexts, type PublishDeps, type PublishOutcome, type PublishOptions } from "./publish";
 import { promosSource } from "./promos-server";
 
-/** Config del local y número conectado del bot (en vivo: el número no se guarda en la app). */
+/** Config del local y número del proveedor activo (en vivo: el número no se guarda en la app). */
 export function businessSource(actor: Actor): BusinessSource {
   return {
     readConfig: async () => Object.fromEntries((await (await dataFor(actor)).catalog.listConfig()).map((r) => [r.key, r.value])),
-    readWhatsappNumber: async () => {
-      try {
-        return await readBotWhatsappNumber();
-      } catch {
-        return null;
-      }
-    },
+    readWhatsappNumber: readActiveBotWhatsappNumber,
   };
 }
 

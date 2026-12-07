@@ -13,6 +13,7 @@ import { isAllowedAppPhotoUrl } from "@/lib/gambeta/photos";
 import { LOGO_URL_MAX, SITE_BRAND_KEYS, SITE_LOGO_KEY, SITE_TEXTS_KEY, siteTextsSchema } from "@/lib/gambeta/texts";
 import { publishBusinessChange, publishTextsChange } from "@/lib/gambeta/publish-server";
 import { OPEN_DAYS_KEY } from "@/lib/agent/hours";
+import { SITE_BUSINESS_KEYS } from "@/lib/gambeta/business";
 import { localConfigFields, openDaysSchema } from "@/lib/local-config";
 import { botConfigFields } from "@/lib/agent/bot-config";
 import { isOpenWAConfigured } from "@/lib/whatsapp/openwa";
@@ -64,11 +65,6 @@ const configPatchSchema = z.object({
   ...localConfigFields,
   ...botConfigFields,
 }).strict();
-
-/** Claves de config que viajan al sitio como «Datos del local». */
-const SITE_BUSINESS_KEYS: ReadonlySet<string> = new Set([
-  "local_direccion", "local_telefono", "local_whatsapp_mensaje", "local_instagram", "local_condiciones_delivery", "horario_apertura", "horario_cierre", OPEN_DAYS_KEY, "local_lat", "local_lng", "google_maps_url",
-]);
 
 function zodErrorMessage(error: z.ZodError): string {
   return error.issues.map((issue) => issue.message).join("; ");

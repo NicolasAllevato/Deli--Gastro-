@@ -3,6 +3,7 @@
  * Todo lo de armado y comparación es puro: la app manda y el sitio solo recibe lo que cambió.
  */
 import { describeOpenDays, OPEN_DAYS_KEY, parseOpenDays } from "../agent/hours.ts";
+import { WHATSAPP_PROVIDER_KEY } from "../whatsapp/provider.ts";
 import { localAddressFrom } from "../fulfillment.ts";
 import { GambetaError, type GambetaClient } from "./client.ts";
 
@@ -16,6 +17,8 @@ export interface BusinessPatch {
   address?: string;
   phone?: string;
   whatsapp_number?: string;
+  /** Destino del enlace wa.me del sitio (proveedor activo); null = el sitio usa `whatsapp_number`. */
+  whatsapp_link_number?: string | null;
   whatsapp_default_message?: string;
   instagram?: string;
   delivery_terms?: string;
@@ -25,10 +28,16 @@ export interface BusinessPatch {
   maps_url?: string;
 }
 
+/** Claves de config que viajan al sitio como «Datos del local»; el proveedor cuenta porque define el destino del enlace de WhatsApp. */
+export const SITE_BUSINESS_KEYS: ReadonlySet<string> = new Set([
+  "local_direccion", "local_telefono", "local_whatsapp_mensaje", "local_instagram", "local_condiciones_delivery", "horario_apertura", "horario_cierre", OPEN_DAYS_KEY, "local_lat", "local_lng", "google_maps_url", WHATSAPP_PROVIDER_KEY,
+]);
+
 const LABELS: Readonly<Record<keyof BusinessPatch, string>> = {
   address: "dirección",
   phone: "teléfono",
   whatsapp_number: "WhatsApp",
+  whatsapp_link_number: "enlace de WhatsApp",
   whatsapp_default_message: "mensaje de WhatsApp",
   instagram: "Instagram",
   delivery_terms: "condiciones de delivery",
@@ -77,7 +86,7 @@ export function normalizeInstagram(value: unknown): string | null {
   return /^[A-Za-z0-9._]{1,30}$/.test(handle) ? `@${handle}` : null;
 }
 
-/** Número del bot (`display_phone_number`, ej. «+54 9 11 3084-8283») → solo dígitos con 549…; null si no es un celular argentino válido. */
+/** Número de WhatsApp (ej. «+54 9 11 3084-8283») → solo dígitos con 549…; null si no es un celular argentino válido. */
 export function whatsappDigits(display: string | null | undefined): string | null {
   const digits = (display ?? "").replace(/\D/g, "");
   const normalized = /^54(?!9)\d{10}$/.test(digits) ? `549${digits.slice(2)}` : digits;
@@ -85,19 +94,17 @@ export function whatsappDigits(display: string | null | undefined): string | nul
 }
 
 /**
- * Clave de global_config que habilita publicar el número del bot como WhatsApp del sitio. Apagada por defecto
- * (decisión 2026-11-29): el sitio conserva el número del local hasta que ese número esté conectado al bot por coexistencia.
+ * Lo que la app quiere publicar: solo campos con valor. El sitio MUESTRA el número del local (`whatsapp_number`) y el
+ * enlace va al número del proveedor activo (`whatsapp_link_number`): null si ese proveedor no da número (el sitio cae
+ * al del local); undefined si no se pudo leer, para no pisar el enlace por un fallo pasajero.
  */
-export const SITE_WHATSAPP_FROM_BOT_KEY = "sitio_whatsapp_del_bot";
-
-/** Lo que la app quiere publicar: solo campos con valor. `whatsapp_number` solo con la clave encendida y número del bot válido. */
-export function businessPatchFrom(config: Record<string, unknown>, whatsappNumber?: string | null): BusinessPatch {
+export function businessPatchFrom(config: Record<string, unknown>, providerNumber?: string | null): BusinessPatch {
   const patch: BusinessPatch = { address: localAddressFrom(config) };
   const phone = str(config.local_telefono);
   if (phone) patch.phone = phone;
-  const flag = config[SITE_WHATSAPP_FROM_BOT_KEY];
-  const wa = flag === true || flag === "true" ? whatsappDigits(whatsappNumber) : null;
-  if (wa) patch.whatsapp_number = wa;
+  const shown = whatsappDigits(/^0?\d{10}$/.test(phone.replace(/\D/g, "")) ? `54 9 ${phone.replace(/\D/g, "").slice(-10)}` : phone);
+  if (shown) patch.whatsapp_number = shown;
+  if (providerNumber !== undefined) patch.whatsapp_link_number = whatsappDigits(providerNumber);
   const message = str(config.local_whatsapp_mensaje);
   if (message) patch.whatsapp_default_message = message;
   const instagram = normalizeInstagram(config.local_instagram);
@@ -190,29 +197,47 @@ export interface BusinessResult {
 
 export interface BusinessSource {
   readConfig(): Promise<Record<string, unknown>>;
-  /** `display_phone_number` del número conectado al bot; null si no se puede leer. */
+  /** Número conectado del proveedor activo; null si no hay; lanza si no se pudo leer. */
   readWhatsappNumber(): Promise<string | null>;
 }
 
-async function planBusiness(client: GambetaClient, source: BusinessSource): Promise<BusinessPatch> {
+/** Tope para leer el número del proveedor: si vence se publica sin tocar el enlace en vez de demorar todo. */
+export const PROVIDER_NUMBER_TIMEOUT_MS = 4000;
+
+async function readProviderNumber(source: BusinessSource, timeoutMs: number): Promise<string | null | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), timeoutMs);
+  });
+  try {
+    return await Promise.race([source.readWhatsappNumber(), timeout]);
+  } catch {
+    console.warn("[sitio-publish] no se pudo leer el número del proveedor");
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function planBusiness(client: GambetaClient, source: BusinessSource, timeoutMs: number): Promise<BusinessPatch> {
   const [config, number, current] = await Promise.all([
     source.readConfig(),
-    source.readWhatsappNumber().catch(() => null),
+    readProviderNumber(source, timeoutMs),
     client.getBusiness(),
   ]);
   return diffBusiness(businessPatchFrom(config, number), current);
 }
 
 /** Vista previa: qué se publicaría ahora. Lanza si el sitio no responde (la ruta lo muestra). */
-export async function previewBusiness(client: GambetaClient, source: BusinessSource): Promise<BusinessResult> {
-  const fields = businessFieldLabels(await planBusiness(client, source));
+export async function previewBusiness(client: GambetaClient, source: BusinessSource, timeoutMs = PROVIDER_NUMBER_TIMEOUT_MS): Promise<BusinessResult> {
+  const fields = businessFieldLabels(await planBusiness(client, source, timeoutMs));
   return { status: fields.length > 0 ? "publicado" : "sin_cambios", fields };
 }
 
 /** Publica los datos del local que cambiaron. Nunca lanza: el error queda en el resultado. */
-export async function publishBusiness(client: GambetaClient, source: BusinessSource): Promise<BusinessResult> {
+export async function publishBusiness(client: GambetaClient, source: BusinessSource, timeoutMs = PROVIDER_NUMBER_TIMEOUT_MS): Promise<BusinessResult> {
   try {
-    const diff = await planBusiness(client, source);
+    const diff = await planBusiness(client, source, timeoutMs);
     const fields = businessFieldLabels(diff);
     if (fields.length === 0) return { status: "sin_cambios", fields };
     await client.putBusiness(diff as Record<string, unknown>);
