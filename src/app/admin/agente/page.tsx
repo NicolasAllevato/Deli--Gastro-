@@ -133,7 +133,7 @@ function AgentePageContent() {
   }
 
   return (
-    <div className="space-y-5 max-w-3xl mx-auto pb-10">
+    <div className="space-y-5 max-w-5xl mx-auto pb-10">
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-full neumorphic flex items-center justify-center text-brand-orange">
           <Bot size={20} aria-hidden />

@@ -581,7 +581,7 @@ function ConfiguracionPageContent() {
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Configuración</h2>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight max-md:sr-only">Configuración</h2>
           <p className="text-gray-500 text-xs mt-0.5">Parámetros de negocio y programa de fidelidad</p>
         </div>
         <Button
@@ -595,7 +595,7 @@ function ConfiguracionPageContent() {
         </Button>
       </div>
 
-      <div role="tablist" aria-label="Secciones de configuración" className="neumorphic rounded-2xl p-1.5 flex gap-1 max-w-xl">
+      <div role="tablist" aria-label="Secciones de configuración" className="neumorphic rounded-2xl p-1.5 max-md:p-1 flex gap-1 max-w-xl">
         {tabs.map(tab => (
           <button
             key={tab.id}
@@ -604,7 +604,7 @@ function ConfiguracionPageContent() {
             aria-controls={`tabpanel-${tab.id}`}
             id={`tab-${tab.id}`}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 ${
+            className={`flex-1 flex items-center justify-center gap-2 max-md:gap-1 py-2.5 max-md:py-2 px-3 max-md:px-2 rounded-xl text-xs font-bold transition-all duration-200 ${
               activeTab === tab.id
                 ? "neumorphic-inset text-brand-orange"
                 : "text-gray-500 hover:text-gray-700 hover:bg-white/40"

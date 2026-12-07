@@ -108,6 +108,7 @@ function FudoMapPageContent() {
   };
 
   const catalogById = useMemo(() => new Map((data?.catalog ?? []).map((c) => [c.id, c.name])), [data]);
+  const hasMedioIds = (data?.paymentUsage ?? []).some((u) => u.id !== null);
 
   const diff = useMemo((): { input: SaveInput; invalid: boolean } | null => {
     if (!data) return null;
@@ -400,9 +401,9 @@ function FudoMapPageContent() {
                 <table className="w-full min-w-[560px] text-sm">
                   <thead>
                     <tr className="text-left text-xs text-gray-500">
-                      <th className="py-1 pr-3 font-bold">Id</th>
+                      {hasMedioIds && <th className="py-1 pr-3 font-bold">Id</th>}
                       <th className="py-1 pr-3 font-bold">Medio</th>
-                      <th className="py-1 pr-3 font-bold">Estado</th>
+                      {hasMedioIds && <th className="py-1 pr-3 font-bold">Estado</th>}
                       <th className="py-1 pr-3 text-right font-bold">Pedidos</th>
                       <th className="py-1 text-right font-bold">Monto</th>
                     </tr>
@@ -410,9 +411,9 @@ function FudoMapPageContent() {
                   <tbody>
                     {data.paymentUsage.map((u) => (
                       <tr key={u.name} className="border-t border-gray-200 text-gray-700" data-testid="medio-fudo">
-                        <td className="py-1.5 pr-3 tabular-nums">{u.id ?? "—"}</td>
+                        {hasMedioIds && <td className="py-1.5 pr-3 tabular-nums">{u.id ?? "—"}</td>}
                         <td className="py-1.5 pr-3 font-bold text-gray-800">{u.name}</td>
-                        <td className="py-1.5 pr-3 text-xs">{u.id === null ? "Sin detalle" : u.active ? "Activo" : "Inactivo"}</td>
+                        {hasMedioIds && <td className="py-1.5 pr-3 text-xs">{u.id === null ? "Sin detalle" : u.active ? "Activo" : "Inactivo"}</td>}
                         <td className="py-1.5 pr-3 text-right tabular-nums">{u.orders}</td>
                         <td className="py-1.5 text-right tabular-nums">{u.amount.toLocaleString("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 })}</td>
                       </tr>
@@ -428,44 +429,49 @@ function FudoMapPageContent() {
             {data.products.length === 0 ? (
               <p className="neumorphic-inset rounded-xl p-5 text-center text-sm text-gray-500">Todavía no hay productos en la app.</p>
             ) : (
-              <ul className="grid gap-2" aria-label="Productos de la app">
-                {data.products.map((p) => {
-                  const draft = drafts[`p:${p.id}`] ?? "";
-                  const id = toId(draft);
-                  const fudoName = id !== null ? catalogById.get(id) ?? (id === p.fudoProductId ? p.fudoName : null) : null;
-                  return (
-                    <li key={p.id} className="flex flex-wrap items-center gap-3">
-                      <div className="flex-1 min-w-40">
-                        <p className="font-bold text-gray-800 truncate">{p.name}</p>
-                        <p className="text-xs text-gray-500">
-                          {p.category ?? "Sin categoría"}
-                          {!p.isActive && <span className="ml-2">· Inactivo</span>}
-                          {fudoName && <span className="ml-2 text-gray-600">· Fudo: {fudoName}</span>}
-                        </p>
-                      </div>
-                      <input
-                        value={draft}
-                        onChange={(e) => setDraft(`p:${p.id}`, e.target.value)}
-                        inputMode="numeric"
-                        list="fudo-catalog"
-                        placeholder="Id en Fudo"
-                        aria-label={`Id de Fudo para ${p.name}`}
-                        aria-invalid={isInvalidDraft(draft) || (id !== null && rejectedIds.has(id)) || undefined}
-                        className={`${inputClass} ${isInvalidDraft(draft) || (id !== null && rejectedIds.has(id)) ? invalidRing : ""}`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setDraft(`p:${p.id}`, "")}
-                        disabled={draft === ""}
-                        aria-label={`Quitar el mapeo de ${p.name}`}
-                        className="inline-flex items-center justify-center min-w-11 min-h-11 rounded-xl neumorphic-inset text-gray-500 disabled:opacity-40"
-                      >
-                        <Trash2 size={14} aria-hidden />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <details>
+                <summary className="cursor-pointer text-sm font-bold text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60 rounded">
+                  Ver {data.products.length} producto{data.products.length === 1 ? "" : "s"}
+                </summary>
+                <ul className="grid gap-2 mt-3 max-h-[60dvh] overflow-y-auto pr-1" aria-label="Productos de la app">
+                  {data.products.map((p) => {
+                    const draft = drafts[`p:${p.id}`] ?? "";
+                    const id = toId(draft);
+                    const fudoName = id !== null ? catalogById.get(id) ?? (id === p.fudoProductId ? p.fudoName : null) : null;
+                    return (
+                      <li key={p.id} className="flex flex-wrap items-center gap-3 min-w-0">
+                        <div className="flex-1 min-w-40 break-words">
+                          <p className="font-bold text-gray-800 break-words">{p.name}</p>
+                          <p className="text-xs text-gray-500">
+                            {p.category ?? "Sin categoría"}
+                            {!p.isActive && <span className="ml-2">· Inactivo</span>}
+                            {fudoName && <span className="ml-2 text-gray-600">· Fudo: {fudoName}</span>}
+                          </p>
+                        </div>
+                        <input
+                          value={draft}
+                          onChange={(e) => setDraft(`p:${p.id}`, e.target.value)}
+                          inputMode="numeric"
+                          list="fudo-catalog"
+                          placeholder="Id en Fudo"
+                          aria-label={`Id de Fudo para ${p.name}`}
+                          aria-invalid={isInvalidDraft(draft) || (id !== null && rejectedIds.has(id)) || undefined}
+                          className={`${inputClass} ${isInvalidDraft(draft) || (id !== null && rejectedIds.has(id)) ? invalidRing : ""}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setDraft(`p:${p.id}`, "")}
+                          disabled={draft === ""}
+                          aria-label={`Quitar el mapeo de ${p.name}`}
+                          className="inline-flex items-center justify-center min-w-11 min-h-11 rounded-xl neumorphic-inset text-gray-500 disabled:opacity-40"
+                        >
+                          <Trash2 size={14} aria-hidden />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
             )}
           </section>
 

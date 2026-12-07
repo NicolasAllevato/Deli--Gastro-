@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isSameDayAR } from "@/lib/time-ar";
-import { CalendarClock, Wallet, UtensilsCrossed, Timer } from "lucide-react";
+import { CalendarClock, Plus, Wallet, UtensilsCrossed, Timer } from "lucide-react";
 import { DEFAULT_SCHEDULE_SETTINGS } from "@/lib/scheduling";
 import { Modal } from "@/components/ui/Modal";
 import { Field } from "@/components/ui/Field";
@@ -211,7 +211,7 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
 
   return (
     <section className="p-1 md:p-3 gap-3 md:gap-4 flex flex-col">
-      <div className="grid grid-cols-3 gap-2 md:gap-3 shrink-0">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 md:gap-3 shrink-0">
         <div className="card-3d px-2.5 py-2 md:px-4 md:py-3 neumorphic rounded-2xl flex items-center justify-between gap-2 min-w-0 group fade-up-1">
           <div>
             <p className="text-gray-500 text-[11px] font-bold uppercase mb-1 truncate">Ventas Hoy</p>
@@ -230,7 +230,7 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
             <UtensilsCrossed size={20} aria-hidden />
           </div>
         </div>
-        <div className="card-3d px-2.5 py-2 md:px-4 md:py-3 neumorphic rounded-2xl flex items-center justify-between gap-2 min-w-0 group fade-up-3">
+        <div className="card-3d px-2.5 py-2 md:px-4 md:py-3 neumorphic rounded-2xl flex items-center justify-between gap-2 min-w-0 group fade-up-3 max-sm:col-span-2">
           <div>
             <p className="text-gray-500 text-[11px] font-bold uppercase mb-1 truncate">Tiempo · a tiempo</p>
             <h3
@@ -264,7 +264,7 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
                 Programados ({scheduledCount})
               </button>
             )}
-            <Button size="sm" className="min-h-11 lg:min-h-0" onClick={() => setIsNewOrderModalOpen(true)}>+ Nuevo Pedido</Button>
+            <Button size="sm" className="min-h-11 lg:min-h-0" onClick={() => setIsNewOrderModalOpen(true)} leftIcon={<Plus size={14} aria-hidden />}>Nuevo pedido</Button>
           </div>
         </div>
 
@@ -275,7 +275,7 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
         )}
 
         {/* Celular y tablet: una etapa por vez, elegida con estas pestañas. */}
-        <div role="tablist" aria-label="Etapas del pedido" className="lg:hidden grid grid-cols-4 gap-1.5 shrink-0">
+        <div role="tablist" aria-label="Etapas del pedido" className="lg:hidden grid grid-cols-2 sm:grid-cols-4 gap-1.5 shrink-0">
           {COLUMNS.map((column) => {
             const selected = column.status === mobileStatus;
             const count = ordersFor(column.status).length;
@@ -295,7 +295,7 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
                     : "neumorphic-inset text-gray-500",
                 )}
               >
-                <span className="truncate max-w-full">{column.title}</span>
+                <span className="max-w-full">{column.title}</span>
                 <span className="text-base sm:text-lg leading-none">{count}</span>
                 {late > 0 && (
                   <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500" aria-label={`${late} demorados`} />

@@ -1,6 +1,6 @@
 import { canAssignCourier } from "@/lib/fudo/origin";
 import Link from "next/link";
-import { Bike, CalendarClock, CreditCard, Flame, History, MapPin, XCircle, type LucideIcon } from "lucide-react";
+import { Bike, CalendarClock, CreditCard, Flame, History, Inbox, MapPin, XCircle, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { fudoOriginLabel } from "@/lib/fudo/origin";
 import { PICKUP_LABEL, isPickupOrder } from "@/lib/fulfillment";
@@ -152,7 +152,10 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
 
       <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-2 flex flex-col gap-2">
         {orders.length === 0 && (
-          <p className="py-8 text-center text-xs font-bold text-gray-500">Sin pedidos</p>
+          <div className="py-8 flex flex-col items-center gap-2 text-sm text-gray-500">
+            <Inbox size={20} aria-hidden />
+            <p>Sin pedidos</p>
+          </div>
         )}
 
         {orders.map((order) => {

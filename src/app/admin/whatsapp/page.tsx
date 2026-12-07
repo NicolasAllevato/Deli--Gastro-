@@ -218,7 +218,7 @@ function WhatsAppPageContent() {
   };
 
   return (
-    <div className="space-y-5 max-w-3xl mx-auto pb-10">
+    <div className="space-y-5 max-w-5xl mx-auto pb-10">
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-full neumorphic flex items-center justify-center text-brand-orange">
           <MessageCircle size={20} aria-hidden />
@@ -232,8 +232,13 @@ function WhatsAppPageContent() {
       {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
       {notice && <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100">{notice}</p>}
 
+      <div className="grid gap-5 lg:grid-cols-2 items-start">
+      <div className="space-y-5 min-w-0">
       <ProveedorWhatsApp />
       <OpenWATestNumber />
+      </div>
+
+      <div className="space-y-5 min-w-0">
 
       <section className="neumorphic rounded-2xl p-5 space-y-3" aria-label="Estado de la conexión">
         <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2" aria-label="Pasos del alta">
@@ -439,6 +444,8 @@ function WhatsAppPageContent() {
           </div>
         </div>
       </details>
+      </div>
+      </div>
     </div>
   );
 }

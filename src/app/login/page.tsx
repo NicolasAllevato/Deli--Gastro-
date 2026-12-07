@@ -11,6 +11,7 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Copyright } from "@/components/Copyright";
 import { CourierPinLogin } from "@/components/auth/CourierPinLogin";
 import { EMAIL_NOT_VERIFIED } from "@/lib/d1-browser-client";
+import { useConsent } from "@/lib/consent/useConsent";
 import { safeRedirect } from "@/lib/legal/documents";
 import { CAPTCHA_REQUIRED, LOGIN_BLOCKED_MESSAGE } from "@/lib/auth/login-blocked";
 
@@ -34,6 +35,8 @@ function LoginContent() {
   const redirectTo = checked === "/" && raw !== "/" || raw.includes("://") ? "/admin/ejecutivo" : checked;
   const justConfirmed = searchParams.get("confirmada") === "1";
 
+  const { consent, ready: consentReady } = useConsent();
+  const cookieBannerVisible = consentReady && !consent;
   // La app del repartidor abre /repartidor: si viene de ahí, arranca en el ingreso con PIN.
   const [mode, setMode] = useState<LoginMode>(redirectTo.startsWith("/repartidor") ? "repartidor" : "personal");
   const [email, setEmail]       = useState("");
@@ -134,8 +137,8 @@ function LoginContent() {
           onChange={e => setEmail(e.target.value)}
           required
           autoComplete="email"
-          placeholder="admin@deli-gastro.com"
-          className="w-full px-4 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all"
+          placeholder="tu@email.com"
+          className="w-full px-4 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder:text-gray-400 placeholder:opacity-70 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all"
         />
       </div>
 
@@ -153,7 +156,7 @@ function LoginContent() {
             required
             autoComplete="current-password"
             placeholder="••••••••"
-            className="w-full pl-4 pr-11 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all"
+            className="w-full pl-4 pr-11 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder:text-gray-400 placeholder:opacity-70 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all"
           />
           <button
             type="button"
@@ -228,7 +231,7 @@ function LoginContent() {
   );
 
   return (
-    <div className="min-h-screen bg-surface flex items-center justify-center px-5">
+    <div className={`min-h-screen bg-surface flex items-center justify-center px-5 ${cookieBannerVisible ? "max-sm:pb-40" : ""}`}>
       <div className="fixed top-4 right-4 z-10">
         <ThemeToggle compact />
       </div>
@@ -244,7 +247,7 @@ function LoginContent() {
             Opsyn <span className="text-brand-orange">Dely</span>
           </h1>
           <p className="text-gray-500 text-sm mt-2">
-            {mode === "repartidor" ? "Reparto" : "Panel de administración"}
+            {mode === "repartidor" ? "Ingreso al reparto" : "Panel de administración"}
           </p>
         </div>
 
@@ -270,7 +273,7 @@ function LoginContent() {
             <div>
               <h2 className="font-headline font-black text-xl text-gray-800">Ingresá con tu PIN</h2>
               <p className="text-gray-500 text-xs mt-1">
-                {isDemoMode() ? "Modo demostración: el PIN del repartidor de ejemplo es 123456." : "Solo para repartidores del local"}
+                {isDemoMode() ? "Modo demostración: el PIN del repartidor de ejemplo es 123456." : "Ingresá con el PIN de 6 dígitos que te dio el local"}
               </p>
             </div>
             <CourierPinLogin />

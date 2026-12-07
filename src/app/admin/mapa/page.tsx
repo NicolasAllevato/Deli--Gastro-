@@ -17,7 +17,7 @@ import { useDeliveredMap, type DeliveredFilterState } from "./useDeliveredMap";
 const MapComponent = dynamic(() => import("./MapComponent"), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-[45dvh] min-h-[280px] md:h-[360px] flex items-center justify-center rounded-2xl neumorphic-inset">
+    <div className="w-full h-[45dvh] min-h-[280px] md:h-[360px] lg:h-[calc(100dvh-16rem)] lg:min-h-[420px] flex items-center justify-center rounded-2xl neumorphic-inset">
       <div className="text-gray-500 flex flex-col items-center gap-2 animate-pulse">
         <MapPin className="w-8 h-8" />
         <p className="font-bold text-sm">Cargando mapa...</p>
@@ -119,62 +119,68 @@ export default function MapaPage() {
         </span>
       </div>
 
-      <DeliveredFilters
-        filters={filters}
-        couriers={delivered.data?.couriers ?? []}
-        onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
-      />
-
-      <div className="neumorphic rounded-2xl p-1 overflow-hidden">
-        <MapComponent orders={visible} zones={zones} local={local} couriers={couriers} delivered={delivered.data?.markers ?? []} />
-      </div>
-
-      <div className="relative">
-        <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Buscar por cliente, dirección o número de pedido"
-          placeholder="Buscar cliente, dirección o pedido..."
-          className="w-full pl-9 pr-4 py-2.5 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all"
+      <div className="grid lg:grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)] gap-5 items-start">
+        <div className="space-y-5 lg:sticky lg:top-3">
+        <DeliveredFilters
+          filters={filters}
+          couriers={delivered.data?.couriers ?? []}
+          onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
         />
-      </div>
 
-      <div>
-        <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3 px-1">Entregas activas</p>
-        {loaded && visible.length === 0 ? (
-          <div className="neumorphic-inset rounded-xl p-6 text-center text-sm text-gray-500">
-            No hay entregas activas.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {visible.map((entrega) => (
-              <Link
-                key={entrega.id}
-                href={`/admin/pedidos/${entrega.id}`}
-                className="neumorphic rounded-xl p-3.5 flex items-center gap-3 neumorphic-hover"
-              >
-                <div className="w-8 h-8 rounded-full neumorphic-inset flex items-center justify-center shrink-0">
-                  {estadoIcon[entrega.status]}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-sm text-gray-800 truncate">
-                    {entrega.client_name} <span className="text-gray-400 font-medium">· {formatOrderId(entrega.id)}</span>
-                  </p>
-                  <p className="text-xs text-gray-500 truncate">{entrega.delivery_address ?? "Sin dirección"}</p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="text-xs font-bold text-gray-600">{entrega.status}</p>
-                  <p className="text-[11px] text-gray-500">hace {minutesSince(entrega.created_at)} min</p>
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
+        <div className="neumorphic rounded-2xl p-1 overflow-hidden">
+          <MapComponent orders={visible} zones={zones} local={local} couriers={couriers} delivered={delivered.data?.markers ?? []} />
+        </div>
+        </div>
 
-      <DeliveredPanel state={delivered} />
+        <div className="space-y-5 lg:max-h-[calc(100dvh-14rem)] lg:overflow-y-auto">
+        <div className="relative">
+          <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Buscar por cliente, dirección o número de pedido"
+            placeholder="Buscar cliente, dirección o pedido..."
+            className="w-full pl-9 pr-4 py-2.5 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all"
+          />
+        </div>
+
+        <div>
+          <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3 px-1">Entregas activas</p>
+          {loaded && visible.length === 0 ? (
+            <div className="neumorphic-inset rounded-xl p-6 text-center text-sm text-gray-500">
+              No hay entregas activas.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {visible.map((entrega) => (
+                <Link
+                  key={entrega.id}
+                  href={`/admin/pedidos/${entrega.id}`}
+                  className="neumorphic rounded-xl p-3.5 flex items-center gap-3 neumorphic-hover"
+                >
+                  <div className="w-8 h-8 rounded-full neumorphic-inset flex items-center justify-center shrink-0">
+                    {estadoIcon[entrega.status]}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-sm text-gray-800 truncate">
+                      {entrega.client_name} <span className="text-gray-400 font-medium">· {formatOrderId(entrega.id)}</span>
+                    </p>
+                    <p className="text-xs text-gray-500 truncate">{entrega.delivery_address ?? "Sin dirección"}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-xs font-bold text-gray-600">{entrega.status}</p>
+                    <p className="text-[11px] text-gray-500">hace {minutesSince(entrega.created_at)} min</p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <DeliveredPanel state={delivered} />
+        </div>
+      </div>
     </div>
   );
 }
