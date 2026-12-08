@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import Script from "next/script";
+import { useSearchParams } from "next/navigation";
 import { Loader2, Mail } from "lucide-react";
+import { CLIENT_LOGIN, STAFF_LOGIN } from "@/lib/auth/login-paths";
+import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 
 /**
  * "Olvidé mi contraseña" (Better Auth). Muestra el mismo mensaje exista o no la cuenta, para no revelar qué
@@ -11,31 +13,19 @@ import { Loader2, Mail } from "lucide-react";
  */
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
-declare global {
-  interface Window {
-    onTurnstileOk?: (token: string) => void;
-    onTurnstileExpired?: () => void;
-  }
-}
-export default function RecuperarPage() {
+function RecuperarContent() {
+  // El cliente vuelve a /ingresar; el personal a /login. El mismo param viaja en el link del mail.
+  const forClient = useSearchParams().get("para") === "cliente";
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    window.onTurnstileOk = (token) => { setCaptcha(token); setError(null); };
-    window.onTurnstileExpired = () => setCaptcha(null);
-    return () => {
-      delete window.onTurnstileOk;
-      delete window.onTurnstileExpired;
-    };
-  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (SITE_KEY && !captcha) {
+    if (!captcha) {
       setError("Confirmá que no sos un robot.");
       return;
     }
@@ -43,13 +33,14 @@ export default function RecuperarPage() {
     const res = await fetch("/api/auth/request-password-reset", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(captcha ? { "x-captcha-response": captcha } : {}) },
-      body: JSON.stringify({ email, redirectTo: "/restablecer" }),
+      body: JSON.stringify({ email, redirectTo: forClient ? "/restablecer?para=cliente" : "/restablecer" }),
     }).catch(() => null);
     setBusy(false);
+    // El token es de un solo uso: cualquier intento pide uno nuevo.
+    setCaptcha(null);
+    setCaptchaReset((n) => n + 1);
     // Captcha rechazado o vencido: se pide de nuevo. Cualquier otro caso muestra el mensaje neutro.
-    if (res?.status === 400 && SITE_KEY) {
-      setCaptcha(null);
-      (window as unknown as { turnstile?: { reset: () => void } }).turnstile?.reset();
+    if (res?.status === 400) {
       setError("No pudimos verificar que sos humano. Probá de nuevo.");
       return;
     }
@@ -78,11 +69,10 @@ export default function RecuperarPage() {
               onChange={(e) => setEmail(e.target.value)}
               className="w-full px-4 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 outline-none focus:ring-2 focus:ring-brand-orange/40"
             />
-            {SITE_KEY && (
-              <>
-                <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />
-                <div className="cf-turnstile" data-sitekey={SITE_KEY} data-callback="onTurnstileOk" data-expired-callback="onTurnstileExpired" data-language="es" />
-              </>
+            {SITE_KEY ? (
+              <TurnstileWidget siteKey={SITE_KEY} action="recuperar" onToken={setCaptcha} resetSignal={captchaReset} />
+            ) : (
+              <p role="alert" className="text-xs font-bold text-red-600">La verificación de seguridad no está disponible. Avisá al local.</p>
             )}
             {error && <p className="text-xs font-bold text-red-500" role="alert">{error}</p>}
             <button type="submit" disabled={busy} className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-brand-orange px-4 py-3 text-sm font-bold text-white btn-glow disabled:opacity-60">
@@ -91,10 +81,18 @@ export default function RecuperarPage() {
             </button>
           </form>
         )}
-        <Link href="/login" className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">
+        <Link href={forClient ? CLIENT_LOGIN : STAFF_LOGIN} className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">
           Volver al ingreso
         </Link>
       </div>
     </main>
+  );
+}
+
+export default function RecuperarPage() {
+  return (
+    <Suspense>
+      <RecuperarContent />
+    </Suspense>
   );
 }

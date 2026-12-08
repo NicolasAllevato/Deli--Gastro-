@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
-import { clientSignupApp, usesD1 } from "@/lib/data";
+import { authBaseURL, clientSignupApp, trustedOriginsFor, usesD1 } from "@/lib/data";
 import { clientSignupSchema } from "@/lib/clients/signup-schema";
-import { verifyTurnstile } from "@/lib/auth/turnstile";
+import { verifyTurnstileStrict } from "@/lib/auth/turnstile";
 import { sendVerificationEmail } from "@/lib/email/auth-mail";
 import { signupRequestRejection } from "@/lib/clients/signup-guard";
 import { withMinDuration } from "@/lib/clients/min-duration";
@@ -36,7 +36,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Datos inválidos" }, { status: 400 });
   }
 
-  const human = await verifyTurnstile(process.env.TURNSTILE_SECRET_KEY?.trim() || undefined, req.headers.get("x-captcha-response"), ip);
+  const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
+  // Sin secreto solo se deja pasar fuera de producción (desarrollo y tests); en producción falla cerrado.
+  const human = secret
+    ? await verifyTurnstileStrict(secret, req.headers.get("x-captcha-response")?.trim() || null, ip, {
+        hostnames: trustedOriginsFor(authBaseURL()).map((o) => new URL(o).hostname),
+        action: "registro",
+      })
+    : process.env.NODE_ENV !== "production";
   if (!human) {
     return NextResponse.json({ error: "No pudimos verificar que sos humano. Probá de nuevo.", captcha: true }, { status: 400 });
   }

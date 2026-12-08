@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ExternalLink, FileText, Loader2 } from "lucide-react";
 import { BRAND } from "@/lib/brand";
 import { LEGAL_DOCUMENTS, safeRedirect, type LegalDocumentId, type LegalStatus } from "@/lib/legal/documents";
+import { loginPathFor } from "@/lib/auth/login-paths";
 import { formatDateTimeAR } from "@/lib/time-ar";
 
 type Phase = "loading" | "ready" | "error";
@@ -32,7 +33,7 @@ export function AcceptTermsClient() {
 
   const apply = useCallback(
     (result: LegalStatus | "unauthorized" | "error") => {
-      if (result === "unauthorized") router.replace(`/login?redirectTo=${encodeURIComponent(target)}`);
+      if (result === "unauthorized") router.replace(`${loginPathFor(target.split(/[?#]/)[0])}?redirectTo=${encodeURIComponent(target)}`);
       else if (result === "error") setPhase("error");
       else {
         setStatus(result);

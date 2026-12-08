@@ -32,6 +32,11 @@ trap check_env EXIT
 set -a
 eval "$(grep -E '^(NEXT_PUBLIC_|R2_PUBLIC_BASE_URL=)' "$ENV_FILE" | grep -v '^NEXT_PUBLIC_APP_URL')"
 set +a
+# Sin site key el widget de Turnstile no aparece y nadie podría ingresar; sin el secreto del Worker el servidor no arranca.
+if [ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY// }" ]; then
+  echo "Falta NEXT_PUBLIC_TURNSTILE_SITE_KEY en $ENV_FILE: el ingreso exige Turnstile; no despliego." >&2
+  exit 1
+fi
 export NEXT_PUBLIC_APP_URL="https://opsyndely.la-gambeta.com"
 export NEXT_PUBLIC_SITE_URL="https://opsyndely.la-gambeta.com"
 export __NEXT_PROCESSED_ENV=true

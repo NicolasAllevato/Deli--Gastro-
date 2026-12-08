@@ -16,8 +16,8 @@ import type { Auth } from "./auth.ts";
 import { phoneDigits } from "./clients.ts";
 import { nowIso, type SqlDatabase } from "./sql.ts";
 
-/** Después de confirmar el mail se llega al login (sin sesión) con el aviso de que falta elegir la contraseña. */
-export const CONFIRMED_CALLBACK = "/login?confirmada=1";
+/** Después de confirmar el mail se llega a /ingresar (sin sesión) con el aviso de que falta elegir la contraseña. */
+export const CONFIRMED_CALLBACK = "/ingresar?confirmada=1";
 
 /** Una cuenta sin confirmar vence a la hora: quien se registró con un email ajeno no lo retiene (se purga al volver a registrarse). */
 export const UNVERIFIED_TTL_MS = 60 * 60 * 1000;

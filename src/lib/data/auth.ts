@@ -15,9 +15,11 @@
  */
 import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
-import { captcha } from "better-auth/plugins/captcha";
+import { captchaGuardPlugin } from "./auth-captcha-guard.ts";
+import { demoModeFor } from "../demo/mode.ts";
 import { courierSessionPlugin } from "./auth-courier.ts";
 import { loginGuardPlugin } from "./auth-login-guard.ts";
+import { resetRedirectFor } from "../auth/login-paths.ts";
 import type { SqlDatabase } from "./sql.ts";
 
 export interface AuthEnv {
@@ -34,11 +36,12 @@ export interface AuthEnv {
   /** Envía el link de recuperación. Sin él, /request-password-reset responde igual pero no manda nada. */
   sendResetPassword?: (to: string, url: string) => Promise<void>;
   /**
-   * Secreto de Cloudflare Turnstile (Worker secret TURNSTILE_SECRET_KEY). Con él, pedir el link de
-   * recuperación exige el token del widget (header x-captcha-response). El login no lo pide.
+   * Secreto de Cloudflare Turnstile (Worker secret TURNSTILE_SECRET_KEY). Con él, el login, el pedido del link de
+   * recuperación y el reenvío del mail de confirmación exigen el token del widget (header x-captcha-response).
+   * En producción (fuera de la demo) es obligatorio, igual que la site key.
    */
   turnstileSecret?: string;
-  /** Site key pública de Turnstile: sin ella el login no exige captcha (el widget no podría mostrarse). */
+  /** Site key pública de Turnstile: sin ella el widget no se muestra y nadie podría ingresar. */
   turnstileSiteKey?: string;
   /**
    * Confirmación de cuenta por mail: sin confirmar no se abre sesión con email y contraseña.
@@ -59,9 +62,6 @@ export interface AuthEnv {
   turnstileFetch?: typeof fetch;
 }
 
-/** Endpoints protegidos con captcha: solo el pedido de recuperación (anti-bots/spam de emails). */
-export const CAPTCHA_ENDPOINTS = ["/request-password-reset", "/forget-password"];
-
 export const AUTH_COOKIE_PREFIX = "opsyn";
 export const SESSION_TTL_S = 7 * 24 * 60 * 60;
 export const SESSION_ROTATE_S = 24 * 60 * 60;
@@ -73,6 +73,13 @@ export function createAuth(env: AuthEnv) {
   if (!env.secret || env.secret.length < 32) {
     throw new Error("BETTER_AUTH_SECRET ausente o corto (>= 32 caracteres, como Worker secret)");
   }
+  // Fallar cerrado: sin captcha configurado, producción no arranca en vez de dejar el ingreso abierto a bots.
+  if (process.env.NODE_ENV === "production" && !demoModeFor(process.env) && (!env.turnstileSecret || !env.turnstileSiteKey)) {
+    throw new Error("Faltan TURNSTILE_SECRET_KEY o NEXT_PUBLIC_TURNSTILE_SITE_KEY: sin Turnstile no se arranca en producción");
+  }
+  const turnstileHostnames = (env.trustedOrigins ?? [env.baseURL]).flatMap((o) => {
+    try { return [new URL(o).hostname]; } catch { return []; }
+  });
   const sendReset = env.sendResetPassword;
   const sendVerification = env.sendVerificationEmail;
   // Se completa después de crear la instancia (el hook de confirmación la necesita y no puede referenciarla en su propio inicializador).
@@ -159,21 +166,19 @@ export function createAuth(env: AuthEnv) {
               backgroundTask: env.backgroundTask,
               turnstile: {
                 secret: env.turnstileSecret,
-                siteKey: env.turnstileSiteKey,
-                hostnames: (env.trustedOrigins ?? [env.baseURL]).flatMap((o) => {
-                  try { return [new URL(o).hostname]; } catch { return []; }
-                }),
+                hostnames: turnstileHostnames,
                 fetchImpl: env.turnstileFetch,
               },
               // `auth` se asigna recién al terminar betterAuth(); el hook corre mucho después.
               requestReset: async (email) => {
-                await auth.api.requestPasswordReset({ body: { email, redirectTo: "/restablecer" } });
+                const found = await (await auth.$context).internalAdapter.findUserByEmail(email);
+                await auth.api.requestPasswordReset({ body: { email, redirectTo: resetRedirectFor(found?.user) } });
               },
             }),
           ]
         : []),
       ...(env.turnstileSecret
-        ? [captcha({ provider: "cloudflare-turnstile", secretKey: env.turnstileSecret, endpoints: CAPTCHA_ENDPOINTS })]
+        ? [captchaGuardPlugin({ secret: env.turnstileSecret, hostnames: turnstileHostnames, fetchImpl: env.turnstileFetch })]
         : []),
     ],
     telemetry: { enabled: false },
@@ -188,7 +193,8 @@ export function createAuth(env: AuthEnv) {
     const ctx = await auth.$context;
     await ctx.internalAdapter.deleteUserSessions(user.id);
     await ctx.internalAdapter.updatePassword(user.id, await ctx.password.hash(randomUUID() + randomUUID()));
-    await auth.api.requestPasswordReset({ body: { email: user.email, redirectTo: "/restablecer" } });
+    const found = await ctx.internalAdapter.findUserByEmail(user.email);
+    await auth.api.requestPasswordReset({ body: { email: user.email, redirectTo: resetRedirectFor(found?.user) } });
   };
   return auth;
 }

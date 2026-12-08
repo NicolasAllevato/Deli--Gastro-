@@ -1,23 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import Script from "next/script";
 import { Loader2, MailCheck, UserPlus } from "lucide-react";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 
 /**
  * Registro público de clientes del portal. Al enviar se crea la cuenta y se manda un mail de confirmación:
  * hasta confirmarlo no se puede ingresar. La respuesta es la misma exista o no el email (sin enumeración).
  */
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
-
-declare global {
-  interface Window {
-    onTurnstileOk?: (token: string) => void;
-    onTurnstileExpired?: () => void;
-  }
-}
 
 const FIELD =
   "w-full px-4 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all";
@@ -30,16 +23,8 @@ export default function RegistroPage() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [resendNote, setResendNote] = useState<string | null>(null);
-
-  useEffect(() => {
-    window.onTurnstileOk = (token) => { setCaptcha(token); setError(null); };
-    window.onTurnstileExpired = () => setCaptcha(null);
-    return () => {
-      delete window.onTurnstileOk;
-      delete window.onTurnstileExpired;
-    };
-  }, []);
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -47,7 +32,7 @@ export default function RegistroPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (SITE_KEY && !captcha) {
+    if (!captcha) {
       setError("Confirmá que no sos un robot.");
       return;
     }
@@ -58,15 +43,14 @@ export default function RegistroPage() {
       body: JSON.stringify({ ...form, terminos }),
     }).catch(() => null);
     setBusy(false);
+    // El token es de un solo uso: cualquier intento pide uno nuevo.
+    setCaptcha(null);
+    setCaptchaReset((n) => n + 1);
     if (res?.ok) {
       setDone(true);
       return;
     }
     const data = (await res?.json().catch(() => null)) as { error?: string; captcha?: boolean } | null;
-    if (data?.captcha) {
-      setCaptcha(null);
-      (window as unknown as { turnstile?: { reset: () => void } }).turnstile?.reset();
-    }
     setError(data?.error ?? "No pudimos crear la cuenta. Intentá de nuevo en unos minutos.");
   };
 
@@ -75,7 +59,7 @@ export default function RegistroPage() {
     const res = await fetch("/api/auth/send-verification-email", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: form.email, callbackURL: "/login?confirmada=1" }),
+      body: JSON.stringify({ email: form.email, callbackURL: "/ingresar?confirmada=1" }),
     }).catch(() => null);
     setResendNote(
       res?.ok
@@ -107,7 +91,7 @@ export default function RegistroPage() {
                 Reenviar el mail de confirmación
               </button>
               {resendNote && <p className="text-xs text-gray-600">{resendNote}</p>}
-              <Link href="/login" className="block text-xs font-bold text-gray-500 hover:text-brand-orange">
+              <Link href="/ingresar" className="block text-xs font-bold text-gray-500 hover:text-brand-orange">
                 Ya confirmé mi cuenta: ingresar
               </Link>
             </div>
@@ -149,11 +133,12 @@ export default function RegistroPage() {
                 </span>
               </label>
 
-              {SITE_KEY && (
-                <>
-                  <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" async defer />
-                  <div className="cf-turnstile" data-sitekey={SITE_KEY} data-callback="onTurnstileOk" data-expired-callback="onTurnstileExpired" />
-                </>
+              {SITE_KEY ? (
+                <TurnstileWidget siteKey={SITE_KEY} action="registro" onToken={setCaptcha} resetSignal={captchaReset} />
+              ) : (
+                <p role="alert" className="text-xs font-bold text-red-600">
+                  La verificación de seguridad no está disponible. Avisá al local.
+                </p>
               )}
 
               {error && (
@@ -170,7 +155,7 @@ export default function RegistroPage() {
                 {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> Creando cuenta...</> : <><UserPlus size={16} aria-hidden /> Crear cuenta</>}
               </button>
               <p className="text-center text-xs text-gray-500">
-                ¿Ya tenés cuenta? <Link href="/login" className="font-bold text-brand-orange">Ingresá</Link>
+                ¿Ya tenés cuenta? <Link href="/ingresar" className="font-bold text-brand-orange">Ingresá</Link>
               </p>
             </form>
           )}

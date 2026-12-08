@@ -5,11 +5,12 @@ import { DEMO_COOKIE, isDemoMode } from "@/lib/demo/mode";
 import { accountByRole } from "@/lib/demo/users";
 import { DEMO_LEGAL_COOKIE, LEGAL_BUNDLE_VERSION } from "@/lib/legal/documents";
 import { sessionUser, type SessionUser } from "@/lib/data";
+import { STAFF_LOGIN, legacyConfirmedRedirect, loginPathFor } from "@/lib/auth/login-paths";
 import { HOME_BY_ROLE, portalOf } from "@/lib/auth/portals";
 import { buildCsp, generateNonce, isPrefetchRequest } from "@/lib/security/csp";
 
-function toLogin(req: NextRequest): NextResponse {
-  const url = new URL("/login", req.url);
+function toLogin(req: NextRequest, loginPath: string = loginPathFor(req.nextUrl.pathname)): NextResponse {
+  const url = new URL(loginPath, req.url);
   url.searchParams.set("redirectTo", req.nextUrl.pathname);
   return NextResponse.redirect(url);
 }
@@ -24,7 +25,8 @@ function toLegal(req: NextRequest): NextResponse {
 // Modo demo: la sesión es una cookie con el rol de ejemplo.
 function demoProxy(req: NextRequest, res: NextResponse): NextResponse {
   const account = accountByRole(req.cookies.get(DEMO_COOKIE)?.value);
-  if (!account) return toLogin(req);
+  // Los accesos de ejemplo por rol solo están en /login.
+  if (!account) return toLogin(req, STAFF_LOGIN);
 
   const portal = portalOf(req.nextUrl.pathname);
   if (portal && portal !== `/${account.role}`) {
@@ -78,6 +80,9 @@ function r2Hostname(): string | null {
  * registro, inicio) pasan sin consultar la sesión ni forzar login.
  */
 export async function proxy(req: NextRequest): Promise<NextResponse> {
+  const confirmed = legacyConfirmedRedirect(req.nextUrl.pathname, req.nextUrl.searchParams);
+  if (confirmed) return NextResponse.redirect(new URL(confirmed, req.url));
+
   // Los prefetch no llevan nonce ni CSP. OJO: el header lo manda cualquiera, así que NUNCA puede saltearse el guard
   // (ni sacarse del matcher): solo se omite el trabajo del nonce.
   const prefetch = isPrefetchRequest(req.headers);
