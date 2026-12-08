@@ -68,8 +68,13 @@ describe("dominios de la app", () => {
   const wrangler = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   const hosts = [...wrangler.matchAll(/"pattern":\s*"([^"]+)"/g)].map((m) => m[1]);
 
-  it("el Worker solo atiende los dos dominios de la app", () => {
-    assert.deepEqual(hosts.sort(), ["opsyndely.la-gambeta.com", "www.opsyndely.la-gambeta.com"]);
+  it("el Worker solo atiende los dominios de la app y del portal del cliente (nunca la raíz del sitio)", () => {
+    assert.deepEqual(hosts.sort(), [
+      "opsyndely.la-gambeta.com",
+      "pedidos.la-gambeta.com",
+      "www.opsyndely.la-gambeta.com",
+      "www.pedidos.la-gambeta.com",
+    ]);
   });
 
   it("www.opsyndely manda las páginas al dominio canónico", () => {

@@ -115,13 +115,15 @@ export interface PreferenceInput {
   total: number;
   payerEmail?: string | null;
   baseUrl: string;
+  /** Dónde vuelve el cliente tras pagar (el portal); sin él, `baseUrl`. */
+  backBaseUrl?: string;
   notificationUrl: string;
   expiresAt: Date;
 }
 
 /** Una sola línea por el total del pedido (con envío y canje ya aplicados): el monto lo fija el servidor. */
 export function buildPreference(input: PreferenceInput) {
-  const back = `${input.baseUrl.replace(/\/$/, "")}/cliente/pago/${input.intentId}`;
+  const back = `${(input.backBaseUrl ?? input.baseUrl).replace(/\/$/, "")}/cliente/pago/${input.intentId}`;
   return {
     items: [{ id: input.intentId, title: input.title.slice(0, 120), quantity: 1, unit_price: Number(input.total.toFixed(2)), currency_id: MP_CURRENCY }],
     ...(input.payerEmail ? { payer: { email: input.payerEmail } } : {}),

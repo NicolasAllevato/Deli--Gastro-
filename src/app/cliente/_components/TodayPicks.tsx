@@ -29,8 +29,8 @@ export function TodayPicks({ promos, fudoPromos = [], products, paused }: Props)
   if (promociones.length === 0 && sugerencias.length === 0 && fudoPromos.length === 0) return null;
 
   return (
-    <section aria-labelledby="hoy-title" className="px-5 mb-8 fade-up-3">
-      <h3 id="hoy-title" className="font-headline text-xl font-black text-gray-800 mb-4">Hoy en Opsyn Dely</h3>
+    <section aria-labelledby="hoy-title" className="px-5 mb-8 gb-reveal">
+      <h3 id="hoy-title" className="font-headline text-2xl font-bold uppercase text-gray-800 mb-4">Hoy en La Gambeta</h3>
 
       {(promociones.length > 0 || fudoPromos.length > 0) && (
         <ul className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 -mx-1 px-1" aria-label="Promociones del día">
@@ -76,7 +76,7 @@ export function TodayPicks({ promos, fudoPromos = [], products, paused }: Props)
           </p>
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4" aria-label="Sugerencias del día">
             {sugerencias.map(({ promo, product }) => (
-              <li key={promo.id} className="neumorphic rounded-2xl overflow-hidden card-hover-lift flex flex-col">
+              <li key={promo.id} className="neumorphic gb-card--gold relative rounded-2xl overflow-hidden card-hover-lift flex flex-col">
                 {product && (
                   <div className="relative h-36 neumorphic-inset flex items-center justify-center">
                     {product.image_url ? (

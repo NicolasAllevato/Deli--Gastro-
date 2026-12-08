@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Loader2, MailCheck, UserPlus } from "lucide-react";
+import { PortalShell } from "@/components/portal/PortalShell";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 
@@ -13,8 +14,8 @@ import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
 const FIELD =
-  "w-full px-4 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all";
-const LABEL = "text-[11px] font-bold text-gray-500 uppercase tracking-widest ml-1";
+  "w-full px-4 py-3 rounded-xl neumorphic-inset gb-field text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all";
+const LABEL = "gb-label text-[11px] font-bold text-gray-500 uppercase tracking-widest ml-1";
 
 export default function RegistroPage() {
   const [form, setForm] = useState({ nombre: "", apellido: "", telefono: "", direccion: "", email: "", password: "" });
@@ -69,12 +70,14 @@ export default function RegistroPage() {
   };
 
   return (
-    <main className="min-h-screen bg-surface flex items-center justify-center px-4 py-8">
+    <PortalShell>
+    <div aria-hidden className="gb-guarda" />
+    <main className="min-h-screen flex items-center justify-center px-4 py-8">
       <div className="fixed top-4 right-4 z-10">
         <ThemeToggle compact />
       </div>
       <div className="w-full max-w-sm fade-up">
-        <h1 className="font-headline text-3xl font-black text-gray-900 text-center mb-6">
+        <h1 className="font-headline text-4xl font-bold uppercase text-gray-900 text-center mb-6">
           Creá tu <span className="text-brand-orange">cuenta</span>
         </h1>
 
@@ -136,13 +139,13 @@ export default function RegistroPage() {
               {SITE_KEY ? (
                 <TurnstileWidget siteKey={SITE_KEY} action="registro" onToken={setCaptcha} resetSignal={captchaReset} />
               ) : (
-                <p role="alert" className="text-xs font-bold text-red-600">
+                <p role="alert" className="gb-alert text-xs font-bold">
                   La verificación de seguridad no está disponible. Avisá al local.
                 </p>
               )}
 
               {error && (
-                <div role="alert" className="px-4 py-3 rounded-xl bg-red-50 border border-red-100 text-xs font-bold text-red-600">
+                <div role="alert" className="gb-alert px-4 py-3 rounded-xl bg-red-50 border border-red-100 text-xs font-bold text-red-600">
                   {error}
                 </div>
               )}
@@ -162,5 +165,6 @@ export default function RegistroPage() {
         </div>
       </div>
     </main>
+    </PortalShell>
   );
 }

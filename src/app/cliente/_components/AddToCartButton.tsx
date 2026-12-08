@@ -8,8 +8,8 @@ import { useCart, type CartProduct } from "./CartProvider";
 
 interface Props {
   product: CartProduct;
-  /** "hero" agrega y va directo al carrito; "card" muestra selector de cantidad. */
-  variant?: "card" | "hero";
+  /** "hero" agrega y va directo al carrito; "card" muestra selector de cantidad; "row" es el "+" redondo de las filas del menú. */
+  variant?: "card" | "hero" | "row";
   disabled?: boolean;
 }
 
@@ -28,7 +28,7 @@ export function AddToCartButton({ product, variant = "card", disabled = false }:
           add(product);
           router.push("/cliente/carrito");
         }}
-        className="btn-glow text-white font-bold px-6 py-3 rounded-full flex items-center gap-2 text-sm disabled:opacity-50"
+        className="gb-btn"
       >
         Pedir — {formatMoney(product.price)} <ArrowRight size={15} aria-hidden />
       </button>
@@ -37,21 +37,21 @@ export function AddToCartButton({ product, variant = "card", disabled = false }:
 
   if (qty > 0) {
     return (
-      <div className="flex items-center gap-2" role="group" aria-label={`Cantidad de ${product.name}`}>
+      <div className={variant === "row" ? "flex flex-col-reverse items-center gap-1" : "flex items-center gap-2"} role="group" aria-label={`Cantidad de ${product.name}`}>
         <button
           type="button"
           onClick={() => setQty(product.id, qty - 1)}
           aria-label={`Quitar una unidad de ${product.name}`}
-          className="w-10 h-10 sm:w-8 sm:h-8 rounded-full neumorphic neumorphic-hover flex items-center justify-center text-gray-600"
+          className="gb-add gb-add--ghost"
         >
           <Minus size={14} aria-hidden />
         </button>
-        <span className="w-5 text-center text-sm font-black text-gray-800" aria-live="polite">{qty}</span>
+        <span className="w-6 text-center font-headline text-base font-bold tabular-nums text-gray-800" aria-live="polite">{qty}</span>
         <button
           type="button"
           onClick={() => setQty(product.id, qty + 1)}
           aria-label={`Agregar otra unidad de ${product.name}`}
-          className="w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-brand-orange text-white flex items-center justify-center shadow-[0_3px_8px_rgba(124,58,237,0.3)]"
+          className="gb-add"
         >
           <Plus size={14} aria-hidden />
         </button>
@@ -59,19 +59,30 @@ export function AddToCartButton({ product, variant = "card", disabled = false }:
     );
   }
 
+  const addOne = () => {
+    add(product);
+    setJustAdded(true);
+    window.setTimeout(() => setJustAdded(false), 900);
+  };
+  const Icon = justAdded ? Check : Plus;
+
+  if (variant === "row") {
+    return (
+      <button type="button" disabled={disabled} onClick={addOne} aria-label={`Agregar ${product.name} al carrito`} className="gb-add">
+        <Icon size={20} aria-hidden />
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
       disabled={disabled}
-      onClick={() => {
-        add(product);
-        setJustAdded(true);
-        window.setTimeout(() => setJustAdded(false), 900);
-      }}
+      onClick={addOne}
       aria-label={`Agregar ${product.name} al carrito`}
-      className="flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-brand-orange text-white text-xs font-black shadow-[0_3px_8px_rgba(124,58,237,0.3)] hover:scale-105 active:scale-95 transition-transform disabled:opacity-50"
+      className="gb-btn"
     >
-      {justAdded ? <Check size={14} aria-hidden /> : <Plus size={14} aria-hidden />}
+      <Icon size={14} aria-hidden />
       {justAdded ? "Agregado" : "Agregar"}
     </button>
   );

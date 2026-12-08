@@ -144,7 +144,7 @@ export default function ResenaForm({ orderId, mapsUrl }: ResenaFormProps) {
               href={mapsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-bold text-sm text-white btn-glow transition-all"
+              className="gb-btn w-full"
               onClick={() => {
                 // Fire-and-forget: usuario va a Google Maps mientras guardamos la reseña en background
                 fetch("/api/reviews", {

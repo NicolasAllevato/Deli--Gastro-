@@ -373,7 +373,7 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
                   className={cn(
                     "cursor-pointer flex items-center justify-center gap-1.5 text-center px-2 py-3 rounded-xl text-xs font-bold transition-all",
                     when === value
-                      ? "bg-brand-orange text-white shadow-[0_3px_8px_rgba(124,58,237,0.3)]"
+                      ? "bg-brand-orange text-white"
                       : "neumorphic-inset text-gray-600",
                   )}
                 >
@@ -440,7 +440,7 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
                 className={cn(
                   "cursor-pointer text-center px-2 py-3 rounded-xl text-xs font-bold transition-all",
                   payment === method
-                    ? "bg-brand-orange text-white shadow-[0_3px_8px_rgba(124,58,237,0.3)]"
+                    ? "bg-brand-orange text-white"
                     : "neumorphic-inset text-gray-600",
                 )}
               >
@@ -509,7 +509,7 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
         type="button"
         onClick={confirm}
         disabled={submitting || paused || !canOrder}
-        className="w-full flex items-center justify-center gap-2 py-4 rounded-full btn-glow text-white font-black text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+        className="gb-btn w-full py-4 text-base"
       >
         {submitting ? <><Loader2 size={16} className="animate-spin" aria-hidden /> {payOnline ? "Abriendo el pago..." : "Confirmando..."}</> : <>{payOnline ? "Pagar con Mercado Pago" : "Confirmar pedido"} — {formatMoney(total)}</>}
       </button>

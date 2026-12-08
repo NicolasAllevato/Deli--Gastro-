@@ -12,7 +12,7 @@ const TEXT = 4.5;
 const UI = 3;
 
 type Rgba = readonly [number, number, number, number];
-type Theme = "light" | "dark";
+type Theme = "light" | "dark" | "gambeta-light" | "gambeta-dark";
 type Tokens = Readonly<Record<string, string>>;
 
 function readCss(): string {
@@ -55,7 +55,13 @@ function blocks(selectorPattern: string): Record<string, string> {
 
 const LIGHT: Tokens = { ...blocks("@theme(?:\\s+[a-z]+)?"), ...blocks(":root") };
 const DARK: Tokens = { ...LIGHT, ...blocks(':root\\[data-theme="dark"\\]') };
-const TOKENS: Record<Theme, Tokens> = { light: LIGHT, dark: DARK };
+// Portal del cliente (identidad La Gambeta): redefine los tokens en [data-portal="gambeta"], claro y oscuro.
+const GAMBETA_LIGHT: Tokens = { ...LIGHT, ...blocks('\\[data-portal="gambeta"\\]') };
+const GAMBETA_DARK: Tokens = {
+  ...GAMBETA_LIGHT,
+  ...blocks(':root\\[data-theme="dark"\\] \\[data-portal="gambeta"\\]'),
+};
+const TOKENS: Record<Theme, Tokens> = { light: LIGHT, dark: DARK, "gambeta-light": GAMBETA_LIGHT, "gambeta-dark": GAMBETA_DARK };
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -190,6 +196,38 @@ const PAIRS: readonly Pair[] = [
   })),
 ];
 
+const GAMBETA_PAIRS: readonly Pair[] = (["gambeta-light", "gambeta-dark"] as const).flatMap((theme): Pair[] => [
+  { name: "--app-text sobre bg", theme, fg: "--app-text", bg: "--app-bg", min: TEXT },
+  { name: "--app-text sobre surface", theme, fg: "--app-text", bg: "--app-surface", min: TEXT },
+  { name: "--app-text-muted sobre surface", theme, fg: "--app-text-muted", bg: "--app-surface", min: TEXT },
+  { name: "--app-text-muted sobre inset", theme, fg: "--app-text-muted", bg: "--app-inset", min: TEXT },
+  { name: "--app-text-subtle sobre surface", theme, fg: "--app-text-subtle", bg: "--app-surface", min: TEXT },
+  { name: "--app-text-subtle sobre inset", theme, fg: "--app-text-subtle", bg: "--app-inset", min: TEXT },
+  { name: "--app-text-faint sobre surface", theme, fg: "--app-text-faint", bg: "--app-surface", min: TEXT },
+  { name: "--app-text-faint sobre bg", theme, fg: "--app-text-faint", bg: "--app-bg", min: TEXT },
+  { name: "--app-text-faint sobre inset", theme, fg: "--app-text-faint", bg: "--app-inset", min: TEXT },
+  { name: "--app-accent-text sobre surface", theme, fg: "--app-accent-text", bg: "--app-surface", min: TEXT },
+  { name: "--app-accent-text sobre inset", theme, fg: "--app-accent-text", bg: "--app-inset", min: TEXT },
+  { name: "precio (--gb-price) sobre surface", theme, fg: "--gb-price", bg: "--app-surface", min: TEXT },
+  { name: "precio (--gb-price) sobre bg", theme, fg: "--gb-price", bg: "--app-bg", min: TEXT },
+  { name: "texto del botón primario en el medio del degradé", theme, fg: "--gb-on-primary", bg: "--gb-btn-mid", min: TEXT },
+  { name: "texto del botón primario en el pie del degradé", theme, fg: "--gb-on-primary", bg: "--gb-btn-bottom", min: TEXT },
+  { name: "texto del botón ghost", theme, fg: "--app-text", bg: "--gb-ghost-mid", min: TEXT },
+  { name: "texto blanco sobre fondo de marca (bg-brand-orange)", theme, fg: "#ffffff", bg: "--color-brand-orange", min: TEXT },
+  { name: "borde de tarjeta (--gb-line) sobre surface", theme, fg: "--gb-line", bg: "--app-surface", min: UI },
+  { name: "--app-border efectivo sobre surface", theme, fg: "--app-border", bg: "--app-surface", min: UI },
+  { name: "texto de campo sobre su fondo", theme, fg: "--app-text", bg: "--gb-field-bg", min: TEXT },
+  { name: "placeholder sobre campo", theme, fg: "--app-text-subtle", bg: "--gb-field-bg", min: TEXT },
+  { name: "borde de campo sobre su fondo", theme, fg: "--gb-line", bg: "--gb-field-bg", min: UI },
+  { name: "anillo de foco del campo sobre surface", theme, fg: "--gb-focus-ring", bg: "--app-surface", min: UI },
+  { name: "mensaje de error sobre su fondo", theme, fg: "--app-bad", bg: "--gb-alert-bg", min: TEXT },
+  { name: "texto del pie sobre tinta", theme, fg: "--gb-footer-text", bg: "--gb-footer-bg", min: TEXT },
+  { name: "texto secundario del pie sobre tinta", theme, fg: "--gb-footer-muted", bg: "--gb-footer-bg", min: TEXT },
+  { name: "títulos dorados del pie sobre tinta", theme, fg: "--gb-gold", bg: "--gb-footer-bg", min: TEXT },
+  { name: "anillo de foco sobre bg", theme, fg: "--app-focus", bg: "--app-bg", min: UI },
+  { name: "anillo de foco sobre surface", theme, fg: "--app-focus", bg: "--app-surface", min: UI },
+]);
+
 const strict = Boolean(process.env.CONTRAST_STRICT);
 
 describe("fórmula de contraste", () => {
@@ -202,9 +240,9 @@ describe("fórmula de contraste", () => {
   });
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light", "dark", "gambeta-light", "gambeta-dark"] as const) {
   describe(`contraste WCAG, tema ${theme}`, () => {
-    for (const pair of PAIRS.filter((p) => p.theme === theme)) {
+    for (const pair of [...PAIRS, ...GAMBETA_PAIRS].filter((p) => p.theme === theme)) {
       const todo = pair.known && !strict ? { todo: pair.known } : {};
       it(`${pair.name} >= ${pair.min}:1`, todo, () => {
         const measured = measure(pair);

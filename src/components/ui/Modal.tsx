@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useFocusTrap } from "@/lib/useFocusTrap";
 import { modalStack } from "@/lib/modal-stack";
+import { usePortalFontClasses } from "@/components/portal/PortalContext";
 
 type ModalSize = "sm" | "md" | "lg";
 
@@ -36,6 +37,7 @@ export function Modal({
   children,
   footer,
 }: ModalProps) {
+  const portalFonts = usePortalFontClasses();
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -74,7 +76,11 @@ export function Modal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] bg-gray-900/60 backdrop-blur-sm fade-in flex items-end sm:items-center justify-center p-0 sm:p-4"
+      data-portal={portalFonts !== null ? "gambeta" : undefined}
+      className={cn(
+        "fixed inset-0 z-[100] bg-gray-900/60 backdrop-blur-sm fade-in flex items-end sm:items-center justify-center p-0 sm:p-4",
+        portalFonts,
+      )}
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div

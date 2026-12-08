@@ -62,7 +62,7 @@ jobs:
     name: E2E (Playwright, modo demo)
     # Playwright no soporta ubuntu 26.04 (el nuevo ubuntu-latest): se fija una imagen soportada.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -76,8 +76,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Cache Playwright browser
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install Playwright browser
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+
+      - name: Install Playwright system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
       # `npm run e2e` levanta el modo demo (`npm run demo`) en el puerto 5290: datos en memoria,
       # sin Supabase ni servicios externos, así que no hacen falta secretos.

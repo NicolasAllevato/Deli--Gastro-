@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { COLD_ROUTE_TIMEOUT_MS, loginAs } from "./helpers";
+import { COLD_ROUTE_TIMEOUT_MS, addConsentCookie, loginAs } from "./helpers";
 
 // El admin da de alta a un repartidor con su PIN, y el repartidor entra solo con el PIN.
 test.describe("repartidores con PIN", () => {
@@ -30,6 +30,7 @@ test.describe("repartidores con PIN", () => {
 
   test("el repartidor entra con su PIN desde la app", async ({ browser }) => {
     const context = await browser.newContext();
+    await addConsentCookie(context);
     const page = await context.newPage();
     try {
       await page.goto("/repartidor", { timeout: COLD_ROUTE_TIMEOUT_MS });

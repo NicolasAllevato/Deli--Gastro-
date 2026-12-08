@@ -1,11 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ExternalLink, FileText, Loader2 } from "lucide-react";
-import { BRAND } from "@/lib/brand";
+import { PortalShell } from "@/components/portal/PortalShell";
+import { PortalLogo } from "@/components/portal/PortalLogo";
 import { LEGAL_DOCUMENTS, safeRedirect, type LegalDocumentId, type LegalStatus } from "@/lib/legal/documents";
 import { loginPathFor } from "@/lib/auth/login-paths";
 import { formatDateTimeAR } from "@/lib/time-ar";
@@ -72,16 +72,14 @@ export function AcceptTermsClient() {
   };
 
   return (
-    <main className="min-h-screen bg-background flex items-center justify-center px-5 py-10">
+    <PortalShell>
+    <div aria-hidden className="gb-guarda" />
+    <main className="min-h-screen flex items-center justify-center px-5 py-10">
       <div className="w-full max-w-lg page-fade">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="relative w-12 h-12 rounded-2xl overflow-hidden logo-glow shrink-0">
-            <Image src="/brand/opsyn-dely-logo.jpg" alt={`Logo de ${BRAND.appName}`} fill sizes="48px" className="object-cover" />
-          </div>
-          <div>
-            <h1 className="font-headline text-2xl font-black text-gray-800">Antes de empezar</h1>
-            <p className="text-xs text-gray-500">Bienvenido a {BRAND.appName}</p>
-          </div>
+        <div className="mb-6 text-center">
+          <PortalLogo width={200} />
+          <h1 className="mt-4 font-headline text-2xl font-bold uppercase text-gray-800">Antes de empezar</h1>
+          <p className="text-xs text-gray-500">Bienvenido a La Gambeta</p>
         </div>
         <p className="text-sm text-gray-600 leading-relaxed">
           Para usar la plataforma necesitamos que leas y aceptes estos dos documentos. Cada uno se acepta por
@@ -120,7 +118,7 @@ export function AcceptTermsClient() {
                         type="button"
                         disabled={busy !== null}
                         onClick={() => void accept(doc.id)}
-                        className="mt-4 w-full btn-glow text-white rounded-full px-5 py-3 text-sm font-bold inline-flex items-center justify-center gap-2"
+                        className="gb-btn mt-4 w-full"
                       >
                         {busy === doc.id && <Loader2 size={16} className="animate-spin" aria-hidden />}
                         {doc.cta}
@@ -139,7 +137,7 @@ export function AcceptTermsClient() {
               // Navegación completa: el router del cliente puede tener en caché la redirección a esta
               // misma pantalla (de antes de aceptar) y no volver a preguntarle al servidor.
               onClick={() => window.location.assign(target)}
-              className="mt-6 w-full neumorphic neumorphic-hover rounded-full px-5 py-3 text-sm font-black text-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="gb-btn mt-6 w-full px-5"
             >
               {status.complete ? "Ingresar" : `Falta aceptar ${status.pending.length === 2 ? "los dos documentos" : "un documento"}`}
             </button>
@@ -147,5 +145,6 @@ export function AcceptTermsClient() {
         )}
       </div>
     </main>
+    </PortalShell>
   );
 }

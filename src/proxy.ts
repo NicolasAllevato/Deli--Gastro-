@@ -7,6 +7,7 @@ import { DEMO_LEGAL_COOKIE, LEGAL_BUNDLE_VERSION } from "@/lib/legal/documents";
 import { sessionUser, type SessionUser } from "@/lib/data";
 import { STAFF_LOGIN, legacyConfirmedRedirect, loginPathFor } from "@/lib/auth/login-paths";
 import { HOME_BY_ROLE, portalOf } from "@/lib/auth/portals";
+import { hostRedirect } from "@/lib/auth/host-routing";
 import { buildCsp, generateNonce, isPrefetchRequest } from "@/lib/security/csp";
 
 function toLogin(req: NextRequest, loginPath: string = loginPathFor(req.nextUrl.pathname)): NextResponse {
@@ -80,6 +81,9 @@ function r2Hostname(): string | null {
  * registro, inicio) pasan sin consultar la sesión ni forzar login.
  */
 export async function proxy(req: NextRequest): Promise<NextResponse> {
+  const byHost = hostRedirect(req.headers.get("host") ?? req.nextUrl.host, req.nextUrl.pathname, req.nextUrl.search);
+  if (byHost) return NextResponse.redirect(byHost.url, byHost.status);
+
   const confirmed = legacyConfirmedRedirect(req.nextUrl.pathname, req.nextUrl.searchParams);
   if (confirmed) return NextResponse.redirect(new URL(confirmed, req.url));
 

@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { useCart } from "./CartProvider";
 
 /**
- * Contenido del portal del cliente: reserva abajo el alto de la barra inferior (4 rem + zona segura) y,
+ * Contenido del portal del cliente: reserva abajo el alto de la barra inferior (~4,5 rem + zona segura) y,
  * solo si hay carrito, el de la barra del carrito apilada encima. El chat ocupa la altura disponible sin relleno.
  */
 export function ClienteMain({ children }: { children: ReactNode }) {
@@ -20,13 +20,13 @@ export function ClienteMain({ children }: { children: ReactNode }) {
     <main
       className={cn(
         isChat
-          ? "pb-[calc(4rem+env(safe-area-inset-bottom))]"
+          ? "pb-[calc(5rem+env(safe-area-inset-bottom))]"
           : hasCartBar
-            ? "pb-[calc(8.5rem+env(safe-area-inset-bottom))]"
-            : "pb-[calc(5.5rem+env(safe-area-inset-bottom))]",
+            ? "pb-[calc(9.5rem+env(safe-area-inset-bottom))]"
+            : "pb-[calc(6.5rem+env(safe-area-inset-bottom))]",
       )}
     >
-      <div className="max-w-2xl mx-auto">
+      <div key={pathname} className="gb-page max-w-2xl mx-auto">
         {children}
         {!isChat && <Copyright className="mt-8 px-4" />}
       </div>
