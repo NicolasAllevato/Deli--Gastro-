@@ -167,6 +167,7 @@ export type { Plan as D1Plan, PlanResult as D1PlanResult } from "./plan-sql.ts";
 
 // --- Sesiones de Better Auth -------------------------------
 export type { SessionUser } from "./session.ts";
+export { authBaseURL, trustedOriginsFor } from "./session.ts";
 
 /** Better Auth sobre D1. `sendResetPassword` lo inyecta la ruta /api/auth (correo del local). */
 export async function getAuth(

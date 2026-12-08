@@ -6,7 +6,7 @@ process.env.COURIER_PIN_SECRET = "test-secret";
 
 const {
   createCourier, changeCourierPin, setCourierActive, findCourierByPin, listCouriers, hashPin, generatePin, pinSchema,
-  pinSecret, legacyPinSecrets, DEMO_COURIER_PIN, DEMO_PIN_SECRET, loginPinSchema, legacyPinAllowed, LEGACY_PIN_UNTIL_DEFAULT,
+  pinSecret, legacyPinSecrets, DEMO_COURIER_PIN, DEMO_PIN_SECRET,
 } = await import("../src/lib/courier-pins.ts");
 
 import type { CourierAuth } from "../src/lib/courier-pins.ts";
@@ -22,34 +22,24 @@ function fakeAuth() {
 }
 
 describe("PIN de repartidores", () => {
-  it("PIN nuevos: 6 números exactos; el ingreso acepta 6 o 4 (transición)", () => {
+  it("PIN: 6 números exactos, también para ingresar", () => {
     assert.ok(pinSchema.safeParse("042012").success);
     for (const bad of ["0420", "123", "12345", "1234567", "12a456", ""]) assert.equal(pinSchema.safeParse(bad).success, false);
     for (let i = 0; i < 20; i++) assert.match(generatePin(), /^\d{6}$/);
-    for (const ok of ["0420", "042012"]) assert.ok(loginPinSchema.safeParse(ok).success);
-    for (const bad of ["12345", "123", "1234567", "12a4"]) assert.equal(loginPinSchema.safeParse(bad).success, false);
   });
 
-  it("PIN de 4 dígitos: entra hasta el plazo y después no", async () => {
+  it("un PIN de 4 dígitos ya guardado no entra nunca", async () => {
     const { db } = createDemoDb();
     const { auth } = fakeAuth();
     assert.ok((await createCourier(db, auth, { name: "Viejo", pin: "4821" })).ok);
-    const antes = new Date("2026-12-31T12:00:00Z");
-    const despues = new Date(LEGACY_PIN_UNTIL_DEFAULT);
-    assert.equal((await findCourierByPin(db, "4821", antes))?.name, "Viejo");
-    assert.equal(await findCourierByPin(db, "4821", despues), null);
-    // COURIER_PIN4_UNTIL puede adelantar el plazo, nunca extenderlo.
-    assert.equal(legacyPinAllowed(antes, { COURIER_PIN4_UNTIL: "2026-12-01T00:00:00Z" } as unknown as NodeJS.ProcessEnv), false);
-    assert.equal(legacyPinAllowed(antes, { COURIER_PIN4_UNTIL: "2030-01-01T00:00:00Z" } as unknown as NodeJS.ProcessEnv), true);
-    assert.equal(legacyPinAllowed(despues, { COURIER_PIN4_UNTIL: "2030-01-01T00:00:00Z" } as unknown as NodeJS.ProcessEnv), false);
-    assert.equal(legacyPinAllowed(antes, { COURIER_PIN4_UNTIL: "basura" } as unknown as NodeJS.ProcessEnv), true);
+    assert.equal(await findCourierByPin(db, "4821"), null);
   });
 
   it("los de 6 dígitos entran siempre; formatos inválidos nunca", async () => {
     const { db } = createDemoDb();
     const { auth } = fakeAuth();
     assert.ok((await createCourier(db, auth, { name: "Nuevo", pin: "482100" })).ok);
-    assert.equal((await findCourierByPin(db, "482100", new Date("2030-01-01T00:00:00Z")))?.name, "Nuevo");
+    assert.equal((await findCourierByPin(db, "482100"))?.name, "Nuevo");
     assert.equal(await findCourierByPin(db, "48210"), null);
     assert.equal(await findCourierByPin(db, "abcdef"), null);
   });

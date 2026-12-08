@@ -230,7 +230,7 @@ export default function CouriersAdminPage() {
                     <p className="text-xs text-gray-500 whitespace-nowrap">Actualizado el {fmt(c.updatedAt)}</p>
                     {c.pinDigits === 4 && (
                       <p className="inline-flex items-center gap-1.5 badge-orange px-2 py-0.5 rounded-full text-xs font-bold">
-                        <AlertTriangle size={12} aria-hidden /> PIN de 4 dígitos, resetear
+                        <AlertTriangle size={12} aria-hidden /> PIN de 4 dígitos (ya no entra), resetear
                       </p>
                     )}
                   </div>

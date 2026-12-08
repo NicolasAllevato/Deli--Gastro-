@@ -11,7 +11,7 @@ const PASS = "contraseña-correcta-1";
 
 type SiteVerify = { success: boolean; hostname?: string; action?: string };
 
-async function setup(opts: { verified?: boolean; captcha?: SiteVerify; siteKey?: false } = {}) {
+async function setup(opts: { verified?: boolean; captcha?: SiteVerify } = {}) {
   const verifyCalls: string[] = [];
   const db = createTestDb();
   const sent: { to: string; url: string }[] = [];
@@ -25,7 +25,7 @@ async function setup(opts: { verified?: boolean; captcha?: SiteVerify; siteKey?:
     ...(opts.captcha
       ? {
           turnstileSecret: "secreto-de-prueba",
-          turnstileSiteKey: opts.siteKey === false ? undefined : "site-key-de-prueba",
+          turnstileSiteKey: "site-key-de-prueba",
           turnstileFetch: (async (_url: unknown, init?: { body?: URLSearchParams }) => {
             verifyCalls.push(String(init?.body?.get("response")));
             return new Response(JSON.stringify(opts.captcha), { status: 200 });
@@ -200,22 +200,25 @@ describe("límite de login: IP, contador por mail, limpieza y reseteo", () => {
   });
 });
 
-describe("Turnstile condicional en el login", () => {
+describe("Turnstile en todo login", () => {
   const GOOD: SiteVerify = { success: true, hostname: "opsyndely.la-gambeta.com", action: "login" };
 
+  it("sin token pide captcha desde el primer intento y no cuenta el intento", async () => {
+    const { login, verifyCalls, db } = await setup({ captcha: GOOD });
+    const noToken = await login("ana@x.test", PASS);
+    assert.equal(noToken.status, 401);
+    assert.equal(noToken.body.code, "CAPTCHA_REQUIRED");
+    assert.equal(db.raw.prepare("SELECT 1 FROM courier_pin_attempts").get(), undefined);
+    assert.deepEqual(verifyCalls, []);
+  });
+
   for (const email of ["ana@x.test", "nadie@x.test"]) {
-    it(`3 fallos desde 3 IP: el 4.º pide captcha y con token válido se verifica (${email})`, async () => {
-      const { login, verifyCalls, db } = await setup({ captcha: GOOD });
-      for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) assert.equal((await login(email, "mala-1234567", ip)).status, 401);
-      const before = db.raw.prepare("SELECT failures FROM courier_pin_attempts WHERE key = ?").get(`login-mail-any:${email}`) as { failures: number };
-      const noToken = await login(email, PASS, "4.4.4.4");
-      assert.equal(noToken.status, 401);
-      assert.equal(noToken.body.code, "CAPTCHA_REQUIRED");
-      // Pedir captcha no cuenta intento.
-      const after = db.raw.prepare("SELECT failures FROM courier_pin_attempts WHERE key = ?").get(`login-mail-any:${email}`) as { failures: number };
-      assert.equal(after.failures, before.failures);
-      const withToken = await login(email, PASS, "4.4.4.4", "token-ok");
-      assert.deepEqual(verifyCalls, ["token-ok"]);
+    it(`con token válido se verifica en cada intento (${email})`, async () => {
+      const { login, verifyCalls } = await setup({ captcha: GOOD });
+      const wrong = await login(email, "mala-1234567", "1.1.1.1", "token-1");
+      assert.notEqual(wrong.body.code, "CAPTCHA_REQUIRED");
+      const withToken = await login(email, PASS, "1.1.1.1", "token-2");
+      assert.deepEqual(verifyCalls, ["token-1", "token-2"]);
       // Cuenta real: entra; inexistente: 401 normal (contraseña inválida), sin CAPTCHA_REQUIRED.
       if (email === "ana@x.test") assert.equal(withToken.status, 200);
       else assert.notEqual(withToken.body.code, "CAPTCHA_REQUIRED");
@@ -225,24 +228,32 @@ describe("Turnstile condicional en el login", () => {
   it("token inválido, hostname o action incorrectos: CAPTCHA_REQUIRED sin verificar la contraseña", async () => {
     for (const bad of [{ success: false }, { ...GOOD, hostname: "evil.test" }, { ...GOOD, action: "otro" }]) {
       const { login } = await setup({ captcha: bad });
-      for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) await login("ana@x.test", "mala-1234567", ip);
       const r = await login("ana@x.test", PASS, "4.4.4.4", "token-malo");
       assert.equal(r.body.code, "CAPTCHA_REQUIRED");
     }
   });
 
-  it("sin site key no exige captcha aunque haya secreto (si no, el usuario quedaría bloqueado)", async () => {
-    const { login, verifyCalls } = await setup({ captcha: GOOD, siteKey: false });
-    for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) await login("ana@x.test", "mala-1234567", ip);
-    const r = await login("ana@x.test", PASS, "4.4.4.4");
-    assert.notEqual(r.body.code, "CAPTCHA_REQUIRED");
-    assert.deepEqual(verifyCalls, []);
+  it("el bloqueo por intentos sigue vigente con captcha", async () => {
+    const { login } = await setup({ captcha: GOOD });
+    for (let i = 0; i < 3; i++) await login("ana@x.test", "mala-1234567", "1.1.1.1", `t${i}`);
+    assert.equal((await login("ana@x.test", PASS, "1.1.1.1", "t-ok")).status, 429);
   });
 
-  it("sin fallos acumulados no pide captcha", async () => {
-    const { login, verifyCalls } = await setup({ captcha: GOOD });
-    assert.equal((await login("ana@x.test", PASS)).status, 200);
-    assert.deepEqual(verifyCalls, []);
+  it("en producción createAuth no arranca sin secreto o sin site key de Turnstile", () => {
+    const env = process.env as Record<string, string | undefined>;
+    const prev = { node: env.NODE_ENV, demo: env.NEXT_PUBLIC_DEMO_MODE };
+    env.NODE_ENV = "production";
+    delete env.NEXT_PUBLIC_DEMO_MODE;
+    try {
+      const base = { database: createTestDb().raw, secret: SECRET, baseURL: BASE };
+      assert.throws(() => createAuth(base), /Turnstile/);
+      assert.throws(() => createAuth({ ...base, turnstileSecret: "s" }), /Turnstile/);
+      assert.throws(() => createAuth({ ...base, turnstileSiteKey: "k" }), /Turnstile/);
+      assert.ok(createAuth({ ...base, turnstileSecret: "s", turnstileSiteKey: "k" }));
+    } finally {
+      if (prev.node === undefined) delete env.NODE_ENV; else env.NODE_ENV = prev.node;
+      if (prev.demo !== undefined) env.NEXT_PUBLIC_DEMO_MODE = prev.demo;
+    }
   });
 });
 

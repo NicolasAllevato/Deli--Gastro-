@@ -1,21 +1,15 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import Script from "next/script";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LogIn, Loader2 } from "lucide-react";
 import { createClient } from "@/utils/db/client";
 import { EMAIL_NOT_VERIFIED } from "@/lib/d1-browser-client";
 import { CAPTCHA_REQUIRED, LOGIN_BLOCKED_MESSAGE } from "@/lib/auth/login-blocked";
+import { isDemoMode } from "@/lib/demo/mode";
+import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
-
-declare global {
-  interface Window {
-    onLoginTurnstileOk?: (token: string) => void;
-    onLoginTurnstileExpired?: () => void;
-  }
-}
 
 interface Props {
   /** Ruta interna ya validada a la que se va tras ingresar. */
@@ -27,7 +21,7 @@ interface Props {
   footer?: ReactNode;
 }
 
-/** Formulario de email + contraseña con captcha condicional; lo comparten /login (personal) e /ingresar (clientes). */
+/** Formulario de email + contraseña con Turnstile en cada intento (salvo en la demo); lo comparten /login (personal) e /ingresar (clientes). */
 export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed = false, footer }: Props) {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -37,27 +31,27 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
   const [error, setError] = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
   const [resendNote, setResendNote] = useState<string | null>(null);
-  // Turnstile condicional: el servidor lo pide (CAPTCHA_REQUIRED) cuando el mail acumuló fallos.
-  const [needCaptcha, setNeedCaptcha] = useState(false);
+  const needCaptcha = !isDemoMode();
   const [captcha, setCaptcha] = useState<string | null>(null);
-
-  useEffect(() => {
-    window.onLoginTurnstileOk = (token) => { setCaptcha(token); setError(null); };
-    window.onLoginTurnstileExpired = () => setCaptcha(null);
-    return () => {
-      delete window.onLoginTurnstileOk;
-      delete window.onLoginTurnstileExpired;
-    };
-  }, []);
+  // El token es de un solo uso: tras cada intento se pide uno nuevo.
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const renewCaptcha = () => {
+    setCaptcha(null);
+    setCaptchaReset((n) => n + 1);
+  };
 
   // Cuenta sin confirmar: reenvía el mail con el link (el servidor limita la cantidad de reenvíos).
   const resendVerification = async () => {
     const failed = "No pudimos reenviarlo ahora. Esperá unos minutos e intentá de nuevo.";
     setResendNote(null);
+    if (needCaptcha && !captcha) {
+      setResendNote("Completá la verificación de seguridad para reenviarlo.");
+      return;
+    }
     try {
       const res = await fetch("/api/auth/send-verification-email", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(captcha ? { "x-captcha-response": captcha } : {}) },
         credentials: "same-origin",
         body: JSON.stringify({ email, callbackURL: verifyCallbackURL }),
       });
@@ -65,10 +59,12 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
     } catch {
       setResendNote(failed);
     }
+    if (needCaptcha) renewCaptcha();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (needCaptcha && !captcha) return;
     setError(null);
     setLoading(true);
 
@@ -79,12 +75,10 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
       ...(captcha ? { options: { captchaToken: captcha } } : {}),
     });
 
+    if (needCaptcha) renewCaptcha();
+
     if (authError?.message === CAPTCHA_REQUIRED) {
-      // Se pide (o se vuelve a pedir, si el token venció o era inválido) y el usuario reintenta con el token.
-      setNeedCaptcha(true);
-      setCaptcha(null);
-      (window as unknown as { turnstile?: { reset: () => void } }).turnstile?.reset();
-      setError("Confirmá que no sos un robot para continuar.");
+      setError("No pudimos verificar que sos humano. Probá de nuevo.");
       setLoading(false);
       return;
     }
@@ -165,17 +159,7 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
       )}
 
       {needCaptcha && SITE_KEY && (
-        <div className="flex justify-center">
-          <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />
-          <div
-            className="cf-turnstile"
-            data-sitekey={SITE_KEY}
-            data-action="login"
-            data-callback="onLoginTurnstileOk"
-            data-expired-callback="onLoginTurnstileExpired"
-            data-language="es"
-          />
-        </div>
+        <TurnstileWidget siteKey={SITE_KEY} action="login" onToken={setCaptcha} resetSignal={captchaReset} />
       )}
 
       {error && (
@@ -194,7 +178,7 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
 
       <button
         type="submit"
-        disabled={loading}
+        disabled={loading || (needCaptcha && !captcha)}
         className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl btn-glow text-white font-black text-sm mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {loading

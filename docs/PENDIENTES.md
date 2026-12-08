@@ -89,11 +89,11 @@ v1.0, versionCode 1, firmada con esquema v2, en `public/descargas/`), gateway Fu
    en Vercel **al final**, porque desde ahí cada pedido intenta sincronizar.
 5. **PIN de repartidores: 6 dígitos (decidido por el usuario, 2026-11-13).**
    - Alta, reseteo y validaciones exigen y generan 6 dígitos. La APK usa la misma pantalla web.
-   - **Transición:** los PIN de 4 que ya existen siguen entrando hasta que el admin los resetee, como
-     máximo hasta el **1/1/2027 00:00 (hora AR)**. `COURIER_PIN4_UNTIL` (ISO) adelanta ese plazo, nunca lo
-     extiende. El panel `/admin/repartidores` los marca con "PIN de 4 dígitos, resetear". Para saberlo
-     descifra la copia del PIN, así que los repartidores sin copia cifrada (anteriores a la 030) no se marcan:
-     conviene resetearlos igual. El reseteo genera uno de 6, cifrado y visible como antes.
+   - **PIN de 4 dígitos: ya no entran** (se quitó la transición y `COURIER_PIN4_UNTIL`). El panel
+     `/admin/repartidores` los marca con "PIN de 4 dígitos (ya no entra), resetear". Para saberlo descifra la
+     copia del PIN, así que los repartidores sin copia cifrada (anteriores a la 030) no se marcan: reseteá
+     a todos los que tengan PIN viejo antes de lanzar. El reseteo genera uno de 6, cifrado y visible.
+   - **Turnstile:** el ingreso con PIN exige el token del widget (action `courier-pin`) antes de gastar un intento.
    - **Límite de intentos:** 5 por IP, 5 por dispositivo (id aleatorio del navegador, header `x-device-id`)
      y 60 globales cada 15 min.
    - **Clave del hash:** con `COURIER_PIN_SECRET` propio, los hashes hechos con `SUPABASE_SERVICE_ROLE_KEY`

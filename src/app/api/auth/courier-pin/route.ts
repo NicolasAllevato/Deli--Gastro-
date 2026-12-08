@@ -4,22 +4,41 @@ import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { startCourierSession } from "@/lib/courier-auth";
-import { courierLoginLock, lockedMessage } from "@/lib/data";
+import { authBaseURL, courierLoginLock, lockedMessage, trustedOriginsFor } from "@/lib/data";
 import { finishCourierLogin } from "@/lib/auth/courier-login-flow";
-import { findCourierByPin, loginPinSchema } from "@/lib/courier-pins";
+import { findCourierByPin, pinSchema } from "@/lib/courier-pins";
+import { verifyTurnstileStrict } from "@/lib/auth/turnstile";
+import { isDemoMode } from "@/lib/demo/mode";
 
-// Ingreso del repartidor solo con su PIN de 6 dígitos (o de 4, durante la transición).
+// Ingreso del repartidor solo con su PIN de 6 dígitos, con Turnstile verificado antes de gastar un intento.
 // Los límites cortan la prueba de PIN por fuerza bruta: por IP, por dispositivo y global.
 const PER_IP = { max: 5, windowMs: 15 * 60_000 };
 const PER_DEVICE = { max: 5, windowMs: 15 * 60_000 };
 const GLOBAL = { max: 60, windowMs: 15 * 60_000 };
 
-const bodySchema = z.object({ pin: loginPinSchema });
+const bodySchema = z.object({ pin: pinSchema });
 const deviceSchema = z.string().uuid();
+
+/** Un token inválido no cuenta como intento de PIN: se responde antes de los límites y del bloqueo. */
+async function rejectWithoutCaptcha(req: NextRequest): Promise<NextResponse | null> {
+  if (isDemoMode()) return null;
+  const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
+  const hostnames = trustedOriginsFor(authBaseURL()).map((o) => new URL(o).hostname);
+  const ok =
+    !!secret &&
+    (await verifyTurnstileStrict(secret, req.headers.get("x-captcha-response")?.trim() || null, getClientIp(req), {
+      hostnames,
+      action: "courier-pin",
+    }));
+  return ok ? null : NextResponse.json({ error: "No pudimos verificar que sos humano. Probá de nuevo.", captcha: true }, { status: 400 });
+}
 
 export async function POST(req: NextRequest) {
   const crossOrigin = rejectCrossOrigin(req);
   if (crossOrigin) return crossOrigin;
+
+  const captchaError = await rejectWithoutCaptcha(req);
+  if (captchaError) return captchaError;
 
   const tooMany = NextResponse.json(
     { error: "Demasiados intentos. Esperá 15 minutos o pedile ayuda al local." },
