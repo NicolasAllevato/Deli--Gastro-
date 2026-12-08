@@ -36,6 +36,16 @@ export async function loginAs(
   return { context, page: await context.newPage() };
 }
 
+function e2eBase(): URL {
+  return new URL(String(process.env.E2E_BASE_URL ?? `http://localhost:${process.env.E2E_PORT ?? 5290}`));
+}
+
+/** Deja elegido el consentimiento de cookies para que el banner no tape botones. */
+export async function addConsentCookie(context: BrowserContext): Promise<void> {
+  const consent = serializeConsentCookie(essentialOnly()).split(";")[0].split("=");
+  await context.addCookies([{ name: consent[0], value: consent.slice(1).join("="), domain: e2eBase().hostname, path: "/" }]);
+}
+
 /** Tiempo para la primera visita a una ruta: `next dev` la compila bajo demanda. */
 export const COLD_ROUTE_TIMEOUT_MS = 90_000;
 

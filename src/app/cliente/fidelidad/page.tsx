@@ -47,7 +47,7 @@ export default async function FidelidadPage() {
 
       {/* Balance de puntos */}
       <div className="gb-card gb-card--gold gb-reveal p-6 text-center">
-        <p className="inline-flex items-center justify-center gap-2 text-5xl font-headline font-bold text-gray-800 tabular-nums">
+        <p data-testid="saldo-puntos" className="inline-flex items-center justify-center gap-2 text-5xl font-headline font-bold text-gray-800 tabular-nums">
           <Star size={30} className="fill-yellow-400 text-yellow-400" aria-hidden />
           {totalPuntos}
         </p>

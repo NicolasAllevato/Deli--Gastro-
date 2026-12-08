@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { COLD_ROUTE_TIMEOUT_MS, loginAs } from "./helpers";
+import { COLD_ROUTE_TIMEOUT_MS, addConsentCookie, loginAs } from "./helpers";
 
 // El admin da de alta a un repartidor con su PIN, y el repartidor entra solo con el PIN.
 test.describe("repartidores con PIN", () => {

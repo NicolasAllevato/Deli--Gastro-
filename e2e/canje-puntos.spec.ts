@@ -23,7 +23,7 @@ test.describe("canje de puntos de fidelidad", () => {
 
     try {
       await cliente.page.goto("/cliente/fidelidad");
-      const saldo = cliente.page.locator("p.text-4xl");
+      const saldo = cliente.page.getByTestId("saldo-puntos");
       await expect(saldo).toHaveText(String(SALDO_INICIAL));
 
       // Con 180 puntos alcanza el descuento (100) y la bebida (150), pero no el postre (200).
@@ -75,7 +75,7 @@ test.describe("canje de puntos de fidelidad", () => {
       await expect(cliente.page.getByText("Este pedido fue cancelado.")).toBeVisible();
 
       await cliente.page.goto("/cliente/fidelidad");
-      await expect(cliente.page.locator("p.text-4xl")).toHaveText(String(SALDO_INICIAL));
+      await expect(cliente.page.getByTestId("saldo-puntos")).toHaveText(String(SALDO_INICIAL));
       await expect(cliente.page.locator("div.neumorphic", { hasText: "Devolución" }).last()).toContainText(`+${COSTO_DESCUENTO}`);
     } finally {
       await cliente.context.close();
