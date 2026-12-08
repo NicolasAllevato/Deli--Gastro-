@@ -9,7 +9,12 @@ const LEGAL_LINKS = [
   { href: "/eliminar-datos", label: "Eliminación de datos" },
 ] as const;
 
-const digits = (phone: string): string => phone.replace(/\D/g, "");
+/** Número para `tel:` con código de Argentina. Un número de 8 dígitos es de CABA (el local está en Palermo): lleva el 11. */
+function telHref(phone: string): string {
+  const digits = phone.replace(/\D/g, "").replace(/^0/, "");
+  if (digits.startsWith("54")) return `tel:+${digits}`;
+  return `tel:+54${digits.length === 8 ? `11${digits}` : digits}`;
+}
 
 export async function SiteFooter() {
   const local = await loadLocalInfo();
@@ -22,7 +27,7 @@ export async function SiteFooter() {
           {local.hours && <p>Abierto de {local.hours}</p>}
           <p className="flex flex-wrap gap-x-4">
             {local.phone && (
-              <a href={`tel:+${digits(local.phone)}`} className="gb-footer__link underline">
+              <a href={telHref(local.phone)} className="gb-footer__link underline">
                 {local.phone}
               </a>
             )}
