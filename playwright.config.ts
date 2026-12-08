@@ -26,10 +26,11 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "npm run demo",
+    // En CI se sirve el build (next start): next dev compila cada ruta al visitarla y el E2E pasaba los 30 min.
+    command: process.env.CI ? "npm run demo:rapido" : "npm run demo",
     url: `${BASE_URL}/login`,
     env: { DEMO_PORT: String(PORT), E2E_SIN_RATE_LIMIT: "1" },
     reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
+    timeout: process.env.CI ? 600_000 : 180_000,
   },
 });
