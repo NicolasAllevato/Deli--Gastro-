@@ -1,0 +1,18 @@
+{
+  "id": "/cliente",
+  "name": "La Gambeta · Pedidos",
+  "short_name": "La Gambeta",
+  "description": "Pedí en La Gambeta y seguí tus puntos.",
+  "lang": "es-AR",
+  "start_url": "/cliente",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f0dfc5",
+  "theme_color": "#711b2b",
+  "icons": [
+    { "src": "/brand/cliente-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/cliente-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/cliente-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

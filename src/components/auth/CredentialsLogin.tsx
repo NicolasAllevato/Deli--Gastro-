@@ -19,14 +19,17 @@ interface Props {
   justConfirmed?: boolean;
   /** Links de debajo del botón (registro, recuperar contraseña). */
   footer?: ReactNode;
+  /** Muestra la casilla «Mantener la sesión iniciada» (portal de clientes). */
+  rememberOption?: boolean;
 }
 
 /** Formulario de email + contraseña con Turnstile en cada intento (salvo en la demo); lo comparten /login (personal) e /ingresar (clientes). */
-export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed = false, footer }: Props) {
+export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed = false, footer, rememberOption = false }: Props) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
+  const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
@@ -72,7 +75,7 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
     const { error: authError } = await supabase.auth.signInWithPassword({
       email,
       password,
-      ...(captcha ? { options: { captchaToken: captcha } } : {}),
+      options: { ...(captcha ? { captchaToken: captcha } : {}), ...(rememberOption ? { rememberMe: remember } : {}) },
     });
 
     if (needCaptcha) renewCaptcha();
@@ -151,6 +154,18 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
           </button>
         </div>
       </div>
+
+      {rememberOption && (
+        <label className="flex min-h-11 items-center gap-3 text-sm text-gray-600 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+            className="h-5 w-5 accent-brand-orange"
+          />
+          Mantener la sesión iniciada
+        </label>
+      )}
 
       {needCaptcha && !SITE_KEY && (
         <div role="alert" className="gb-alert px-4 py-3 rounded-xl bg-red-50 border border-red-100 text-xs font-bold text-red-600">

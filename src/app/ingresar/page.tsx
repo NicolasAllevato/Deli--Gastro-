@@ -45,6 +45,7 @@ function IngresarContent() {
             redirectTo={redirectTo}
             verifyCallbackURL={CLIENT_LOGIN}
             justConfirmed={justConfirmed}
+            rememberOption
             footer={
               <>
                 <Link href="/recuperar?para=cliente" className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">
