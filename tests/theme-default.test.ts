@@ -4,18 +4,25 @@ import { runInNewContext } from "node:vm";
 import { defaultThemeFor, themeInitScript, type AppTheme } from "../src/lib/theme/themeConfig.ts";
 
 const CASES: ReadonlyArray<readonly [string, string, AppTheme]> = [
+  ["/", "", "light"],
   ["/cliente", "", "light"],
   ["/cliente/carrito", "", "light"],
   ["/ingresar", "?redirectTo=/cliente", "light"],
   ["/registro", "", "light"],
+  ["/recuperar", "", "light"],
   ["/recuperar", "?para=cliente", "light"],
-  ["/restablecer", "?token=x&para=cliente", "light"],
-  ["/recuperar", "", "dark"],
-  ["/restablecer", "?para=otro", "dark"],
+  ["/restablecer", "?token=x", "light"],
+  ["/terminos", "", "light"],
+  ["/privacidad", "", "light"],
+  ["/cookies", "", "light"],
+  ["/eliminar-datos", "", "light"],
+  ["/cuenta-eliminada", "", "light"],
+  ["/aceptar-terminos", "?next=/admin", "light"],
   ["/admin/pedidos", "", "dark"],
   ["/repartidor", "", "dark"],
   ["/login", "", "dark"],
   ["/clientela", "", "dark"],
+  ["/terminos-x", "", "dark"],
 ];
 
 function themeFromScript(pathname: string, search: string, saved: string | null): string {
@@ -31,7 +38,7 @@ function themeFromScript(pathname: string, search: string, saved: string | null)
 describe("tema predeterminado por pantalla", () => {
   for (const [pathname, search, expected] of CASES) {
     it(`${pathname}${search} -> ${expected}`, () => {
-      assert.equal(defaultThemeFor(pathname, search), expected);
+      assert.equal(defaultThemeFor(pathname), expected);
       assert.equal(themeFromScript(pathname, search, null), expected);
     });
   }

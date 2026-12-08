@@ -473,3 +473,34 @@
   [data-portal="gambeta"] *::before,
   [data-portal="gambeta"] *::after { transition-duration: 0.01ms !important; }
 }
+
+/* ── Portada ── */
+.gb-eyebrow {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--gb-price);
+}
+.gb-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--gb-gold);
+}
+.gb-divider::before,
+.gb-divider::after {
+  content: "";
+  height: 2px;
+  width: min(84px, 22vw);
+  background: var(--gb-gold);
+}
+.gb-divider > span {
+  width: 10px;
+  height: 10px;
+  background: var(--gb-gold);
+  transform: rotate(45deg);
+}
+.gb-tagline { font-style: italic; font-size: 19px; line-height: 1.45; color: var(--app-text-muted); }

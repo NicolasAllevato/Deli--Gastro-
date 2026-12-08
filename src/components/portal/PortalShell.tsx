@@ -20,8 +20,3 @@ export function PortalShell({ children, className }: Props) {
     </div>
   );
 }
-
-/** Pantallas compartidas con el personal (recuperar/restablecer): solo se visten de La Gambeta para clientes. */
-export function MaybePortal({ active, children }: { active: boolean; children: ReactNode }) {
-  return active ? <PortalShell>{children}</PortalShell> : <>{children}</>;
-}

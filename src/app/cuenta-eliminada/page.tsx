@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CircleCheck } from "lucide-react";
+import { PortalShell } from "@/components/portal/PortalShell";
+import { PortalHeader } from "@/components/portal/PortalHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { BRAND } from "@/lib/brand";
@@ -13,12 +15,12 @@ export const metadata: Metadata = {
 /** Confirmación tras dar de baja la propia cuenta (cliente o personal). Pública: a esta altura ya no hay sesión. */
 export default function CuentaEliminadaPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      <header className="w-full max-w-3xl mx-auto px-5 pt-5 flex justify-end">
+    <PortalShell className="min-h-screen flex flex-col">
+      <PortalHeader href="/">
         <ThemeToggle compact />
-      </header>
+      </PortalHeader>
       <main className="flex-1 w-full max-w-xl mx-auto px-5 py-12 page-fade text-center flex flex-col items-center">
-        <CircleCheck size={48} className="text-brand-green" aria-hidden />
+        <CircleCheck size={48} className="text-brand-orange" aria-hidden />
         <h1 className="mt-4 font-headline text-3xl font-black text-gray-800">Dimos de baja tu cuenta</h1>
         <p className="mt-3 text-sm text-gray-600 leading-relaxed">
           Dimos de baja tu cuenta y cerramos tu sesión. Ya no vas a recibir emails promocionales ni las promociones por WhatsApp asociadas a tu
@@ -32,11 +34,11 @@ export default function CuentaEliminadaPage() {
           </a>{" "}
           o mirá <Link className="font-bold underline" href="/eliminar-datos">cómo eliminar tus datos</Link>.
         </p>
-        <Link href="/" className="mt-8 btn-glow text-white font-bold rounded-full px-6 py-3 text-sm">
+        <Link href="/" className="mt-8 gb-btn px-6">
           Volver al inicio
         </Link>
       </main>
       <SiteFooter />
-    </div>
+    </PortalShell>
   );
 }
