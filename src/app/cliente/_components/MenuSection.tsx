@@ -4,6 +4,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { FileText, ImageIcon, Search, X } from "lucide-react";
 import { formatMoney } from "@/lib/orders";
+import { groupProducts } from "@/lib/catalog/category-order";
 import { AddToCartButton } from "./AddToCartButton";
 
 export interface MenuCategory {
@@ -34,30 +35,29 @@ export function MenuSection({ categories, products, paused }: Props) {
   const [active, setActive] = useState<string>("all");
   const [query, setQuery] = useState("");
 
-  const counts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const p of products) if (p.category_id) map.set(p.category_id, (map.get(p.category_id) ?? 0) + 1);
-    return map;
-  }, [products]);
+  const nameById = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
 
-  const visible = useMemo(() => {
+  const groups = useMemo(() => {
     const q = normalize(query.trim());
-    return products.filter(
-      (p) =>
-        (active === "all" || p.category_id === active) &&
-        (!q || normalize(`${p.name} ${p.description}`).includes(q)),
-    );
-  }, [products, active, query]);
+    const matching = q ? products.filter((p) => normalize(`${p.name} ${p.description}`).includes(q)) : products;
+    return groupProducts(matching, nameById);
+  }, [products, nameById, query]);
 
-  const chips: ReadonlyArray<MenuCategory & { count: number }> = [
-    { id: "all", name: "Todo", count: products.length },
-    ...categories.filter((c) => (counts.get(c.id) ?? 0) > 0).map((c) => ({ ...c, count: counts.get(c.id) ?? 0 })),
-  ];
+  // Los chips salen de todos los grupos (sin buscar), para que no desaparezcan al escribir.
+  const chips = useMemo(() => {
+    return [{ key: "all", label: "Todo" }, ...groupProducts(products, nameById).map((g) => ({ key: g.key, label: g.label }))];
+  }, [products, nameById]);
+
+  const shown = active === "all" ? groups : groups.filter((g) => g.key === active);
+  const total = shown.reduce((n, g) => n + g.items.length, 0);
 
   return (
     <section aria-labelledby="menu-title" className="px-5 fade-up-4">
       <div className="flex items-end justify-between gap-3 mb-4">
-        <h3 id="menu-title" className="font-headline text-2xl font-bold uppercase text-gray-800">Menú</h3>
+        <div className="flex flex-col md:flex-row md:items-end md:gap-3">
+          <h3 id="menu-title" className="font-headline text-2xl font-bold uppercase text-gray-800">Menú</h3>
+          <span className="text-xs font-bold text-gray-500 md:pb-1">{total} {total === 1 ? "producto" : "productos"}</span>
+        </div>
         <div className="flex items-center gap-3">
           <a
             href="/carta.pdf"
@@ -67,7 +67,6 @@ export function MenuSection({ categories, products, paused }: Props) {
           >
             <FileText size={14} aria-hidden /> Ver carta (PDF)
           </a>
-          <span className="text-xs font-bold text-gray-500">{visible.length} {visible.length === 1 ? "producto" : "productos"}</span>
         </div>
       </div>
 
@@ -93,21 +92,20 @@ export function MenuSection({ categories, products, paused }: Props) {
         <div role="tablist" aria-label="Categorías del menú" className="gb-chips mt-3 -mx-1">
           {chips.map((chip) => (
             <button
-              key={chip.id}
+              key={chip.key}
               type="button"
               role="tab"
-              aria-selected={active === chip.id}
-              onClick={() => setActive(chip.id)}
+              aria-selected={active === chip.key}
+              onClick={() => setActive(chip.key)}
               className="gb-chip"
             >
-              {chip.name}
-              <span className="gb-chip__count">{chip.count}</span>
+              {chip.label}
             </button>
           ))}
         </div>
       </div>
 
-      {visible.length === 0 ? (
+      {total === 0 ? (
         <div className="neumorphic-inset rounded-2xl p-8 mt-3 text-center text-sm text-gray-500">
           {query ? (
             <>
@@ -121,29 +119,37 @@ export function MenuSection({ categories, products, paused }: Props) {
           )}
         </div>
       ) : (
-        <ul className="gb-card gb-rows mt-4 gb-reveal">
-          {visible.map((product, index) => (
-            <li key={product.id} className="gb-row" style={{ "--i": Math.min(index, 12) } as CSSProperties}>
-              <div className="gb-row__photo">
-                {product.image_url ? (
-                  <Image src={product.image_url} alt={product.name} fill sizes="88px" className="object-cover" />
-                ) : (
-                  <ImageIcon size={26} aria-hidden />
-                )}
-              </div>
-              <div className="min-w-0">
-                <h4 className="gb-row__name">{product.name}</h4>
-                {product.description && <p className="gb-row__desc line-clamp-2">{product.description}</p>}
-                <p className="gb-row__price mt-1">{formatMoney(product.price)}</p>
-              </div>
-              <AddToCartButton
-                variant="row"
-                product={{ id: product.id, name: product.name, price: product.price, image_url: product.image_url }}
-                disabled={paused}
-              />
-            </li>
-          ))}
-        </ul>
+        shown.map((group, groupIndex) => (
+          <section key={group.key} aria-labelledby={`menu-group-${groupIndex}`} className="mt-6">
+            <h4 id={`menu-group-${groupIndex}`} className="font-headline text-lg font-bold uppercase text-[var(--app-accent-text)] mb-2 flex items-baseline gap-2">
+              {group.label}
+              <span className="text-xs font-bold text-gray-500">{group.items.length}</span>
+            </h4>
+            <ul className="gb-card gb-rows gb-reveal">
+              {group.items.map((product, index) => (
+                <li key={product.id} className="gb-row" style={{ "--i": Math.min(index, 12) } as CSSProperties}>
+                  <div className="gb-row__photo">
+                    {product.image_url ? (
+                      <Image src={product.image_url} alt={product.name} fill sizes="88px" className="object-cover" />
+                    ) : (
+                      <ImageIcon size={26} aria-hidden />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <h5 className="gb-row__name">{product.name}</h5>
+                    {product.description && <p className="gb-row__desc line-clamp-2">{product.description}</p>}
+                    <p className="gb-row__price mt-1">{formatMoney(product.price)}</p>
+                  </div>
+                  <AddToCartButton
+                    variant="row"
+                    product={{ id: product.id, name: product.name, price: product.price, image_url: product.image_url }}
+                    disabled={paused}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
       )}
     </section>
   );
