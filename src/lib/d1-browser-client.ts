@@ -38,8 +38,9 @@ export function createD1BrowserClient(): SupabaseClient<Database> {
         created_at: "",
       } as unknown as User;
     },
-    async signIn(email, password, captchaToken) {
-      const res = await post("/sign-in/email", { email, password }, captchaToken ? { "x-captcha-response": captchaToken } : {});
+    async signIn(email, password, captchaToken, rememberMe) {
+      // Better Auth: rememberMe false deja una cookie de sesión que se borra al cerrar el navegador.
+      const res = await post("/sign-in/email", { email, password, ...(rememberMe === false ? { rememberMe: false } : {}) }, captchaToken ? { "x-captcha-response": captchaToken } : {});
       if (res.ok) return { error: null };
       // Solo el código EMAIL_NOT_VERIFIED de Better Auth (no cualquier 403) marca la cuenta como sin confirmar.
       const body = (await res.json().catch(() => null)) as { code?: string; message?: string } | null;

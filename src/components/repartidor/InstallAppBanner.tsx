@@ -21,17 +21,17 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-function readSnooze(): string | null {
+function readSnooze(key: string): string | null {
   try {
-    return window.localStorage.getItem(INSTALL_SNOOZE_KEY);
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function writeSnooze(until: number): void {
+function writeSnooze(key: string, until: number): void {
   try {
-    window.localStorage.setItem(INSTALL_SNOOZE_KEY, String(until));
+    window.localStorage.setItem(key, String(until));
   } catch {
     /* sin almacenamiento: el aviso vuelve en la próxima visita */
   }
@@ -48,7 +48,18 @@ function currentStandalone(): boolean {
  * el prompt del sistema. iOS Safari: instrucciones "Compartir → Agregar a inicio". No aparece si ya está
  * instalada, dentro de la APK, o durante unos días después de "Ahora no".
  */
-export function InstallAppBanner() {
+interface InstallAppBannerProps {
+  /** Service worker mínimo que habilita la instalación, y su alcance. */
+  serviceWorker?: { url: string; scope: string };
+  snoozeKey?: string;
+  pitch?: string;
+}
+
+export function InstallAppBanner({
+  serviceWorker = { url: "/sw-repartidor.js", scope: "/repartidor" },
+  snoozeKey = INSTALL_SNOOZE_KEY,
+  pitch = "Tené el reparto a un toque desde la pantalla de inicio, sin abrir el navegador.",
+}: InstallAppBannerProps = {}) {
   const [banner, setBanner] = useState<InstallBanner>("hidden");
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
 
@@ -56,7 +67,7 @@ export function InstallAppBanner() {
     if (isNativeApp() || currentStandalone()) return;
     if ("serviceWorker" in navigator) {
       // Mínimo y sin caché: solo habilita la instalación del navegador.
-      navigator.serviceWorker.register("/sw-repartidor.js", { scope: "/repartidor" }).catch(() => {});
+      navigator.serviceWorker.register(serviceWorker.url, { scope: serviceWorker.scope }).catch(() => {});
     }
 
     const ua = navigator.userAgent;
@@ -66,7 +77,7 @@ export function InstallAppBanner() {
         platform,
         standalone: currentStandalone(),
         native: false,
-        snoozed: isSnoozed(readSnooze(), Date.now()),
+        snoozed: isSnoozed(readSnooze(snoozeKey), Date.now()),
         hasInstallPrompt,
         iosInApp: isIosInAppBrowser(ua),
       });
@@ -100,12 +111,13 @@ export function InstallAppBanner() {
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- se registra una sola vez al montar
   }, []);
 
   if (banner === "hidden") return null;
 
   const later = () => {
-    writeSnooze(snoozeUntil(Date.now()));
+    writeSnooze(snoozeKey, snoozeUntil(Date.now()));
     setBanner("hidden");
   };
 
@@ -114,7 +126,7 @@ export function InstallAppBanner() {
     try {
       await promptEvent.prompt();
       const { outcome } = await promptEvent.userChoice;
-      if (outcome === "dismissed") writeSnooze(snoozeUntil(Date.now()));
+      if (outcome === "dismissed") writeSnooze(snoozeKey, snoozeUntil(Date.now()));
     } catch {
       /* el navegador rechazó el prompt: el evento ya no sirve, se oculta el aviso */
     }
@@ -132,7 +144,7 @@ export function InstallAppBanner() {
       {banner === "prompt" ? (
         <>
           <p className="text-sm text-gray-600">
-            Tené el reparto a un toque desde la pantalla de inicio, sin abrir el navegador.
+            {pitch}
           </p>
           <button
             type="button"
