@@ -7,7 +7,7 @@ import { availableCredit } from "@/lib/credit-server";
 import { isOnlinePaymentEnabled } from "@/lib/payments/gateway";
 import { loadAgentSettings } from "@/lib/agent/settings";
 import { listScheduleSlots, mercadoPagoLeadMin } from "@/lib/scheduling";
-import { isPortalVisible } from "@/lib/catalog/visibility";
+import { isOff, isPortalVisible } from "@/lib/catalog/visibility";
 import { suggestionKind, type Suggestion } from "@/lib/catalog/category-order";
 import CheckoutClient from "./CheckoutClient";
 
@@ -20,15 +20,18 @@ export default async function CarritoPage() {
   // Categoría de cada producto: el carrito muestra el canje con la misma regla que valida el servidor.
   const [{ data: products }, { data: categories }] = await Promise.all([
     db.from("products").select("*"),
-    db.from("categories").select("id, name"),
+    db.from("categories").select("id, name, is_active"),
   ]);
   const nameById = new Map((categories ?? []).map((c) => [String(c.id), String(c.name)]));
+  // Sugerir solo de categorías activas; el canje sí valúa cualquier producto.
+  const activeNameById = new Map((categories ?? []).filter((c) => !isOff(c.is_active)).map((c) => [String(c.id), String(c.name)]));
   const productCategories: Record<string, string> = {};
   const suggestions: Suggestion[] = [];
   for (const p of products ?? []) {
     const name = p.category_id ? nameById.get(String(p.category_id)) : undefined;
     if (name) productCategories[String(p.id)] = name;
-    const kind = name ? suggestionKind(name) : null;
+    const activeName = p.category_id ? activeNameById.get(String(p.category_id)) : undefined;
+    const kind = activeName ? suggestionKind(activeName) : null;
     if (kind && isPortalVisible(p)) {
       suggestions.push({ id: String(p.id), name: String(p.name), price: Number(p.price), image_url: String(p.image_url ?? ""), kind });
     }

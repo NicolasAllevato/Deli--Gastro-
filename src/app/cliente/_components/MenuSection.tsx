@@ -35,18 +35,18 @@ export function MenuSection({ categories, products, paused }: Props) {
   const [active, setActive] = useState<string>("all");
   const [query, setQuery] = useState("");
 
+  const nameById = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+
   const groups = useMemo(() => {
     const q = normalize(query.trim());
     const matching = q ? products.filter((p) => normalize(`${p.name} ${p.description}`).includes(q)) : products;
-    const nameById = new Map(categories.map((c) => [c.id, c.name]));
     return groupProducts(matching, nameById);
-  }, [products, categories, query]);
+  }, [products, nameById, query]);
 
   // Los chips salen de todos los grupos (sin buscar), para que no desaparezcan al escribir.
   const chips = useMemo(() => {
-    const nameById = new Map(categories.map((c) => [c.id, c.name]));
     return [{ key: "all", label: "Todo" }, ...groupProducts(products, nameById).map((g) => ({ key: g.key, label: g.label }))];
-  }, [products, categories]);
+  }, [products, nameById]);
 
   const shown = active === "all" ? groups : groups.filter((g) => g.key === active);
   const total = shown.reduce((n, g) => n + g.items.length, 0);
@@ -119,9 +119,9 @@ export function MenuSection({ categories, products, paused }: Props) {
           )}
         </div>
       ) : (
-        shown.map((group) => (
-          <section key={group.key} aria-labelledby={`menu-${group.key}`} className="mt-6 scroll-mt-40">
-            <h4 id={`menu-${group.key}`} className="font-headline text-lg font-bold uppercase text-[var(--app-accent-text)] mb-2 flex items-baseline gap-2">
+        shown.map((group, groupIndex) => (
+          <section key={group.key} aria-labelledby={`menu-group-${groupIndex}`} className="mt-6">
+            <h4 id={`menu-group-${groupIndex}`} className="font-headline text-lg font-bold uppercase text-[var(--app-accent-text)] mb-2 flex items-baseline gap-2">
               {group.label}
               <span className="text-xs font-bold text-gray-500">{group.items.length}</span>
             </h4>

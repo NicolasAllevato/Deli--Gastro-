@@ -23,6 +23,8 @@ describe("category-order", () => {
     for (const n of ["Grande Napolitana", "Grande Cuatro quesos", "Grande espinaca y salsa blanca", "Porcion de cancha", "Grande Primavera", "Pizza Margarita"]) assert.equal(g(n), "Pizzas", n);
     assert.equal(g("Docena de empanadas"), "Empanadas");
     assert.equal(g("Menu ejecutivo"), "Platos Principales");
+    assert.equal(g("Milanesa napolitana"), "Platos Principales");
+    assert.equal(g("Porcion de papas fritas"), "Platos Principales");
     assert.equal(g("Porcion Muzzarella"), "Pizzas");
     assert.equal(g("Faina"), "Fainá");
     assert.equal(g("Faina Calabresa"), "Fainá");

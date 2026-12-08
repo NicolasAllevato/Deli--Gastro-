@@ -23,8 +23,8 @@ export interface MenuGroup {
 
 const normalize = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
-const BEBIDAS = /bebida|cervez|gaseosa|vino|trago|agua|jugo|aperitivo|bebible/;
-const POSTRES = /postre|helado|dulce/;
+const BEBIDAS = /bebida|cervez|gaseosa|vinos?|tragos?|agua|jugos?|aperitivo|bebible/;
+const POSTRES = /postre|helado|^dulces?/;
 const PLATOS = /sandwich|hamburg|milanesa|minuta|picada|pasta|plato|entrada|calzon|tarta/;
 const PIZZA = /pizza|muzza|napolitana|fugazz|calabresa|margarita|provolone|cuatro quesos|^porcion|^grande\b/;
 
@@ -55,7 +55,8 @@ export function menuGroup(productName: string, categoryName: string | null | und
   // Fainá antes que pizza: «Faina Calabresa» es fainá.
   if (/fain/.test(n)) return { key: "faina", label: "Fainá", rank: RANK.faina };
   if (/empanada/.test(n)) return { key: "empanadas", label: "Empanadas", rank: RANK.empanadas };
-  if (PIZZA.test(n)) return { key: "pizzas", label: "Pizzas", rank: RANK.pizzas };
+  // «Milanesa napolitana» o «Porción de papas» son platos aunque nombren una pizza.
+  if (!PLATOS.test(n) && !/papas/.test(n) && PIZZA.test(n)) return { key: "pizzas", label: "Pizzas", rank: RANK.pizzas };
   return byCategory();
 }
 
@@ -124,6 +125,13 @@ export function pickSuggestions(
     : kindInCart("dessert") && !kindInCart("drink")
       ? "drink"
       : null;
-  const ordered = preferred ? [...free.filter((c) => c.kind === preferred), ...free.filter((c) => c.kind !== preferred)] : free;
+  const drinks = free.filter((c) => c.kind === "drink");
+  const desserts = free.filter((c) => c.kind === "dessert");
+  const interleaved: Suggestion[] = [];
+  for (let i = 0; i < Math.max(drinks.length, desserts.length); i++) {
+    if (desserts[i]) interleaved.push(desserts[i]);
+    if (drinks[i]) interleaved.push(drinks[i]);
+  }
+  const ordered = preferred ? [...free.filter((c) => c.kind === preferred), ...free.filter((c) => c.kind !== preferred)] : interleaved;
   return ordered.slice(0, limit);
 }
