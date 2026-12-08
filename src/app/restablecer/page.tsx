@@ -4,6 +4,7 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, KeyRound, Loader2 } from "lucide-react";
+import { MaybePortal } from "@/components/portal/PortalShell";
 import { CLIENT_LOGIN, STAFF_LOGIN } from "@/lib/auth/login-paths";
 
 const MIN_PASSWORD = 10;
@@ -70,15 +71,24 @@ function RestablecerContent() {
   );
 }
 
+function RestablecerFrame() {
+  const forClient = useSearchParams().get("para") === "cliente";
+  return (
+    <MaybePortal active={forClient}>
+      <main className="min-h-screen flex items-center justify-center px-4">
+        <div className="w-full max-w-sm neumorphic rounded-3xl p-6 space-y-4">
+          <h1 className="text-xl font-bold text-gray-800">Nueva contraseña</h1>
+          <RestablecerContent />
+        </div>
+      </main>
+    </MaybePortal>
+  );
+}
+
 export default function RestablecerPage() {
   return (
-    <main className="min-h-screen flex items-center justify-center px-4">
-      <div className="w-full max-w-sm neumorphic rounded-3xl p-6 space-y-4">
-        <h1 className="text-xl font-bold text-gray-800">Nueva contraseña</h1>
-        <Suspense fallback={null}>
-          <RestablecerContent />
-        </Suspense>
-      </div>
-    </main>
+    <Suspense fallback={null}>
+      <RestablecerFrame />
+    </Suspense>
   );
 }

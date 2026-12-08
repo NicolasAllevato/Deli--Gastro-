@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { isDemoMode } from "@/lib/demo/mode";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { PortalShell } from "@/components/portal/PortalShell";
+import { PortalLogo } from "@/components/portal/PortalLogo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Copyright } from "@/components/Copyright";
 import { CredentialsLogin } from "@/components/auth/CredentialsLogin";
@@ -19,7 +21,9 @@ function IngresarContent() {
   const cookieBannerVisible = consentReady && !consent;
 
   return (
-    <div className={`min-h-screen bg-surface flex items-center justify-center px-5 ${cookieBannerVisible ? "max-sm:pb-40" : ""}`}>
+    <PortalShell>
+    <div aria-hidden className="gb-guarda" />
+    <div className={`min-h-screen flex items-center justify-center px-5 ${cookieBannerVisible ? "max-sm:pb-40" : ""}`}>
       <div className="fixed top-4 right-4 z-10">
         <ThemeToggle compact />
       </div>
@@ -28,8 +32,8 @@ function IngresarContent() {
 
       <div className="w-full max-w-sm fade-up">
         <div className="text-center mb-10">
-          <h1 className="font-headline text-4xl font-black text-gray-900">
-            Opsyn <span className="text-brand-orange">Dely</span>
+          <h1>
+            <PortalLogo />
           </h1>
           <p className="text-gray-500 text-sm mt-2">Pedí tu comida y seguí tus puntos</p>
         </div>
@@ -65,6 +69,7 @@ function IngresarContent() {
         <Copyright className="mt-6" />
       </div>
     </div>
+    </PortalShell>
   );
 }
 

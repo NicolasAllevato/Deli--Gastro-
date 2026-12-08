@@ -39,21 +39,21 @@ export default async function FidelidadPage() {
   return (
     <div className="px-4 sm:px-6 py-6 sm:py-8 space-y-6">
       <div>
-        <h2 className="font-headline text-2xl font-black text-gray-800 tracking-tight">Mis Recompensas</h2>
+        <h2 className="font-headline text-2xl font-bold uppercase text-gray-800">Mis Recompensas</h2>
         <p className="text-gray-500 text-sm font-medium mt-1">
           Nivel {client?.tier ?? "Bronce"} · Acumulá puntos con cada pedido
         </p>
       </div>
 
       {/* Balance de puntos */}
-      <div className="neumorphic rounded-[2rem] p-4 sm:p-6 text-center">
-        <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-yellow-50 neumorphic-inset flex items-center justify-center">
-          <Star size={36} className="fill-yellow-400 text-yellow-400" />
-        </div>
-        <p className="text-4xl sm:text-5xl font-headline font-black text-gray-800">{totalPuntos}</p>
+      <div className="gb-card gb-card--gold gb-reveal p-6 text-center">
+        <p className="inline-flex items-center justify-center gap-2 text-5xl font-headline font-bold text-gray-800 tabular-nums">
+          <Star size={30} className="fill-yellow-400 text-yellow-400" aria-hidden />
+          {totalPuntos}
+        </p>
         <p className="text-gray-500 font-medium mt-1">puntos acumulados</p>
 
-        <div className="mt-6">
+        <div className="mt-5">
           <div className="flex flex-wrap justify-between gap-1 text-xs font-bold text-gray-500 mb-2">
             <span>{totalPuntos} pts</span>
             <span className="text-right">

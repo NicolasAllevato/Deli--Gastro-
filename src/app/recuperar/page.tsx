@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Loader2, Mail } from "lucide-react";
 import { CLIENT_LOGIN, STAFF_LOGIN } from "@/lib/auth/login-paths";
+import { MaybePortal } from "@/components/portal/PortalShell";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 
 /**
@@ -48,6 +49,7 @@ function RecuperarContent() {
   };
 
   return (
+    <MaybePortal active={forClient}>
     <main className="min-h-screen flex items-center justify-center px-4">
       <div className="w-full max-w-sm neumorphic rounded-3xl p-6 space-y-4">
         <h1 className="text-xl font-bold text-gray-800">Recuperar contraseña</h1>
@@ -86,6 +88,7 @@ function RecuperarContent() {
         </Link>
       </div>
     </main>
+    </MaybePortal>
   );
 }
 

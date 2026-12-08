@@ -16,7 +16,7 @@ type Message = {
 
 export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([
-    { id: crypto.randomUUID(), text: "¡Hola! Soy tu asistente de Opsyn Dely. ¿En qué te puedo ayudar hoy? (Ej: '¿Dónde está mi pedido?' o 'Quiero ver el menú')", sender: "bot" },
+    { id: crypto.randomUUID(), text: "¡Hola! Soy tu asistente de La Gambeta. ¿En qué te puedo ayudar hoy? (Ej: '¿Dónde está mi pedido?' o 'Quiero ver el menú')", sender: "bot" },
   ]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -68,7 +68,7 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] pb-3 px-3 flex flex-col">
+    <div className="max-w-2xl mx-auto h-[calc(100dvh-10rem-env(safe-area-inset-bottom))] pb-3 px-3 flex flex-col">
       <div className="flex items-center gap-4 mb-6 flex-shrink-0">
         <Link
           href="/cliente"
@@ -105,7 +105,7 @@ export default function ChatPage() {
 
                 <div className={`px-4 py-3 rounded-2xl text-sm ${
                   msg.sender === "user"
-                    ? "bg-[#ede9fe] text-[#2e1065] rounded-tr-none"
+                    ? "bg-brand-orange text-white rounded-tr-none"
                     : msg.isError
                       ? "bg-red-50 text-red-700 rounded-tl-none"
                       : "neumorphic-inset text-gray-700 rounded-tl-none"

@@ -90,10 +90,10 @@ export default async function ClienteDashboardPage() {
 
         <div className="z-10 max-w-xs fade-up">
           {firstName && <p className="text-sm font-bold text-gray-500 mb-2">Hola, {firstName}</p>}
-          <span className="badge-orange text-[10px] font-black tracking-widest uppercase px-2.5 py-1 rounded-full mb-3 inline-block">
+          <span className="badge-orange gb-badge text-[10px] font-black tracking-widest uppercase px-3 py-1.5 rounded-full mb-3 inline-block">
             Especial del Chef
           </span>
-          <h2 className="font-headline text-3xl sm:text-4xl font-black text-gray-800 leading-tight tracking-tight mb-3">
+          <h2 className="font-headline text-3xl sm:text-4xl font-bold uppercase text-gray-800 leading-tight mb-3">
             {featured?.name ?? "Menú del día"}
           </h2>
           <p className="text-gray-500 text-sm max-w-[240px] mb-5 leading-relaxed">
@@ -184,13 +184,13 @@ export default async function ClienteDashboardPage() {
       <div className="px-5 mb-8 fade-up-3">
         <Link
           href="/cliente/chat"
-          className="neumorphic rounded-2xl p-4 flex items-center justify-between group hover:bg-[#7c3aed]/8 transition-colors duration-200"
+          className="neumorphic rounded-2xl p-4 flex items-center justify-between group transition-colors duration-200"
         >
           <div>
             <p className="font-bold text-sm text-gray-800">Asistente Virtual</p>
             <p className="text-xs text-gray-500 mt-0.5">¿Dudas con tu pedido?</p>
           </div>
-          <div className="w-9 h-9 rounded-full bg-brand-orange text-white flex items-center justify-center shadow-[0_4px_12px_rgba(124,58,237,0.3)] group-hover:scale-110 transition-transform duration-200">
+          <div aria-hidden className="gb-add">
             <MessageSquare size={16} aria-hidden />
           </div>
         </Link>

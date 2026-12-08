@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Loader2, MailCheck, UserPlus } from "lucide-react";
+import { PortalShell } from "@/components/portal/PortalShell";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 
@@ -69,7 +70,9 @@ export default function RegistroPage() {
   };
 
   return (
-    <main className="min-h-screen bg-surface flex items-center justify-center px-4 py-8">
+    <PortalShell>
+    <div aria-hidden className="gb-guarda" />
+    <main className="min-h-screen flex items-center justify-center px-4 py-8">
       <div className="fixed top-4 right-4 z-10">
         <ThemeToggle compact />
       </div>
@@ -162,5 +165,6 @@ export default function RegistroPage() {
         </div>
       </div>
     </main>
+    </PortalShell>
   );
 }

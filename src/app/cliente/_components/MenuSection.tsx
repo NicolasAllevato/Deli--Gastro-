@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { FileText, ImageIcon, Search, X } from "lucide-react";
-import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/orders";
 import { AddToCartButton } from "./AddToCartButton";
 
@@ -58,13 +57,13 @@ export function MenuSection({ categories, products, paused }: Props) {
   return (
     <section aria-labelledby="menu-title" className="px-5 fade-up-4">
       <div className="flex items-end justify-between gap-3 mb-4">
-        <h3 id="menu-title" className="font-headline text-xl font-black text-gray-800">Menú</h3>
+        <h3 id="menu-title" className="font-headline text-2xl font-bold uppercase text-gray-800">Menú</h3>
         <div className="flex items-center gap-3">
           <a
             href="/carta.pdf"
             target="_blank"
             rel="noopener"
-            className="neumorphic rounded-full px-3 py-2.5 min-h-10 text-xs font-bold text-brand-orange inline-flex items-center gap-1.5"
+            className="gb-btn gb-btn--ghost px-3 text-xs"
           >
             <FileText size={14} aria-hidden /> Ver carta (PDF)
           </a>
@@ -73,7 +72,7 @@ export function MenuSection({ categories, products, paused }: Props) {
       </div>
 
       {/* Buscador + categorías: quedan visibles al bajar por el menú */}
-      <div className="sticky top-[61px] z-30 -mx-5 px-5 pt-2 pb-3 glass-effect">
+      <div className="sticky top-[var(--gb-header-h,66px)] z-30 -mx-5 px-5 pt-2 pb-3 glass-effect border-b-2 border-[var(--gb-line)]">
         <label className="neumorphic-inset rounded-full flex items-center gap-2 px-4 py-2.5">
           <Search size={16} className="text-gray-500 shrink-0" aria-hidden />
           <span className="sr-only">Buscar en el menú</span>
@@ -91,7 +90,7 @@ export function MenuSection({ categories, products, paused }: Props) {
           )}
         </label>
 
-        <div role="tablist" aria-label="Categorías del menú" className="flex gap-2 overflow-x-auto mt-3 -mx-1 px-1 pb-1">
+        <div role="tablist" aria-label="Categorías del menú" className="gb-chips mt-3 -mx-1">
           {chips.map((chip) => (
             <button
               key={chip.id}
@@ -99,15 +98,10 @@ export function MenuSection({ categories, products, paused }: Props) {
               role="tab"
               aria-selected={active === chip.id}
               onClick={() => setActive(chip.id)}
-              className={cn(
-                "shrink-0 px-4 py-2.5 rounded-full text-xs font-bold transition-all inline-flex items-center gap-1.5",
-                active === chip.id
-                  ? "bg-brand-orange text-white shadow-[0_3px_8px_rgba(124,58,237,0.3)]"
-                  : "neumorphic text-gray-600 neumorphic-hover",
-              )}
+              className="gb-chip"
             >
               {chip.name}
-              <span className={cn("text-[10px] font-black", active === chip.id ? "text-white/80" : "text-gray-400")}>{chip.count}</span>
+              <span className="gb-chip__count">{chip.count}</span>
             </button>
           ))}
         </div>
@@ -127,29 +121,26 @@ export function MenuSection({ categories, products, paused }: Props) {
           )}
         </div>
       ) : (
-        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3 stagger">
-          {visible.map((product) => (
-            <li key={product.id} className="neumorphic rounded-2xl p-3 flex gap-3 card-hover-lift">
-              <div className="w-28 h-28 rounded-xl neumorphic-inset overflow-hidden relative shrink-0 flex items-center justify-center">
+        <ul className="gb-card gb-rows mt-4 gb-reveal">
+          {visible.map((product, index) => (
+            <li key={product.id} className="gb-row" style={{ "--i": Math.min(index, 12) } as CSSProperties}>
+              <div className="gb-row__photo">
                 {product.image_url ? (
-                  <Image src={product.image_url} alt={product.name} fill sizes="112px" className="object-cover" />
+                  <Image src={product.image_url} alt={product.name} fill sizes="88px" className="object-cover" />
                 ) : (
-                  <ImageIcon size={26} className="text-gray-300" aria-hidden />
+                  <ImageIcon size={26} aria-hidden />
                 )}
               </div>
-              <div className="flex-1 min-w-0 flex flex-col justify-between">
-                <div>
-                  <h4 className="font-headline font-bold text-sm text-gray-800 leading-tight">{product.name}</h4>
-                  <p className="text-[11px] text-gray-500 mt-1 line-clamp-3">{product.description}</p>
-                </div>
-                <div className="flex items-center justify-between gap-2 mt-2">
-                  <span className="font-headline font-black text-brand-orange text-base">{formatMoney(product.price)}</span>
-                  <AddToCartButton
-                    product={{ id: product.id, name: product.name, price: product.price, image_url: product.image_url }}
-                    disabled={paused}
-                  />
-                </div>
+              <div className="min-w-0">
+                <h4 className="gb-row__name">{product.name}</h4>
+                {product.description && <p className="gb-row__desc line-clamp-2">{product.description}</p>}
+                <p className="gb-row__price mt-1">{formatMoney(product.price)}</p>
               </div>
+              <AddToCartButton
+                variant="row"
+                product={{ id: product.id, name: product.name, price: product.price, image_url: product.image_url }}
+                disabled={paused}
+              />
             </li>
           ))}
         </ul>

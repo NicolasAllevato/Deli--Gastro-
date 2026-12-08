@@ -123,7 +123,7 @@ export default async function ClientePedidosPage() {
                     {pedido.status === "Finalizados" && !reviewed.has(pedido.id) && (
                       <Link
                         href={`/cliente/resenas/${pedido.id}`}
-                        className="flex items-center gap-0.5 text-[11px] font-black text-brand-orange hover:text-[#6d28d9] transition-colors"
+                        className="flex items-center gap-0.5 text-[11px] font-black text-brand-orange hover:underline transition-colors"
                       >
                         Reseñar <ChevronRight size={13} />
                       </Link>
