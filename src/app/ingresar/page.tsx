@@ -23,7 +23,7 @@ function IngresarContent() {
   return (
     <PortalShell>
     <div aria-hidden className="gb-guarda" />
-    <div className={`min-h-screen flex items-center justify-center px-5 ${cookieBannerVisible ? "max-sm:pb-80" : ""}`}>
+    <div className={`min-h-screen flex items-center justify-center px-5 max-sm:pt-16 ${cookieBannerVisible ? "max-sm:pb-80" : ""}`}>
       <div className="fixed top-4 right-4 z-10">
         <ThemeToggle compact />
       </div>
