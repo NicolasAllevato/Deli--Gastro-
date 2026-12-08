@@ -30,6 +30,7 @@ test.describe("repartidores con PIN", () => {
 
   test("el repartidor entra con su PIN desde la app", async ({ browser }) => {
     const context = await browser.newContext();
+    await addConsentCookie(context);
     const page = await context.newPage();
     try {
       await page.goto("/repartidor", { timeout: COLD_ROUTE_TIMEOUT_MS });
