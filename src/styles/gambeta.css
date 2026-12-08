@@ -519,7 +519,7 @@
 .gb-hidden { opacity: 0; transform: translateY(12px); }
 .gb-in { animation: lg-reveal 0.32s ease-out both; }
 .gb-row { animation: lg-row 0.34s var(--gb-ease-out) both; animation-delay: calc(var(--i, 0) * 28ms); }
-.gb-page { animation: lg-in 0.26s var(--gb-ease-out) 0.06s both; }
+.gb-page { animation: lg-in 0.16s var(--gb-ease-out) both; }
 
 @media (prefers-reduced-motion: reduce) {
   .gb-hidden { opacity: 1; transform: none; }
