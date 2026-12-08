@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -12,6 +12,8 @@ import type { DeliveryQuote } from "@/lib/zones";
 import { describeScheduled, type ScheduleDay } from "@/lib/scheduling";
 import { buttonClasses } from "@/lib/buttonClasses";
 import { cn } from "@/lib/cn";
+import { pickSuggestions, type Suggestion } from "@/lib/catalog/category-order";
+import { AddToCartButton } from "../_components/AddToCartButton";
 import { useCart } from "../_components/CartProvider";
 
 interface Props {
@@ -25,6 +27,8 @@ interface Props {
   credit: number;
   /** Nombre de la categoría de cada producto (id → nombre), para valuar el canje. */
   productCategories: Record<string, string>;
+  /** Bebidas y postres visibles en el portal para sugerir antes de pagar. */
+  suggestions: Suggestion[];
   /** El cobro con Mercado Pago está configurado: si no, la opción no se ofrece. */
   onlinePayments: boolean;
   /** Días y horarios válidos para programar el pedido (vacío = no se ofrece). */
@@ -44,9 +48,10 @@ async function readError(res: Response, fallback: string): Promise<string> {
   return json.error ?? fallback;
 }
 
-export default function CheckoutClient({ clientAddress, paused, showSamples, points, credit, productCategories, onlinePayments, scheduleDays, mercadoPagoLeadMin }: Props) {
+export default function CheckoutClient({ clientAddress, paused, showSamples, points, credit, productCategories, suggestions, onlinePayments, scheduleDays, mercadoPagoLeadMin }: Props) {
   const router = useRouter();
   const { lines, subtotal, setQty, clear, rewardId, setReward } = useCart();
+  const picks = useMemo(() => pickSuggestions(suggestions, lines), [suggestions, lines]);
 
   const [query, setQuery] = useState(clientAddress ?? "");
   const [results, setResults] = useState<Place[]>([]);
@@ -294,6 +299,30 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
           </li>
         ))}
       </ul>
+
+      {picks.length > 0 && (
+        <section aria-labelledby="sugerencias-title" className="neumorphic rounded-2xl p-5 space-y-3">
+          <h3 id="sugerencias-title" className="font-headline text-sm font-black uppercase text-gray-800">¿Le sumás algo?</h3>
+          <ul className="space-y-3">
+            {picks.map((p) => (
+              <li key={p.id} className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-xl neumorphic-inset overflow-hidden relative shrink-0 flex items-center justify-center">
+                  {p.image_url ? (
+                    <Image src={p.image_url} alt="" fill sizes="48px" className="object-cover" />
+                  ) : (
+                    <ImageIcon size={18} className="text-gray-300" aria-hidden />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-sm text-gray-800 truncate">{p.name}</p>
+                  <p className="text-xs text-brand-orange font-black mt-0.5">{formatMoney(p.price)}</p>
+                </div>
+                <AddToCartButton variant="row" product={{ id: p.id, name: p.name, price: p.price, image_url: p.image_url }} disabled={paused} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="neumorphic rounded-2xl p-5 space-y-3">
         <label htmlFor="address" className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest">

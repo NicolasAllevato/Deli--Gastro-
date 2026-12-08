@@ -7,6 +7,8 @@ import { availableCredit } from "@/lib/credit-server";
 import { isOnlinePaymentEnabled } from "@/lib/payments/gateway";
 import { loadAgentSettings } from "@/lib/agent/settings";
 import { listScheduleSlots, mercadoPagoLeadMin } from "@/lib/scheduling";
+import { isPortalVisible } from "@/lib/catalog/visibility";
+import { suggestionKind, type Suggestion } from "@/lib/catalog/category-order";
 import CheckoutClient from "./CheckoutClient";
 
 export default async function CarritoPage() {
@@ -17,14 +19,19 @@ export default async function CarritoPage() {
 
   // Categoría de cada producto: el carrito muestra el canje con la misma regla que valida el servidor.
   const [{ data: products }, { data: categories }] = await Promise.all([
-    db.from("products").select("id, category_id"),
+    db.from("products").select("*"),
     db.from("categories").select("id, name"),
   ]);
   const nameById = new Map((categories ?? []).map((c) => [String(c.id), String(c.name)]));
   const productCategories: Record<string, string> = {};
+  const suggestions: Suggestion[] = [];
   for (const p of products ?? []) {
     const name = p.category_id ? nameById.get(String(p.category_id)) : undefined;
     if (name) productCategories[String(p.id)] = name;
+    const kind = name ? suggestionKind(name) : null;
+    if (kind && isPortalVisible(p)) {
+      suggestions.push({ id: String(p.id), name: String(p.name), price: Number(p.price), image_url: String(p.image_url ?? ""), kind });
+    }
   }
 
   // Horarios válidos para programar el pedido (los mismos que acepta el servidor y el bot).
@@ -39,6 +46,7 @@ export default async function CarritoPage() {
       points={client?.total_points ?? 0}
       credit={credit}
       productCategories={productCategories}
+      suggestions={suggestions}
       onlinePayments={isOnlinePaymentEnabled()}
       scheduleDays={scheduleDays}
       mercadoPagoLeadMin={mercadoPagoLeadMin(settings.schedule)}
