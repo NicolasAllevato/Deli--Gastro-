@@ -78,4 +78,11 @@ describe("clientMailUrl", () => {
     const url = `${APP}/api/auth/verify-email?token=t&callbackURL=${encodeURIComponent("/ingresar")}`;
     assert.equal(clientMailUrl(url, undefined), url);
   });
+  it("un callback absoluto ajeno queda en el portal", () => {
+    for (const cb of ["https://evil.com/ingresar?x=1", "//evil.com/ingresar"]) {
+      const url = `${APP}/api/auth/verify-email?token=t&callbackURL=${encodeURIComponent(cb)}`;
+      const out = new URL(clientMailUrl(url, PEDIDOS));
+      assert.ok(out.searchParams.get("callbackURL")!.startsWith(`${PEDIDOS}/ingresar`));
+    }
+  });
 });

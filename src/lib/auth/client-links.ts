@@ -9,7 +9,8 @@ export function clientMailUrl(url: string, pedidosURL: string | undefined): stri
     const link = new URL(url);
     const callback = link.searchParams.get("callbackURL");
     if (!callback || !isClientCallback(callback)) return url;
-    link.searchParams.set("callbackURL", new URL(callback, target).toString());
+    const path = new URL(callback, "http://x");
+    link.searchParams.set("callbackURL", `${target}${path.pathname}${path.search}`);
     return `${target}${link.pathname}${link.search}${link.hash}`;
   } catch {
     return url;
