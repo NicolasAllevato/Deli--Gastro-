@@ -11,6 +11,7 @@ import { Copyright } from "@/components/Copyright";
 import { CredentialsLogin } from "@/components/auth/CredentialsLogin";
 import { useConsent } from "@/lib/consent/useConsent";
 import { CLIENT_LOGIN, STAFF_LOGIN, clientRedirectTarget } from "@/lib/auth/login-paths";
+import { ClienteInstallBanner } from "@/app/cliente/_components/ClienteInstallBanner";
 
 function IngresarContent() {
   const searchParams = useSearchParams();
@@ -63,6 +64,10 @@ function IngresarContent() {
               </>
             }
           />
+        </div>
+
+        <div className="mt-6">
+          <ClienteInstallBanner />
         </div>
 
         <Copyright className="mt-6" />
