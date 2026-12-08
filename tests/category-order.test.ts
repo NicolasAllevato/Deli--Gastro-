@@ -20,6 +20,9 @@ describe("category-order", () => {
   it("clasifica productos de Platos Principales por nombre", () => {
     const g = (n: string) => menuGroup(n, "Platos Principales").label;
     assert.equal(g("Grande de muzzarella"), "Pizzas");
+    for (const n of ["Grande Napolitana", "Grande Cuatro quesos", "Grande espinaca y salsa blanca", "Porcion de cancha", "Grande Primavera", "Pizza Margarita"]) assert.equal(g(n), "Pizzas", n);
+    assert.equal(g("Docena de empanadas"), "Empanadas");
+    assert.equal(g("Menu ejecutivo"), "Platos Principales");
     assert.equal(g("Porcion Muzzarella"), "Pizzas");
     assert.equal(g("Faina"), "Fainá");
     assert.equal(g("Faina Calabresa"), "Fainá");

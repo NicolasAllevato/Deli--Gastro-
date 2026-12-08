@@ -26,7 +26,7 @@ const normalize = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, 
 const BEBIDAS = /bebida|cervez|gaseosa|vino|trago|agua|jugo|aperitivo|bebible/;
 const POSTRES = /postre|helado|dulce/;
 const PLATOS = /sandwich|hamburg|milanesa|minuta|picada|pasta|plato|entrada|calzon|tarta/;
-const PIZZA = /pizza|muzza|muzzarella|napolitana|fugazz|calabresa|margarita|porcion|grande de/;
+const PIZZA = /pizza|muzza|napolitana|fugazz|calabresa|margarita|provolone|cuatro quesos|^porcion|^grande\b/;
 
 /** Rango de una categoría por su nombre (promos primero, bebidas al final). */
 export function categoryRank(name: string): number {
