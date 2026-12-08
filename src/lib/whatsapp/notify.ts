@@ -156,7 +156,7 @@ export async function notifyOrderEvent(db: Db, orderId: string, notice: OrderNot
  * pocos minutos (cron de Cloudflare). La lógica de reclamo y reintento está en `surveys.ts`.
  */
 export async function sendDueSurveys(db: Db, appUrl: string, now: Date = new Date()): Promise<SurveyResult> {
-  const base = appUrl.replace(/\/$/, "");
+  const base = (process.env.PEDIDOS_URL?.trim() || appUrl).replace(/\/$/, "");
 
   return runSurveys<OrderRow, Target>({
     async listDue(from, to, limit) {

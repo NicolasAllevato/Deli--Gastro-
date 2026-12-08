@@ -75,21 +75,21 @@ export function ConsentManager() {
         <button
           type="button"
           onClick={() => commit({ ...current, version: CONSENT_VERSION, decidedAt: new Date().toISOString() })}
-          className="btn-glow text-white rounded-full px-5 py-2.5 text-xs font-bold"
+          className="gb-btn"
         >
           Guardar elección
         </button>
-        <button type="button" onClick={() => commit(acceptAll())} className="neumorphic neumorphic-hover rounded-full px-5 py-2.5 text-xs font-bold text-gray-700">
+        <button type="button" onClick={() => commit(acceptAll())} className="gb-btn gb-btn--ghost">
           Aceptar todas
         </button>
-        <button type="button" onClick={() => commit(essentialOnly())} className="neumorphic neumorphic-hover rounded-full px-5 py-2.5 text-xs font-bold text-gray-700">
+        <button type="button" onClick={() => commit(essentialOnly())} className="gb-btn gb-btn--ghost">
           Solo esenciales
         </button>
         {consent && (
           <button
             type="button"
             onClick={() => { clear(); setDraft(null); setSaved(false); }}
-            className="rounded-full px-5 py-2.5 text-xs font-bold text-gray-500 hover:text-gray-800"
+            className="gb-btn gb-btn--ghost"
           >
             Borrar mi elección
           </button>

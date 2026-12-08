@@ -120,12 +120,21 @@ export function authBaseURL(env: Record<string, string | undefined> = process.en
   return (env.BETTER_AUTH_URL ?? env.NEXT_PUBLIC_SITE_URL ?? "https://opsyndely.la-gambeta.com").trim().replace(/\/$/, "");
 }
 
-/** El dominio principal y su variante www (la app se sirve en los dos). Nunca del Host del request. */
-export function trustedOriginsFor(baseURL: string): string[] {
+/** Origen y variante www de una URL base. */
+function withWww(baseURL: string): string[] {
   const url = new URL(baseURL);
   const host = url.hostname.startsWith("www.") ? url.hostname.slice(4) : url.hostname;
   const port = url.port ? `:${url.port}` : "";
   return [`${url.protocol}//${host}${port}`, `${url.protocol}//www.${host}${port}`];
+}
+
+/**
+ * Orígenes de confianza: la app y, si está configurado, el portal del cliente (PEDIDOS_URL), cada uno con y sin www.
+ * Nunca del Host del request.
+ */
+export function trustedOriginsFor(baseURL: string, pedidosURL: string | undefined = process.env.PEDIDOS_URL): string[] {
+  const portal = pedidosURL?.trim();
+  return [...new Set([...withWww(baseURL), ...(portal ? withWww(portal) : [])])];
 }
 
 type MailSender = (to: string, url: string) => Promise<void>;

@@ -59,7 +59,7 @@ function RecuperarContent() {
           </p>
         ) : (
           <form onSubmit={submit} className="space-y-4">
-            <label htmlFor="rec-email" className="text-[11px] font-bold text-gray-500 uppercase tracking-widest ml-1">
+            <label htmlFor="rec-email" className="gb-label text-[11px] font-bold text-gray-500 uppercase tracking-widest ml-1">
               Email
             </label>
             <input
@@ -69,14 +69,14 @@ function RecuperarContent() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-4 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 outline-none focus:ring-2 focus:ring-brand-orange/40"
+              className="w-full px-4 py-3 rounded-xl neumorphic-inset gb-field text-sm text-gray-700 outline-none focus:ring-2 focus:ring-brand-orange/40"
             />
             {SITE_KEY ? (
               <TurnstileWidget siteKey={SITE_KEY} action="recuperar" onToken={setCaptcha} resetSignal={captchaReset} />
             ) : (
-              <p role="alert" className="text-xs font-bold text-red-600">La verificación de seguridad no está disponible. Avisá al local.</p>
+              <p role="alert" className="gb-alert text-xs font-bold">La verificación de seguridad no está disponible. Avisá al local.</p>
             )}
-            {error && <p className="text-xs font-bold text-red-500" role="alert">{error}</p>}
+            {error && <p className="gb-alert text-xs font-bold" role="alert">{error}</p>}
             <button type="submit" disabled={busy} className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-brand-orange px-4 py-3 text-sm font-bold text-white btn-glow disabled:opacity-60">
               {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Mail size={16} aria-hidden />}
               Enviar link

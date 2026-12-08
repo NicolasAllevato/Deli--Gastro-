@@ -73,6 +73,8 @@ bucket_name = "deli-gastro-reclamos"
 # Los secretos de Meta salen de D1 (cifrados, guardados desde el panel); respaldo en Worker secrets:
 #   WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN
 APP_URL = "https://opsyndely.la-gambeta.com"
+# Links de pedido que manda el bot: el portal del cliente tiene su propia dirección.
+PORTAL_URL = "https://pedidos.la-gambeta.com"
 
 # Aprendizaje nocturno desde conversaciones reales, 06:00 UTC (03:00 AR). Necesita el secret OPENAI_API_KEY
 # (sin él no hace nada) y la migración d1/migrations/0013 aplicada.

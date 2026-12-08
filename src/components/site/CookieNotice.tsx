@@ -17,8 +17,41 @@ export function CookieNotice() {
   const inPortal = isPortalPath(usePathname());
   if (!ready || consent) return null;
 
+  if (inPortal) {
+    return (
+      <div
+        role="region"
+        aria-label="Preferencias de cookies"
+        data-portal="gambeta"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-6"
+      >
+        <div className="gb-card gb-page pointer-events-auto mx-auto max-w-[560px] p-5">
+          <h2 className="flex items-center gap-2 font-headline text-2xl font-bold uppercase text-gray-800">
+            <Cookie size={22} className="text-brand-orange" aria-hidden /> Cookies
+          </h2>
+          <p className="mt-2 text-[15px] leading-relaxed text-gray-700">
+            Usamos cookies esenciales para tu sesión y tu carrito. Con tu permiso, también recordamos tus preferencias
+            (como el tema). No usamos cookies de publicidad.{" "}
+            <Link href="/cookies" className="font-semibold underline text-gray-900">Más información</Link>
+          </p>
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row-reverse sm:justify-start">
+            <button type="button" onClick={() => save(acceptAll())} className="gb-btn w-full sm:w-auto">
+              Aceptar todas
+            </button>
+            <button type="button" onClick={() => save(essentialOnly())} className="gb-btn gb-btn--ghost w-full sm:w-auto">
+              Solo esenciales
+            </button>
+            <Link href="/cookies" className="gb-btn gb-btn--ghost w-full sm:w-auto">
+              Configurar
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div role="region" aria-label="Preferencias de cookies" data-portal={inPortal ? "gambeta" : undefined} className="fixed inset-x-0 bottom-0 z-50 p-4 max-sm:p-3 fade-up">
+    <div role="region" aria-label="Preferencias de cookies" className="fixed inset-x-0 bottom-0 z-50 p-4 max-sm:p-3 fade-up">
       <div className="max-w-3xl mx-auto glass-effect neumorphic rounded-2xl p-4 max-sm:p-3 flex flex-col md:flex-row items-start md:items-center gap-3">
         <Cookie size={20} className="text-brand-orange shrink-0" aria-hidden />
         <p className="text-xs max-sm:text-[11px] text-gray-600 flex-1">

@@ -44,6 +44,8 @@ export interface TurnDeps {
   sendDocument?: (phone: string, url: string, filename: string, caption?: string) => Promise<string>;
   /** URL pública de la app (links permitidos en las respuestas). */
   appUrl: string;
+  /** Dirección pública del portal del cliente (links de pedido); sin ella se usa `appUrl`. */
+  portalUrl?: string;
   /** Cliente firmado de los endpoints de pedidos; sin él (o con el flag apagado) los pedidos se derivan a la web. */
   orders?: OrdersClient;
   /** Guarda en R2 una foto de WhatsApp para un reclamo; devuelve la clave. Sin él las fotos no se guardan. */
@@ -414,8 +416,8 @@ export async function draftIssue(
   }
   if (promisesLater(draft)) return "promise";
   if (exposesInternalLimit(draft)) return "limits";
-  const appHost = new URL(deps.appUrl).host;
-  const check = withPrivacy(draft, inspectOutbound(draft, { customerPhone: conversation.phone, allowedHosts: [appHost, ...ALLOWED_HOSTS] }));
+  const appHosts = [deps.appUrl, deps.portalUrl ?? deps.appUrl].map((u) => new URL(u).host);
+  const check = withPrivacy(draft, inspectOutbound(draft, { customerPhone: conversation.phone, allowedHosts: [...appHosts, ...ALLOWED_HOSTS] }));
   return check.verdict === "block" ? "blocked" : null;
 }
 
@@ -553,7 +555,7 @@ ${h}`).join("");
   const offered = order && intent !== "pedido_cancelar" && intent !== "pedido_estado" ? offerSavedAddress(draft, profile?.lastAddress, clientTexts, lastBot, turnText) : null;
   const body = completePizzaReply(offered ?? draft, turnText, carta);
   // Consulta de precios, productos o envío (sin pedido en curso): cada tanto se suma la línea del portal; la frecuencia la fija el código.
-  const portal = PORTAL_INTENTS.includes(intent) && !reminder && !suspicious && (await portalDue(deps, conversation, settings.portalHours)) ? PORTAL_LINE(deps.appUrl) : null;
+  const portal = PORTAL_INTENTS.includes(intent) && !reminder && !suspicious && (await portalDue(deps, conversation, settings.portalHours)) ? PORTAL_LINE(deps.portalUrl ?? deps.appUrl) : null;
   await reply(deps, conversation, [body, reminder, portal].filter(Boolean).join("\n\n"));
   return "answered";
 }
@@ -713,7 +715,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
     settings.ordersEnabled && deps.orders && wamid
       ? {
           client: deps.orders, repo: deps.repo, conversation, inboundWamid: wamid, inboundText: text,
-          hasAudio: turn.audios.length > 0, lastBotMessage: lastBot, recentQuote, recentPayment, appUrl: deps.appUrl, hours: settings.hours,
+          hasAudio: turn.audios.length > 0, lastBotMessage: lastBot, recentQuote, recentPayment, appUrl: deps.portalUrl ?? deps.appUrl, hours: settings.hours,
           estimatedMinutes: settings.estimatedMinutes, localAddress: settings.localAddress, state: newOrderState(),
         }
       : undefined;
@@ -782,12 +784,12 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
   }
   if (ORDER_INTENTS.includes(intent) && !order) {
     // Sin `order` (flag apagado, sin cliente de pedidos o sin wamid): flag prendido = «no disponible»; flag apagado = derivar a la web.
-    await reply(deps, conversation, settings.ordersEnabled ? disabledReply(deps.appUrl) : orderReply(deps.appUrl, settings));
+    await reply(deps, conversation, settings.ordersEnabled ? disabledReply(deps.portalUrl ?? deps.appUrl) : orderReply(deps.portalUrl ?? deps.appUrl, settings));
     return "order_redirect";
   }
   // Solo en pedido_nuevo y pedido_datos: un número fuera del piloto (allowlist) recibe «no disponible» sin gastar el modelo.
   if (order && (intent === "pedido_nuevo" || intent === "pedido_datos") && (await isOutsidePilot(order))) {
-    await reply(deps, conversation, disabledReply(deps.appUrl));
+    await reply(deps, conversation, disabledReply(deps.portalUrl ?? deps.appUrl));
     return "order_redirect";
   }
   // Cierre o "me avisan cuando salga" después del link de pago: calidez + el estado real (sin inventarlo).

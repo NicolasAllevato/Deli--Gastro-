@@ -24,7 +24,7 @@ export function mercadoPagoGateway(cfg: MpConfig, fetchImpl?: FetchLike): Paymen
     name: "mercadopago",
     async createCheckout(input) {
       const base = cfg.baseUrl.replace(/\/$/, "");
-      const body = buildPreference({ ...input, baseUrl: base, notificationUrl: `${base}/api/payments/mercadopago/webhook` });
+      const body = buildPreference({ ...input, baseUrl: base, backBaseUrl: process.env.PEDIDOS_URL?.trim() || undefined, notificationUrl: `${base}/api/payments/mercadopago/webhook` });
       const preference = await createPreference(cfg, body, `pref-${input.intentId}`, fetchImpl);
       return { preferenceId: preference.id, url: checkoutUrl(cfg, preference) };
     },

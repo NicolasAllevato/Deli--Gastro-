@@ -33,6 +33,8 @@ export interface Env extends OpenWAEnv {
   INBOUND: Queue<InboundTurn>;
   /** URL pública de la app (links permitidos en las respuestas del bot). */
   APP_URL: string;
+  /** Dirección del portal del cliente (pedidos.la-gambeta.com): los links de pedido del bot salen de acá. Sin ella, APP_URL. */
+  PORTAL_URL?: string;
   /** Respaldo de los secretos de Meta si no están guardados (cifrados) en D1. */
   WHATSAPP_APP_SECRET?: string;
   WHATSAPP_VERIFY_TOKEN?: string;
@@ -207,6 +209,7 @@ async function consumeTurns(batch: MessageBatch<InboundTurn>, env: Env): Promise
     send: sendText,
     sendDocument: wa ? (phone: string, url: string, filename: string, caption?: string) => wa.sendDocument(phone, url, filename, caption) : undefined,
     appUrl: env.APP_URL,
+    portalUrl: env.PORTAL_URL,
     orders: ordersClientFor(env),
     storePhoto: env.RECLAMOS && wa ? photoStore(env.RECLAMOS, wa) : undefined,
     log: workerLog,

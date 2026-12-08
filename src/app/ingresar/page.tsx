@@ -23,12 +23,10 @@ function IngresarContent() {
   return (
     <PortalShell>
     <div aria-hidden className="gb-guarda" />
-    <div className={`min-h-screen flex items-center justify-center px-5 ${cookieBannerVisible ? "max-sm:pb-40" : ""}`}>
+    <div className={`min-h-screen flex items-center justify-center px-5 ${cookieBannerVisible ? "max-sm:pb-80" : ""}`}>
       <div className="fixed top-4 right-4 z-10">
         <ThemeToggle compact />
       </div>
-      <div aria-hidden className="pointer-events-none fixed top-0 right-0 w-96 h-96 rounded-full bg-brand-orange/5 blur-3xl" />
-      <div aria-hidden className="pointer-events-none fixed bottom-0 left-0 w-80 h-80 rounded-full bg-brand-orange/4 blur-3xl" />
 
       <div className="w-full max-w-sm fade-up">
         <div className="text-center mb-10">
@@ -40,8 +38,8 @@ function IngresarContent() {
 
         <div className="neumorphic rounded-3xl p-6 sm:p-8 space-y-6">
           <div>
-            <h2 className="font-headline font-black text-xl text-gray-800">Ingresá a tu cuenta</h2>
-            <p className="text-gray-500 text-xs mt-1">Con tu email y contraseña</p>
+            <h2 className="font-headline text-3xl font-bold uppercase text-gray-800">Ingresá a tu cuenta</h2>
+            <p className="text-gray-500 text-sm mt-1">Con tu email y contraseña</p>
           </div>
           <CredentialsLogin
             redirectTo={redirectTo}
