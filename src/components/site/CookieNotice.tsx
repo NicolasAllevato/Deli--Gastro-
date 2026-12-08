@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Cookie } from "lucide-react";
 import { acceptAll, essentialOnly } from "@/lib/consent/consentCore";
 import { useConsent } from "@/lib/consent/useConsent";
+import { isPortalPath } from "@/lib/theme/themeConfig";
 
 /**
  * Banner de consentimiento. Aparece hasta que la persona elige; la elección queda en la
@@ -11,10 +13,12 @@ import { useConsent } from "@/lib/consent/useConsent";
  */
 export function CookieNotice() {
   const { consent, ready, save } = useConsent();
+  // Vive en el layout raíz, fuera del scope del portal: sin esto el aviso se vería Opsyn sobre las pantallas La Gambeta.
+  const inPortal = isPortalPath(usePathname());
   if (!ready || consent) return null;
 
   return (
-    <div role="region" aria-label="Preferencias de cookies" className="fixed inset-x-0 bottom-0 z-50 p-4 max-sm:p-3 fade-up">
+    <div role="region" aria-label="Preferencias de cookies" data-portal={inPortal ? "gambeta" : undefined} className="fixed inset-x-0 bottom-0 z-50 p-4 max-sm:p-3 fade-up">
       <div className="max-w-3xl mx-auto glass-effect neumorphic rounded-2xl p-4 max-sm:p-3 flex flex-col md:flex-row items-start md:items-center gap-3">
         <Cookie size={20} className="text-brand-orange shrink-0" aria-hidden />
         <p className="text-xs max-sm:text-[11px] text-gray-600 flex-1">

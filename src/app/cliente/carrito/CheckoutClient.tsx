@@ -509,7 +509,7 @@ export default function CheckoutClient({ clientAddress, paused, showSamples, poi
         type="button"
         onClick={confirm}
         disabled={submitting || paused || !canOrder}
-        className="w-full flex items-center justify-center gap-2 py-4 rounded-full btn-glow text-white font-black text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+        className="gb-btn w-full py-4 text-base"
       >
         {submitting ? <><Loader2 size={16} className="animate-spin" aria-hidden /> {payOnline ? "Abriendo el pago..." : "Confirmando..."}</> : <>{payOnline ? "Pagar con Mercado Pago" : "Confirmar pedido"} — {formatMoney(total)}</>}
       </button>

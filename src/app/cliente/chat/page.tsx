@@ -164,7 +164,7 @@ export default function ChatPage() {
               type="submit"
               disabled={isLoading || !input.trim()}
               aria-label="Enviar mensaje"
-              className="absolute right-2 p-2 btn-glow text-white rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="gb-btn absolute right-2 min-h-10 w-10 p-0"
             >
               <Send className="w-3.5 h-3.5" />
             </button>

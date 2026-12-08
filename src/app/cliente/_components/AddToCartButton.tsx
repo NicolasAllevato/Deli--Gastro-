@@ -28,7 +28,7 @@ export function AddToCartButton({ product, variant = "card", disabled = false }:
           add(product);
           router.push("/cliente/carrito");
         }}
-        className="gb-btn px-6 py-3 flex items-center gap-2"
+        className="gb-btn"
       >
         Pedir — {formatMoney(product.price)} <ArrowRight size={15} aria-hidden />
       </button>
@@ -80,7 +80,7 @@ export function AddToCartButton({ product, variant = "card", disabled = false }:
       disabled={disabled}
       onClick={addOne}
       aria-label={`Agregar ${product.name} al carrito`}
-      className="gb-btn px-4 text-xs"
+      className="gb-btn"
     >
       <Icon size={14} aria-hidden />
       {justAdded ? "Agregado" : "Agregar"}

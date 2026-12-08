@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
-/** Encabezado del portal: guarda de rayas, logo de La Gambeta y acciones a la derecha. */
 export function PortalHeader({ children, href = "/cliente" }: { children?: ReactNode; href?: string }) {
   return (
     <header className="gb-header">

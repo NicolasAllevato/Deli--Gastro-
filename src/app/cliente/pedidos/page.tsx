@@ -149,7 +149,7 @@ export default async function ClientePedidosPage() {
           <p className="text-gray-500 text-xs mt-1">¡Explorá el menú y hacé tu primer pedido!</p>
           <Link
             href="/cliente"
-            className="inline-flex items-center gap-1.5 mt-5 px-6 py-2.5 rounded-full bg-brand-orange text-white font-bold text-sm btn-glow"
+            className="gb-btn mt-5"
           >
             Ver Menú <ArrowRight size={14} />
           </Link>

@@ -10,8 +10,12 @@ const PORTAL_PATH =
  * Tema inicial cuando nadie eligió uno: la portada, el portal del cliente, el acceso y las páginas legales
  * arrancan claros (identidad La Gambeta); el admin y el repartidor siguen en oscuro.
  */
+export function isPortalPath(pathname: string): boolean {
+  return PORTAL_PATH.test(pathname);
+}
+
 export function defaultThemeFor(pathname: string): AppTheme {
-  return PORTAL_PATH.test(pathname) ? "light" : DEFAULT_THEME;
+  return isPortalPath(pathname) ? "light" : DEFAULT_THEME;
 }
 
 /**

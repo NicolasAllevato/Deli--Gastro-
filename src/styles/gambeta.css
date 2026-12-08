@@ -10,37 +10,35 @@
   --gb-ink-soft: #4a3f35;
   --gb-blue: #087eaa;
   --gb-gold: #c79a43;
-  --gb-whatsapp: #25d366;
   --gb-line: #5a4d41;
   --gb-shadow-hard: #6b5c4e;
   --gb-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
   --gb-btn-top: #c8384f;
   --gb-btn-mid: #9a223a;
-  --gb-btn-bottom: #711b2b;
+  --gb-btn-bottom: var(--gb-bordo);
   --gb-btn-edge: #5a1220;
   --gb-btn-foot: #4a0e1a;
   --gb-btn-gloss: rgba(255, 200, 210, 0.45);
   --gb-btn-halo: rgba(113, 27, 43, 0.28);
-  --gb-on-primary: #faf3e6;
-  --gb-wa-top: #5cf08f;
-  --gb-wa-mid: #25d366;
-  --gb-wa-bottom: #17a84e;
-  --gb-wa-edge: #128c3e;
-  --gb-wa-foot: #0f7a35;
-  --gb-on-wa: #0b3d1c;
+  --gb-on-primary: var(--gb-paper);
+  --gb-sheen: rgba(255, 255, 255, 0.38);
+  --gb-text-shadow: rgba(0, 0, 0, 0.28);
+  --gb-edge-dark: rgba(0, 0, 0, 0.14);
+  --gb-edge-dark-soft: rgba(0, 0, 0, 0.08);
+  --gb-ghost-gloss: rgba(255, 255, 255, 0.45);
   --gb-ghost-top: #ffffff;
-  --gb-ghost-mid: #faf3e6;
+  --gb-ghost-mid: var(--gb-paper);
   --gb-ghost-bottom: #eadcc4;
   --gb-ghost-edge: #b9a88e;
   --gb-ghost-foot: #a8977d;
 
-  --gb-price: #a52b24;
+  --gb-price: var(--gb-teja);
   --gb-dot: rgba(23, 20, 17, 0.045);
   --gb-dash: rgba(23, 20, 17, 0.22);
-  --gb-header-bg: #f0dfc5;
+  --gb-header-bg: var(--gb-cream);
   --gb-header-shadow: rgba(23, 20, 17, 0.14);
-  --gb-card-offset: #711b2b;
+  --gb-card-offset: var(--gb-bordo);
   --gb-soft-shadow: rgba(23, 20, 17, 0.28);
   --gb-pressed: rgba(0, 0, 0, 0.3);
 
@@ -49,27 +47,27 @@
   --font-body: var(--font-lora), Georgia, serif;
   --font-label: var(--font-lora), Georgia, serif;
 
-  --app-bg: #f0dfc5;
-  --app-surface: #faf3e6;
+  --app-bg: var(--gb-cream);
+  --app-surface: var(--gb-paper);
   --app-inset: #eadbc0;
   --app-hover: #f4e8d2;
   --app-glass: rgba(240, 223, 197, 0.94);
-  --app-edge: #5a4d41;
+  --app-edge: var(--gb-line);
   --app-border: rgba(90, 77, 65, 0.65);
-  --app-text: #171411;
+  --app-text: var(--gb-ink);
   --app-text-soft: #2b241e;
-  --app-text-muted: #4a3f35;
-  --app-text-subtle: #5a4d41;
-  --app-text-faint: #6b5c4e;
+  --app-text-muted: var(--gb-ink-soft);
+  --app-text-subtle: var(--gb-line);
+  --app-text-faint: var(--gb-shadow-hard);
   --app-shadow-dark: rgba(107, 92, 78, 0.5);
   --app-shadow-light: rgba(255, 255, 255, 0.6);
   --app-shadow-dark-strong: rgba(107, 92, 78, 0.6);
   --app-shadow-light-strong: rgba(255, 255, 255, 0.7);
-  --app-card-shadow: 0 4px 0 #6b5c4e;
+  --app-card-shadow: 0 4px 0 var(--gb-shadow-hard);
   --app-scroll: rgba(90, 77, 65, 0.5);
-  --app-focus: #087eaa;
-  --app-accent-text: #711b2b;
-  --app-accent-contrast: #faf3e6;
+  --app-focus: var(--gb-blue);
+  --app-accent-text: var(--gb-bordo);
+  --app-accent-contrast: var(--gb-paper);
   --app-good: #14532d;
   --app-bad: #991b1b;
   --app-warn: #78350f;
@@ -77,7 +75,7 @@
   --app-switch-off: #cdbd9c;
   --app-chip-text: #2b241e;
   --app-btn-secondary: #4a3f35;
-  --app-btn-ghost: #711b2b;
+  --app-btn-ghost: var(--gb-bordo);
   --app-btn-ghost-hover: rgba(113, 27, 43, 0.1);
 
   --color-background: var(--app-bg);
@@ -161,12 +159,15 @@
 
 /* ── Fondo con textura de puntos y base tipográfica ── */
 [data-portal="gambeta"] {
+  color: var(--app-text);
+  font-family: var(--font-body);
+}
+/* Solo el marco de página: modales y avisos usan data-portal para los tokens, no para el fondo. */
+.gb-shell {
   min-height: 100dvh;
   background-color: var(--app-bg);
   background-image: radial-gradient(var(--gb-dot) 1px, transparent 1px);
   background-size: 6px 6px;
-  color: var(--app-text);
-  font-family: var(--font-body);
 }
 [data-portal="gambeta"] :is(h1, h2, h3, h4, h5, h6) {
   font-family: var(--font-headline);
@@ -198,9 +199,101 @@
 .gb-logo { height: 36px; width: auto; display: block; }
 :root[data-theme="dark"] .gb-logo { filter: drop-shadow(0 0 1px var(--gb-cream)) drop-shadow(0 0 1px var(--gb-cream)); }
 
-/* ── Botones ── */
-[data-portal="gambeta"] .btn-glow,
-.gb-btn {
+/* ── Botones ──
+   .gb-btn y .gb-add van en @layer components para que las utilidades (px-*, w-full, min-h-*) los ajusten.
+   .btn-glow bajo el portal queda sin capa a propósito: tiene que ganarle al .btn-glow global (también sin capa). */
+@layer components {
+  .gb-btn {
+    --gb-b-foot: var(--gb-btn-foot);
+    --gb-b-gloss: var(--gb-btn-gloss);
+    --gb-b-dark: var(--gb-edge-dark);
+    --gb-b-lift: 4px;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    overflow: hidden;
+    min-height: 44px;
+    padding: 10px 18px;
+    border: 2px solid var(--gb-btn-edge);
+    border-radius: 12px;
+    background: linear-gradient(180deg, var(--gb-btn-top), var(--gb-btn-mid) 50%, var(--gb-btn-bottom));
+    color: var(--gb-on-primary);
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 15px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 0 var(--gb-text-shadow);
+    box-shadow:
+      inset 0 1px 0 var(--gb-b-gloss),
+      inset 0 -3px 0 var(--gb-b-dark),
+      0 var(--gb-b-lift) 0 var(--gb-b-foot),
+      0 10px 22px var(--gb-btn-halo);
+    transition: transform 0.14s ease-out, box-shadow 0.14s ease-out, filter 0.15s;
+  }
+  .gb-btn::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 52% 0;
+    background: linear-gradient(180deg, var(--gb-sheen), transparent);
+    pointer-events: none;
+  }
+  .gb-btn:active:not(:disabled) {
+    transform: translateY(4px);
+    box-shadow: inset 0 3px 8px var(--gb-pressed), 0 0 0 var(--gb-b-foot);
+  }
+  .gb-btn:disabled { opacity: 0.45; box-shadow: none; transform: none; cursor: not-allowed; }
+  @media (hover: hover) and (pointer: fine) {
+    .gb-btn:hover:not(:disabled) {
+      --gb-b-lift: 6px;
+      filter: brightness(1.08) saturate(1.12);
+      transform: translateY(-2px);
+    }
+  }
+  .gb-btn--ghost {
+    --gb-b-foot: var(--gb-ghost-foot);
+    --gb-b-gloss: var(--gb-ghost-gloss);
+    --gb-b-dark: var(--gb-edge-dark-soft);
+    border-color: var(--gb-ghost-edge);
+    background: linear-gradient(180deg, var(--gb-ghost-top), var(--gb-ghost-mid) 55%, var(--gb-ghost-bottom));
+    color: var(--app-text);
+    text-shadow: none;
+  }
+
+  .gb-add {
+    --gb-b-foot: var(--gb-btn-foot);
+    --gb-b-gloss: var(--gb-btn-gloss);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border: 2px solid var(--gb-btn-edge);
+    border-radius: 999px;
+    background: linear-gradient(180deg, var(--gb-btn-top), var(--gb-btn-mid) 50%, var(--gb-btn-bottom));
+    color: var(--gb-on-primary);
+    box-shadow: inset 0 1px 0 var(--gb-b-gloss), inset 0 -3px 0 var(--gb-edge-dark), 0 3px 0 var(--gb-b-foot);
+    transition: transform 0.14s ease-out, box-shadow 0.14s ease-out;
+  }
+  .gb-add:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 3px 8px var(--gb-pressed); }
+  .gb-add:disabled { opacity: 0.45; cursor: not-allowed; }
+  .gb-add--ghost {
+    --gb-b-foot: var(--gb-ghost-foot);
+    --gb-b-gloss: var(--gb-ghost-gloss);
+    border-color: var(--gb-ghost-edge);
+    background: linear-gradient(180deg, var(--gb-ghost-top), var(--gb-ghost-mid) 55%, var(--gb-ghost-bottom));
+    color: var(--app-text);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .gb-add:hover:not(:disabled) { filter: brightness(1.08) saturate(1.12); transform: translateY(-2px); }
+  }
+}
+
+[data-portal="gambeta"] .btn-glow {
   position: relative;
   overflow: hidden;
   min-height: 44px;
@@ -213,84 +306,37 @@
   font-size: 15px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.28);
+  text-shadow: 0 1px 0 var(--gb-text-shadow);
   box-shadow:
     inset 0 1px 0 var(--gb-btn-gloss),
-    inset 0 -3px 0 rgba(0, 0, 0, 0.14),
+    inset 0 -3px 0 var(--gb-edge-dark),
     0 4px 0 var(--gb-btn-foot),
     0 10px 22px var(--gb-btn-halo);
   transition: transform 0.14s ease-out, box-shadow 0.14s ease-out, filter 0.15s;
 }
-[data-portal="gambeta"] .btn-glow::after,
-.gb-btn::after {
+[data-portal="gambeta"] .btn-glow::after {
   content: "";
   position: absolute;
   inset: 0 0 52% 0;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.38), transparent);
+  background: linear-gradient(180deg, var(--gb-sheen), transparent);
   pointer-events: none;
 }
-[data-portal="gambeta"] .btn-glow:active:not(:disabled),
-.gb-btn:active:not(:disabled) {
+[data-portal="gambeta"] .btn-glow:active:not(:disabled) {
   transform: translateY(4px);
   box-shadow: inset 0 3px 8px var(--gb-pressed), 0 0 0 var(--gb-btn-foot);
 }
-[data-portal="gambeta"] .btn-glow:disabled,
-.gb-btn:disabled { opacity: 0.45; box-shadow: none; transform: none; cursor: not-allowed; }
+[data-portal="gambeta"] .btn-glow:disabled { opacity: 0.45; box-shadow: none; transform: none; cursor: not-allowed; }
 @media (hover: hover) and (pointer: fine) {
-  [data-portal="gambeta"] .btn-glow:hover:not(:disabled),
-  .gb-btn:hover:not(:disabled) {
+  [data-portal="gambeta"] .btn-glow:hover:not(:disabled) {
     background: linear-gradient(180deg, var(--gb-btn-top), var(--gb-btn-mid) 50%, var(--gb-btn-bottom));
     filter: brightness(1.08) saturate(1.12);
     transform: translateY(-2px);
     box-shadow:
       inset 0 1px 0 var(--gb-btn-gloss),
-      inset 0 -3px 0 rgba(0, 0, 0, 0.14),
+      inset 0 -3px 0 var(--gb-edge-dark),
       0 6px 0 var(--gb-btn-foot),
       0 12px 24px var(--gb-btn-halo);
   }
-}
-.gb-btn--wa {
-  border-color: var(--gb-wa-edge);
-  background: linear-gradient(180deg, var(--gb-wa-top), var(--gb-wa-mid) 50%, var(--gb-wa-bottom));
-  color: var(--gb-on-wa);
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -3px 0 rgba(0, 0, 0, 0.14), 0 4px 0 var(--gb-wa-foot), 0 10px 22px rgba(23, 120, 60, 0.26);
-}
-.gb-btn--ghost {
-  border-color: var(--gb-ghost-edge);
-  background: linear-gradient(180deg, var(--gb-ghost-top), var(--gb-ghost-mid) 55%, var(--gb-ghost-bottom));
-  color: var(--app-text);
-  text-shadow: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.08), 0 4px 0 var(--gb-ghost-foot), 0 10px 22px var(--gb-soft-shadow);
-}
-.gb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; }
-
-/* Botón "+" redondo de cada producto */
-.gb-add {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid var(--gb-btn-edge);
-  border-radius: 999px;
-  background: linear-gradient(180deg, var(--gb-btn-top), var(--gb-btn-mid) 50%, var(--gb-btn-bottom));
-  color: var(--gb-on-primary);
-  box-shadow: inset 0 1px 0 var(--gb-btn-gloss), inset 0 -3px 0 rgba(0, 0, 0, 0.14), 0 3px 0 var(--gb-btn-foot);
-  transition: transform 0.14s ease-out, box-shadow 0.14s ease-out;
-}
-.gb-add:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 3px 8px var(--gb-pressed); }
-.gb-add:disabled { opacity: 0.45; cursor: not-allowed; }
-.gb-add--ghost {
-  border-color: var(--gb-ghost-edge);
-  background: linear-gradient(180deg, var(--gb-ghost-top), var(--gb-ghost-mid) 55%, var(--gb-ghost-bottom));
-  color: var(--app-text);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 3px 0 var(--gb-ghost-foot);
-}
-@media (hover: hover) and (pointer: fine) {
-  .gb-add:hover:not(:disabled) { filter: brightness(1.08) saturate(1.12); transform: translateY(-2px); }
 }
 
 /* ── Pestañas (barra inferior) y chips (categorías) ── */

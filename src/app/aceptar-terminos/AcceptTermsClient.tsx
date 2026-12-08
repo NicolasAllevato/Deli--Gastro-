@@ -118,7 +118,7 @@ export function AcceptTermsClient() {
                         type="button"
                         disabled={busy !== null}
                         onClick={() => void accept(doc.id)}
-                        className="mt-4 w-full btn-glow text-white rounded-full px-5 py-3 text-sm font-bold inline-flex items-center justify-center gap-2"
+                        className="gb-btn mt-4 w-full"
                       >
                         {busy === doc.id && <Loader2 size={16} className="animate-spin" aria-hidden />}
                         {doc.cta}

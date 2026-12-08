@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { PortalEffects } from "./PortalEffects";
+import { PortalProvider } from "./PortalContext";
 import { lora, oswald } from "./fonts";
 
 interface Props {
@@ -14,9 +15,9 @@ interface Props {
  */
 export function PortalShell({ children, className }: Props) {
   return (
-    <div data-portal="gambeta" className={cn(oswald.variable, lora.variable, className)}>
+    <div data-portal="gambeta" className={cn("gb-shell", oswald.variable, lora.variable, className)}>
       <PortalEffects />
-      {children}
+      <PortalProvider fontClasses={cn(oswald.variable, lora.variable)}>{children}</PortalProvider>
     </div>
   );
 }

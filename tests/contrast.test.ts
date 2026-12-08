@@ -212,7 +212,6 @@ const GAMBETA_PAIRS: readonly Pair[] = (["gambeta-light", "gambeta-dark"] as con
   { name: "precio (--gb-price) sobre bg", theme, fg: "--gb-price", bg: "--app-bg", min: TEXT },
   { name: "texto del botón primario en el medio del degradé", theme, fg: "--gb-on-primary", bg: "--gb-btn-mid", min: TEXT },
   { name: "texto del botón primario en el pie del degradé", theme, fg: "--gb-on-primary", bg: "--gb-btn-bottom", min: TEXT },
-  { name: "texto del botón WhatsApp", theme, fg: "--gb-on-wa", bg: "--gb-wa-mid", min: TEXT },
   { name: "texto del botón ghost", theme, fg: "--app-text", bg: "--gb-ghost-mid", min: TEXT },
   { name: "texto blanco sobre fondo de marca (bg-brand-orange)", theme, fg: "#ffffff", bg: "--color-brand-orange", min: TEXT },
   { name: "borde de tarjeta (--gb-line) sobre surface", theme, fg: "--gb-line", bg: "--app-surface", min: UI },

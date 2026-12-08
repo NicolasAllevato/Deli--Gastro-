@@ -63,7 +63,7 @@ export function MenuSection({ categories, products, paused }: Props) {
             href="/carta.pdf"
             target="_blank"
             rel="noopener"
-            className="gb-btn gb-btn--ghost px-3 text-xs"
+            className="gb-btn gb-btn--ghost"
           >
             <FileText size={14} aria-hidden /> Ver carta (PDF)
           </a>
