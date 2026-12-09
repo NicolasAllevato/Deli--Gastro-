@@ -27,7 +27,7 @@ export default async function RepartidorLayout({ children }: { children: React.R
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(`${STAFF_LOGIN}?redirectTo=${encodeURIComponent("/repartidor")}`);
   const role = getUserRole(user);
   if (role !== "repartidor") redirect(`${STAFF_LOGIN}?redirectTo=${encodeURIComponent("/repartidor")}`);
 
@@ -38,8 +38,8 @@ export default async function RepartidorLayout({ children }: { children: React.R
       <PortalHeader
         href="/repartidor"
         label={
-          <div className="min-w-0 border-l border-gray-200 pl-3">
-            <h1 className="font-headline text-sm font-black text-gray-900 leading-tight">Reparto</h1>
+          <div className="hidden sm:block min-w-0 border-l border-gray-200 pl-3">
+            <p className="font-headline text-sm font-black text-gray-900 leading-tight truncate">Reparto</p>
             <p className="text-[11px] text-gray-500 truncate">{courierDisplayName(user)}</p>
           </div>
         }
@@ -49,7 +49,10 @@ export default async function RepartidorLayout({ children }: { children: React.R
           <SignOutButton compact />
         </div>
       </PortalHeader>
-      <main className="max-w-2xl mx-auto px-4 py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">{children}</main>
+      <main className="max-w-2xl mx-auto px-4 py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"><h1 className="sr-only">Reparto</h1>
+        <p className="sm:hidden mb-3 text-xs font-bold text-gray-500 truncate">Reparto · {courierDisplayName(user)}</p>
+        {children}
+      </main>
     </PortalShell>
   );
 }

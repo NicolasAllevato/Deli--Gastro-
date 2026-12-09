@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { PortalShell } from "@/components/portal/PortalShell";
+import { lora, oswald } from "@/components/portal/fonts";
 import { isDemoMode } from "@/lib/demo/mode";
 import { DemoAccessPanel } from "@/components/demo/DemoAccessPanel";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -38,8 +38,13 @@ function LoginContent() {
     />
   );
 
-  const content = (
-    <div className={`min-h-screen bg-surface flex items-center justify-center px-5 ${cookieBannerVisible ? "max-sm:pb-40" : ""}`}>
+  const branded = mode === "repartidor";
+  // Mismo elemento raíz en las dos pestañas: cambiar de tipo desmontaría el formulario y perdería el foco.
+  return (
+    <div
+      data-portal={branded ? "gambeta" : undefined}
+      className={`min-h-screen bg-surface flex items-center justify-center px-5 ${branded ? `gb-shell ${oswald.variable} ${lora.variable}` : ""} ${cookieBannerVisible ? "max-sm:pb-40" : ""}`}
+    >
       <div className="fixed top-4 right-4 z-10">
         <ThemeToggle compact />
       </div>
@@ -127,9 +132,6 @@ function LoginContent() {
       </div>
     </div>
   );
-
-  // La marca La Gambeta solo viste el ingreso del repartidor; el del personal queda en Opsyn.
-  return mode === "repartidor" ? <PortalShell>{content}</PortalShell> : content;
 }
 
 export default function LoginPage() {

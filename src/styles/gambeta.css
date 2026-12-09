@@ -184,6 +184,8 @@
 }
 [data-portal="gambeta"] .text-brand-orange { color: var(--app-accent-text); }
 [data-portal="gambeta"] .bg-surface { background-color: transparent; }
+/* El remap de .text-gray-600 (sin capa) le gana a aria-pressed:text-white del toggle: sin esto el sol activo queda gris sobre bordó. */
+[data-portal="gambeta"] [role="group"][aria-label="Tema de la aplicación"] button[aria-pressed="true"] { color: var(--gb-on-primary); }
 
 /* ── Guarda de rayas y encabezado ── */
 .gb-guarda {
