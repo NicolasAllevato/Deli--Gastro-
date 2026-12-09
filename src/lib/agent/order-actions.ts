@@ -49,7 +49,7 @@ export interface OrderActionDeps {
   /** Búsqueda de direcciones. Por defecto: ejemplos en demo, geocodificador real si no. */
   geocode?: (address: string, local: Parameters<typeof geocodeAddress>[1]) => Promise<GeocodeResult[]>;
   /** Pasarela de cobro. Por defecto: `getGateway()`. */
-  gateway?: () => PaymentGateway | null;
+  gateway?: () => PaymentGateway | null | Promise<PaymentGateway | null>;
   /** Topes de quien llama sobre lo cotizado, evaluados antes de guardar el borrador. */
   checkQuote?: (quote: { units: number; total: number }) => ActionError | null;
   /** Topes sobre el borrador que `confirmOrder` va a reclamar, evaluados antes del claim. */
@@ -409,7 +409,7 @@ async function createFromDraft(
 
   // Mercado Pago: no se crea el pedido, se abre el pago y se le pasa el link al cliente.
   if (input.payment_method === "Mercado Pago") {
-    const gateway = (deps.gateway ?? getGateway)();
+    const gateway = await (deps.gateway ?? getGateway)();
     const started = gateway
       ? await startOnlinePayment(db, gateway, order)
       : ({ ok: false, message: "El pago con Mercado Pago todavía no está habilitado. Ofrecé efectivo o tarjeta." } as const);

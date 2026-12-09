@@ -2,23 +2,25 @@
 
 import { DEFAULT_LOCAL_ADDRESS, LOCAL_TEXT_MAX, localAddressFrom } from "@/lib/fulfillment";
 import { LOCAL_CONDICIONES_MAX, LOCAL_INSTAGRAM_MAX, LOCAL_WHATSAPP_MENSAJE_MAX } from "@/lib/local-config";
-import { EditableArea } from "../_components/AdminAccess";
+import { EditableArea, useAdminAccess } from "../_components/AdminAccess";
+import { MercadoPagoTab } from "./MercadoPagoTab";
 import Link from "next/link";
 import { useState, useEffect, useCallback, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import {
-  Save, Settings, Star, Bell, ChevronRight, Plus, Trash2, Search,
+  Save, Settings, Star, Bell, CreditCard, ChevronRight, Plus, Trash2, Search,
 } from "lucide-react";
 import { Field } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
 import { COURIER_ASSIGN_MODES, parseAssignMode, type CourierAssignMode } from "@/lib/courier-assign";
 
-type Tab = "general" | "puntos" | "notificaciones";
+type Tab = "general" | "puntos" | "notificaciones" | "pagos";
 
 const tabs: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: "general",        label: "General",       icon: <Settings size={15} /> },
   { id: "puntos",         label: "Puntos",         icon: <Star size={15} /> },
   { id: "notificaciones", label: "Notificaciones", icon: <Bell size={15} /> },
+  { id: "pagos",          label: "Pagos",          icon: <CreditCard size={15} /> },
 ];
 
 interface Nivel {
@@ -472,6 +474,9 @@ function TabNotificaciones({
 
 function ConfiguracionPageContent() {
   const [activeTab, setActiveTab] = useState<Tab>("general");
+  // Las credenciales de cobro son solo del admin; el servidor lo exige igual.
+  const isOwner = useAdminAccess().staffRole === "admin";
+  const visibleTabs = tabs.filter((t) => t.id !== "pagos" || isOwner);
   const [config, setConfig] = useState<ConfigState>(DEFAULT_CONFIG);
   const [niveles, setNiveles] = useState<Nivel[]>(DEFAULT_NIVELES);
   const [isLoading, setIsLoading] = useState(true);
@@ -595,8 +600,8 @@ function ConfiguracionPageContent() {
         </Button>
       </div>
 
-      <div role="tablist" aria-label="Secciones de configuración" className="neumorphic rounded-2xl p-1.5 max-md:p-1 flex gap-1 max-w-xl">
-        {tabs.map(tab => (
+      <div role="tablist" aria-label="Secciones de configuración" className="neumorphic rounded-2xl p-1.5 max-md:p-1 flex gap-1 max-w-2xl">
+        {visibleTabs.map(tab => (
           <button
             key={tab.id}
             role="tab"
@@ -636,6 +641,7 @@ function ConfiguracionPageContent() {
           {activeTab === "notificaciones" && (
             <TabNotificaciones config={config} onChange={handleChange} />
           )}
+          {activeTab === "pagos" && isOwner && <MercadoPagoTab />}
         </div>
       )}
     </div>

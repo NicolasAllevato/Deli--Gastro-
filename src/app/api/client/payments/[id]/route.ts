@@ -31,7 +31,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   let intent = await getIntentForClient(db, id.data, auth.client.id);
   if (!intent) return NextResponse.json({ error: "Pago no encontrado." }, { status: 404 });
 
-  const gateway = getGateway();
+  const gateway = await getGateway();
   if (intent.status === "pending" && gateway && gateway.name === "mercadopago") {
     const settled = await reconcileIntent(db, gateway, intent.id);
     if (settled?.kind === "order_created") {

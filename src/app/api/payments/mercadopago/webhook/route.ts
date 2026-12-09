@@ -2,7 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { mercadoPagoGateway } from "@/lib/payments/gateway";
-import { readMpConfig } from "@/lib/payments/mp-api";
+import { loadMpConfig } from "@/lib/payments/mp-settings";
 import { handleMercadoPagoWebhook } from "@/lib/payments/webhook";
 import { notifyOrderEvent } from "@/lib/whatsapp/notify";
 
@@ -13,7 +13,7 @@ import { notifyOrderEvent } from "@/lib/whatsapp/notify";
 export async function POST(req: NextRequest) {
   if (!(await rateLimit(getClientIp(req), 120, 60_000))) return new NextResponse(null, { status: 429 });
 
-  const cfg = readMpConfig();
+  const cfg = await loadMpConfig();
   if (!cfg) return new NextResponse("Webhook not configured", { status: 503 });
 
   const db = createAdminClient();

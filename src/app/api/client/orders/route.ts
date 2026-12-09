@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
 
   // Con Mercado Pago el pedido todavía no existe: se abre el pago y el pedido se crea cuando se aprueba.
   if (paymentMethod === "Mercado Pago") {
-    const gateway = getGateway();
+    const gateway = await getGateway();
     if (!gateway) {
       return NextResponse.json({ error: "El pago con Mercado Pago todavía no está habilitado." }, { status: 400 });
     }
