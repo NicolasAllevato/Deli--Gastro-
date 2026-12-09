@@ -24,6 +24,8 @@
     "NEXT_PUBLIC_APP_URL": "https://opsyndely.la-gambeta.com",
     // Base de Better Auth: los links de recuperación SIEMPRE salen de este dominio.
     "BETTER_AUTH_URL": "https://opsyndely.la-gambeta.com",
+    // Mercado Pago: de acá salen la URL del webhook y las de retorno del cobro.
+    "PUBLIC_URL": "https://opsyndely.la-gambeta.com",
     // Portal del cliente: se suma a los orígenes de confianza y es donde caen los links de los mails de clientes.
     "PEDIDOS_URL": "https://pedidos.la-gambeta.com",
     // Base pública del bucket de fotos (la misma que PUBLIC_BASE_URL de workers/uploads). No es secreta:

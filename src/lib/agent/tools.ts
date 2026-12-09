@@ -95,7 +95,7 @@ export function buildTools(ctx: ToolContext): AgentTool[] {
       parameters: EMPTY_SCHEMA,
       schema: z.object({}),
       run: async () => {
-        const [settings, delivery] = await Promise.all([loadAgentSettings(db), loadDeliverySettings(db)]);
+        const [settings, delivery, gateway] = await Promise.all([loadAgentSettings(db), loadDeliverySettings(db), getGateway()]);
         return {
           business: settings.businessName,
           hours: settings.hours,
@@ -106,7 +106,7 @@ export function buildTools(ctx: ToolContext): AgentTool[] {
           zones: delivery.zones
             .filter((z) => z.is_active)
             .map((z) => ({ name: z.name, delivery_fee: z.fee, min_order: z.min_order })),
-          payment_methods: PAYMENT_METHODS.filter((m) => m !== "Mercado Pago" || getGateway() !== null),
+          payment_methods: PAYMENT_METHODS.filter((m) => m !== "Mercado Pago" || gateway !== null),
         };
       },
     }),

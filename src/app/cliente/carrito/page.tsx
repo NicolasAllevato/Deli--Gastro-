@@ -50,7 +50,7 @@ export default async function CarritoPage() {
       credit={credit}
       productCategories={productCategories}
       suggestions={suggestions}
-      onlinePayments={isOnlinePaymentEnabled()}
+      onlinePayments={await isOnlinePaymentEnabled()}
       scheduleDays={scheduleDays}
       mercadoPagoLeadMin={mercadoPagoLeadMin(settings.schedule)}
     />

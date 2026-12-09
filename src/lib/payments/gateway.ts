@@ -1,6 +1,7 @@
 import { isDemoMode } from "@/lib/demo/mode";
+import { loadMpConfig } from "./mp-settings.ts";
 import { buildPreference, type MpPayment } from "./mercadopago.ts";
-import { checkoutUrl, createPreference, getPayment, readMpConfig, refundPayment, searchPaymentsByReference, type FetchLike, type MpConfig } from "./mp-api.ts";
+import { checkoutUrl, createPreference, getPayment, refundPayment, searchPaymentsByReference, type FetchLike, type MpConfig } from "./mp-api.ts";
 
 /** Lo que el negocio necesita de un procesador de pagos. Hoy: Mercado Pago real o el simulador del modo demo. */
 export interface PaymentGateway {
@@ -50,10 +51,10 @@ export function demoGateway(): PaymentGateway {
 }
 
 /** El procesador disponible, o null si el cobro digital no está configurado. */
-export function getGateway(): PaymentGateway | null {
+export async function getGateway(): Promise<PaymentGateway | null> {
   if (isDemoMode()) return demoGateway();
-  const cfg = readMpConfig();
+  const cfg = await loadMpConfig();
   return cfg ? mercadoPagoGateway(cfg) : null;
 }
 
-export const isOnlinePaymentEnabled = (): boolean => getGateway() !== null;
+export const isOnlinePaymentEnabled = async (): Promise<boolean> => (await getGateway()) !== null;

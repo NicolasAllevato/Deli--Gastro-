@@ -471,7 +471,7 @@ export async function cancelOrderForClient(db: Db, orderId: string, clientId: st
 export async function settleCancellation(db: Db, orderId: string): Promise<void> {
   await refundRedeemedPoints(db, orderId);
   await refundCreditForOrder(db, orderId);
-  const refund = await refundPaymentForOrder(db, getGateway(), orderId);
+  const refund = await refundPaymentForOrder(db, await getGateway(), orderId);
   if (refund.error) {
     await db.from("order_events").insert({ order_id: orderId, event: "reembolso_pendiente", actor: "sistema", detail: refund.error.slice(0, 200) });
   }
