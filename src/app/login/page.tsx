@@ -7,6 +7,7 @@ import { DemoAccessPanel } from "@/components/demo/DemoAccessPanel";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Copyright } from "@/components/Copyright";
 import { CourierPinLogin } from "@/components/auth/CourierPinLogin";
+import { OpenSessionNotice } from "@/components/auth/OpenSessionNotice";
 import { CredentialsLogin } from "@/components/auth/CredentialsLogin";
 import { useConsent } from "@/lib/consent/useConsent";
 import { STAFF_LOGIN, staffRedirectTarget } from "@/lib/auth/login-paths";
@@ -55,6 +56,8 @@ function LoginContent() {
             {mode === "repartidor" ? "Ingreso al reparto" : "Panel de administración"}
           </p>
         </div>
+
+        <OpenSessionNotice redirectTo={redirectTo} autoRedirect={!searchParams.get("redirectTo")} />
 
         <div role="tablist" aria-label="Tipo de ingreso" className="grid grid-cols-2 gap-1 p-1 mb-4 rounded-2xl neumorphic-inset">
           {([["personal", "Personal del local"], ["repartidor", "Repartidor"]] as const).map(([value, label]) => (

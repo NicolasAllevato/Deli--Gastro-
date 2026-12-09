@@ -10,7 +10,7 @@ import { SignOutButton } from "@/components/ui/SignOutButton";
 import { redirect } from "next/navigation";
 import { getServerSessionUser } from "@/lib/auth/server-session-user";
 import { getUserRole } from "@/lib/auth/roles";
-import { HOME_BY_ROLE } from "@/lib/auth/portals";
+import { CLIENT_DEFAULT_REDIRECT, CLIENT_LOGIN } from "@/lib/auth/login-paths";
 import { headers } from "next/headers";
 import { INSTALL_PROMPT_CAPTURE_SCRIPT } from "@/lib/pwa-install";
 import { CLIENTE_APP_METADATA, CLIENTE_APP_VIEWPORT } from "@/lib/pwa-cliente";
@@ -24,7 +24,7 @@ export default async function ClienteLayout({ children }: { children: React.Reac
   const user = await getServerSessionUser();
   if (!user) redirect("/ingresar");
   const role = getUserRole(user);
-  if (role !== "cliente") redirect(HOME_BY_ROLE[role]);
+  if (role !== "cliente") redirect(`${CLIENT_LOGIN}?redirectTo=${encodeURIComponent(CLIENT_DEFAULT_REDIRECT)}`);
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <CartProvider>

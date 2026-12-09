@@ -1,12 +1,15 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LogIn, Loader2 } from "lucide-react";
 import { createClient } from "@/utils/db/client";
 import { EMAIL_NOT_VERIFIED } from "@/lib/d1-browser-client";
 import { CAPTCHA_REQUIRED, LOGIN_BLOCKED_MESSAGE } from "@/lib/auth/login-blocked";
 import { isDemoMode } from "@/lib/demo/mode";
+import { getUserRole } from "@/lib/auth/roles";
+import { wrongAccountError, type AccountNotice } from "@/lib/auth/portal-access";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
@@ -31,7 +34,7 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
   const [showPass, setShowPass] = useState(false);
   const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<AccountNotice | string | null>(null);
   const [unverified, setUnverified] = useState(false);
   const [resendNote, setResendNote] = useState<string | null>(null);
   const needCaptcha = !isDemoMode();
@@ -98,6 +101,17 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
       setError(notVerified
         ? "Tu cuenta no está confirmada. Podés pedir el mail de confirmación abajo."
         : "Email o contraseña incorrectos.");
+      setLoading(false);
+      return;
+    }
+
+    // Una cuenta de otro rol no entra al destino (el proxy la devolvería acá sin explicar): se cierra la sesión recién creada y se dice por dónde ingresar.
+    const { data } = await supabase.auth.getUser();
+    const wrong = data.user ? wrongAccountError(getUserRole(data.user), redirectTo) : null;
+    if (wrong) {
+      await supabase.auth.signOut();
+      setUnverified(false);
+      setError(wrong);
       setLoading(false);
       return;
     }
@@ -179,7 +193,12 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
 
       {error && (
         <div className="gb-alert px-4 py-3 rounded-xl bg-red-50 border border-red-100 text-xs font-bold text-red-600">
-          {error}
+          {typeof error === "string" ? error : error.message}
+          {typeof error !== "string" && error.link && (
+            <Link href={error.link.href} className="mt-2 block font-bold underline">
+              {error.link.label}
+            </Link>
+          )}
           {unverified && (
             <div className="mt-2 font-normal">
               <button type="button" onClick={resendVerification} className="font-bold underline">
