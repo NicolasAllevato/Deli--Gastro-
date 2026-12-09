@@ -22,7 +22,8 @@ test.describe("control de acceso por rol", () => {
     const { context, page } = await loginAs(browser, "cliente");
     try {
       await page.goto("/admin");
-      await expect(page).not.toHaveURL(/\/admin(\/|$)/);
+      await expect(page).toHaveURL(/\/login\?redirectTo=%2Fadmin/);
+      await expect(page.getByRole("status").filter({ hasText: "Tenés abierta la sesión" })).toContainText("(cliente)");
       const res = await context.request.get("/api/orders");
       expect(res.ok()).toBe(false);
     } finally {
@@ -34,11 +35,32 @@ test.describe("control de acceso por rol", () => {
     const { context, page } = await loginAs(browser, "repartidor");
     try {
       await page.goto("/admin");
-      await expect(page).not.toHaveURL(/\/admin(\/|$)/);
+      await expect(page).toHaveURL(/\/login\?redirectTo=%2Fadmin/);
+      await expect(page.getByRole("status").filter({ hasText: "(repartidor)" })).toBeVisible();
     } finally {
       await context.close();
     }
   });
+
+  for (const [rol, ruta, destino] of [
+    ["admin", "/cliente", "%2Fcliente"],
+    ["admin", "/repartidor", "%2Frepartidor"],
+    ["cliente", "/repartidor", "%2Frepartidor"],
+  ] as const) {
+    test(`un ${rol} no entra a ${ruta} y ve el aviso de sesión abierta`, async ({ browser }) => {
+      const { context, page } = await loginAs(browser, rol);
+      try {
+        await page.goto(ruta);
+        await expect(page).toHaveURL(new RegExp(`/login\\?redirectTo=${destino}`));
+        await expect(page.getByRole("status").filter({ hasText: "Tenés abierta la sesión" })).toBeVisible();
+        await page.getByRole("button", { name: "Cerrar sesión" }).click();
+        await expect(page.getByText("Tenés abierta la sesión")).toBeHidden();
+        await expect(page).toHaveURL(/\/login/);
+      } finally {
+        await context.close();
+      }
+    });
+  }
 
   test("el admin sí entra a su tablero", async ({ browser }) => {
     const { context, page } = await loginAs(browser, "admin");

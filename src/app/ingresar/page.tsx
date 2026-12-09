@@ -8,6 +8,7 @@ import { PortalShell } from "@/components/portal/PortalShell";
 import { PortalLogo } from "@/components/portal/PortalLogo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Copyright } from "@/components/Copyright";
+import { OpenSessionNotice } from "@/components/auth/OpenSessionNotice";
 import { CredentialsLogin } from "@/components/auth/CredentialsLogin";
 import { useConsent } from "@/lib/consent/useConsent";
 import { CLIENT_LOGIN, STAFF_LOGIN, clientRedirectTarget } from "@/lib/auth/login-paths";
@@ -36,6 +37,8 @@ function IngresarContent() {
           </h1>
           <p className="text-gray-500 text-sm mt-2">Pedí tu comida y seguí tus puntos</p>
         </div>
+
+        <OpenSessionNotice redirectTo={redirectTo} autoRedirect={!searchParams.get("redirectTo")} />
 
         <div className="neumorphic rounded-3xl p-6 sm:p-8 space-y-6">
           <div>

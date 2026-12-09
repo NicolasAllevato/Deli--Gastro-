@@ -3,6 +3,7 @@ import { getServerSessionUser } from "@/lib/auth/server-session-user";
 import { redirect } from "next/navigation";
 import { staffAccessOf } from "@/lib/auth/permissions";
 import { getUserRole } from "@/lib/auth/roles";
+import { STAFF_DEFAULT_REDIRECT, STAFF_LOGIN } from "@/lib/auth/login-paths";
 import { isSuperOwnerEmail, superOwnerEmailFrom } from "@/lib/auth/owner-rules";
 import { AdminShell } from "./_components/AdminShell";
 
@@ -19,7 +20,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   // rol "admin" (su alcance lo da staffAccessOf); otro rol va al login del personal y sin sesión a /login.
   if (!user) redirect("/login");
   const role = getUserRole(user);
-  if (role !== "admin") redirect("/login?redirectTo=%2Fadmin%2Fejecutivo");
+  if (role !== "admin") redirect(`${STAFF_LOGIN}?redirectTo=${encodeURIComponent(STAFF_DEFAULT_REDIRECT)}`);
   const access = staffAccessOf(user.app_metadata);
   const superOwner = access.staffRole === "admin" &&isSuperOwnerEmail(user.email, superOwnerEmailFrom(process.env));
   const metaName = user.user_metadata?.name;
