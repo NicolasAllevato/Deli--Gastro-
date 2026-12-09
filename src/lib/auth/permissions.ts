@@ -381,6 +381,7 @@ export const OWNER_ONLY_PREFIXES: readonly string[] = [
   "/api/admin/usuarios",
   "/admin/saldo",
   "/api/admin/saldo",
+  "/api/admin/mercadopago",
   "/admin/sitio",
   "/api/admin/sitio",
   "/admin/eliminar-datos",

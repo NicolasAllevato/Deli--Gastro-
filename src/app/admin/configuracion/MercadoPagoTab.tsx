@@ -5,9 +5,13 @@ import { CheckCircle2, Copy, CreditCard, Plug, Save, Trash2, XCircle } from "luc
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 
+type Source = "panel" | "entorno" | null;
+
 interface Status {
   tokenHint: string;
   secretHint: string;
+  tokenSource: Source;
+  secretSource: Source;
   testMode: boolean;
   baseUrl: string | null;
   ready: boolean;
@@ -20,7 +24,9 @@ async function request<T>(init?: RequestInit): Promise<T> {
   return json;
 }
 
-const loaded = (hint: string) => (hint ? `Cargado · termina en ${hint}` : "Sin cargar");
+const SOURCE_TEXT = { panel: "guardado en el panel", entorno: "del entorno del servidor" } as const;
+const loaded = (hint: string, source: Source) =>
+  hint && source ? `Cargado · termina en ${hint} · ${SOURCE_TEXT[source]}` : "Sin cargar";
 
 export function MercadoPagoTab() {
   const [status, setStatus] = useState<Status | null>(null);
@@ -65,9 +71,14 @@ export function MercadoPagoTab() {
   const clear = () => {
     if (!window.confirm("¿Borrar las credenciales guardadas de Mercado Pago?")) return;
     void run(async () => {
-      setStatus(await request<Status>({ method: "DELETE" }));
+      const next = await request<Status>({ method: "DELETE" });
+      setStatus(next);
       setProbe(null);
-      setNotice("Credenciales borradas.");
+      setNotice(
+        next.ready
+          ? "Credenciales del panel borradas. El cobro sigue activo con las del entorno del servidor."
+          : "Credenciales borradas.",
+      );
     });
   };
 
@@ -100,7 +111,7 @@ export function MercadoPagoTab() {
           value={accessToken}
           onChange={(e) => setAccessToken(e.target.value)}
           placeholder="APP_USR-… o TEST-…"
-          hint={status ? loaded(status.tokenHint) : "Cargando…"}
+          hint={status ? loaded(status.tokenHint, status.tokenSource) : "Cargando…"}
         />
         <Field
           label="Clave secreta del webhook"
@@ -109,7 +120,7 @@ export function MercadoPagoTab() {
           autoComplete="off"
           value={webhookSecret}
           onChange={(e) => setWebhookSecret(e.target.value)}
-          hint={status ? loaded(status.secretHint) : "Cargando…"}
+          hint={status ? loaded(status.secretHint, status.secretSource) : "Cargando…"}
         />
       </div>
       <p className="text-[11px] text-gray-500">Dejá un campo vacío para no cambiarlo. Los valores se guardan cifrados y no se vuelven a mostrar.</p>

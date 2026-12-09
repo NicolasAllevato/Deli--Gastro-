@@ -15,19 +15,49 @@ export const MP_KEYS = {
 
 const defaultReader: StoredReader = (keys) => readStoredSecrets(createAdminClient(), keys);
 
+export type MpSource = "panel" | "entorno" | null;
+
+interface Resolved {
+  value: string;
+  source: MpSource;
+}
+
 /** Lo guardado desde el panel gana sobre las variables de entorno, que quedan de respaldo. */
-export async function loadMpConfig(env: Env = process.env, read: StoredReader = defaultReader): Promise<MpConfig | null> {
-  let stored = new Map<string, string>();
+function resolve(stored: Map<string, string>, env: Env, key: string, envName: string): Resolved {
+  const saved = stored.get(key)?.trim();
+  if (saved) return { value: saved, source: "panel" };
+  const fromEnv = env[envName]?.trim();
+  return fromEnv ? { value: fromEnv, source: "entorno" } : { value: "", source: null };
+}
+
+async function readStored(read: StoredReader): Promise<Map<string, string>> {
   try {
-    stored = await read(Object.values(MP_KEYS));
+    return await read(Object.values(MP_KEYS));
   } catch (error: unknown) {
     console.error("[mp.settings] no se pudo leer lo guardado, se usa el entorno:", error instanceof Error ? error.name : "error");
+    return new Map();
   }
-  const pick = (key: string, envName: string) => stored.get(key)?.trim() || env[envName]?.trim() || "";
-  const accessToken = pick(MP_KEYS.accessToken, "MP_ACCESS_TOKEN");
-  const webhookSecret = pick(MP_KEYS.webhookSecret, "MP_WEBHOOK_SECRET");
-  const baseUrl = pick(MP_KEYS.publicUrl, "PUBLIC_URL");
-  return accessToken && webhookSecret && baseUrl ? { accessToken, webhookSecret, baseUrl } : null;
+}
+
+const CACHE_TTL_MS = 60_000;
+let cache: { at: number; cfg: MpConfig | null } | null = null;
+
+/** Las otras instancias del Worker se enteran de un cambio recién al vencer el TTL. */
+function invalidateMpCache(): void {
+  cache = null;
+}
+
+/** Solo la lectura real (reader por defecto) usa caché: las rutas de cobro y el webhook la llaman en cada pedido. */
+export async function loadMpConfig(env: Env = process.env, read: StoredReader = defaultReader): Promise<MpConfig | null> {
+  const cacheable = read === defaultReader;
+  if (cacheable && cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.cfg;
+  const stored = await readStored(read);
+  const accessToken = resolve(stored, env, MP_KEYS.accessToken, "MP_ACCESS_TOKEN").value;
+  const webhookSecret = resolve(stored, env, MP_KEYS.webhookSecret, "MP_WEBHOOK_SECRET").value;
+  const baseUrl = resolve(stored, env, MP_KEYS.publicUrl, "PUBLIC_URL").value;
+  const cfg = accessToken && webhookSecret && baseUrl ? { accessToken, webhookSecret, baseUrl } : null;
+  if (cacheable) cache = { at: Date.now(), cfg };
+  return cfg;
 }
 
 const TOKEN_PATTERN = /^(APP_USR|TEST)-[A-Za-z0-9_-]{16,300}$/;
@@ -49,6 +79,9 @@ export function validateMpInput(input: { accessToken?: string; webhookSecret?: s
 export interface MpStatus {
   tokenHint: string;
   secretHint: string;
+  /** De dónde sale cada credencial: lo guardado en el panel, el entorno del servidor o ninguno. */
+  tokenSource: MpSource;
+  secretSource: MpSource;
   testMode: boolean;
   /** Origen de la app (PUBLIC_URL), null si no está definido: sin él el cobro no se ofrece. */
   baseUrl: string | null;
@@ -56,21 +89,18 @@ export interface MpStatus {
 }
 
 export async function mpStatus(env: Env = process.env, read: StoredReader = defaultReader): Promise<MpStatus> {
-  const cfg = await loadMpConfig(env, read);
-  let stored = new Map<string, string>();
-  try {
-    stored = await read(Object.values(MP_KEYS));
-  } catch {
-    // Mismo caso que en loadMpConfig: ya se avisó ahí.
-  }
-  const token = stored.get(MP_KEYS.accessToken)?.trim() || env.MP_ACCESS_TOKEN?.trim() || "";
-  const secret = stored.get(MP_KEYS.webhookSecret)?.trim() || env.MP_WEBHOOK_SECRET?.trim() || "";
+  const stored = await readStored(read);
+  const token = resolve(stored, env, MP_KEYS.accessToken, "MP_ACCESS_TOKEN");
+  const secret = resolve(stored, env, MP_KEYS.webhookSecret, "MP_WEBHOOK_SECRET");
+  const baseUrl = resolve(stored, env, MP_KEYS.publicUrl, "PUBLIC_URL");
   return {
-    tokenHint: maskSecret(token),
-    secretHint: maskSecret(secret),
-    testMode: isTestToken(token),
-    baseUrl: stored.get(MP_KEYS.publicUrl)?.trim() || env.PUBLIC_URL?.trim() || null,
-    ready: cfg !== null,
+    tokenHint: maskSecret(token.value),
+    secretHint: maskSecret(secret.value),
+    tokenSource: token.source,
+    secretSource: secret.source,
+    testMode: isTestToken(token.value),
+    baseUrl: baseUrl.value || null,
+    ready: Boolean(token.value && secret.value && baseUrl.value),
   };
 }
 
@@ -80,6 +110,7 @@ export async function saveMpCredentials(input: { accessToken?: string; webhookSe
     { key: MP_KEYS.webhookSecret, value: input.webhookSecret?.trim() ?? "" },
   ].filter((r) => r.value);
   await writeStoredSecrets(createAdminClient(), rows);
+  invalidateMpCache();
 }
 
 /** No hay DELETE para integration_settings: un valor vacío cuenta como «sin cargar» y deja actuar al entorno. */
@@ -88,6 +119,7 @@ export async function clearMpCredentials(): Promise<void> {
     { key: MP_KEYS.accessToken, value: "" },
     { key: MP_KEYS.webhookSecret, value: "" },
   ]);
+  invalidateMpCache();
 }
 
 export interface MpConnectionResult {

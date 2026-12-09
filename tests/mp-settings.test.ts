@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 
-const { loadMpConfig, validateMpInput, testMpConnection } = await import("../src/lib/payments/mp-settings.ts");
+const { loadMpConfig, mpStatus, validateMpInput, testMpConnection } = await import("../src/lib/payments/mp-settings.ts");
 
 const stored = (entries: Record<string, string>) => async () => new Map(Object.entries(entries));
 const env = { MP_ACCESS_TOKEN: "env-token", MP_WEBHOOK_SECRET: "env-secret", PUBLIC_URL: "https://env.example.com" };
@@ -66,5 +66,22 @@ describe("testMpConnection", () => {
     assert.equal(r.ok, false);
     assert.ok(!r.message.includes("secreto"));
     assert.equal((await testMpConnection({}, stored({}), ok)).ok, false);
+  });
+});
+
+describe("mpStatus", () => {
+  it("lee una sola vez y marca el origen de cada credencial", async () => {
+    let reads = 0;
+    const read = async () => {
+      reads++;
+      return new Map([["mp_access_token", "TEST-1234567890123456"]]);
+    };
+    const st = await mpStatus(env, read);
+    assert.equal(reads, 1);
+    assert.equal(st.tokenSource, "panel");
+    assert.equal(st.secretSource, "entorno");
+    assert.equal(st.testMode, true);
+    assert.equal(st.ready, true);
+    assert.equal((await mpStatus({}, async () => new Map())).tokenSource, null);
   });
 });
