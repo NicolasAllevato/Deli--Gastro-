@@ -89,7 +89,7 @@ export function CourierPinLogin() {
           autoFocus
           placeholder="••••••"
           aria-describedby="courier-pin-help"
-          className="w-full px-4 py-4 rounded-xl neumorphic-inset text-center text-3xl tracking-[0.6em] font-black text-gray-800 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all disabled:opacity-60"
+          className="w-full px-4 py-4 rounded-xl neumorphic-inset gb-field text-center text-3xl! tracking-[0.6em] font-black text-gray-800 placeholder-gray-400 transition-all disabled:opacity-60"
         />
         <p id="courier-pin-help" className="text-xs text-gray-500 ml-1">
           Son 6 números. Te los da el local; si no los tenés, pedíselos.

@@ -1,7 +1,9 @@
 ﻿"use client";
 
 import { Suspense, useState } from "react";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
+import { lora, oswald } from "@/components/portal/fonts";
 import { isDemoMode } from "@/lib/demo/mode";
 import { DemoAccessPanel } from "@/components/demo/DemoAccessPanel";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -36,8 +38,13 @@ function LoginContent() {
     />
   );
 
+  const branded = mode === "repartidor";
+  // Mismo elemento raíz en las dos pestañas: cambiar de tipo desmontaría el formulario y perdería el foco.
   return (
-    <div className={`min-h-screen bg-surface flex items-center justify-center px-5 ${cookieBannerVisible ? "max-sm:pb-40" : ""}`}>
+    <div
+      data-portal={branded ? "gambeta" : undefined}
+      className={`min-h-screen bg-surface flex items-center justify-center px-5 ${branded ? `gb-shell ${oswald.variable} ${lora.variable}` : ""} ${cookieBannerVisible ? "max-sm:pb-40" : ""}`}
+    >
       <div className="fixed top-4 right-4 z-10">
         <ThemeToggle compact />
       </div>
@@ -49,9 +56,15 @@ function LoginContent() {
 
         {/* Logo */}
         <div className="text-center mb-10">
-          <h1 className="font-headline text-4xl font-black text-gray-900">
-            Opsyn <span className="text-brand-orange">Dely</span>
-          </h1>
+          {mode === "repartidor" ? (
+            <h1 className="flex justify-center">
+              <Image src="/brand/la-gambeta.svg" alt="La Gambeta" width={124} height={36} priority className="gb-logo" />
+            </h1>
+          ) : (
+            <h1 className="font-headline text-4xl font-black text-gray-900">
+              Opsyn <span className="text-brand-orange">Dely</span>
+            </h1>
+          )}
           <p className="text-gray-500 text-sm mt-2">
             {mode === "repartidor" ? "Ingreso al reparto" : "Panel de administración"}
           </p>

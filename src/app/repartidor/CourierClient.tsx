@@ -38,7 +38,7 @@ function ShiftCard({ shift }: { shift: Exclude<ShiftStatus, "approved"> }) {
     <section
       role="status"
       aria-labelledby="shift-title"
-      className={`neumorphic rounded-2xl p-5 space-y-2 border ${pending ? "border-brand-orange/40" : "border-red-200"}`}
+      className={`neumorphic rounded-2xl p-5 space-y-2 ${pending ? "border-(color:--app-accent-text)!" : "border-(color:--app-bad)!"}`}
     >
       <h3 id="shift-title" className="flex items-center gap-2 font-black text-gray-800">
         {pending ? <Clock size={18} className="text-brand-orange" aria-hidden /> : <Ban size={18} className="text-red-500" aria-hidden />}
@@ -69,7 +69,7 @@ const NETWORK_ERROR = "Sin conexión. Revisá tu internet y volvé a intentar.";
 /** Dentro de la app, si el permiso de ubicación quedó denegado, se lleva a los ajustes para habilitarlo. */
 function LocationDeniedCard() {
   return (
-    <section aria-labelledby="loc-title" className="neumorphic rounded-2xl p-5 space-y-2 border border-red-200">
+    <section aria-labelledby="loc-title" className="neumorphic rounded-2xl p-5 space-y-2 border-(color:--app-bad)!">
       <h3 id="loc-title" className="flex items-center gap-2 font-black text-gray-800">
         <MapPinOff size={18} className="text-red-500" aria-hidden /> La ubicación está bloqueada
       </h3>
@@ -230,7 +230,7 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
             href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.delivery_address)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-start gap-2 min-h-11 py-2 text-sm font-bold text-blue-600 hover:underline"
+            className="flex items-start gap-2 min-h-11 py-2 text-sm font-bold text-brand-orange underline"
           >
             <MapPin size={16} className="shrink-0 mt-0.5" aria-hidden />
             {order.delivery_address}

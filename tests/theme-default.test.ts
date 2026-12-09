@@ -19,8 +19,12 @@ const CASES: ReadonlyArray<readonly [string, string, AppTheme]> = [
   ["/cuenta-eliminada", "", "light"],
   ["/aceptar-terminos", "?next=/admin", "light"],
   ["/admin/pedidos", "", "dark"],
-  ["/repartidor", "", "dark"],
+  ["/repartidor", "", "light"],
+  ["/repartidor/historial", "", "light"],
+  ["/repartidorx", "", "dark"],
   ["/login", "", "dark"],
+  ["/login", "?redirectTo=%2Frepartidor", "light"],
+  ["/login", "?redirectTo=%2Fadmin", "dark"],
   ["/clientela", "", "dark"],
   ["/terminos-x", "", "dark"],
 ];
@@ -31,6 +35,7 @@ function themeFromScript(pathname: string, search: string, saved: string | null)
     location: { pathname, search },
     localStorage: { getItem: () => saved },
     document: { documentElement: html },
+    URLSearchParams,
   });
   return html.dataset.theme;
 }
@@ -38,7 +43,7 @@ function themeFromScript(pathname: string, search: string, saved: string | null)
 describe("tema predeterminado por pantalla", () => {
   for (const [pathname, search, expected] of CASES) {
     it(`${pathname}${search} -> ${expected}`, () => {
-      assert.equal(defaultThemeFor(pathname), expected);
+      assert.equal(defaultThemeFor(pathname, search), expected);
       assert.equal(themeFromScript(pathname, search, null), expected);
     });
   }
