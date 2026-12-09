@@ -1,8 +1,8 @@
 {
   "id": "/repartidor",
-  "name": "Dely Repartidor",
-  "short_name": "Repartidor",
-  "description": "Entregas del día para repartidores de Opsyn Dely.",
+  "name": "La Gambeta Reparto",
+  "short_name": "Reparto",
+  "description": "Entregas del día para los repartidores de La Gambeta.",
   "lang": "es-AR",
   "start_url": "/repartidor",
   "scope": "/",

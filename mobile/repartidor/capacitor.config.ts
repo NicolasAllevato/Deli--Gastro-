@@ -4,7 +4,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 // Vercel llega a los teléfonos sin publicar otra APK. `www/` es solo el respaldo sin conexión.
 const config: CapacitorConfig = {
   appId: "app.opsyn.dely.repartidor",
-  appName: "Dely Repartidor",
+  appName: "La Gambeta Reparto",
   webDir: "www",
   server: {
     url: "https://opsyndely.la-gambeta.com/repartidor",

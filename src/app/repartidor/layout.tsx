@@ -15,7 +15,7 @@ import { INSTALL_PROMPT_CAPTURE_SCRIPT } from "@/lib/pwa-install";
 export const metadata: Metadata = {
   // Manifest propio del portal: instalar desde acá abre /repartidor, no la app general.
   manifest: "/manifest-repartidor.webmanifest",
-  appleWebApp: { capable: true, title: "Repartidor", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "La Gambeta Reparto", statusBarStyle: "default" },
   icons: { apple: [{ url: "/brand/repartidor-180.png", sizes: "180x180", type: "image/png" }] },
 };
 

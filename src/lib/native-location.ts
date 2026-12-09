@@ -66,7 +66,7 @@ export function watchFixes(onFix: (fix: Fix) => void, onError: (error: WatchErro
     native
       .addWatcher(
         {
-          backgroundTitle: "Opsyn Dely · Repartidor",
+          backgroundTitle: "La Gambeta Reparto",
           backgroundMessage: "Compartiendo tu ubicación con el local mientras tenés entregas.",
           requestPermissions: true,
           stale: false,
