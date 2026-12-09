@@ -6,7 +6,7 @@ import { accountByRole } from "@/lib/demo/users";
 import { DEMO_LEGAL_COOKIE, LEGAL_BUNDLE_VERSION } from "@/lib/legal/documents";
 import { sessionUser, type SessionUser } from "@/lib/data";
 import { STAFF_LOGIN, legacyConfirmedRedirect, loginPathFor } from "@/lib/auth/login-paths";
-import { HOME_BY_ROLE, portalOf } from "@/lib/auth/portals";
+import { portalOf } from "@/lib/auth/portals";
 import { hostRedirect } from "@/lib/auth/host-routing";
 import { buildCsp, generateNonce, isPrefetchRequest } from "@/lib/security/csp";
 
@@ -30,9 +30,8 @@ function demoProxy(req: NextRequest, res: NextResponse): NextResponse {
   if (!account) return toLogin(req, STAFF_LOGIN);
 
   const portal = portalOf(req.nextUrl.pathname);
-  if (portal && portal !== `/${account.role}`) {
-    return NextResponse.redirect(new URL(account.home, req.url));
-  }
+  // Otro portal: a su login, para poder cambiar de cuenta (no al home de la sesión abierta).
+  if (portal && portal !== `/${account.role}`) return toLogin(req, STAFF_LOGIN);
   if (req.cookies.get(DEMO_LEGAL_COOKIE)?.value !== LEGAL_BUNDLE_VERSION) return toLegal(req);
   return res;
 }
@@ -53,9 +52,8 @@ function guardPortal(req: NextRequest, user: Pick<SessionUser, "app_metadata"> |
   if (!user) return toLogin(req);
   const role = getUserRole(user);
   const portal = portalOf(req.nextUrl.pathname);
-  if (portal && portal !== `/${role}`) {
-    return NextResponse.redirect(new URL(HOME_BY_ROLE[role], req.url));
-  }
+  // Con sesión de otro rol (p. ej. un cliente que toca «Personal / Admin»): al login de ese portal para cambiar de cuenta.
+  if (portal && portal !== `/${role}`) return toLogin(req);
   if (user.app_metadata?.legal_version !== LEGAL_BUNDLE_VERSION) return toLegal(req);
   if (portal === "/admin") return guardStaffSection(req, user, res);
   return res;
