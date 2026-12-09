@@ -4,11 +4,11 @@ export const THEME_STORAGE_KEY = "app-theme";
 export const DEFAULT_THEME: AppTheme = "dark";
 
 const PORTAL_PATH =
-  /^(\/|\/(cliente|ingresar|registro|recuperar|restablecer|terminos|privacidad|cookies|eliminar-datos|cuenta-eliminada|aceptar-terminos)(\/.*)?)$/;
+  /^(\/|\/(cliente|repartidor|ingresar|registro|recuperar|restablecer|terminos|privacidad|cookies|eliminar-datos|cuenta-eliminada|aceptar-terminos)(\/.*)?)$/;
 
 /**
- * Tema inicial cuando nadie eligió uno: la portada, el portal del cliente, el acceso y las páginas legales
- * arrancan claros (identidad La Gambeta); el admin y el repartidor siguen en oscuro.
+ * Tema inicial cuando nadie eligió uno: la portada, el portal del cliente, la app del repartidor, el acceso y las páginas legales
+ * arrancan claros (identidad La Gambeta); el admin sigue en oscuro.
  */
 export function isPortalPath(pathname: string): boolean {
   return PORTAL_PATH.test(pathname);

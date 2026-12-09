@@ -1,7 +1,9 @@
 ﻿"use client";
 
 import { Suspense, useState } from "react";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
+import { PortalShell } from "@/components/portal/PortalShell";
 import { isDemoMode } from "@/lib/demo/mode";
 import { DemoAccessPanel } from "@/components/demo/DemoAccessPanel";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -36,7 +38,7 @@ function LoginContent() {
     />
   );
 
-  return (
+  const content = (
     <div className={`min-h-screen bg-surface flex items-center justify-center px-5 ${cookieBannerVisible ? "max-sm:pb-40" : ""}`}>
       <div className="fixed top-4 right-4 z-10">
         <ThemeToggle compact />
@@ -49,9 +51,15 @@ function LoginContent() {
 
         {/* Logo */}
         <div className="text-center mb-10">
-          <h1 className="font-headline text-4xl font-black text-gray-900">
-            Opsyn <span className="text-brand-orange">Dely</span>
-          </h1>
+          {mode === "repartidor" ? (
+            <h1 className="flex justify-center">
+              <Image src="/brand/la-gambeta.svg" alt="La Gambeta" width={124} height={36} priority className="gb-logo" />
+            </h1>
+          ) : (
+            <h1 className="font-headline text-4xl font-black text-gray-900">
+              Opsyn <span className="text-brand-orange">Dely</span>
+            </h1>
+          )}
           <p className="text-gray-500 text-sm mt-2">
             {mode === "repartidor" ? "Ingreso al reparto" : "Panel de administración"}
           </p>
@@ -119,6 +127,9 @@ function LoginContent() {
       </div>
     </div>
   );
+
+  // La marca La Gambeta solo viste el ingreso del repartidor; el del personal queda en Opsyn.
+  return mode === "repartidor" ? <PortalShell>{content}</PortalShell> : content;
 }
 
 export default function LoginPage() {

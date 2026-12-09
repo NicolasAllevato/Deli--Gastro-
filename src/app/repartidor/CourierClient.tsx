@@ -230,7 +230,7 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
             href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.delivery_address)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-start gap-2 min-h-11 py-2 text-sm font-bold text-blue-600 hover:underline"
+            className="flex items-start gap-2 min-h-11 py-2 text-sm font-bold text-brand-orange underline"
           >
             <MapPin size={16} className="shrink-0 mt-0.5" aria-hidden />
             {order.delivery_address}

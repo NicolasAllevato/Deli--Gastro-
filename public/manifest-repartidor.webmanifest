@@ -8,8 +8,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0c0a1d",
-  "theme_color": "#0c0a1d",
+  "background_color": "#f0dfc5",
+  "theme_color": "#711b2b",
   "icons": [
     { "src": "/brand/repartidor-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/brand/repartidor-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

@@ -11,7 +11,7 @@ interface Props {
 
 /**
  * Marco visual del portal del cliente (identidad de la-gambeta.com): tokens `--gb-*`, textura y fuentes
- * Oswald + Lora, que solo existen dentro de este contenedor. El admin y el repartidor no lo usan.
+ * Oswald + Lora, que solo existen dentro de este contenedor. Lo usan el cliente y el repartidor; el admin no.
  */
 export function PortalShell({ children, className }: Props) {
   return (
