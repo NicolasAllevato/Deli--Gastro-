@@ -11,11 +11,14 @@ import { getGateway } from "@/lib/payments/gateway";
 import { startOnlinePayment } from "@/lib/payments/intents";
 import { clientOrders } from "@/lib/client-reads";
 import { loadAgentSettings } from "@/lib/agent/settings";
+import { orderItemSchema, addressFormSchema } from "@/lib/client-order-schema";
+import { deliveryDetails, formatAddressText } from "@/lib/client-address";
+import { saveClientAddress } from "@/lib/client-address-server";
 import { checkClientSchedule, describeScheduled, isMissingScheduledColumn } from "@/lib/scheduling";
 
 const createSchema = z.object({
   items: z
-    .array(z.object({ productId: z.string().uuid(), qty: z.number().int().min(1).max(20) }))
+    .array(orderItemSchema)
     .min(1, "El carrito está vacío")
     .max(30),
   address: z.object({
@@ -23,6 +26,10 @@ const createSchema = z.object({
     lat: z.number().min(-90).max(90),
     lng: z.number().min(-180).max(180),
   }),
+  /** Dirección en campos: si viene, el servidor arma el texto de entrega con ella y las notas llevan entre calles y referencias. */
+  addressForm: addressFormSchema.optional(),
+  /** Guardarla como la dirección del cliente (con su coordenada) para los próximos pedidos. */
+  saveAddress: z.boolean().optional(),
   paymentMethod: z.enum(PAYMENT_METHODS),
   notes: z.string().trim().max(300).optional(),
   rewardId: z.string().min(1).max(40).optional(),
@@ -64,7 +71,14 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Body inválido." }, { status: 400 });
   }
-  const { items, address, paymentMethod, notes, rewardId, scheduledFor: scheduledInput } = parsed.data;
+  const { items, address: pointInput, addressForm, saveAddress, paymentMethod, notes: notesInput, rewardId, scheduledFor: scheduledInput } = parsed.data;
+  const address = addressForm ? { ...pointInput, address: formatAddressText(addressForm) } : pointInput;
+  const notes = addressForm
+    ? [deliveryDetails(addressForm), notesInput].filter(Boolean).join(" · ").slice(0, 300) || undefined
+    : notesInput;
+  const rememberAddress = () => {
+    if (addressForm && saveAddress) after(() => saveClientAddress(db, auth.client.id, addressForm, address));
+  };
 
   const db = createAdminClient();
 
@@ -99,6 +113,7 @@ export async function POST(req: NextRequest) {
     const started = await startOnlinePayment(db, gateway, order);
     if (!started.ok) return NextResponse.json({ error: started.message }, { status: started.status });
     // El saldo a favor pagó todo: no hay link de pago, el pedido ya existe.
+    rememberAddress();
     if (started.value.order) {
       const paid = started.value.order;
       after(() => notifyOrderEvent(db, paid.id, "created"));
@@ -116,6 +131,7 @@ export async function POST(req: NextRequest) {
   }
   if (!result.ok) return NextResponse.json({ error: result.message }, { status: result.status });
 
+  rememberAddress();
   after(() => notifyOrderEvent(db, result.value.id, "created"));
   return NextResponse.json({ ...result.value, ...scheduledExtra }, { status: 201 });
 }

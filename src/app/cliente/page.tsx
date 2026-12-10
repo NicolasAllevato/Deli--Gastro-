@@ -16,6 +16,7 @@ import { PROMO_CONFIG_KEY, parsePromos, promosForToday } from "@/lib/promos";
 import { PROMO_SCHEDULE_KEY, isPromoCategory, parsePromoSchedule, promoDescription, promoShownNow } from "@/lib/promos-schedule";
 import { customerFirstName } from "@/lib/customer-name";
 import { isPortalVisible } from "@/lib/catalog/visibility";
+import { loadPortalProductOptions } from "@/lib/portal-options-server";
 import { MenuSection, type MenuCategory, type MenuProduct } from "./_components/MenuSection";
 
 const PROGRESS: Record<string, number> = {
@@ -43,13 +44,16 @@ export default async function ClienteDashboardPage() {
 
   const categories = (categoriesRes.data ?? []) as MenuCategory[];
   // Solo productos activos (is_active) que el admin marcó "Visible en el portal" (los nuevos de Fudo entran ocultos).
-  const products = (productsRes.data ?? []).filter(isPortalVisible).map((p) => ({
+  const visible = (productsRes.data ?? []).filter(isPortalVisible);
+  const optionsByProduct = await loadPortalProductOptions(db, visible, config);
+  const products = visible.map((p) => ({
     id: p.id,
     name: p.name,
     description: p.description,
     price: Number(p.price),
     image_url: p.image_url,
     category_id: p.category_id,
+    ...(optionsByProduct[p.id] ? { options: optionsByProduct[p.id] } : {}),
   })) satisfies MenuProduct[];
 
   const activeOrder = (ordersRes.data ?? []).find((o) => isActiveStatus(o.status));

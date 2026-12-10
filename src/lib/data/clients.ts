@@ -103,6 +103,8 @@ export async function updateClient(
   const values = keys.map((k) => normalize(patch[k]));
   // Los nombres de columna salen de la lista blanca de arriba, nunca del input.
   const sets = keys.map((k) => `${k} = ?`);
+  // Un texto editado a mano ya no coincide con la coordenada guardada: el checkout vuelve a pedir la dirección.
+  if (keys.includes("address")) sets.push("address_lat = NULL", "address_lng = NULL");
   if (keys.includes("phone")) {
     sets.push("phone_digits = ?");
     values.push(phoneDigits(patch.phone as string | null));

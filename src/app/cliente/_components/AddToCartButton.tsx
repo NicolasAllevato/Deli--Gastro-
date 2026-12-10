@@ -4,34 +4,67 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Minus, Plus } from "lucide-react";
 import { formatMoney } from "@/lib/orders";
+import type { CartOption } from "@/lib/cart-line";
+import type { ProductOptions } from "@/lib/portal-options";
 import { useCart, type CartProduct } from "./CartProvider";
+import { OptionsPicker } from "./OptionsPicker";
 
 interface Props {
   product: CartProduct;
   /** "hero" agrega y va directo al carrito; "card" muestra selector de cantidad; "row" es el "+" redondo de las filas del menú. */
   variant?: "card" | "hero" | "row";
   disabled?: boolean;
+  /** Productos con opciones (docena, promos): agregar abre el selector en vez de sumar directo. */
+  options?: ProductOptions;
 }
 
-export function AddToCartButton({ product, variant = "card", disabled = false }: Props) {
+export function AddToCartButton({ product, variant = "card", disabled = false, options }: Props) {
   const router = useRouter();
   const { lines, add, setQty } = useCart();
   const [justAdded, setJustAdded] = useState(false);
-  const qty = lines.find((l) => l.id === product.id)?.qty ?? 0;
+  const [picking, setPicking] = useState(false);
+  const hasOptions = options !== undefined;
+  // Con opciones cada combinación es una línea propia: se ajusta desde el carrito, no desde el menú.
+  const plain = lines.find((l) => l.key === product.id);
+  const qty = hasOptions ? 0 : (plain?.qty ?? 0);
+
+  const picker = picking && options && (
+    <OptionsPicker
+      productName={product.name}
+      options={options}
+      onClose={() => setPicking(false)}
+      onConfirm={(chosen: CartOption[]) => {
+        setPicking(false);
+        add(product, chosen);
+        if (variant === "hero") router.push("/cliente/carrito");
+        else {
+          setJustAdded(true);
+          window.setTimeout(() => setJustAdded(false), 900);
+        }
+      }}
+    />
+  );
 
   if (variant === "hero") {
     return (
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => {
-          add(product);
-          router.push("/cliente/carrito");
-        }}
-        className="gb-btn"
-      >
-        Pedir — {formatMoney(product.price)} <ArrowRight size={15} aria-hidden />
-      </button>
+      <>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            if (hasOptions) {
+              setPicking(true);
+              return;
+            }
+            add(product);
+            router.push("/cliente/carrito");
+          }}
+          className="gb-btn"
+        >
+          {hasOptions ? "Elegir y pedir" : "Pedir"} — {formatMoney(product.price)} <ArrowRight size={15} aria-hidden />
+        </button>
+        {picker}
+      </>
     );
   }
 
@@ -60,6 +93,10 @@ export function AddToCartButton({ product, variant = "card", disabled = false }:
   }
 
   const addOne = () => {
+    if (hasOptions) {
+      setPicking(true);
+      return;
+    }
     add(product);
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 900);
@@ -68,22 +105,28 @@ export function AddToCartButton({ product, variant = "card", disabled = false }:
 
   if (variant === "row") {
     return (
-      <button type="button" disabled={disabled} onClick={addOne} aria-label={`Agregar ${product.name} al carrito`} className="gb-add">
-        <Icon size={20} aria-hidden />
-      </button>
+      <>
+        <button type="button" disabled={disabled} onClick={addOne} aria-label={`Agregar ${product.name} al carrito`} className="gb-add">
+          <Icon size={20} aria-hidden />
+        </button>
+        {picker}
+      </>
     );
   }
 
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={addOne}
-      aria-label={`Agregar ${product.name} al carrito`}
-      className="gb-btn"
-    >
-      <Icon size={14} aria-hidden />
-      {justAdded ? "Agregado" : "Agregar"}
-    </button>
+    <>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={addOne}
+        aria-label={`Agregar ${product.name} al carrito`}
+        className="gb-btn"
+      >
+        <Icon size={14} aria-hidden />
+        {justAdded ? "Agregado" : "Agregar"}
+      </button>
+      {picker}
+    </>
   );
 }

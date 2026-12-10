@@ -154,7 +154,7 @@ export async function listOrdersPage(
 export async function getClientByUserId(db: Db, userId: string) {
   const { data } = await db
     .from("clients")
-    .select("id, name, phone, address, total_points, tier")
+    .select("id, name, phone, address, address_street, address_number, address_floor, address_between, address_locality, address_notes, address_lat, address_lng, total_points, tier")
     .eq("user_id", userId)
     .maybeSingle();
   return data;

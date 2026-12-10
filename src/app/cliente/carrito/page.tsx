@@ -9,7 +9,24 @@ import { loadAgentSettings } from "@/lib/agent/settings";
 import { listScheduleSlots, mercadoPagoLeadMin } from "@/lib/scheduling";
 import { isOff, isPortalVisible } from "@/lib/catalog/visibility";
 import { suggestionKind, type Suggestion } from "@/lib/catalog/category-order";
-import CheckoutClient from "./CheckoutClient";
+import { formatAddressText } from "@/lib/client-address";
+import CheckoutClient, { type SavedAddress } from "./CheckoutClient";
+
+/** La dirección guardada solo sirve si tiene coordenada: sin ella hay que ubicarla de nuevo. */
+function savedAddressOf(client: { address?: string | null; address_street?: string | null; address_number?: string | null; address_floor?: string | null; address_between?: string | null; address_locality?: string | null; address_notes?: string | null; address_lat?: number | null; address_lng?: number | null } | null): SavedAddress | null {
+  if (!client || client.address_lat == null || client.address_lng == null) return null;
+  const form = {
+    street: client.address_street ?? "",
+    number: client.address_number ?? "",
+    floor: client.address_floor ?? "",
+    between: client.address_between ?? "",
+    locality: client.address_locality ?? "",
+    notes: client.address_notes ?? "",
+  };
+  const text = client.address ?? formatAddressText(form);
+  if (!text) return null;
+  return { form, text, lat: Number(client.address_lat), lng: Number(client.address_lng) };
+}
 
 export default async function CarritoPage() {
   const { client, db } = await requireClientPage();
@@ -43,7 +60,8 @@ export default async function CarritoPage() {
 
   return (
     <CheckoutClient
-      clientAddress={client?.address ?? null}
+      savedAddress={savedAddressOf(client)}
+      defaultLocality={typeof config.localidad_default === "string" ? config.localidad_default : ""}
       paused={config.modo_pausa === true || config.tienda_activa === false}
       showSamples={isDemoMode()}
       points={client?.total_points ?? 0}
