@@ -8,11 +8,30 @@ const APP = "https://opsyndely.la-gambeta.com";
 const PEDIDOS = "https://pedidos.la-gambeta.com";
 
 describe("hostRedirect", () => {
-  it("opsyndely y www.opsyndely: no hace nada (todo sigue igual)", () => {
+  it("opsyndely y www.opsyndely: lo del personal y lo compartido no se toca", () => {
     for (const host of ["opsyndely.la-gambeta.com", "www.opsyndely.la-gambeta.com"]) {
-      for (const path of ["/", "/cliente", "/admin/ejecutivo", "/repartidor", "/login", "/ingresar"]) {
+      for (const path of ["/", "/admin/ejecutivo", "/repartidor", "/login", "/recuperar", "/restablecer", "/terminos", "/clientes", "/ingresarx"]) {
         assert.equal(hostRedirect(host, path, ""), null, `${host}${path}`);
       }
+      assert.equal(hostRedirect(host, "/restablecer", "?token=t"), null);
+    }
+  });
+
+  it("opsyndely: lo exclusivo del cliente va a pedidos con el mismo path y query", () => {
+    for (const host of ["opsyndely.la-gambeta.com", "www.opsyndely.la-gambeta.com"]) {
+      assert.deepEqual(hostRedirect(host, "/cliente", ""), { url: `${PEDIDOS}/cliente`, status: 307 });
+      assert.deepEqual(hostRedirect(host, "/cliente/carrito", "?a=1"), { url: `${PEDIDOS}/cliente/carrito?a=1`, status: 307 });
+      assert.deepEqual(hostRedirect(host, "/ingresar", "?confirmada=1"), { url: `${PEDIDOS}/ingresar?confirmada=1`, status: 307 });
+      assert.deepEqual(hostRedirect(host, "/registro", ""), { url: `${PEDIDOS}/registro`, status: 307 });
+      assert.deepEqual(hostRedirect(host, "/restablecer", "?para=cliente&token=t"), { url: `${PEDIDOS}/restablecer?para=cliente&token=t`, status: 307 });
+      assert.equal(hostRedirect(host, "/recuperar", "?para=cliente")?.url, `${PEDIDOS}/recuperar?para=cliente`);
+    }
+  });
+
+  it("localhost y otros hosts no redirigen lo del cliente", () => {
+    for (const host of ["localhost:3000", "127.0.0.1:5178", "opsyndely.la-gambeta.com.evil.com"]) {
+      assert.equal(hostRedirect(host, "/cliente", ""), null, host);
+      assert.equal(hostRedirect(host, "/ingresar", ""), null, host);
     }
   });
 
