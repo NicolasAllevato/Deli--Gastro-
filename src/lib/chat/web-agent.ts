@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { BOT_NONCE_HEADER, BOT_SIGNATURE_HEADER, BOT_TIMESTAMP_HEADER, isUsableSecret, signBotRequest } from "../bot-internal/signature.ts";
+import { BOT_NONCE_HEADER, deriveWebChatKey, BOT_SIGNATURE_HEADER, BOT_TIMESTAMP_HEADER, isUsableSecret, signBotRequest } from "../bot-internal/signature.ts";
 import { cleanEnv } from "../clean-env.ts";
 
 export const WEB_CHAT_PATH = "/internal/web-chat";
-export const WEB_AGENT_TIMEOUT_MS = 20_000;
+export const WEB_AGENT_TIMEOUT_MS = 12_000;
 
 /** Forma mínima del service binding `WHATSAPP_BOT` (Fetcher del Worker del bot). */
 export interface WhatsappBotBinding {
@@ -34,7 +34,7 @@ export async function askWebAgent(clientId: string, message: string, deps: WebAg
   const body = JSON.stringify({ clientId, message });
   const timestamp = String(Math.floor((deps.nowMs ?? Date.now()) / 1000));
   const nonce = deps.nonce ?? crypto.randomUUID();
-  const signature = signBotRequest(deps.secret, { timestamp, nonce, method: "POST", path: WEB_CHAT_PATH, body });
+  const signature = signBotRequest(deriveWebChatKey(deps.secret), { timestamp, nonce, method: "POST", path: WEB_CHAT_PATH, body });
   try {
     const res = await deps.binding.fetch(
       new Request(`https://whatsapp-bot${WEB_CHAT_PATH}`, {

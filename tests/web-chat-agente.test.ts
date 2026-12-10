@@ -1,9 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { handleWebChat, WEB_CHAT_PATH, type WebChatRouteDeps } from "../workers/whatsapp-bot/src/web-chat-route.ts";
+import { handleWebChat, isWebChatRequest, WEB_CHAT_PATH, type WebChatRouteDeps } from "../workers/whatsapp-bot/src/web-chat-route.ts";
 import { webChatTurn, WEB_HANDOFF_REPLY } from "../workers/whatsapp-bot/src/bot/web-chat.ts";
 import { askWebAgent, type WhatsappBotBinding } from "../src/lib/chat/web-agent.ts";
-import { BOT_NONCE_HEADER, BOT_SIGNATURE_HEADER, BOT_TIMESTAMP_HEADER, signBotRequest } from "../src/lib/bot-internal/signature.ts";
+import { BOT_NONCE_HEADER, BOT_SIGNATURE_HEADER, BOT_TIMESTAMP_HEADER, deriveWebChatKey, signBotRequest } from "../src/lib/bot-internal/signature.ts";
 import type { BotRepo } from "../workers/whatsapp-bot/src/repo/types.ts";
 
 const SECRET = "s".repeat(40);
@@ -13,7 +13,7 @@ function signed(body: string, over: { secret?: string; nonce?: string; ts?: numb
   const timestamp = String(Math.floor((over.ts ?? NOW) / 1000));
   const nonce = over.nonce ?? crypto.randomUUID();
   const path = over.path ?? WEB_CHAT_PATH;
-  const signature = signBotRequest(over.secret ?? SECRET, { timestamp, nonce, method: "POST", path, body });
+  const signature = signBotRequest(deriveWebChatKey(over.secret ?? SECRET), { timestamp, nonce, method: "POST", path, body });
   return new Request(`https://whatsapp-bot${path}`, {
     method: "POST",
     headers: { [BOT_TIMESTAMP_HEADER]: timestamp, [BOT_NONCE_HEADER]: nonce, [BOT_SIGNATURE_HEADER]: signature },
@@ -56,6 +56,21 @@ describe("POST /internal/web-chat (Worker)", () => {
     const noHeaders = new Request(`https://whatsapp-bot${WEB_CHAT_PATH}`, { method: "POST", body: body() });
     assert.equal((await handleWebChat(noHeaders, d)).status, 401);
     assert.equal(d.calls.length, 0);
+  });
+
+  it("una firma con la clave cruda (sin derivar) no vale", async () => {
+    const d = routeDeps();
+    const raw = signed(body());
+    const ts = raw.headers.get(BOT_TIMESTAMP_HEADER)!;
+    const nonce = crypto.randomUUID();
+    const sig = signBotRequest(SECRET, { timestamp: ts, nonce, method: "POST", path: WEB_CHAT_PATH, body: body() });
+    const req = new Request(raw.url, { method: "POST", headers: { [BOT_TIMESTAMP_HEADER]: ts, [BOT_NONCE_HEADER]: nonce, [BOT_SIGNATURE_HEADER]: sig }, body: body() });
+    assert.equal((await handleWebChat(req, d)).status, 401);
+  });
+
+  it("solo se atiende por el host del service binding, no por el dominio público", () => {
+    assert.equal(isWebChatRequest(new URL(`https://whatsapp-bot${WEB_CHAT_PATH}`)), true);
+    assert.equal(isWebChatRequest(new URL(`https://bot.la-gambeta.com${WEB_CHAT_PATH}`)), false);
   });
 
   it("sin secreto configurado rechaza todo", async () => {

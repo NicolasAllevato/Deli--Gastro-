@@ -22,6 +22,14 @@ export const SIGNATURE_HEX_LENGTH = 64;
 /** Largo mínimo de un secreto utilizable; uno más corto se trata como ausente. */
 export const MIN_SECRET_LENGTH = 32;
 
+/**
+ * Clave de las llamadas app→bot (chat web), derivada del secreto compartido: una firma del Worker hacia la app
+ * (clave cruda) no vale como llamada de la app al Worker, y al revés. Sin secreto nuevo que cargar.
+ */
+export function deriveWebChatKey(secret: string): string {
+  return createHmac("sha256", secret).update("app->bot:web-chat").digest("hex");
+}
+
 export const isUsableSecret = (secret: string): boolean => secret.length >= MIN_SECRET_LENGTH;
 
 export type SignatureFailure = "missing_headers" | "bad_timestamp" | "stale" | "future" | "bad_signature";

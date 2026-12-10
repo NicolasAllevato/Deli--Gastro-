@@ -19,7 +19,7 @@ import { REPLIES } from "./bot/prompts.ts";
 import { loadProvider, openwaChannel, resolveChannel, type OpenWAEnv } from "./provider.ts";
 import { checkOpenWAWebhook, OPENWA_SIGNATURE_HEADER } from "./openwa-webhook.ts";
 import { openAiJudge, runNightlyLearning } from "./learning/nightly.ts";
-import { WEB_CHAT_PATH, handleWebChat } from "./web-chat-route.ts";
+import { handleWebChat, isWebChatRequest } from "./web-chat-route.ts";
 import { webChatTurn } from "./bot/web-chat.ts";
 import { claimNonce } from "../../../src/lib/data/bot-nonces.ts";
 
@@ -302,7 +302,8 @@ export default {
     if (url.pathname === WEBHOOK_PATH && req.method === "POST") return receiveWebhook(req, env, ctx);
     if (url.pathname === OPENWA_WEBHOOK_PATH && req.method === "POST") return receiveOpenWAWebhook(req, env, ctx);
 
-    if (url.pathname === WEB_CHAT_PATH) return webChat(req, env);
+    // Solo por el service binding (host "whatsapp-bot"): desde bot.la-gambeta.com no se expone.
+    if (isWebChatRequest(url)) return webChat(req, env);
 
     return new Response("Not found", { status: 404 });
   },

@@ -1,13 +1,17 @@
 /**
  * POST /internal/web-chat: el chat del portal cliente le pregunta al agente del bot.
  * Solo lo llama la app (service binding), con la misma firma HMAC que los endpoints internos bot→app
- * (`src/lib/bot-internal/signature.ts`) pero en sentido contrario: la app firma y este Worker verifica.
+ * (`src/lib/bot-internal/signature.ts`) pero en sentido contrario: la app firma y este Worker verifica, con una clave derivada
+ * del secreto (`deriveWebChatKey`) para que las firmas de un sentido no valgan en el otro.
  */
-import { BOT_NONCE_HEADER, BOT_SIGNATURE_HEADER, BOT_TIMESTAMP_HEADER, MAX_BODY_BYTES, verifyBotRequest } from "../../../src/lib/bot-internal/signature.ts";
+import { BOT_NONCE_HEADER, BOT_SIGNATURE_HEADER, BOT_TIMESTAMP_HEADER, MAX_BODY_BYTES, deriveWebChatKey, isUsableSecret, verifyBotRequest } from "../../../src/lib/bot-internal/signature.ts";
 import type { WebChatResult } from "./bot/web-chat.ts";
 
 export const WEB_CHAT_PATH = "/internal/web-chat";
 export const WEB_CHAT_MAX_MESSAGE = 2000;
+/** Host del service binding `WHATSAPP_BOT`: la ruta no se atiende desde el dominio público del bot. */
+export const WEB_CHAT_HOST = "whatsapp-bot";
+export const isWebChatRequest = (url: URL): boolean => url.pathname === WEB_CHAT_PATH && url.hostname === WEB_CHAT_HOST;
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export interface WebChatRouteDeps {
@@ -28,7 +32,7 @@ export async function handleWebChat(req: Request, deps: WebChatRouteDeps): Promi
 
   const nonce = req.headers.get(BOT_NONCE_HEADER);
   const check = verifyBotRequest({
-    secrets: deps.secrets,
+    secrets: deps.secrets.filter(isUsableSecret).map(deriveWebChatKey),
     method: req.method,
     path: new URL(req.url).pathname,
     body: raw,

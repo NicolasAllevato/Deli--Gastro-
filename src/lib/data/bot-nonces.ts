@@ -1,4 +1,4 @@
-/** Anti-replay de las llamadas internas bot→app (tabla D1 `bot_nonces`). */
+/** Anti-replay de las llamadas internas firmadas (tabla D1 `bot_nonces`): bot→app y app→bot (chat web). */
 import type { SqlDatabase } from "./sql.ts";
 
 export const NONCE_TTL_SECONDS = 120;
