@@ -16,7 +16,8 @@ import {
 } from "@/lib/data";
 import { ES_CONSULTA_ERROR } from "./agente.ts";
 import { esConsulta } from "./categoria.ts";
-import { mensajeResolucion } from "./mensajes.ts";
+import { cierreReclamo, mensajeResolucion } from "./mensajes.ts";
+import type { PlantillaEnvio } from "./envio.ts";
 import type { EnvioResultado } from "./server.ts";
 import { descuentoASaldoPesos, SIN_PEDIDO_PARA_DESCUENTO } from "./saldo.ts";
 
@@ -37,7 +38,8 @@ export interface ReclamosApiDeps {
     id: string,
     input: { resolucion: string; compensacion?: { tipo: "puntos" | "descuento" | "saldo"; valor: number } | null; mensaje?: string },
   ): Promise<{ reclamo: Reclamo; puntosAcreditados: number; saldoAcreditado?: number }>;
-  enviar(actor: Actor, id: string, texto: string): Promise<EnvioResultado>;
+  /** `plantilla` es lo que se manda por Meta si pasaron más de 24 h; sin ella (o con OpenWA) sale el texto. */
+  enviar(actor: Actor, id: string, texto: string, plantilla?: PlantillaEnvio): Promise<EnvioResultado>;
   /** Guarda si el aviso de resolución al cliente salió o falló (para mostrar "no se pudo notificar" y reintentar). */
   marcarNotificacion(actor: Actor, id: string, ok: boolean, error?: string): Promise<void>;
   /** Corre el agente de reclamos y guarda la sugerencia. */
@@ -101,8 +103,8 @@ export async function detalleReclamo(actor: Actor, id: string, deps: ReclamosApi
 }
 
 /** Manda el aviso de resolución y deja registrado si salió. El reclamo queda resuelto igual (no se deshace). */
-async function notificar(actor: Actor, id: string, mensaje: string, deps: ReclamosApiDeps): Promise<Record<string, unknown>> {
-  const sent = await deps.enviar(actor, id, mensaje);
+async function notificar(actor: Actor, id: string, mensaje: string, deps: ReclamosApiDeps, plantilla?: PlantillaEnvio): Promise<Record<string, unknown>> {
+  const sent = await deps.enviar(actor, id, mensaje, plantilla);
   await deps.marcarNotificacion(actor, id, sent.ok, sent.ok ? undefined : sent.error);
   return sent.ok ? { mensajeEnviado: true } : { mensajeEnviado: false, aviso: sent.error };
 }
@@ -148,9 +150,12 @@ export async function accionReclamo(actor: Actor, id: string, body: unknown, dep
           compensacion = { tipo: "saldo", valor: pesos };
         }
         // El mensaje SIEMPRE sale: el editado por el local o uno armado con la resolución y la compensación.
-        const mensaje = input.mensaje ?? mensajeResolucion(actual.numero, input.resolucion, compensacion, consulta);
+        const nombre = actual.client_name?.trim().split(/\s+/)[0] ?? "";
+        const mensaje = input.mensaje ?? mensajeResolucion(actual.numero, input.resolucion, compensacion, consulta, nombre);
+        // Fuera de las 24 h de Meta sale la plantilla (con el texto estándar, no el editado); una consulta no tiene plantilla.
+        const cierre = consulta ? null : cierreReclamo(actual.numero, nombre, input.resolucion, compensacion);
         const { puntosAcreditados, saldoAcreditado } = await deps.resolver(actor, id, { resolucion: input.resolucion, compensacion, mensaje });
-        return { status: 200, body: { ok: true, puntosAcreditados, saldoAcreditado: saldoAcreditado ?? 0, ...(await notificar(actor, id, mensaje, deps)) } };
+        return { status: 200, body: { ok: true, puntosAcreditados, saldoAcreditado: saldoAcreditado ?? 0, ...(await notificar(actor, id, mensaje, deps, cierre ? { name: cierre.plantilla, params: cierre.params } : undefined)) } };
       }
       case "renotificar": {
         const actual = await deps.get(actor, id);
@@ -159,7 +164,9 @@ export async function accionReclamo(actor: Actor, id: string, body: unknown, dep
           return { status: 409, body: { error: "El reclamo no tiene un aviso de resolución para reenviar." } };
         }
         if (actual.notificacion_estado === "enviado") return { status: 409, body: { error: "El cliente ya fue notificado." } };
-        return { status: 200, body: { ok: true, ...(await notificar(actor, id, actual.mensaje_resolucion, deps)) } };
+        const comp = actual.compensacion_tipo && actual.compensacion_valor ? { tipo: actual.compensacion_tipo, valor: actual.compensacion_valor } : null;
+        const cierre = esConsulta(actual) || !actual.resolucion ? null : cierreReclamo(actual.numero, actual.client_name?.trim().split(/\s+/)[0] ?? "", actual.resolucion, comp);
+        return { status: 200, body: { ok: true, ...(await notificar(actor, id, actual.mensaje_resolucion, deps, cierre ? { name: cierre.plantilla, params: cierre.params } : undefined)) } };
       }
     }
   } catch (err) {

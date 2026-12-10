@@ -11,7 +11,7 @@ import type { OrdersClient, ReclamoRequest } from "../workers/whatsapp-bot/src/o
 import { parseWebhook } from "../src/lib/whatsapp/payload.ts";
 import { categorizarReclamo, esQueja } from "../src/lib/reclamos/categoria.ts";
 import { slaCorte } from "../src/lib/reclamos/sla.ts";
-import { mensajeResolucion, dentroDeVentana, lineaCompensacion, variablesCierre, CIERRE_PLANTILLA, LINEA_COMPENSACION } from "../src/lib/reclamos/mensajes.ts";
+import { mensajeResolucion, dentroDeVentana } from "../src/lib/reclamos/mensajes.ts";
 import { avisarReclamoNuevo, renderAviso } from "../src/lib/reclamos/notify.ts";
 import type { ReclamosApiDeps } from "../src/lib/reclamos/api.ts";
 import { reclamosPorAvisar, textoAviso, leerVistos, marcarVisto, SEEN_KEY } from "../src/lib/reclamos/aviso-panel.ts";
@@ -299,8 +299,8 @@ describe("API admin de reclamos", () => {
     const r = await accionReclamo(admin, w.id, { accion: "resolver", resolucion: "Te reenviamos la pizza", compensacion: { tipo: "puntos", valor: 100 } }, w.deps);
     assert.equal(r.status, 200);
     assert.equal(r.body.puntosAcreditados, 100);
-    assert.equal(w.messages[0], mensajeResolucion(1, "Te reenviamos la pizza", { tipo: "puntos", valor: 100 }));
-    assert.match(w.messages[0], /^Sobre tu reclamo #1: Te reenviamos la pizza\nTe sumamos 100 puntos a tu cuenta 🎁\nDamos el reclamo por cerrado/);
+    assert.equal(w.messages[0], mensajeResolucion(1, "Te reenviamos la pizza", { tipo: "puntos", valor: 100 }, false, "Tata"));
+    assert.match(w.messages[0], /^Hola Tata, sobre tu reclamo #1: Te reenviamos la pizza\. Te sumamos 100 puntos a tu cuenta\. Gracias por avisarnos.*Damos el reclamo por cerrado/);
     assert.equal((await accionReclamo(admin, w.id, { accion: "resolver", resolucion: "otra" }, w.deps)).status, 409);
   });
 
@@ -460,31 +460,6 @@ describe("aviso de reclamo nuevo en el panel", () => {
 });
 
 describe("cierre del reclamo al enviar la solución", () => {
-  it("cada tipo de compensación tiene su texto y todos cierran el reclamo sin pedir respuesta", () => {
-    const casos: [Parameters<typeof lineaCompensacion>[0], string][] = [
-      [null, "Gracias por avisarnos y disculpá las molestias."],
-      [{ tipo: "puntos", valor: 150 }, "Te sumamos 150 puntos a tu cuenta 🎁"],
-      [{ tipo: "saldo", valor: 2000 }, "Te acreditamos $2000 de saldo a favor para tu próxima compra 🎁 (se descuenta solo al pedir)."],
-      [{ tipo: "descuento", valor: 15 }, "Tenés un 15% de descuento en tu próximo pedido 🎁 (avisanos al pedir)."],
-    ];
-    for (const [comp, linea] of casos) {
-      assert.equal(lineaCompensacion(comp), linea);
-      const m = mensajeResolucion(7, " Te reenviamos la pizza ", comp);
-      assert.equal(m, `Sobre tu reclamo #7: Te reenviamos la pizza
-${linea}
-Damos el reclamo por cerrado, no hace falta que respondas. Si necesitás algo más, escribinos 🙏`);
-      assert.doesNotMatch(m, /\{\{|¿|respondé|quedó resuelto/);
-    }
-  });
-
-  it("plantilla: variables {{1}} número, {{2}} solución, {{3}} línea de compensación; las líneas usan {{1}} como valor", () => {
-    assert.deepEqual(variablesCierre(3, " ok ", { tipo: "puntos", valor: 10 }), ["3", "ok", "Te sumamos 10 puntos a tu cuenta 🎁"]);
-    assert.deepEqual(CIERRE_PLANTILLA.match(/\{\{\d\}\}/g), ["{{1}}", "{{2}}", "{{3}}"]);
-    assert.deepEqual(Object.keys(LINEA_COMPENSACION).sort(), ["descuento", "ninguna", "puntos", "saldo"]);
-    assert.equal(LINEA_COMPENSACION.ninguna.includes("{{"), false);
-    for (const t of ["puntos", "saldo", "descuento"] as const) assert.match(LINEA_COMPENSACION[t], /\{\{1\}\}/);
-  });
-
   it("resolver siempre cierra; el estado manual no puede marcar «resuelto»", async () => {
     const w = await ticket();
     assert.equal(reclamoEstadoSchema.safeParse({ id: w.id, estado: "resuelto" }).success, false);

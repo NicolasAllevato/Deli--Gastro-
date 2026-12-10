@@ -321,14 +321,14 @@ describe("API admin con una consulta", () => {
     const api = await apiWorld(w);
     const r = await accionReclamo(admin, w.id, { accion: "resolver", resolucion: "Te reenviamos la pizza", compensacion: { tipo: "puntos", valor: 100 } }, api.deps);
     assert.equal(r.body.puntosAcreditados, 100);
-    assert.equal(api.messages[0], mensajeResolucion(1, "Te reenviamos la pizza", { tipo: "puntos", valor: 100 }));
-    assert.match(api.messages[0], /^Sobre tu reclamo #1: Te reenviamos la pizza/);
+    assert.equal(api.messages[0], mensajeResolucion(1, "Te reenviamos la pizza", { tipo: "puntos", valor: 100 }, false, "Tata"));
+    assert.match(api.messages[0], /^Hola Tata, sobre tu reclamo #1: Te reenviamos la pizza\./);
     assert.match(api.messages[0], /Damos el reclamo por cerrado/);
   });
 
   it("mensajeResolucion: la consulta no habla de reclamo ni de compensación", () => {
     assert.equal(mensajeResolucion(5, " Abrimos a las 11 ", null, true), "Sobre tu consulta: Abrimos a las 11\nGracias por escribirnos 🙏");
-    assert.match(mensajeResolucion(5, "ok", null), /^Sobre tu reclamo #5: ok\nGracias por avisarnos y disculpá/);
+    assert.match(mensajeResolucion(5, "ok", null), /^Hola cliente, sobre tu reclamo #5: ok\. Gracias por avisarnos y disculpá/);
   });
 });
 
