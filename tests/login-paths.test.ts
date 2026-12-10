@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { clientRedirectTarget, legacyConfirmedRedirect, resetRedirectFor, loginPathFor, staffRedirectTarget } from "../src/lib/auth/login-paths.ts";
+import { clientRedirectTarget, legacyConfirmedRedirect, resetRedirectFor, loginPathFor, personalRedirectTarget, staffRedirectTarget } from "../src/lib/auth/login-paths.ts";
 
 describe("loginPathFor", () => {
   it("manda a /ingresar solo las rutas del portal cliente", () => {
@@ -64,5 +64,15 @@ describe("resetRedirectFor", () => {
     assert.equal(resetRedirectFor({ role: "repartidor" }), "/restablecer");
     assert.equal(resetRedirectFor({ role: "cliente", staff_role: "cajero" }), "/restablecer");
     assert.equal(resetRedirectFor(null), "/restablecer");
+  });
+});
+
+describe("personalRedirectTarget", () => {
+  it("la pestaña Personal no usa el destino del repartidor", () => {
+    assert.equal(personalRedirectTarget("/repartidor"), "/admin/ejecutivo");
+    assert.equal(personalRedirectTarget("/repartidor/entregas?x=1"), "/admin/ejecutivo");
+  });
+  it("respeta los destinos del admin", () => {
+    assert.equal(personalRedirectTarget("/admin/pedidos"), "/admin/pedidos");
   });
 });

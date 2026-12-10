@@ -12,7 +12,7 @@ import { CourierPinLogin } from "@/components/auth/CourierPinLogin";
 import { OpenSessionNotice } from "@/components/auth/OpenSessionNotice";
 import { CredentialsLogin } from "@/components/auth/CredentialsLogin";
 import { useConsent } from "@/lib/consent/useConsent";
-import { STAFF_LOGIN, staffRedirectTarget } from "@/lib/auth/login-paths";
+import { STAFF_LOGIN, personalRedirectTarget, staffRedirectTarget } from "@/lib/auth/login-paths";
 
 type LoginMode = "personal" | "repartidor";
 
@@ -27,7 +27,7 @@ function LoginContent() {
 
   const credentialsForm = (
     <CredentialsLogin
-      redirectTo={redirectTo}
+      redirectTo={personalRedirectTarget(redirectTo)}
       verifyCallbackURL={STAFF_LOGIN}
       // Better Auth: cada usuario define su contraseña por este link la primera vez. En demo no hay cuentas reales.
       footer={!isDemoMode() ? (

@@ -19,6 +19,11 @@ export function staffRedirectTarget(raw: string | null | undefined): string {
   return (checked === "/" && value !== "/") || value.includes("://") ? STAFF_DEFAULT_REDIRECT : checked;
 }
 
+/** Destino del formulario de la pestaña Personal: el del repartidor no le sirve a una cuenta del personal. */
+export function personalRedirectTarget(redirectTo: string): string {
+  return portalOf(redirectTo.split(/[?#]/)[0]) === "/repartidor" ? STAFF_DEFAULT_REDIRECT : redirectTo;
+}
+
 /** Destino tras /ingresar: solo rutas del portal cliente; el resto cae en /cliente. */
 export function clientRedirectTarget(raw: string | null | undefined): string {
   const checked = safeRedirect(raw);
