@@ -16,6 +16,7 @@ import {
 } from "@/lib/data";
 import { ES_CONSULTA_ERROR } from "./agente.ts";
 import { esConsulta } from "./categoria.ts";
+import { templateFirstName } from "@/lib/customer-name";
 import { cierreReclamo, mensajeResolucion } from "./mensajes.ts";
 import type { PlantillaEnvio } from "./envio.ts";
 import type { EnvioResultado } from "./server.ts";
@@ -150,7 +151,7 @@ export async function accionReclamo(actor: Actor, id: string, body: unknown, dep
           compensacion = { tipo: "saldo", valor: pesos };
         }
         // El mensaje SIEMPRE sale: el editado por el local o uno armado con la resolución y la compensación.
-        const nombre = actual.client_name?.trim().split(/\s+/)[0] ?? "";
+        const nombre = templateFirstName(actual.client_name);
         const mensaje = input.mensaje ?? mensajeResolucion(actual.numero, input.resolucion, compensacion, consulta, nombre);
         // Fuera de las 24 h de Meta sale la plantilla (con el texto estándar, no el editado); una consulta no tiene plantilla.
         const cierre = consulta ? null : cierreReclamo(actual.numero, nombre, input.resolucion, compensacion);
@@ -165,7 +166,7 @@ export async function accionReclamo(actor: Actor, id: string, body: unknown, dep
         }
         if (actual.notificacion_estado === "enviado") return { status: 409, body: { error: "El cliente ya fue notificado." } };
         const comp = actual.compensacion_tipo && actual.compensacion_valor ? { tipo: actual.compensacion_tipo, valor: actual.compensacion_valor } : null;
-        const cierre = esConsulta(actual) || !actual.resolucion ? null : cierreReclamo(actual.numero, actual.client_name?.trim().split(/\s+/)[0] ?? "", actual.resolucion, comp);
+        const cierre = esConsulta(actual) || !actual.resolucion ? null : cierreReclamo(actual.numero, templateFirstName(actual.client_name), actual.resolucion, comp);
         return { status: 200, body: { ok: true, ...(await notificar(actor, id, actual.mensaje_resolucion, deps, cierre ? { name: cierre.plantilla, params: cierre.params } : undefined)) } };
       }
     }

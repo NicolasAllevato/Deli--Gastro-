@@ -1,6 +1,9 @@
 /** Textos que recibe el cliente desde el panel de reclamos (puros, testeables). */
 import { renderPreview, sanitizeParam, templateByName } from "../whatsapp/templates.ts";
 
+/** Largo máximo de la solución: va en una variable de plantilla de Meta (`sanitizeParam` corta en 300) y no debe cortarse. */
+export const MAX_SOLUCION = 280;
+
 /** WhatsApp solo deja escribir texto libre durante las 24 h posteriores al último mensaje del cliente. */
 export const WINDOW_MS = 24 * 60 * 60 * 1000;
 

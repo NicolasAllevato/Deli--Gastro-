@@ -80,7 +80,7 @@ export async function enviarAlCliente(actor: Actor, id: string, texto: string, p
     plantilla,
   );
   if (!sent.ok) return sent;
-  await reclamosApp.registrarMensaje(actor, { id, conversationId: conv.conversationId, wamid: sent.wamid, texto });
+  await reclamosApp.registrarMensaje(actor, { id, conversationId: conv.conversationId, wamid: sent.wamid, texto: sent.texto });
   return { ok: true };
 }
 

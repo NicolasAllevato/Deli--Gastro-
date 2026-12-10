@@ -79,13 +79,13 @@ describe("envío del aviso de cierre por proveedor", () => {
 
   it("Meta dentro de las 24 h: texto libre", async () => {
     const w = mundo();
-    assert.deepEqual(await enviarMensajeReclamo(w.deps, { phone: "549", lastInboundAt: DENTRO }, "hola", plantilla), { ok: true, wamid: "w-text" });
+    assert.deepEqual(await enviarMensajeReclamo(w.deps, { phone: "549", lastInboundAt: DENTRO }, "hola", plantilla), { ok: true, wamid: "w-text", texto: "hola" });
     assert.deepEqual(w.calls, ["meta:text:hola"]);
   });
 
   it("Meta fuera de las 24 h: la plantilla aprobada con sus variables", async () => {
     const w = mundo();
-    assert.deepEqual(await enviarMensajeReclamo(w.deps, { phone: "549", lastInboundAt: FUERA }, "hola", plantilla), { ok: true, wamid: "w-tpl" });
+    assert.deepEqual(await enviarMensajeReclamo(w.deps, { phone: "549", lastInboundAt: FUERA }, "hola", plantilla), { ok: true, wamid: "w-tpl", texto: "Hola Juan, sobre tu reclamo #12: ok. Gracias por avisarnos y disculpá las molestias. Damos el reclamo por cerrado, no hace falta que respondas. Si necesitás algo más, escribinos." });
     assert.deepEqual(w.calls, ["meta:template:reclamo_resuelto:es_AR:Juan|12|ok"]);
   });
 
@@ -107,7 +107,7 @@ describe("envío del aviso de cierre por proveedor", () => {
 
   it("OpenWA manda el mismo texto aunque pasen más de 24 h, sin tocar Meta", async () => {
     const w = mundo({ provider: "openwa" });
-    assert.deepEqual(await enviarMensajeReclamo(w.deps, { phone: "549", lastInboundAt: FUERA }, "hola", plantilla), { ok: true, wamid: "w-owa" });
+    assert.deepEqual(await enviarMensajeReclamo(w.deps, { phone: "549", lastInboundAt: FUERA }, "hola", plantilla), { ok: true, wamid: "w-owa", texto: "hola" });
     assert.deepEqual(w.calls, ["owa:text:hola"]);
   });
 
@@ -126,5 +126,14 @@ describe("envío del aviso de cierre por proveedor", () => {
     const r = await enviarMensajeReclamo(w.deps, { phone: "549", lastInboundAt: FUERA }, "hola");
     assert.equal(r.ok, false);
     assert.doesNotMatch(JSON.stringify(r), /secret/);
+  });
+});
+
+describe("solución: tope y nombre", () => {
+  it("el schema de resolver corta en 280 caracteres (no llega a sanitizeParam)", async () => {
+    const { reclamoAccionSchema, MAX_SOLUCION } = await import("../src/lib/data/reclamos.ts").then(async (m) => ({ ...m, ...(await import("../src/lib/reclamos/mensajes.ts")) }));
+    assert.equal(MAX_SOLUCION, 280);
+    assert.equal(reclamoAccionSchema.safeParse({ accion: "resolver", resolucion: "a".repeat(280) }).success, true);
+    assert.equal(reclamoAccionSchema.safeParse({ accion: "resolver", resolucion: "a".repeat(281) }).success, false);
   });
 });

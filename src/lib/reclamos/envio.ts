@@ -5,9 +5,11 @@
 import { chooseManualSender, OPENWA_SEND_FAILED } from "../whatsapp/manual-sender.ts";
 import type { OpenWAConfig } from "../whatsapp/openwa.ts";
 import type { WhatsAppProvider } from "../whatsapp/provider.ts";
+import { renderPreview, templateByName } from "../whatsapp/templates.ts";
 import { dentroDeVentana } from "./mensajes.ts";
 
-export type EnvioResultado = { ok: true; wamid: string } | { ok: false; status: number; error: string };
+/** `texto` es lo que realmente recibió el cliente: el libre, o la plantilla ya renderizada. */
+export type EnvioResultado = { ok: true; wamid: string; texto: string } | { ok: false; status: number; error: string };
 
 export interface PlantillaEnvio {
   name: string;
@@ -50,12 +52,14 @@ export async function enviarMensajeReclamo(
   const choice = chooseManualSender(deps.provider, deps.openwa, deps.meta);
   if (!choice.ok) return { ok: false, status: choice.status, error: choice.error };
   try {
-    if (choice.via === "openwa") return { ok: true, wamid: await deps.openwaClient(choice.config).sendText(conv.phone, texto) };
-    if (dentroDeVentana(conv.lastInboundAt, deps.now)) return { ok: true, wamid: await choice.client.sendText(conv.phone, texto) };
+    if (choice.via === "openwa") return { ok: true, wamid: await deps.openwaClient(choice.config).sendText(conv.phone, texto), texto };
+    if (dentroDeVentana(conv.lastInboundAt, deps.now)) return { ok: true, wamid: await choice.client.sendText(conv.phone, texto), texto };
     if (!plantilla) return { ok: false, status: 409, error: FUERA_DE_VENTANA };
     const estado = await plantillaAprobada(choice.client, plantilla.name);
     if (!estado.ok) return { ok: false, status: 409, error: estado.error };
-    return { ok: true, wamid: await choice.client.sendTemplate(conv.phone, plantilla.name, PLANTILLA_LANGUAGE, plantilla.params) };
+    const wamid = await choice.client.sendTemplate(conv.phone, plantilla.name, PLANTILLA_LANGUAGE, plantilla.params);
+    const def = templateByName(plantilla.name);
+    return { ok: true, wamid, texto: def ? renderPreview(def, plantilla.params) : texto };
   } catch (error: unknown) {
     return { ok: false, status: 502, error: choice.via === "openwa" ? OPENWA_SEND_FAILED : error instanceof Error && error.name === "WhatsAppApiError" ? error.message : "No se pudo enviar el mensaje." };
   }

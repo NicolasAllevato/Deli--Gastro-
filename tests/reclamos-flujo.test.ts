@@ -304,6 +304,18 @@ describe("API admin de reclamos", () => {
     assert.equal((await accionReclamo(admin, w.id, { accion: "resolver", resolucion: "otra" }, w.deps)).status, 409);
   });
 
+  it("el nombre del aviso sale limpio: sin el prefijo PRUEBA ni apellido; sin nombre usable dice «cliente»", async () => {
+    const w = await apiWorld();
+    w.db.raw.exec("UPDATE clients SET name = 'PRUEBA · Ana María Pérez' WHERE id = 'cl1'");
+    await accionReclamo(admin, w.id, { accion: "resolver", resolucion: "Listo" }, w.deps);
+    assert.match(w.messages[0], /^Hola Ana, sobre tu reclamo #1: Listo\./);
+    const v = await apiWorld();
+    v.db.raw.exec("UPDATE clients SET name = 'PRUEBA' WHERE id = 'cl1'");
+    v.db.raw.exec("UPDATE wa_conversations SET contact_name = NULL");
+    await accionReclamo(admin, v.id, { accion: "resolver", resolucion: "Listo" }, v.deps);
+    assert.match(v.messages[0], /^Hola cliente, sobre/);
+  });
+
   it("resolver manda SIEMPRE el mensaje editado; si falla queda resuelto con aviso y se reintenta", async () => {
     const w = await apiWorld();
     w.state.envioOk = false;
