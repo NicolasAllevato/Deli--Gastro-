@@ -16,10 +16,11 @@ import { avisarReclamoNuevo, renderAviso } from "../src/lib/reclamos/notify.ts";
 import type { ReclamosApiDeps } from "../src/lib/reclamos/api.ts";
 import { reclamosPorAvisar, textoAviso, leerVistos, marcarVisto, SEEN_KEY } from "../src/lib/reclamos/aviso-panel.ts";
 import { contextoDesde, ejecutarAgente, normalizarSugerencia, sugerirResolucion } from "../src/lib/reclamos/agente.ts";
+import { reclamoAccionSchema } from "../src/lib/data/reclamos.ts";
 import { SCHEMAS } from "../src/lib/bot-internal/schemas.ts";
 import {
   agregarNotaReclamo, cambiarEstadoReclamo, contextoAvisoReclamo, getReclamo, listReclamos, marcarReclamoNotificado,
-  reclamosPorCategoria, resolverReclamo, resumenReclamos, configReclamos, contextoAgente, guardarSugerencia, marcarNotificacionResolucion,
+  reclamosPorCategoria, reclamoEstadoSchema, resolverReclamo, resumenReclamos, setReclamoEstado, configReclamos, contextoAgente, guardarSugerencia, marcarNotificacionResolucion,
 } from "../src/lib/data/reclamos.ts";
 
 // api.ts usa `@/lib/data`: se importa después de registrar el alias.
@@ -298,9 +299,21 @@ describe("API admin de reclamos", () => {
     const r = await accionReclamo(admin, w.id, { accion: "resolver", resolucion: "Te reenviamos la pizza", compensacion: { tipo: "puntos", valor: 100 } }, w.deps);
     assert.equal(r.status, 200);
     assert.equal(r.body.puntosAcreditados, 100);
-    assert.equal(w.messages[0], mensajeResolucion(1, "Te reenviamos la pizza", { tipo: "puntos", valor: 100 }));
-    assert.match(w.messages[0], /^Tu reclamo #1 quedó resuelto: Te reenviamos la pizza\nTe sumamos 100 puntos/);
+    assert.equal(w.messages[0], mensajeResolucion(1, "Te reenviamos la pizza", { tipo: "puntos", valor: 100 }, false, "Tata"));
+    assert.match(w.messages[0], /^Hola Tata, sobre tu reclamo #1: Te reenviamos la pizza\. Te sumamos 100 puntos a tu cuenta\. Gracias por avisarnos.*Damos el reclamo por cerrado/);
     assert.equal((await accionReclamo(admin, w.id, { accion: "resolver", resolucion: "otra" }, w.deps)).status, 409);
+  });
+
+  it("el nombre del aviso sale limpio: sin el prefijo PRUEBA ni apellido; sin nombre usable dice «cliente»", async () => {
+    const w = await apiWorld();
+    w.db.raw.exec("UPDATE clients SET name = 'PRUEBA · Ana María Pérez' WHERE id = 'cl1'");
+    await accionReclamo(admin, w.id, { accion: "resolver", resolucion: "Listo" }, w.deps);
+    assert.match(w.messages[0], /^Hola Ana, sobre tu reclamo #1: Listo\./);
+    const v = await apiWorld();
+    v.db.raw.exec("UPDATE clients SET name = 'PRUEBA' WHERE id = 'cl1'");
+    v.db.raw.exec("UPDATE wa_conversations SET contact_name = NULL");
+    await accionReclamo(admin, v.id, { accion: "resolver", resolucion: "Listo" }, v.deps);
+    assert.match(v.messages[0], /^Hola cliente, sobre/);
   });
 
   it("resolver manda SIEMPRE el mensaje editado; si falla queda resuelto con aviso y se reintenta", async () => {
@@ -455,5 +468,26 @@ describe("aviso de reclamo nuevo en el panel", () => {
     assert.ok(marcarVisto(broken, new Set(), "z").has("z"));
     mem.set(SEEN_KEY, "{no json");
     assert.equal(leerVistos(storage).size, 0);
+  });
+});
+
+describe("cierre del reclamo al enviar la solución", () => {
+  it("resolver siempre cierra; el estado manual no puede marcar «resuelto»", async () => {
+    const w = await ticket();
+    assert.equal(reclamoEstadoSchema.safeParse({ id: w.id, estado: "resuelto" }).success, false);
+    assert.equal(await setReclamoEstado(w.db, admin, { id: w.id, estado: "en_curso" }), true);
+    await resolverReclamo(w.db, admin, w.id, { resolucion: "Te reenviamos la pizza" });
+    const d = await getReclamo(w.db, admin, w.id);
+    assert.deepEqual([d?.estado, d?.resolucion, Boolean(d?.resolved_at)], ["resuelto", "Te reenviamos la pizza", true]);
+    assert.equal(await setReclamoEstado(w.db, admin, { id: w.id, estado: "abierto" }), false);
+    assert.equal((await getReclamo(w.db, admin, w.id))?.estado, "resuelto");
+  });
+
+  it("la solución es obligatoria en la API y un reclamo cerrado no absorbe mensajes: uno nuevo crea otro", async () => {
+    const w = await ticket(CLOSED);
+    assert.equal(reclamoAccionSchema.safeParse({ accion: "resolver", resolucion: "  " }).success, false);
+    await resolverReclamo(w.db, admin, w.id, { resolucion: "Listo" });
+    await w.turn("llegó todo frío otra vez, un desastre");
+    assert.equal(w.rows().length, 2);
   });
 });

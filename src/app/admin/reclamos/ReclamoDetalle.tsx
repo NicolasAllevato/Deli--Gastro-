@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { formatDateTimeAR } from "@/lib/time-ar";
 import { CATEGORIA_LABEL, esConsulta, textoConsulta } from "@/lib/reclamos/categoria";
+import { MAX_SOLUCION } from "@/lib/reclamos/mensajes";
 import { ESTADO_BADGE, ESTADO_LABEL, SUGERENCIA_LABEL, call, type ReclamoDetalleData, type Sugerencia } from "./shared";
 
 const fecha = (iso: string) => formatDateTimeAR(iso, { dateStyle: "short", timeStyle: "short" });
@@ -223,8 +224,11 @@ export function ReclamoDetalle({ id, onChanged }: Props) {
 
       {r.estado !== "resuelto" && (
         <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); resolver(consulta); }}>
-          <label className="text-xs font-bold text-gray-600 block" htmlFor="reclamo-resolucion">{consulta ? "Respuesta a la consulta" : "Resolución"}</label>
-          <textarea id="reclamo-resolucion" className={inputClass} rows={2} maxLength={1000} value={resolucion} onChange={(e) => setResolucion(e.target.value)} />
+          <label className="text-xs font-bold text-gray-600 block" htmlFor="reclamo-resolucion">{consulta ? "Respuesta a la consulta" : "Solución (obligatoria)"}</label>
+          <textarea id="reclamo-resolucion" className={inputClass} rows={2} maxLength={MAX_SOLUCION} value={resolucion} onChange={(e) => setResolucion(e.target.value)} aria-describedby="reclamo-resolucion-ayuda" />
+          <p id="reclamo-resolucion-ayuda" className="text-xs text-gray-500">
+            {resolucion.length}/{MAX_SOLUCION} caracteres. Si pasaron más de 24 h, por Meta sale el texto estándar de la plantilla.
+          </p>
           {!consulta && (
             <div className="flex flex-wrap gap-2 items-end">
               <label className="text-xs text-gray-500 flex flex-col gap-1">
@@ -244,10 +248,10 @@ export function ReclamoDetalle({ id, onChanged }: Props) {
             </div>
           )}
           <label className="text-xs font-bold text-gray-600 block" htmlFor="reclamo-mensaje-cliente">
-            {consulta ? "Mensaje al cliente (vacío = se arma con la respuesta)" : "Mensaje al cliente (vacío = se arma con la resolución y la compensación)"}
+            {consulta ? "Mensaje al cliente (vacío = se arma con la respuesta)" : "Mensaje al cliente (vacío = se arma con la solución y la compensación; el reclamo queda cerrado)"}
           </label>
           <textarea id="reclamo-mensaje-cliente" className={inputClass} rows={3} maxLength={1000} value={mensajeCliente} onChange={(e) => setMensajeCliente(e.target.value)} />
-          <Button size="sm" type="submit" disabled={busy || !resolucion.trim()}>{consulta ? "Marcar como respondida y avisar al cliente" : "Resolver y avisar al cliente"}</Button>
+          <Button size="sm" type="submit" disabled={busy || !resolucion.trim()}>{consulta ? "Marcar como respondida y avisar al cliente" : "Enviar solución y cerrar"}</Button>
         </form>
       )}
 

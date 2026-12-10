@@ -7,11 +7,12 @@ import { reclamosApp, systemActor, type Actor } from "@/lib/data";
 import { getEmailBinding } from "@/lib/daily-summary/email-binding";
 import { resolveEmailSender } from "@/lib/daily-summary/email";
 import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
-import { WhatsAppApiError } from "@/lib/whatsapp/client";
+import { createOpenWAClient, openwaConfigFromEnv } from "@/lib/whatsapp/openwa";
+import { WHATSAPP_PROVIDER_KEY, parseWhatsAppProvider } from "@/lib/whatsapp/provider";
 import { loadOpenAIKey } from "@/lib/agent/settings";
 import { avisarYSugerir, type AvisoResultado } from "./notify.ts";
 import { ejecutarAgente, type EjecucionResultado } from "./agente.ts";
-import { dentroDeVentana } from "./mensajes.ts";
+import { enviarMensajeReclamo, type EnvioResultado as EnvioBase, type PlantillaEnvio } from "./envio.ts";
 
 const APP_URL = () => process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://opsyndely.la-gambeta.com";
 
@@ -57,22 +58,30 @@ export function avisarReclamo(id: string, conversationId: string): Promise<Aviso
 
 export type EnvioResultado = { ok: true } | { ok: false; status: number; error: string };
 
-/** Manda un texto al cliente del reclamo (ventana de 24 h) y lo deja en el historial y en la conversación. */
-export async function enviarAlCliente(actor: Actor, id: string, texto: string): Promise<EnvioResultado> {
+/**
+ * Manda un mensaje al cliente del reclamo por el proveedor configurado (Meta: texto dentro de las 24 h, `plantilla` fuera;
+ * OpenWA: siempre el texto) y lo deja en el historial y en la conversación.
+ */
+export async function enviarAlCliente(actor: Actor, id: string, texto: string, plantilla?: PlantillaEnvio): Promise<EnvioResultado> {
   const conv = await reclamosApp.conversacion(actor, id);
   if (!conv) return { ok: false, status: 404, error: "No se encontró el reclamo." };
-  if (!dentroDeVentana(conv.lastInboundAt)) {
-    return { ok: false, status: 409, error: "Pasaron más de 24 h desde el último mensaje del cliente: escribile con una plantilla desde Conversaciones." };
-  }
-  const wa = clientFor(await loadWhatsAppSettings(createAdminClient()));
-  if (!wa) return { ok: false, status: 400, error: "Conectá WhatsApp primero." };
-  try {
-    const wamid = await wa.sendText(conv.phone, texto);
-    await reclamosApp.registrarMensaje(actor, { id, conversationId: conv.conversationId, wamid, texto });
-    return { ok: true };
-  } catch (error: unknown) {
-    return { ok: false, status: 502, error: error instanceof WhatsAppApiError ? error.message : "No se pudo enviar el mensaje." };
-  }
+  const db = createAdminClient();
+  const { data: providerRow } = await db.from("global_config").select("value").eq("key", WHATSAPP_PROVIDER_KEY).maybeSingle();
+  const provider = parseWhatsAppProvider(providerRow?.value);
+  const sent: EnvioBase = await enviarMensajeReclamo(
+    {
+      provider,
+      openwa: provider === "openwa" ? openwaConfigFromEnv() : null,
+      meta: provider === "meta" ? clientFor(await loadWhatsAppSettings(db)) : null,
+      openwaClient: createOpenWAClient,
+    },
+    conv,
+    texto,
+    plantilla,
+  );
+  if (!sent.ok) return sent;
+  await reclamosApp.registrarMensaje(actor, { id, conversationId: conv.conversationId, wamid: sent.wamid, texto: sent.texto });
+  return { ok: true };
 }
 
 /** Bucket privado de fotos de reclamos (binding `RECLAMOS`). null fuera de Cloudflare o sin binding. */
