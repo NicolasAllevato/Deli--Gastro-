@@ -94,10 +94,21 @@ export const isComplaintReply = (body: string | null | undefined): boolean =>
 
 const ORDER_VERB = /\b(?:quiero|quisiera|quer[ií]a|dame|damelo|mandame|pasame|necesito|pido|pedir)\b/i;
 const ORDER_THING = /\d|\b(?:una?|unos|unas|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|media|medio|docena|pizzas?|empanadas?|napo|muzza|muzzarella|promo|combo|pedido)\b/i;
-const COMPLAINT_WORD = /\b(?:llegó|llego|faltó|falto|fr[ií]o|tarde|mal|reclamo|queja|devuelv\w*|reembols\w*|plata|cobr\w*|dinero)\b/i;
+const COMPLAINT_WORD = /\b(?:llegó|llego|faltó|falto|faltan|fr[ií]o|tarde|mal|mala|reclamo|queja|devuelv\w*|reembols\w*|plata|cobr\w*|dinero|cruda?|quemad[oa]s?|equivocad[oa]s?|error|vino|trajeron)\b/i;
+const PRODUCT_WORD = String.raw`pizzas?|muzza\w*|mozzarella|napo\w*|fugazz\w*|fain[aá]|empanadas?|calzone|hamburguesas?|papas|cervezas?|gaseosas?|coca|bebidas?|promo|combo`;
+// «2 muzzas», «una napo para Juramento 1500»: cantidad + producto al arranque, sin verbo.
+const QUANTITY_PRODUCT = new RegExp(String.raw`^\W*(?:\d+|un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|media|medio|docena)\s+(?:de\s+)?(?:[\p{L}\d]+\s+){0,2}?(?:${PRODUCT_WORD})\b`, "iu");
+// Pedir de forma explícita gana sobre una palabra de queja («quiero pedir, me cobraron mal»), salvo «quiero pedir que me devuelvan».
+const EXPLICIT_ORDER = /\b(?:(?:quiero|quisiera|quer[ií]a|voy a|vamos a)\s+pedir(?!\s+(?:que|un\s+reembolso|reembolso|la\s+devoluci|disculpas|perd[oó]n))|(?:quiero|quisiera|quer[ií]a|haceme|hago|hacer|armame)\s+(?:hacer\s+)?un\s+pedido|pedido\s+nuevo|nuevo\s+pedido|pido\s+(?:\d|una?|dos|tres|media|medio|docena))\b/i;
 
 /** ¿Es un pedido nuevo y no la respuesta al reclamo? Con un reclamo abierto no se lo traga el seguimiento del reclamo. */
-export const looksLikeNewOrder = (text: string): boolean => ORDER_VERB.test(text) && ORDER_THING.test(text) && !COMPLAINT_WORD.test(text);
+export const looksLikeNewOrder = (raw: string): boolean => {
+  // «[audio] »: marca que el turno antepone a lo transcripto; con ella la cantidad ya no queda al arranque.
+  const text = raw.replace(/^\s*\[audio\]\s*/i, "");
+  if (EXPLICIT_ORDER.test(text)) return true;
+  if (COMPLAINT_WORD.test(text)) return false;
+  return (ORDER_VERB.test(text) && ORDER_THING.test(text)) || QUANTITY_PRODUCT.test(text);
+};
 
 /** Saca las marcas de foto del texto combinado del turno. */
 export const withoutPhotoMarks = (text: string): string => text.replace(/^\[foto\]\s*/gm, "").trim();
