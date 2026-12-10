@@ -128,7 +128,7 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
         </div>
       )}
       <div className="space-y-1.5">
-        <label htmlFor="login-email" className="gb-label text-[11px] font-bold text-gray-500 uppercase tracking-widest ml-1">
+        <label htmlFor="login-email" className="gb-label text-[11px] font-bold uppercase tracking-widest ml-1">
           Email
         </label>
         <input
@@ -139,12 +139,12 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
           required
           autoComplete="email"
           placeholder="tu@email.com"
-          className="w-full px-4 py-3 rounded-xl neumorphic-inset gb-field text-sm text-gray-700 placeholder:text-gray-400 placeholder:opacity-70 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all"
+          className="w-full px-4 py-3 rounded-xl neumorphic-inset gb-field text-sm outline-none transition-all"
         />
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor="login-password" className="gb-label text-[11px] font-bold text-gray-500 uppercase tracking-widest ml-1">
+        <label htmlFor="login-password" className="gb-label text-[11px] font-bold uppercase tracking-widest ml-1">
           Contraseña
         </label>
         <div className="relative">
@@ -156,7 +156,7 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
             required
             autoComplete="current-password"
             placeholder="••••••••"
-            className="w-full pl-4 pr-11 py-3 rounded-xl neumorphic-inset gb-field text-sm text-gray-700 placeholder:text-gray-400 placeholder:opacity-70 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all"
+            className="w-full pl-4 pr-11 py-3 rounded-xl neumorphic-inset gb-field text-sm outline-none transition-all"
           />
           <button
             type="button"
@@ -182,7 +182,7 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
       )}
 
       {needCaptcha && !SITE_KEY && (
-        <div role="alert" className="gb-alert px-4 py-3 rounded-xl bg-red-50 border border-red-100 text-xs font-bold text-red-600">
+        <div role="alert" className="gb-alert">
           La verificación de seguridad no está disponible. Avisá al local.
         </div>
       )}
@@ -192,7 +192,7 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
       )}
 
       {error && (
-        <div className="gb-alert px-4 py-3 rounded-xl bg-red-50 border border-red-100 text-xs font-bold text-red-600">
+        <div className="gb-alert">
           {typeof error === "string" ? error : error.message}
           {typeof error !== "string" && error.link && (
             <Link href={error.link.href} className="mt-2 block font-bold underline">

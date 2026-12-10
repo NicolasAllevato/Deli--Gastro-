@@ -1,5 +1,5 @@
 /* ── Portal del cliente y app del repartidor: identidad visual de la-gambeta.com ──
-   Todo cuelga de [data-portal="gambeta"] (PortalShell). El admin no lo usa y sigue en Opsyn.
+   Todo cuelga de [data-portal="gambeta"] (PortalShell, y a mano en /login). El admin no lo usa y sigue en Opsyn.
    Claro por defecto (crema/papel con bordó); el oscuro usa los tonos tinta del sitio. Los hex viven solo en estos tokens. */
 [data-portal="gambeta"] {
   --gb-cream: #f0dfc5;

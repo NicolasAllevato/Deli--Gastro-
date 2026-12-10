@@ -73,7 +73,7 @@ export function CourierPinLogin() {
       className="space-y-4"
     >
       <div className="space-y-1.5">
-        <label htmlFor="courier-pin" className="text-[11px] font-bold text-gray-500 uppercase tracking-widest ml-1">
+        <label htmlFor="courier-pin" className="gb-label text-[11px] font-bold uppercase tracking-widest ml-1">
           PIN de repartidor
         </label>
         <input
@@ -89,7 +89,7 @@ export function CourierPinLogin() {
           autoFocus
           placeholder="••••••"
           aria-describedby="courier-pin-help"
-          className="w-full px-4 py-4 rounded-xl neumorphic-inset gb-field text-center text-3xl! tracking-[0.6em] font-black text-gray-800 placeholder-gray-400 transition-all disabled:opacity-60"
+          className="w-full px-4 py-4 rounded-xl neumorphic-inset gb-field text-center text-3xl! tracking-[0.6em] font-black transition-all disabled:opacity-60"
         />
         <p id="courier-pin-help" className="text-xs text-gray-500 ml-1">
           Son 6 números. Te los da el local; si no los tenés, pedíselos.
@@ -97,7 +97,7 @@ export function CourierPinLogin() {
       </div>
 
       {needCaptcha && !SITE_KEY && (
-        <p role="alert" className="px-4 py-3 rounded-xl bg-red-50 border border-red-100 text-xs font-bold text-red-600">
+        <p role="alert" className="gb-alert">
           La verificación de seguridad no está disponible. Avisá al local.
         </p>
       )}
@@ -111,7 +111,7 @@ export function CourierPinLogin() {
       )}
 
       {error && (
-        <p role="alert" className="px-4 py-3 rounded-xl bg-red-50 border border-red-100 text-xs font-bold text-red-600">
+        <p role="alert" className="gb-alert">
           {error}
         </p>
       )}

@@ -22,9 +22,7 @@ const CASES: ReadonlyArray<readonly [string, string, AppTheme]> = [
   ["/repartidor", "", "light"],
   ["/repartidor/historial", "", "light"],
   ["/repartidorx", "", "dark"],
-  ["/login", "", "dark"],
-  ["/login", "?redirectTo=%2Frepartidor", "light"],
-  ["/login", "?redirectTo=%2Fadmin", "dark"],
+  ["/login", "", "light"],
   ["/clientela", "", "dark"],
   ["/terminos-x", "", "dark"],
 ];
@@ -43,7 +41,7 @@ function themeFromScript(pathname: string, search: string, saved: string | null)
 describe("tema predeterminado por pantalla", () => {
   for (const [pathname, search, expected] of CASES) {
     it(`${pathname}${search} -> ${expected}`, () => {
-      assert.equal(defaultThemeFor(pathname, search), expected);
+      assert.equal(defaultThemeFor(pathname), expected);
       assert.equal(themeFromScript(pathname, search, null), expected);
     });
   }
