@@ -196,3 +196,11 @@ describe("askWebAgent (app)", () => {
     assert.equal(await askWebAgent("c", "m", { binding: slow, secret: SECRET, timeoutMs: 20 }), null);
   });
 });
+
+describe("firma del Worker", () => {
+  it("la copia del Worker es idéntica a la de la app", async () => {
+    const { readFileSync } = await import("node:fs");
+    const norm = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
+    assert.equal(norm("workers/whatsapp-bot/src/internal-signature.ts"), norm("src/lib/bot-internal/signature.ts"));
+  });
+});

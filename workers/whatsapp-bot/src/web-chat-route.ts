@@ -4,7 +4,7 @@
  * (`src/lib/bot-internal/signature.ts`) pero en sentido contrario: la app firma y este Worker verifica, con una clave derivada
  * del secreto (`deriveWebChatKey`) para que las firmas de un sentido no valgan en el otro.
  */
-import { BOT_NONCE_HEADER, BOT_SIGNATURE_HEADER, BOT_TIMESTAMP_HEADER, MAX_BODY_BYTES, deriveWebChatKey, isUsableSecret, verifyBotRequest } from "../../../src/lib/bot-internal/signature.ts";
+import { BOT_NONCE_HEADER, BOT_SIGNATURE_HEADER, BOT_TIMESTAMP_HEADER, MAX_BODY_BYTES, deriveWebChatKey, isUsableSecret, verifyBotRequest } from "./internal-signature.ts";
 import type { WebChatResult } from "./bot/web-chat.ts";
 
 export const WEB_CHAT_PATH = "/internal/web-chat";
