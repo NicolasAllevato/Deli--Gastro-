@@ -19,15 +19,24 @@ interface SectionTabsProps {
 const FADE_MASK = "linear-gradient(to right, transparent, #000 1.25rem, #000 calc(100% - 1.5rem), transparent)";
 
 export function SectionTabs({ label, tabs }: SectionTabsProps) {
+  const navRef = useRef<HTMLElement>(null);
   const activeRef = useRef<HTMLAnchorElement>(null);
+  const activeHref = tabs.find((tab) => tab.active)?.href;
 
   // En móvil la barra scrollea: deja visible la pestaña activa (solo horizontal, sin mover la página).
+  // No usar scrollIntoView: también desplaza el contenedor vertical del panel y lo lleva arriba.
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [tabs]);
+    const nav = navRef.current;
+    const active = activeRef.current;
+    if (!nav || !active) return;
+    const navBox = nav.getBoundingClientRect();
+    const tabBox = active.getBoundingClientRect();
+    nav.scrollLeft += tabBox.left - navBox.left - (navBox.width - tabBox.width) / 2;
+  }, [activeHref]);
 
   return (
     <nav
+      ref={navRef}
       aria-label={label}
       className="mb-3 overflow-x-auto custom-scrollbar snap-x snap-proximity max-md:[mask-image:var(--tabs-fade)] max-md:[-webkit-mask-image:var(--tabs-fade)]"
       style={{ "--tabs-fade": FADE_MASK } as React.CSSProperties}

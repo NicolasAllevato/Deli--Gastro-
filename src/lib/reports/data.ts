@@ -2,6 +2,7 @@ import { createAdminClient } from "@/utils/db/admin";
 import type { ReportOrder } from "./analytics.ts";
 import { buildComboRules, type ComboRules } from "./product-sales.ts";
 import type { ExportClient } from "./clientExport.ts";
+import { reportableOnly } from "./channels.ts";
 import { fetchAllExact, PAGE_SIZE, type Page } from "./paginate.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -99,7 +100,7 @@ export async function loadReportData(db: Db): Promise<ReportData> {
   ]);
 
   return {
-    orders: orders.map((o) => ({ ...o, total: Number(o.total), delivery_fee: Number(o.delivery_fee) })),
+    orders: reportableOnly(orders).map((o) => ({ ...o, total: Number(o.total), delivery_fee: Number(o.delivery_fee) })),
     clients: clients.map((c) => ({ id: c.id, name: c.name })),
     ...products,
     reviews,

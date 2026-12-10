@@ -4,6 +4,7 @@ import { createAdminClient } from "@/utils/db/admin";
 import { guardAdmin } from "@/lib/auth/adminGuard";
 import { readConfig } from "@/lib/orders-server";
 import { listZones } from "@/lib/zones-server";
+import { reportableOnly } from "@/lib/reports/channels";
 import { buildExecutiveSnapshot, previousBounds, type ExecutiveOrder } from "@/lib/reports/executive";
 import {
   buildZoneResolver,
@@ -92,11 +93,12 @@ export async function GET(req: NextRequest) {
       loadReviews(db, since, bounds.to),
     ]);
     // Las filas son recién leídas y locales: se normaliza `total` (numeric llega como texto) sin copiarlas.
-    for (const row of ordersRes.rows) row.total = Number(row.total);
-    const { zoneOf, zoneNames } = buildZoneResolver(ordersRes.rows, zones);
+    const orders = reportableOnly(ordersRes.rows);
+    for (const row of orders) row.total = Number(row.total);
+    const { zoneOf, zoneNames } = buildZoneResolver(orders, zones);
 
     const snapshot = buildExecutiveSnapshot({
-      orders: ordersRes.rows,
+      orders,
       reviews: toReviewInputs(reviewsRes.rows),
       bounds,
       settings,

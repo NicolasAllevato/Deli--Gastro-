@@ -28,7 +28,7 @@ export function ventasTools(env: ToolEnv): AgentTool[] {
     defineTool(env, {
       name: "get_sales_by_origin",
       description:
-        "Ventas por origen: local de Fudo (delivery, take away, salón), PedidosYa, Rappi, Morfy, WhatsApp, web y mostrador, con pedidos, ingresos, ticket y cancelados; más el reparto por modalidad.",
+        "Ventas por origen: local de Fudo (delivery, take away), PedidosYa, Rappi, Morfy, WhatsApp, web y mostrador, con pedidos, ingresos, ticket y cancelados; más el reparto por modalidad.",
       properties: RANGE_ONLY_PROPS,
       required: ["range"],
       schema: rangeOnly,

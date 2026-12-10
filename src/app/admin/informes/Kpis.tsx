@@ -21,13 +21,13 @@ function Kpi({ label, value, hint, delta }: KpiProps) {
   );
 }
 
-/** Reparto delivery / retiro / salón en porcentajes; «—» si no se pudo clasificar ningún pedido. */
+/** Reparto delivery / take away en porcentajes; «—» si no se pudo clasificar ningún pedido. */
 function mixValue(mix: Snapshot["indicators"]["mix"]): { value: string; hint: string } {
   const classified = mix.total - mix.unknown;
   if (classified <= 0) return { value: "—", hint: "Sin modalidad registrada" };
   const pct = (n: number) => Math.round((n / classified) * 100);
   const hint = mix.unknown > 0 ? `${mix.unknown} pedidos sin modalidad` : "del total de pedidos";
-  return { value: `${pct(mix.delivery)} / ${pct(mix.pickup)} / ${pct(mix.salon)}%`, hint };
+  return { value: `${pct(mix.delivery)} / ${pct(mix.pickup)}%`, hint };
 }
 
 export function Kpis({ snap }: { snap: Snapshot }) {
@@ -57,7 +57,7 @@ export function Kpis({ snap }: { snap: Snapshot }) {
         delta={hasPrev && hasOrders ? percentDelta(pctChange(sales.avgTicket, prev.avgTicket)) : null}
       />
       <Kpi label="Envíos cobrados" value={formatMoney(sales.deliveryFees)} hint={`${ind.mix.delivery} pedidos con envío`} />
-      <Kpi label="Delivery / Retiro / Salón" value={mix.value} hint={mix.hint} />
+      <Kpi label="Delivery / Take away" value={mix.value} hint={mix.hint} />
       <Kpi
         label="Clientes nuevos"
         value={String(customers.newCustomers)}

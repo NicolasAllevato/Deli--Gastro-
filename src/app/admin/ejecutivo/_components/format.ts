@@ -1,3 +1,4 @@
+import { CHANNEL_LABELS as REPORT_CHANNEL_LABELS } from "@/lib/reports/channels";
 import { formatMoney } from "@/lib/orders";
 import type { KpiKey, KpiSetting } from "@/lib/reports/executiveSettings";
 
@@ -10,17 +11,9 @@ export const KPI_LABELS: Record<KpiKey, string> = {
 };
 
 export const CHANNEL_LABELS: Record<string, string> = {
-  web: "Web",
-  whatsapp: "WhatsApp",
-  mostrador: "Mostrador",
+  ...REPORT_CHANNEL_LABELS,
   fudo: "Fudo",
   local: "Fudo · Local",
-  local_delivery: "Fudo · Delivery",
-  local_takeaway: "Fudo · Take away",
-  local_salon: "Fudo · Salón",
-  pedidosya: "PedidosYa",
-  rappi: "Rappi",
-  morfy: "Morfy",
 };
 
 const nf = (n: number, digits = 1) => n.toLocaleString("es-AR", { maximumFractionDigits: digits });

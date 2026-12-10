@@ -49,7 +49,7 @@ describe("elapsedDays", () => {
 
 describe("serviceKind y serviceMix", () => {
   it("en Fudo manda el tipo de venta", () => {
-    assert.equal(serviceKind({ channel: "fudo", fudo_sale_type: "EAT-IN" }), "salon");
+    assert.equal(serviceKind({ channel: "fudo", fudo_sale_type: "EAT-IN" }), null);
     assert.equal(serviceKind({ channel: "fudo", fudo_sale_type: "TAKEAWAY" }), "pickup");
     assert.equal(serviceKind({ channel: "fudo", fudo_sale_type: "DELIVERY" }), "delivery");
     assert.equal(serviceKind({ channel: "fudo", fudo_sale_type: null }), null);
@@ -65,11 +65,10 @@ describe("serviceKind y serviceMix", () => {
     const mix = serviceMix([
       order({ id: "1", fulfillment: "delivery" }),
       order({ id: "2", fulfillment: "pickup" }),
-      order({ id: "3", channel: "fudo", fudo_sale_type: "EAT-IN" }),
       order({ id: "4", channel: "mostrador" }),
       order({ id: "5", status: "Cancelado" }),
     ], bounds);
-    assert.deepEqual(mix, { delivery: 1, pickup: 1, salon: 1, unknown: 1, total: 4 });
+    assert.deepEqual(mix, { delivery: 1, pickup: 1, unknown: 1, total: 3 });
   });
 });
 
