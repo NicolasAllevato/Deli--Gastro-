@@ -14,7 +14,7 @@ let sessionTheme: AppTheme | null = null;
 /** Lee el tema guardado. Sin guardado (o sin almacenamiento) usa el predeterminado de la pantalla actual. */
 export function readTheme(): AppTheme {
   if (sessionTheme) return sessionTheme;
-  const fallback = defaultThemeFor(window.location.pathname, window.location.search);
+  const fallback = defaultThemeFor(window.location.pathname);
   try {
     const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
     return saved === "light" || saved === "dark" ? saved : fallback;

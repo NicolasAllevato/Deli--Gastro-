@@ -38,12 +38,11 @@ function LoginContent() {
     />
   );
 
-  const branded = mode === "repartidor";
   // Mismo elemento raíz en las dos pestañas: cambiar de tipo desmontaría el formulario y perdería el foco.
   return (
     <div
-      data-portal={branded ? "gambeta" : undefined}
-      className={`min-h-screen bg-surface flex items-center justify-center px-5 ${branded ? `gb-shell ${oswald.variable} ${lora.variable}` : ""} ${cookieBannerVisible ? "max-sm:pb-40" : ""}`}
+      data-portal="gambeta"
+      className={`min-h-screen bg-surface flex items-center justify-center px-5 gb-shell ${oswald.variable} ${lora.variable} ${cookieBannerVisible ? "max-sm:pb-40" : ""}`}
     >
       <div className="fixed top-4 right-4 z-10">
         <ThemeToggle compact />
@@ -56,15 +55,9 @@ function LoginContent() {
 
         {/* Logo */}
         <div className="text-center mb-10">
-          {mode === "repartidor" ? (
-            <h1 className="flex justify-center">
-              <Image src="/brand/la-gambeta.svg" alt="La Gambeta" width={124} height={36} priority className="gb-logo" />
-            </h1>
-          ) : (
-            <h1 className="font-headline text-4xl font-black text-gray-900">
-              Opsyn <span className="text-brand-orange">Dely</span>
-            </h1>
-          )}
+          <h1 className="flex justify-center">
+            <Image src="/brand/la-gambeta.svg" alt="La Gambeta" width={124} height={36} priority className="gb-logo" />
+          </h1>
           <p className="text-gray-500 text-sm mt-2">
             {mode === "repartidor" ? "Ingreso al reparto" : "Panel de administración"}
           </p>
@@ -81,8 +74,9 @@ function LoginContent() {
               aria-selected={mode === value}
               onClick={() => setMode(value)}
               className={`py-2.5 rounded-xl text-xs font-black transition-all ${
-                mode === value ? "neumorphic text-brand-orange" : "text-gray-500 hover:text-gray-700"
+                mode === value ? "shadow-sm" : "text-gray-500 hover:text-gray-700"
               }`}
+              style={mode === value ? { background: "var(--gb-bordo)", color: "var(--gb-on-primary)" } : undefined}
             >
               {label}
             </button>
