@@ -273,6 +273,11 @@ describe("cookies de sesión y aviso por email", () => {
     assert.match(mail.subject, /fue eliminada/);
     for (const part of [mail.text, mail.html]) assert.match(part, /contacto@la-gambeta\.com/);
     assert.ok(!/<script/i.test(mail.html));
+    assert.match(mail.html, /#711b2b/);
+    assert.match(mail.html, /color-scheme/);
+    assert.ok(!/#ff7b00/i.test(mail.html));
+    assert.ok(!/Opsyn Dely/i.test(mail.subject + mail.text + mail.html));
+    assert.match(mail.html, /href="mailto:contacto@la-gambeta\.com"/);
     const cliente = buildDeletedEmail("cliente");
     assert.match(cliente.subject, /fue dada de baja/);
     for (const part of [cliente.text, cliente.html]) {
@@ -281,6 +286,8 @@ describe("cookies de sesión y aviso por email", () => {
       assert.match(part, /historial de tus pedidos por motivos contables y legales/);
       assert.match(part, /contacto@la-gambeta\.com/);
     }
+    assert.ok(!/Opsyn Dely/i.test(cliente.subject + cliente.text + cliente.html));
+    assert.match(cliente.subject, /La Gambeta/);
     const saved = { RESEND_API_KEY: process.env.RESEND_API_KEY };
     delete process.env.RESEND_API_KEY;
     try {

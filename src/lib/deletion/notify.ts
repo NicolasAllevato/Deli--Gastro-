@@ -5,6 +5,7 @@
 import { resolveEmailSender } from "@/lib/daily-summary/email";
 import { getEmailBinding } from "@/lib/daily-summary/email-binding";
 import { BRAND } from "@/lib/brand";
+import { DEFAULT_BRAND, escapeHtml, renderEmail } from "@/lib/email/template";
 import type { Notifier } from "./api.ts";
 
 export interface DeletedEmail {
@@ -17,19 +18,31 @@ export interface DeletedEmail {
 export function buildDeletedEmail(role = "admin"): DeletedEmail {
   const contact = BRAND.contactEmail;
   const help = `Si no lo pediste vos, escribinos a ${contact}.`;
-  const helpHtml = `Si no lo pediste vos, escribinos a <a href="mailto:${contact}">${contact}</a>.`;
+  const helpHtml = `Si no lo pediste vos, escribinos a <a href="mailto:${contact}" style="color:#711b2b;">${contact}</a>.`;
   if (role === "cliente") {
-    return {
-      subject: `Tu cuenta de ${BRAND.appName} fue dada de baja`,
-      text: `Tu cuenta de ${BRAND.appName} fue dada de baja y no vas a recibir más promociones. Ya no podés ingresar con ella.\n\nSi querés frenar cualquier mensaje promocional en tu número de WhatsApp, respondé BAJA.\n\nConservamos el historial de tus pedidos por motivos contables y legales.\n\n${help}`,
-      html: `<p>Tu cuenta de ${BRAND.appName} fue dada de baja y no vas a recibir más promociones. Ya no podés ingresar con ella.</p><p>Si querés frenar cualquier mensaje promocional en tu número de WhatsApp, respondé BAJA.</p><p>Conservamos el historial de tus pedidos por motivos contables y legales.</p><p>${helpHtml}</p>`,
-    };
+    const title = `Tu cuenta de ${DEFAULT_BRAND.name} fue dada de baja`;
+    const { html, text } = renderEmail({
+      title,
+      paragraphs: [
+        `Tu cuenta de ${DEFAULT_BRAND.name} fue dada de baja y no vas a recibir más promociones. Ya no podés ingresar con ella.`,
+        "Si querés frenar cualquier mensaje promocional en tu número de WhatsApp, respondé BAJA.",
+        "Conservamos el historial de tus pedidos por motivos contables y legales.",
+        help,
+      ],
+    });
+    return { subject: title, text, html: withMailto(html, help, helpHtml) };
   }
-  return {
-    subject: `Tu cuenta de ${BRAND.appName} fue eliminada`,
-    text: `Tu usuario de ${BRAND.appName} fue eliminado y ya no podés ingresar.\n\n${help}`,
-    html: `<p>Tu usuario de ${BRAND.appName} fue eliminado y ya no podés ingresar.</p><p>${helpHtml}</p>`,
-  };
+  const title = `Tu cuenta de ${DEFAULT_BRAND.name} fue eliminada`;
+  const { html, text } = renderEmail({
+    title,
+    paragraphs: [`Tu usuario de ${DEFAULT_BRAND.name} fue eliminado y ya no podés ingresar.`, help],
+  });
+  return { subject: title, text, html: withMailto(html, help, helpHtml) };
+}
+
+/** renderEmail escapa el texto; el aviso necesita el mail como link, así que se reemplaza esa frase ya escapada. */
+function withMailto(html: string, help: string, helpHtml: string): string {
+  return html.replace(escapeHtml(help), helpHtml);
 }
 
 /**

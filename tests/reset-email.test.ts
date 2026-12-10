@@ -25,6 +25,16 @@ describe("buildResetEmail", () => {
     assert.ok(html.includes('src="https://opsyndely.la-gambeta.com/brand/la-gambeta.png"'));
     assert.ok(!/Opsyn Dely/i.test(html + subject));
   });
+
+  it("usa los colores de la marca: bordó, sin naranja, modo claro forzado", () => {
+    const { html } = buildResetEmail(URL_BA);
+    assert.ok(html.includes("#711b2b"));
+    assert.ok(html.includes("#faf3e6"));
+    assert.ok(!/#ff7b00/i.test(html));
+    assert.ok(html.includes('<meta name="color-scheme" content="light">'));
+    assert.ok(html.includes('<meta name="supported-color-schemes" content="light">'));
+    assert.ok(!html.includes("@import"));
+  });
 });
 
 describe("plantilla", () => {
