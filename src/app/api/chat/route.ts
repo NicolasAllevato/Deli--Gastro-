@@ -6,7 +6,10 @@ import { rejectCrossOrigin } from "@/lib/auth/requireRole";
 import { isDemoMode } from "@/lib/demo/mode";
 import { buildDemoReply } from "@/lib/demo/chatbot";
 import { readBotWhatsappNumberCached } from "@/lib/whatsapp/bot-number";
-import { chatUnavailableReply } from "@/lib/chat-unavailable";
+import { chatUnavailableReply, whatsappUrlFromBotNumber } from "@/lib/chat-unavailable";
+import { createAdminClient } from "@/utils/db/admin";
+import { getClientByUserId } from "@/lib/orders-server";
+import { askWebAgent, webAgentDepsFromEnv } from "@/lib/chat/web-agent";
 
 const MAX_MESSAGE_LENGTH = 2000;
 
@@ -48,7 +51,10 @@ export async function POST(req: Request) {
     }
 
     const botNumber = await readBotWhatsappNumberCached();
-    return NextResponse.json(chatUnavailableReply(botNumber));
+    const client = await getClientByUserId(createAdminClient(), user.id);
+    const answer = client ? await askWebAgent(client.id, message, await webAgentDepsFromEnv()) : null;
+    if (!answer) return NextResponse.json(chatUnavailableReply(botNumber));
+    return NextResponse.json({ reply: answer.reply, whatsappUrl: answer.handoff ? whatsappUrlFromBotNumber(botNumber) : null });
 
   } catch (error) {
     console.error("Chat API Error:", error instanceof Error ? error.message : "unknown");

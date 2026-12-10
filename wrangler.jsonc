@@ -11,7 +11,9 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [
     { "binding": "WORKER_SELF_REFERENCE", "service": "opsyn-dely" },
-    { "binding": "UPLOADS", "service": "uploads" }
+    { "binding": "UPLOADS", "service": "uploads" },
+    // Chat del portal: /api/chat le pregunta al agente del bot (POST /internal/web-chat, firmado con BOT_INTERNAL_SECRET).
+    { "binding": "WHATSAPP_BOT", "service": "whatsapp-bot" }
   ],
   "workers_dev": false,
   "routes": [
