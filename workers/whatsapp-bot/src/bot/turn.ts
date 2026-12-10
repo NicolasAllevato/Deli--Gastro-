@@ -392,7 +392,7 @@ function listsUnquotedOrder(draft: string, intent: Intent, order?: OrderTurn): b
  * promesa de «un momento» o datos que no se pueden mandar.
  */
 export async function draftIssue(
-  draft: string, intent: Intent, conversation: BotConversation, deps: TurnDeps, settings: BotSettings, order?: OrderTurn, turnText = "",
+  draft: string, intent: Intent, conversation: BotConversation, deps: Pick<TurnDeps, "repo" | "appUrl" | "portalUrl">, settings: BotSettings, order?: OrderTurn, turnText = "",
 ): Promise<DraftIssue | null> {
   if (!draft.trim()) return "empty";
   // Pidió productos concretos y no la carta: volcar la carta le descarta el pedido (el modelo debe preguntar solo lo ambiguo).

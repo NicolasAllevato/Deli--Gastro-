@@ -19,6 +19,9 @@ import { REPLIES } from "./bot/prompts.ts";
 import { loadProvider, openwaChannel, resolveChannel, type OpenWAEnv } from "./provider.ts";
 import { checkOpenWAWebhook, OPENWA_SIGNATURE_HEADER } from "./openwa-webhook.ts";
 import { openAiJudge, runNightlyLearning } from "./learning/nightly.ts";
+import { handleWebChat, isWebChatRequest } from "./web-chat-route.ts";
+import { webChatTurn } from "./bot/web-chat.ts";
+import { claimNonce } from "../../../src/lib/data/bot-nonces.ts";
 
 export { ConversationBuffer } from "./conversation-buffer.ts";
 
@@ -236,6 +239,20 @@ async function consumeTurns(batch: MessageBatch<InboundTurn>, env: Env): Promise
   }
 }
 
+/** Chat del portal cliente: misma IA y mismas herramientas de lectura del bot, sin WhatsApp ni pedidos. */
+function webChat(req: Request, env: Env): Promise<Response> {
+  const db = d1Db(env);
+  const workersAi: RunModel = (model, input) => env.AI.run(model as Parameters<Ai["run"]>[0], input as never);
+  const run = routedRunModel(workersAi, openAiRunModel(env.OPENAI_API_KEY?.trim() ?? ""));
+  const repo = d1BotRepo(db, workerLog);
+  return handleWebChat(req, {
+    secrets: [env.BOT_INTERNAL_SECRET?.trim() ?? ""],
+    claimNonce: (nonce, nowMs) => claimNonce(db, nonce, nowMs),
+    run: (clientId, message) => webChatTurn(clientId, message, { repo, run, appUrl: env.APP_URL, portalUrl: env.PORTAL_URL, log: workerLog }),
+    nowMs: Date.now(),
+  });
+}
+
 const DEAD_LETTER_QUEUE = "wa-inbound-dlq";
 
 /** Turnos que agotaron los reintentos: aviso único al cliente + takeover (el local lo ve en el panel). */
@@ -284,6 +301,9 @@ export default {
     if (url.pathname === WEBHOOK_PATH && req.method === "GET") return verifyWebhook(url, env);
     if (url.pathname === WEBHOOK_PATH && req.method === "POST") return receiveWebhook(req, env, ctx);
     if (url.pathname === OPENWA_WEBHOOK_PATH && req.method === "POST") return receiveOpenWAWebhook(req, env, ctx);
+
+    // Solo por el service binding (host "whatsapp-bot"): desde bot.la-gambeta.com no se expone.
+    if (isWebChatRequest(url)) return webChat(req, env);
 
     return new Response("Not found", { status: 404 });
   },

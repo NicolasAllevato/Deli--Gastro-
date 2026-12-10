@@ -6,9 +6,13 @@ import { rejectCrossOrigin } from "@/lib/auth/requireRole";
 import { isDemoMode } from "@/lib/demo/mode";
 import { buildDemoReply } from "@/lib/demo/chatbot";
 import { readBotWhatsappNumberCached } from "@/lib/whatsapp/bot-number";
-import { chatUnavailableReply } from "@/lib/chat-unavailable";
+import { chatUnavailableReply, whatsappUrlFromBotNumber } from "@/lib/chat-unavailable";
+import { createAdminClient } from "@/utils/db/admin";
+import { getClientByUserId } from "@/lib/orders-server";
+import { askWebAgent, webAgentDepsFromEnv } from "@/lib/chat/web-agent";
 
 const MAX_MESSAGE_LENGTH = 2000;
+const AGENT_MAX_CHARS = 500;
 
 const chatSchema = z.object({
   message: z.string().trim().min(1, "Message is required").max(MAX_MESSAGE_LENGTH, "Message too long"),
@@ -47,8 +51,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ reply: await buildDemoReply(user.id, message) });
     }
 
+    const client = await getClientByUserId(createAdminClient(), user.id);
+    const withinLimits = client && (await rateLimit(`chat:user:${user.id}`, 10, 60_000)) && (await rateLimit(`chat:day:${user.id}`, 100, 86_400_000));
+    if (client && !withinLimits) return NextResponse.json({ error: "Demasiadas solicitudes. Intentá en un momento." }, { status: 429 });
+    const answer = client ? await askWebAgent(client.id, message.slice(0, AGENT_MAX_CHARS), await webAgentDepsFromEnv()) : null;
     const botNumber = await readBotWhatsappNumberCached();
-    return NextResponse.json(chatUnavailableReply(botNumber));
+    if (!answer) return NextResponse.json(chatUnavailableReply(botNumber));
+    return NextResponse.json({ reply: answer.reply, whatsappUrl: answer.handoff ? whatsappUrlFromBotNumber(botNumber) : null });
 
   } catch (error) {
     console.error("Chat API Error:", error instanceof Error ? error.message : "unknown");
