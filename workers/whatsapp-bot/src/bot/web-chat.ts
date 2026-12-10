@@ -8,7 +8,7 @@ import { respond } from "../ai/responder.ts";
 import type { RunModel } from "../ai/models.ts";
 import { inspectInbound, wrapUntrusted } from "../guardrails.ts";
 import type { BotConversation, BotRepo } from "../repo/types.ts";
-import { buildResponderPrompt, orderReply, REPLIES } from "./prompts.ts";
+import { buildResponderPrompt, fixedReply, orderReply, REPLIES } from "./prompts.ts";
 import { settingsFromConfig } from "./settings.ts";
 import { toolsFor } from "./tools.ts";
 import { draftIssue, SAFE_FALLBACK, } from "./turn.ts";
@@ -46,7 +46,7 @@ export async function webChatTurn(clientId: string, message: string, deps: WebCh
   const { intent, confidence } = await classify(deps.run, wrapUntrusted(message), null);
   if (intent === "humano") return handedOff(WEB_HANDOFF_REPLY);
   if (ORDER_INTENTS.has(intent) && confidence >= MIN_CONFIDENCE) return answered(orderReply(deps.portalUrl ?? deps.appUrl, settings));
-  if (confidence < MIN_CONFIDENCE && inbound.verdict === "suspicious") return answered(REPLIES.unclear);
+  if (confidence < MIN_CONFIDENCE && inbound.verdict === "suspicious") return answered(fixedReply(settings, "no_entendi"));
 
   const conversation: BotConversation = { id: `web:${clientId}`, phone: "web", clientId, displayName: null, humanTakeover: false };
   // Sin escritura ni derivación: handoff_to_human queda afuera y cualquier intento de pausar no hace nada.

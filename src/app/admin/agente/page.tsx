@@ -8,7 +8,9 @@ import { Field } from "@/components/ui/Field";
 import { Switch } from "@/components/ui/Switch";
 import type { AgentSettings } from "@/lib/agent/settings";
 import type { BotOrdersSettings } from "@/lib/agent/bot-config";
+import type { Respuestas } from "@/lib/agent/bot-respuestas";
 import { BotPedidos } from "./BotPedidos";
+import { BotRespuestas } from "./BotRespuestas";
 import { OpenDaysField } from "./OpenDaysField";
 
 type Mode = "openai" | "demo" | "none";
@@ -18,6 +20,7 @@ interface State {
   keyHint: string;
   mode: Mode;
   bot: BotOrdersSettings;
+  respuestas: Respuestas;
 }
 
 interface Turn {
@@ -104,6 +107,11 @@ function AgentePageContent() {
       apply(await request<State>("/api/agent/config"));
     }, "Pedidos por WhatsApp guardados.");
 
+  const saveRespuestas = (botRespuestas: Partial<Respuestas>) =>
+    void run(async () => {
+      apply(await request<State>("/api/agent/config", send("PUT", { botRespuestas })));
+    }, "Respuestas del bot guardadas.");
+
   const saveKey = () =>
     void run(async () => {
       apply(await request<State>("/api/agent/config", send("PUT", { openaiKey })));
@@ -181,6 +189,8 @@ function AgentePageContent() {
       </section>
 
       <BotPedidos key={JSON.stringify(state.bot)} bot={state.bot} busy={busy} onSave={saveBot} />
+
+      <BotRespuestas key={JSON.stringify(state.respuestas)} respuestas={state.respuestas} busy={busy} onSave={saveRespuestas} />
 
       <section className="neumorphic rounded-2xl p-5 space-y-3" aria-label="Simulación rápida">
         <h2 className="font-headline font-bold text-sm uppercase tracking-widest text-gray-700">Simulación rápida (puede responder distinto al bot real)</h2>

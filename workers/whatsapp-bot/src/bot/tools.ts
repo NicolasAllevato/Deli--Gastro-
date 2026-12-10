@@ -3,6 +3,8 @@ import { toolsForIntent } from "../guardrails.ts";
 import type { BotConversation, BotRepo, KnowledgeEntry } from "../repo/types.ts";
 import { describeSchedule } from "../../../../src/lib/agent/hours.ts";
 import { openNow, type BotSettings } from "./settings.ts";
+import { respuestaText } from "../../../../src/lib/agent/bot-respuestas.ts";
+import { customerFirstName } from "./customer-name.ts";
 import { promosForModel, promosForToday } from "./greeting.ts";
 import { cartaCategoryForModel, cartaMenuForModel, categoryForModel, menuForModel, MENU_RESULT_CHARS, optionGroupsForModel } from "./menu.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
@@ -268,7 +270,7 @@ function allTools(
         if (repo.createComplaint) {
           const reason = typeof (args as { reason?: unknown })?.reason === "string" ? (args as { reason: string }).reason : "";
           const kind = isConsultaReason(reason) ? "consulta" : "reclamo";
-          await repo.createComplaint({ conversationId: conversation.id, phone: conversation.phone, clientId: conversation.clientId, motivo: reason, kind });
+          const ticket = await repo.createComplaint({ conversationId: conversation.id, phone: conversation.phone, clientId: conversation.clientId, motivo: reason, kind });
           const closed = !openNow(settings, new Date(now()));
           if (kind === "consulta") {
             return {
@@ -279,12 +281,19 @@ function allTools(
                 : "La consulta quedó registrada y una persona del local le va a responder a la brevedad.",
             };
           }
+          const fixed = ticket
+            ? respuestaText(settings.respuestas, "reclamo_registrado", { nombre: customerFirstName(conversation.displayName).slice(0, 30), numero: ticket.numero }).replace(/\s+([,.!])/g, "$1")
+            : null;
+          // Cerrado: el texto fijo podría prometer atención inmediata y contradecir la nota; solo se exige el número.
+          const verbatim = !ticket ? "" : closed
+            ? ` Mencioná el número de reclamo: reclamo #${ticket.numero}.`
+            : ` Respondele al cliente exactamente este texto, sin cambiarlo: «${fixed}»`;
           return {
             ok: true,
             ticket: true,
             note: closed
-              ? `El local está cerrado: NO digas que te atiende una persona. El reclamo quedó registrado; el local lo contacta cuando abra (a las ${settings.hours.open}).`
-              : "El reclamo quedó registrado y una persona del local le va a responder a la brevedad.",
+              ? `El local está cerrado: NO digas que te atiende una persona. El reclamo quedó registrado; el local lo contacta cuando abra (a las ${settings.hours.open}).${verbatim}`
+              : `El reclamo quedó registrado y una persona del local le va a responder a la brevedad.${verbatim}`,
           };
         }
         await repo.setTakeover(conversation.id);
