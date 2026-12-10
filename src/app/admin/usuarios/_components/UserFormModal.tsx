@@ -148,20 +148,22 @@ export function UserFormModal({ user, currentUserId, viewerIsSuperOwner, onClose
             hint="Recibe un enlace (vence en 72 horas) para elegir su contraseña. Apagalo para definirla vos ahora."
           />
         )}
-        {(!isNew || !form.sendWelcome) && <Field
-          label={isNew ? "Contraseña inicial" : "Nueva contraseña"}
-          type="password"
-          required={isNew}
-          value={form.password}
-          maxLength={128}
-          onChange={(e) => patch({ password: e.target.value })}
-          autoComplete="new-password"
-          hint={isNew
-            ? `Mínimo ${STAFF_MIN_PASSWORD} caracteres. Pasásela por un canal seguro; puede cambiarla desde «¿Olvidaste tu contraseña?».`
-            : isSelf
-              ? "Opcional. Al cambiarla se cierran todas tus sesiones y tenés que volver a ingresar."
-              : "Opcional. Si la completás, se cierran sus sesiones abiertas y entra con esta."}
-        />}
+        {(!isNew || !form.sendWelcome) && (
+          <Field
+            label={isNew ? "Contraseña inicial" : "Nueva contraseña"}
+            type="password"
+            required={isNew}
+            value={form.password}
+            maxLength={128}
+            onChange={(e) => patch({ password: e.target.value })}
+            autoComplete="new-password"
+            hint={isNew
+              ? `Mínimo ${STAFF_MIN_PASSWORD} caracteres. Pasásela por un canal seguro; puede cambiarla desde «¿Olvidaste tu contraseña?».`
+              : isSelf
+                ? "Opcional. Al cambiarla se cierran todas tus sesiones y tenés que volver a ingresar."
+                : "Opcional. Si la completás, se cierran sus sesiones abiertas y entra con esta."}
+          />
+        )}
         <Segmented
           name="usuario-rol"
           legend="Rol"

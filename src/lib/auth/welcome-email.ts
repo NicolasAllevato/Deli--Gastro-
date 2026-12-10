@@ -13,6 +13,9 @@ export interface WelcomeEmailInput {
   url: string;
 }
 
+/** Lo que se manda a una persona: destinatario más los datos del mail. */
+export type WelcomeMessage = WelcomeEmailInput & { to: string };
+
 export interface WelcomeEmail {
   subject: string;
   text: string;

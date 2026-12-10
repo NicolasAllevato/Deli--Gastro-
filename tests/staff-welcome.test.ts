@@ -8,9 +8,9 @@ import "./helpers/alias.ts";
 import { createTestDb } from "./helpers/sqlite-d1.ts";
 import { createAuth } from "../src/lib/data/auth.ts";
 import type { Actor } from "../src/lib/data/actor.ts";
-import { createStaffUser } from "../src/lib/data/staff-users.ts";
-import { sendStaffWelcome, type WelcomeMessage } from "../src/lib/data/staff-welcome.ts";
-import { buildWelcomeEmail } from "../src/lib/auth/welcome-email.ts";
+import { createStaffUser, updateStaffUser } from "../src/lib/data/staff-users.ts";
+import { sendStaffWelcome } from "../src/lib/data/staff-welcome.ts";
+import { buildWelcomeEmail, type WelcomeMessage } from "../src/lib/auth/welcome-email.ts";
 import { staffAccessOf } from "../src/lib/auth/permissions.ts";
 import type { ApiResult, StaffUsersPort } from "../src/lib/staff-users/api.ts";
 import type { UserFormState } from "../src/app/admin/usuarios/payload.ts";
@@ -34,6 +34,11 @@ function setup() {
     .run(now, now);
   return { db, auth };
 }
+
+const pending = (db: ReturnType<typeof setup>["db"], id: string) =>
+  (db.raw.prepare(`SELECT welcome_pending AS p FROM "user" WHERE id = ?`).get(id) as { p: number }).p;
+const tokenCount = (db: ReturnType<typeof setup>["db"]) =>
+  (db.raw.prepare(`SELECT count(*) AS n FROM "verification" WHERE identifier LIKE 'reset-password:%'`).get() as { n: number }).n;
 
 describe("buildWelcomeEmail", () => {
   const mail = buildWelcomeEmail({ name: "Rodri", roleLabel: "Cajero", url: URL_BA });
@@ -69,6 +74,7 @@ describe("sendStaffWelcome", () => {
     const { db, auth } = setup();
     const created = await createStaffUser(db, auth, actor, { name: "Rodri", email: "rodri@local.test", staffRole: "cajero" }, { superOwnerEmail: null });
     assert.ok(created.ok);
+    assert.equal(created.value.welcomePending, true);
     const sent: WelcomeMessage[] = [];
     const r = await sendStaffWelcome(db, auth, actor, created.value.id, async (m) => void sent.push(m));
     assert.ok(r.ok);
@@ -93,6 +99,72 @@ describe("sendStaffWelcome", () => {
       body: JSON.stringify({ email: "rodri@local.test", password: "mi-clave-nueva-123" }),
     }));
     assert.equal(login.status, 200);
+    assert.equal(pending(db, created.value.id), 0, "elegir la contraseña limpia welcome_pending");
+    const again = await sendStaffWelcome(db, auth, actor, created.value.id, async () => undefined);
+    assert.ok(!again.ok && again.status === 409);
+  });
+
+  it("con contraseña propia no se emite token de 72 h (409), ni al crear con contraseña", async () => {
+    const { db, auth } = setup();
+    const created = await createStaffUser(db, auth, actor, { name: "A", email: "a@local.test", password: "clave-segura-123", staffRole: "cajero" }, { superOwnerEmail: null });
+    assert.ok(created.ok && !created.value.welcomePending);
+    const r = await sendStaffWelcome(db, auth, actor, created.value.id, async () => assert.fail("no debe enviar"));
+    assert.ok(!r.ok && r.status === 409 && /Olvidaste/.test(r.error));
+    assert.equal(tokenCount(db), 0);
+  });
+
+  it("un reenvío invalida los links anteriores", async () => {
+    const { db, auth } = setup();
+    const created = await createStaffUser(db, auth, actor, { name: "A", email: "a@local.test", staffRole: "cajero" }, { superOwnerEmail: null });
+    assert.ok(created.ok);
+    for (let i = 0; i < 3; i++) await sendStaffWelcome(db, auth, actor, created.value.id, async () => undefined);
+    assert.equal(tokenCount(db), 1);
+  });
+
+  it("si falla el envío se borra el token y el error se propaga", async () => {
+    const { db, auth } = setup();
+    const created = await createStaffUser(db, auth, actor, { name: "A", email: "a@local.test", staffRole: "cajero" }, { superOwnerEmail: null });
+    assert.ok(created.ok);
+    await assert.rejects(sendStaffWelcome(db, auth, actor, created.value.id, async () => { throw new Error("sin proveedor"); }), /sin proveedor/);
+    assert.equal(tokenCount(db), 0);
+    assert.equal(pending(db, created.value.id), 1, "sigue pendiente para reenviar");
+  });
+
+  it("bloquear o fijar contraseña desde el admin anula los links abiertos", async () => {
+    const { db, auth } = setup();
+    for (const patch of [{ banned: true }, { password: "otra-clave-segura-1" }]) {
+      const created = await createStaffUser(db, auth, actor, { name: "A", email: `a${tokenCount(db)}${Math.random()}@local.test`, staffRole: "cajero" }, { superOwnerEmail: null });
+      assert.ok(created.ok);
+      await sendStaffWelcome(db, auth, actor, created.value.id, async () => undefined);
+      assert.equal(tokenCount(db), 1);
+      assert.ok((await updateStaffUser(db, auth, actor, created.value.id, patch, { superOwnerEmail: null })).ok);
+      assert.equal(tokenCount(db), 0);
+    }
+  });
+
+  it("aplica las reglas de edición: no a uno mismo, ni a otro dueño sin ser el principal, ni a quien no es dueño quien llama", async () => {
+    const { db, auth } = setup();
+    const now = new Date().toISOString();
+    const ins = db.raw.prepare(`INSERT INTO "user" (id, name, email, emailVerified, role, staff_role, welcome_pending, createdAt, updatedAt) VALUES (?, ?, ?, 1, 'admin', ?, 1, ?, ?)`);
+    ins.run("otro", "Otro", "otro@local.test", "admin", now, now);
+    ins.run("caj", "Caj", "caj@local.test", "cajero", now, now);
+    const noop = async () => undefined;
+    const self = await sendStaffWelcome(db, auth, actor, "dueno", noop, { superOwnerEmail: "dueno@local.test" });
+    assert.ok(!self.ok && self.status === 400);
+    // dueño no principal sobre otro dueño
+    ins.run("d2", "D2", "d2@local.test", "admin", now, now);
+    const notSuper = await sendStaffWelcome(db, auth, { kind: "admin", userId: "d2" }, "otro", noop, { superOwnerEmail: "dueno@local.test" });
+    assert.ok(!notSuper.ok && notSuper.status === 403);
+    // sin dueño principal configurado nadie toca a otro dueño
+    const noSuper = await sendStaffWelcome(db, auth, actor, "otro", noop, { superOwnerEmail: null });
+    assert.ok(!noSuper.ok && noSuper.status === 403);
+    // el principal sí puede; y sobre un cajero cualquier dueño
+    assert.ok((await sendStaffWelcome(db, auth, actor, "otro", noop, { superOwnerEmail: "dueno@local.test" })).ok);
+    assert.ok((await sendStaffWelcome(db, auth, { kind: "admin", userId: "d2" }, "caj", noop, { superOwnerEmail: "dueno@local.test" })).ok);
+    // quien llama sin ser dueño
+    ins.run("ger", "Ger", "ger@local.test", "gerente", now, now);
+    const ger = await sendStaffWelcome(db, auth, { kind: "admin", userId: "ger" }, "caj", noop, { superOwnerEmail: "dueno@local.test" });
+    assert.ok(!ger.ok && ger.status === 403);
   });
 
   it("no manda a repartidores, clientes ni bloqueados", async () => {
@@ -164,6 +236,8 @@ describe("API de alta con bienvenida", () => {
     assert.equal((withPw.body as { welcome?: string }).welcome, undefined);
     assert.equal(calls, 0);
     assert.ok(!createStaffSchema.safeParse({ name: "A", email: "a@local.test", staff_role: "cajero", send_welcome: false }).success);
+    const both = await createStaffUserApi(port, owner, actor, { name: "B", email: "b@local.test", staff_role: "cajero", password: "clave-segura-123", send_welcome: true });
+    assert.equal(both.status, 400);
   });
 
   it("reenvío: solo dueño, id válido, 502 si falla el envío", async () => {

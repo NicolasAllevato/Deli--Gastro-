@@ -66,7 +66,7 @@ describe("POST: crear", () => {
     const user = (r.body as { user: Record<string, unknown> }).user;
     assert.equal(user.email, "rodri@local.test");
     assert.equal(user.staff_role, "cajero");
-    assert.deepEqual(Object.keys(user).sort(), ["banned", "canEdit", "createdAt", "email", "id", "isSuperOwner", "name", "permissions", "staff_role"]);
+    assert.deepEqual(Object.keys(user).sort(), ["banned", "canEdit", "createdAt", "email", "id", "isSuperOwner", "name", "permissions", "staff_role", "welcome_pending"]);
     assert.ok(!JSON.stringify(r.body).includes(valid.password));
     assert.equal((user.permissions as Record<string, string>).pedidos, "edit");
   });

@@ -12,6 +12,8 @@ export interface StaffUserPublic {
   /** Permisos efectivos (rol + ajustes). */
   permissions: Permissions;
   banned: boolean;
+  /** Creado sin contraseña y todavía no eligió la suya: se le puede reenviar la bienvenida. */
+  welcome_pending: boolean;
   createdAt: string;
   /** Es el dueño principal (el del email de SUPER_OWNER_EMAIL). */
   isSuperOwner: boolean;

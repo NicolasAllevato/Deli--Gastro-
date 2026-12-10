@@ -2,8 +2,7 @@ import { resolveEmailSender } from "@/lib/daily-summary/email";
 import { getEmailBinding } from "@/lib/daily-summary/email-binding";
 import { buildResetEmail } from "@/lib/auth/reset-email";
 import { buildVerifyEmail } from "@/lib/auth/verify-email";
-import { buildWelcomeEmail } from "@/lib/auth/welcome-email";
-import type { WelcomeMessage } from "@/lib/data/staff-welcome";
+import { buildWelcomeEmail, type WelcomeMessage } from "@/lib/auth/welcome-email";
 import { clientMailUrl } from "@/lib/auth/client-links";
 import { loadBrand } from "./brand-server.ts";
 

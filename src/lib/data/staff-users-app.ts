@@ -44,7 +44,7 @@ export const staffUsersApp = {
   sendWelcome: async (actor: Actor, id: string): Promise<WelcomeResult> => {
     const db = await appDb();
     const { sendStaffWelcomeMail } = await import("../email/auth-mail.ts");
-    return sendStaffWelcome(db, await appAuth(db), actor, id, sendStaffWelcomeMail);
+    return sendStaffWelcome(db, await appAuth(db), actor, id, sendStaffWelcomeMail, rulesOptions());
   },
   update: async (actor: Actor, id: string, patch: UpdateStaffInput): Promise<UserResult<StaffUser>> => {
     const db = await appDb();

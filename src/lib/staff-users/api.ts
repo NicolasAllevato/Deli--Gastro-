@@ -40,8 +40,8 @@ export const createStaffSchema = z.strictObject({
   send_welcome: z.boolean({ error: "Dato inválido." }).optional(),
   staff_role: z.enum(STAFF_ROLES, { error: "Rol inválido." }),
   permissions: permissionsSchema.optional(),
-}).refine((v) => v.password !== undefined || v.send_welcome === true, {
-  message: "Poné una contraseña o mandá el mail de bienvenida.",
+}).refine((v) => (v.password !== undefined) !== (v.send_welcome === true), {
+  message: "Poné una contraseña o mandá el mail de bienvenida, pero no las dos.",
   path: ["password"],
 });
 
@@ -69,6 +69,7 @@ export interface StaffUserView {
   staffRole: StaffRole;
   permissions: Permissions;
   banned: boolean;
+  welcomePending: boolean;
   createdAt: string;
   isSuperOwner: boolean;
   canEdit: boolean;
@@ -106,6 +107,7 @@ function present(u: StaffUserView): StaffUserPublic {
     staff_role: u.staffRole,
     permissions: u.permissions,
     banned: u.banned,
+    welcome_pending: u.welcomePending,
     createdAt: u.createdAt,
     isSuperOwner: u.isSuperOwner,
     canEdit: u.canEdit,
