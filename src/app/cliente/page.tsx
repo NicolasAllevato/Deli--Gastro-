@@ -1,7 +1,6 @@
 export const dynamic = "force-dynamic";
 
 import { Suspense } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { MessageSquare, Award, PauseCircle, Lightbulb } from "lucide-react";
 import { requireClientPage } from "@/lib/auth/clientPage";
@@ -9,11 +8,12 @@ import { numberConfig, readConfig } from "@/lib/orders-server";
 import { formatOrderId, isActiveStatus, REWARDS } from "@/lib/orders";
 import { redeemRecommendation } from "@/lib/loyalty/recommendation";
 import { GoogleReviewsBlock } from "./_components/GoogleReviewsBlock";
+import { FeaturedHero } from "./_components/FeaturedHero";
+import { PORTAL_DESTACADOS_KEY, parsePortalDestacados, pickFeatured } from "@/lib/portal-destacados";
 import { AnimatedClock } from "./_components/AnimatedClock";
 import { TodayPicks } from "./_components/TodayPicks";
 import { PROMO_CONFIG_KEY, parsePromos, promosForToday } from "@/lib/promos";
 import { PROMO_SCHEDULE_KEY, isPromoCategory, parsePromoSchedule, promoDescription, promoShownNow } from "@/lib/promos-schedule";
-import { AddToCartButton } from "./_components/AddToCartButton";
 import { customerFirstName } from "@/lib/customer-name";
 import { isPortalVisible } from "@/lib/catalog/visibility";
 import { MenuSection, type MenuCategory, type MenuProduct } from "./_components/MenuSection";
@@ -55,8 +55,8 @@ export default async function ClienteDashboardPage() {
   const activeOrder = (ordersRes.data ?? []).find((o) => isActiveStatus(o.status));
   const paused = config.modo_pausa === true || config.tienda_activa === false;
 
-  // Destacado: el producto más caro disponible (lo reemplaza el criterio real del negocio más adelante).
-  const featured = [...products].sort((a, b) => b.price - a.price)[0];
+  const destacados = parsePortalDestacados(config[PORTAL_DESTACADOS_KEY]);
+  const featured = pickFeatured(destacados.productos, products);
 
   const points = client?.total_points ?? 0;
   const nextReward = REWARDS.filter((r) => r.puntosRequeridos > points).sort(
@@ -84,32 +84,7 @@ export default async function ClienteDashboardPage() {
         </div>
       )}
 
-      {/* Hero */}
-      <section className="relative flex items-center pt-6 pb-10 px-5 min-h-[260px] sm:min-h-[300px] overflow-visible">
-        <div aria-hidden className="pointer-events-none absolute right-0 top-0 w-64 h-64 rounded-full bg-brand-orange/5 blur-3xl" />
-
-        <div className="z-10 max-w-xs fade-up">
-          {firstName && <p className="text-sm font-bold text-gray-500 mb-2">Hola, {firstName}</p>}
-          <span className="badge-orange gb-badge text-[10px] font-black tracking-widest uppercase px-3 py-1.5 rounded-full mb-3 inline-block">
-            Especial del Chef
-          </span>
-          <h2 className="font-headline text-3xl sm:text-4xl font-bold uppercase text-gray-800 leading-tight mb-3">
-            {featured?.name ?? "Menú del día"}
-          </h2>
-          <p className="text-gray-500 text-sm max-w-[240px] mb-5 leading-relaxed">
-            {featured?.description ?? "Pronto vas a ver acá las novedades de la cocina."}
-          </p>
-          {featured && <AddToCartButton variant="hero" product={featured} disabled={paused} />}
-        </div>
-
-        {featured?.image_url && (
-          <div className="absolute right-2 top-1/2 -translate-y-1/2 w-[200px] h-[200px] md:w-[260px] md:h-[260px] hidden sm:block float-slow">
-            <div className="w-full h-full rounded-full overflow-hidden neumorphic border-2 border-white/60 relative">
-              <Image alt={featured.name} fill sizes="260px" className="object-cover rounded-full" src={featured.image_url} priority />
-            </div>
-          </div>
-        )}
-      </section>
+      <FeaturedHero label={destacados.etiqueta} featured={featured} firstName={firstName} paused={paused} />
 
       <div className="px-5 grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
         {/* Pedido activo */}

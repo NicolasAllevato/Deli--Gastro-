@@ -597,6 +597,7 @@ const CONFIG_KEY_TABS: Readonly<Record<string, readonly TabId[]>> = {
   // Promos del día y resumen diario: cada una la guarda su pestaña.
   promos_del_dia: ["configuracion.promos"],
   promos_programacion: ["configuracion.promos"],
+  portal_destacados: ["configuracion.promos"],
   resumen_diario: ["configuracion.notificaciones"],
 };
 

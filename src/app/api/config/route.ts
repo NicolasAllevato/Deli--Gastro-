@@ -6,6 +6,7 @@ import { requireRole, isAuthorizationError, denyConfigKeys } from "@/lib/auth/re
 import type { Json } from "@/types/database";
 import { actorFromSession, dataFor, demoOrD1 } from "@/lib/data";
 import { promoListSchema } from "@/lib/promos";
+import { PORTAL_DESTACADOS_KEY, portalDestacadosSchema } from "@/lib/portal-destacados";
 import { PROMO_SCHEDULE_KEY, promoScheduleSchema } from "@/lib/promos-schedule";
 import { COURIER_ASSIGN_MODES, COURIER_ASSIGN_MODE_KEY } from "@/lib/courier-assign";
 import { DAILY_SUMMARY_KEY, dailySummarySettingsSchema } from "@/lib/daily-summary/settings";
@@ -57,6 +58,7 @@ const configPatchSchema = z.object({
   niveles_lealtad: z.array(nivelSchema).max(20).optional(),
   promos_del_dia: promoListSchema.optional(),
   [PROMO_SCHEDULE_KEY]: promoScheduleSchema.optional(),
+  [PORTAL_DESTACADOS_KEY]: portalDestacadosSchema.optional(),
   [DAILY_SUMMARY_KEY]: dailySummarySettingsSchema.optional(),
   [COURIER_ASSIGN_MODE_KEY]: z.enum(COURIER_ASSIGN_MODES).optional(),
   [SITE_TEXTS_KEY]: siteTextsSchema.optional(),
