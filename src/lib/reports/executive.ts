@@ -7,6 +7,7 @@ export type ExecutiveOrder = Pick<
   ReportOrder,
   "id" | "status" | "total" | "channel" | "fudo_source" | "fudo_sale_type" | "created_at" | "ready_at" | "delivered_at"
 > & { updated_at?: string | null; delivered_in_app?: boolean | null };
+import { channelKey, compareChannels } from "./channels.ts";
 import {
   KPI_KEYS,
   isZoneVisible,
@@ -342,16 +343,7 @@ export function closingTimesByChannel(orders: readonly ExecutiveOrder[], bounds:
     .sort((a, b) => b.measured - a.measured || a.notMeasurable - b.notMeasurable || a.channel.localeCompare(b.channel));
 }
 
-/** Canal de un pedido: los de Fudo se abren por su origen (PedidosYa, Rappi, Morfy o local). */
-const SALE_TYPE_KEY: Readonly<Record<string, string>> = { DELIVERY: "delivery", TAKEAWAY: "takeaway", "EAT-IN": "salon" };
-
-export const channelOf = (o: ExecutiveOrder): string => {
-  if (o.channel !== "fudo") return o.channel;
-  const source = o.fudo_source || "fudo";
-  if (source !== "local" && source !== "fudo") return source;
-  const sub = o.fudo_sale_type ? SALE_TYPE_KEY[o.fudo_sale_type] : undefined;
-  return sub ? `local_${sub}` : source;
-};
+export const channelOf = (o: ExecutiveOrder): string => channelKey(o);
 
 export function byChannel(orders: readonly ExecutiveOrder[], bounds: Bounds): ChannelRow[] {
   const inRange = orders.filter((o) => inBounds(o.created_at, bounds));
@@ -373,7 +365,7 @@ export function byChannel(orders: readonly ExecutiveOrder[], bounds: Bounds): Ch
       avgTicket: r.orders > 0 ? round(r.revenue / r.orders) : null,
       share: pct(r.orders, confirmed.length) ?? 0,
     }))
-    .sort((a, b) => b.orders - a.orders || a.channel.localeCompare(b.channel));
+    .sort((a, b) => compareChannels(a.channel, b.channel));
 }
 
 const KPI_LABELS: Record<KpiKey, string> = {

@@ -1,6 +1,7 @@
 import type { ReportLine } from "./product-sales.ts";
 import { computeDurations } from "../tracking.ts";
 import { inBounds, localDateKey, type Bounds } from "./range.ts";
+import { channelKey, compareChannels } from "./channels.ts";
 
 /** Pedido con solo lo que necesitan los informes. */
 export interface ReportOrder {
@@ -12,7 +13,7 @@ export interface ReportOrder {
   channel: string;
   /** Canal dentro de Fudo (pedidosya, rappi, morfy, local); solo en pedidos con channel = 'fudo'. */
   fudo_source?: string | null;
-  /** Tipo de venta en Fudo (DELIVERY, TAKEAWAY, EAT-IN); abre el canal local en delivery / take away / salón. */
+  /** Tipo de venta en Fudo (DELIVERY, TAKEAWAY, EAT-IN); abre el canal local en delivery / take away. */
   fudo_sale_type?: string | null;
   /** Modalidad guardada de la app: delivery o pickup (retiro). */
   fulfillment?: string | null;
@@ -67,7 +68,7 @@ export function paymentShares(order: Pick<ReportOrder, "total" | "payment_method
 function groupKey(order: ReportOrder, groupBy: Exclude<GroupBy, "payment">): string {
   switch (groupBy) {
     case "day": return localDateKey(order.created_at);
-    case "channel": return order.channel;
+    case "channel": return channelKey(order);
     case "none": return "total";
   }
 }
@@ -100,7 +101,7 @@ export function salesSummary(orders: readonly ReportOrder[], bounds: Bounds, gro
     deliveryFees: sold.reduce((sum, o) => sum + Number(o.delivery_fee), 0),
     cancelled,
     cancellationRate: inRange.length > 0 ? round(cancelled / inRange.length, 3) : 0,
-    groups: [...buckets.values()].sort((a, b) => a.key.localeCompare(b.key)),
+    groups: [...buckets.values()].sort((a, b) => (groupBy === "channel" ? compareChannels(a.key, b.key) : a.key.localeCompare(b.key))),
   };
 }
 
@@ -228,18 +229,17 @@ export function reviewsSummary(
 
 /* ── Indicadores del tablero de informes ── */
 
-export type ServiceKind = "delivery" | "pickup" | "salon";
+export type ServiceKind = "delivery" | "pickup";
 
 export interface ServiceMix {
   delivery: number;
   pickup: number;
-  salon: number;
   /** Pedidos cuya modalidad no se puede saber (p. ej. mostrador sin dato). */
   unknown: number;
   total: number;
 }
 
-const FUDO_SALE_KIND: Readonly<Record<string, ServiceKind>> = { DELIVERY: "delivery", TAKEAWAY: "pickup", "EAT-IN": "salon" };
+const FUDO_SALE_KIND: Readonly<Record<string, ServiceKind>> = { DELIVERY: "delivery", TAKEAWAY: "pickup" };
 
 /**
  * Modalidad de un pedido: en Fudo la da el tipo de venta; en el resto, `fulfillment` (delivery / retiro).
@@ -254,7 +254,7 @@ export function serviceKind(o: Pick<ReportOrder, "channel" | "fudo_sale_type" | 
 
 /** Reparto de pedidos vendidos (sin cancelados) por modalidad. */
 export function serviceMix(orders: readonly ReportOrder[], bounds: Bounds): ServiceMix {
-  const mix: ServiceMix = { delivery: 0, pickup: 0, salon: 0, unknown: 0, total: 0 };
+  const mix: ServiceMix = { delivery: 0, pickup: 0, unknown: 0, total: 0 };
   for (const o of orders) {
     if (isCancelled(o) || !inBounds(o.created_at, bounds)) continue;
     const kind = serviceKind(o);

@@ -3,6 +3,7 @@ import { analystApp, systemActor } from "@/lib/data";
 import { loadGoogleReviews } from "@/lib/google-reviews/server";
 import { readConfig } from "@/lib/orders-server";
 import { listZones } from "@/lib/zones-server";
+import { reportableOnly } from "@/lib/reports/channels";
 import { loadReportData } from "@/lib/reports/data";
 import type { ExecutiveOrder } from "@/lib/reports/executive";
 import { fetchByCursor, type CursorPage, type OrderCoords, type PageCursor, type ReviewRow } from "@/lib/reports/executiveZones";
@@ -35,8 +36,9 @@ async function loadExecutive(db: Db, now: Date): Promise<ExecutiveData> {
     }, PAGE_SIZE, MAX_PAGES),
     listZones(db),
   ]);
-  for (const row of orders.rows) row.total = Number(row.total);
-  return { orders: orders.rows, zones, reviews: reviews.rows, truncated: orders.truncated || reviews.truncated };
+  const sellable = reportableOnly(orders.rows);
+  for (const row of sellable) row.total = Number(row.total);
+  return { orders: sellable, zones, reviews: reviews.rows, truncated: orders.truncated || reviews.truncated };
 }
 
 async function loadCatalog(db: Db): Promise<CatalogProduct[]> {

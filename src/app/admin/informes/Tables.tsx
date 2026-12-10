@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { formatMoney } from "@/lib/orders";
+import { CHANNEL_LABELS } from "@/lib/reports/channels";
 import { dayLabel, formatNumber, formatShare, hourRange } from "@/lib/reports/format";
 import type { Snapshot } from "./types";
 
-const CHANNEL_LABEL: Record<string, string> = { web: "Web", whatsapp: "WhatsApp", mostrador: "Mostrador", fudo: "Fudo" };
 
 interface TableCardProps {
   title: string;
@@ -120,7 +120,7 @@ export function NewVsReturningTable({ customers }: { customers: Snapshot["custom
 }
 
 export function ByChannel({ channels, revenue }: { channels: Snapshot["channels"]; revenue: number }) {
-  const rows = [...channels].sort((a, b) => b.revenue - a.revenue);
+  const rows = channels;
   return (
     <TableCard title="Por canal">
       {rows.length === 0 ? <Empty text="Sin datos." /> : (
@@ -129,7 +129,7 @@ export function ByChannel({ channels, revenue }: { channels: Snapshot["channels"
           <tbody>
             {rows.map((c) => (
               <tr key={c.key}>
-                <td>{CHANNEL_LABEL[c.key] ?? c.key}</td>
+                <td>{CHANNEL_LABELS[c.key] ?? c.key}</td>
                 <td className="n">{c.orders}</td>
                 <td className="n">{formatMoney(c.revenue)}</td>
                 <td className="n">{formatShare(revenue > 0 ? c.revenue / revenue : null)}</td>
