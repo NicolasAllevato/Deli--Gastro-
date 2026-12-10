@@ -107,7 +107,7 @@ function AgentePageContent() {
       apply(await request<State>("/api/agent/config"));
     }, "Pedidos por WhatsApp guardados.");
 
-  const saveRespuestas = (botRespuestas: Respuestas) =>
+  const saveRespuestas = (botRespuestas: Partial<Respuestas>) =>
     void run(async () => {
       apply(await request<State>("/api/agent/config", send("PUT", { botRespuestas })));
     }, "Respuestas del bot guardadas.");

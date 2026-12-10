@@ -13,6 +13,11 @@ export interface RespuestaDef {
   /** Variables que el texto puede llevar entre llaves, ej. `{nombre}`. */
   variables: readonly string[];
   defaultText: string;
+  /** Variables que el texto no puede omitir (ej. el bot reconoce «reclamo #N» en sus respuestas). */
+  required?: readonly string[];
+  /** false: solo referencia en la UI; no se guarda ni lo usa el bot (`note` dice quién lo envía). */
+  editable?: false;
+  note?: string;
 }
 
 export const RESPUESTAS = [
@@ -21,34 +26,43 @@ export const RESPUESTAS = [
     label: "Reclamo registrado",
     description: "Lo que se le dice al cliente cuando el agente registra su reclamo.",
     variables: ["nombre", "numero"],
+    required: ["numero"],
     defaultText: "Gracias {nombre}, registramos tu reclamo #{numero}. El equipo lo revisa y te escribimos con la solución.",
   },
   {
     key: "reclamo_resuelto",
     label: "Reclamo resuelto",
-    description: "Aviso de cierre de un reclamo sin compensación (plantilla de Meta; acá solo se muestra).",
+    description: "Aviso de cierre de un reclamo sin compensación.",
     variables: ["nombre", "numero", "solucion"],
+    editable: false,
+    note: "Lo envía la app al cerrar un reclamo.",
     defaultText: "Hola {nombre}, sobre tu reclamo #{numero}: {solucion}. Gracias por avisarnos y disculpá las molestias. Damos el reclamo por cerrado, no hace falta que respondas. Si necesitás algo más, escribinos.",
   },
   {
     key: "reclamo_resuelto_puntos",
     label: "Reclamo resuelto con puntos",
-    description: "Aviso de cierre de un reclamo compensado con puntos (plantilla de Meta; acá solo se muestra).",
+    description: "Aviso de cierre de un reclamo compensado con puntos.",
     variables: ["nombre", "numero", "solucion", "puntos"],
+    editable: false,
+    note: "Lo envía la app al cerrar un reclamo.",
     defaultText: "Hola {nombre}, sobre tu reclamo #{numero}: {solucion}. Te sumamos {puntos} puntos a tu cuenta. Gracias por avisarnos y disculpá las molestias. Damos el reclamo por cerrado, no hace falta que respondas. Si necesitás algo más, escribinos.",
   },
   {
     key: "reclamo_resuelto_saldo",
     label: "Reclamo resuelto con saldo a favor",
-    description: "Aviso de cierre de un reclamo compensado con saldo (plantilla de Meta; acá solo se muestra).",
+    description: "Aviso de cierre de un reclamo compensado con saldo.",
     variables: ["nombre", "numero", "solucion", "monto"],
+    editable: false,
+    note: "Lo envía la app al cerrar un reclamo.",
     defaultText: "Hola {nombre}, sobre tu reclamo #{numero}: {solucion}. Te acreditamos ${monto} de saldo a favor para tu próxima compra; se descuenta solo al pedir. Gracias por avisarnos y disculpá las molestias. Damos el reclamo por cerrado, no hace falta que respondas. Si necesitás algo más, escribinos.",
   },
   {
     key: "pedido_confirmado",
     label: "Pedido confirmado",
-    description: "Confirmación de un pedido al cliente (por ahora solo se muestra; el bot usa su mensaje con total y demora).",
+    description: "Confirmación de un pedido al cliente.",
     variables: ["nombre", "codigo"],
+    editable: false,
+    note: "Referencia: el bot confirma el pedido con su propio mensaje (total y demora).",
     defaultText: "¡Listo {nombre}! Tu pedido {codigo} quedó confirmado. Te avisamos cuando esté en preparación.",
   },
   {
@@ -100,7 +114,7 @@ export const variablesOf = (text: string): string[] => [...text.matchAll(/\{(\w+
 
 /** Reemplaza `{variable}` por su valor; una variable sin valor queda tal cual. */
 export function renderRespuesta(text: string, vars: Readonly<Record<string, string | number>> = {}): string {
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole));
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (Object.hasOwn(vars, name) ? String(vars[name]) : whole));
 }
 
 /** Textos vigentes: el guardado si es válido, si no el de fábrica. Tolera cualquier valor guardado. */
@@ -108,12 +122,15 @@ export function respuestasFromConfig(config: Record<string, unknown>): Respuesta
   const raw = config[BOT_RESPUESTAS_KEY];
   const stored = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const out: Record<string, string> = { ...DEFAULT_RESPUESTAS };
-  for (const def of RESPUESTAS) {
+  for (const def of RESPUESTAS as readonly RespuestaDef[]) {
+    if (def.editable === false) continue;
     const value = stored[def.key];
     if (typeof value !== "string") continue;
     const trimmed = value.trim();
     if (!trimmed || trimmed.length > RESPUESTA_MAX) continue;
-    if (variablesOf(trimmed).some((v) => !def.variables.includes(v as never))) continue;
+    const used = variablesOf(trimmed);
+    if (used.some((v) => !def.variables.includes(v))) continue;
+    if (def.required?.some((v) => !used.includes(v))) continue;
     out[def.key] = trimmed;
   }
   return out as Respuestas;
@@ -134,6 +151,12 @@ export const botRespuestasSchema = z
         ctx.addIssue({ code: "custom", message: `Respuesta desconocida: ${key}.`, path: [key] });
         continue;
       }
+      if (def.editable === false) {
+        ctx.addIssue({ code: "custom", message: `«${def.label}» no se puede editar.`, path: [key] });
+        continue;
+      }
+      const missing = def.required?.find((v) => !variablesOf(text).includes(v));
+      if (missing) ctx.addIssue({ code: "custom", message: `«${def.label}»: tiene que incluir {${missing}}.`, path: [key] });
       const bad = variablesOf(text).find((v) => !def.variables.includes(v));
       if (bad) ctx.addIssue({ code: "custom", message: `«${def.label}»: la variable {${bad}} no está permitida.`, path: [key] });
     }

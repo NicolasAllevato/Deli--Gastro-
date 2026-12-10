@@ -4,7 +4,7 @@ import type { BotConversation, BotRepo, KnowledgeEntry } from "../repo/types.ts"
 import { describeSchedule } from "../../../../src/lib/agent/hours.ts";
 import { openNow, type BotSettings } from "./settings.ts";
 import { respuestaText } from "../../../../src/lib/agent/bot-respuestas.ts";
-import { cleanCustomerName } from "./customer-name.ts";
+import { customerFirstName } from "./customer-name.ts";
 import { promosForModel, promosForToday } from "./greeting.ts";
 import { cartaCategoryForModel, cartaMenuForModel, categoryForModel, menuForModel, MENU_RESULT_CHARS, optionGroupsForModel } from "./menu.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
@@ -282,9 +282,12 @@ function allTools(
             };
           }
           const fixed = ticket
-            ? respuestaText(settings.respuestas, "reclamo_registrado", { nombre: cleanCustomerName(conversation.displayName) ?? "", numero: ticket.numero }).replace(/\s+([,.!])/g, "$1")
+            ? respuestaText(settings.respuestas, "reclamo_registrado", { nombre: customerFirstName(conversation.displayName).slice(0, 30), numero: ticket.numero }).replace(/\s+([,.!])/g, "$1")
             : null;
-          const verbatim = fixed ? ` Respondele al cliente exactamente este texto, sin cambiarlo: «${fixed}»` : "";
+          // Cerrado: el texto fijo podría prometer atención inmediata y contradecir la nota; solo se exige el número.
+          const verbatim = !ticket ? "" : closed
+            ? ` Mencioná el número de reclamo: reclamo #${ticket.numero}.`
+            : ` Respondele al cliente exactamente este texto, sin cambiarlo: «${fixed}»`;
           return {
             ok: true,
             ticket: true,

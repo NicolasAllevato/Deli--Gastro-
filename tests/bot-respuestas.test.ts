@@ -59,3 +59,31 @@ describe("respuestas del bot", () => {
     assert.equal(sent[0], "Escribime, que no llego a escuchar.");
   });
 });
+
+describe("respuestas del bot · revisión", () => {
+  it("los textos de reclamo_resuelto* son los de las plantillas de Meta", async () => {
+    const { TEMPLATES } = await import("../src/lib/whatsapp/templates.ts");
+    const vars: Record<string, string[]> = {
+      reclamo_resuelto: ["nombre", "numero", "solucion"],
+      reclamo_resuelto_puntos: ["nombre", "numero", "solucion", "puntos"],
+      reclamo_resuelto_saldo: ["nombre", "numero", "solucion", "monto"],
+    };
+    for (const [name, names] of Object.entries(vars)) {
+      const tpl = TEMPLATES.find((t: { name: string }) => t.name === name);
+      assert.ok(tpl, name);
+      const expected = tpl.body.replace(/\{\{(\d)\}\}/g, (_: string, n: string) => `{${names[Number(n) - 1]}}`);
+      assert.equal(DEFAULT_RESPUESTAS[name as keyof typeof DEFAULT_RESPUESTAS], expected);
+    }
+  });
+
+  it("reclamo_registrado exige {numero}; las de solo lectura no se guardan", () => {
+    assert.ok(!botRespuestasSchema.safeParse({ reclamo_registrado: "Gracias {nombre}" }).success);
+    assert.ok(!botRespuestasSchema.safeParse({ reclamo_resuelto: "x" }).success);
+    assert.ok(!botRespuestasSchema.safeParse({ pedido_confirmado: "x" }).success);
+    assert.equal(respuestasFromConfig({ [BOT_RESPUESTAS_KEY]: { reclamo_registrado: "sin numero" } }).reclamo_registrado, DEFAULT_RESPUESTAS.reclamo_registrado);
+  });
+
+  it("renderRespuesta ignora claves heredadas", () => {
+    assert.equal(renderRespuesta("{toString}", {}), "{toString}");
+  });
+});
