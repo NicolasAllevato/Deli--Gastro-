@@ -6,6 +6,7 @@ import {
   createStaffUser, listStaffUsers, updateStaffUser,
   type CourierUser, type CreateStaffInput, type StaffRulesOptions, type StaffUser, type StaffViewer, type UpdateStaffInput, type UserResult,
 } from "./staff-users.ts";
+import { sendStaffWelcome, type WelcomeResult } from "./staff-welcome.ts";
 import type { SqlDatabase } from "./sql.ts";
 
 async function appDb(): Promise<SqlDatabase> {
@@ -39,6 +40,11 @@ export const staffUsersApp = {
   create: async (actor: Actor, input: CreateStaffInput): Promise<UserResult<StaffUser>> => {
     const db = await appDb();
     return createStaffUser(db, await appAuth(db), actor, input, rulesOptions());
+  },
+  sendWelcome: async (actor: Actor, id: string): Promise<WelcomeResult> => {
+    const db = await appDb();
+    const { sendStaffWelcomeMail } = await import("../email/auth-mail.ts");
+    return sendStaffWelcome(db, await appAuth(db), actor, id, sendStaffWelcomeMail);
   },
   update: async (actor: Actor, id: string, patch: UpdateStaffInput): Promise<UserResult<StaffUser>> => {
     const db = await appDb();

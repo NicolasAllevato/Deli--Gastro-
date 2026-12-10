@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { Mail, Pencil, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ACCESS_LEVEL_LABELS, CAPABILITIES, CAPABILITY_LABELS, SECTION_LABELS, STAFF_ROLE_LABELS, type StaffRole } from "@/lib/auth/permissions";
@@ -60,6 +60,34 @@ function blockedReason(superOwnerConfigured: boolean): string {
     : "No hay dueño principal configurado (SUPER_OWNER_EMAIL): por seguridad nadie puede modificar a otro dueño.";
 }
 
+async function resendWelcome(userId: string): Promise<string> {
+  const res = await fetch(`/api/admin/usuarios/${userId}/bienvenida`, { method: "POST" });
+  if (res.ok) return "Se envió el mail de bienvenida.";
+  const json = (await res.json().catch(() => null)) as { error?: string } | null;
+  return json?.error ?? "No se pudo enviar el mail. Probá de nuevo.";
+}
+
+function ResendWelcomeButton({ user, onDone }: { user: StaffUserPublic; onDone: (message: string) => void }) {
+  const [sending, setSending] = useState(false);
+  const label = user.name || user.email;
+  return (
+    <Button
+      variant="icon"
+      size="sm"
+      loading={sending}
+      aria-label={`Reenviar bienvenida a ${label}`}
+      title="Reenviar bienvenida"
+      onClick={async () => {
+        setSending(true);
+        onDone(await resendWelcome(user.id));
+        setSending(false);
+      }}
+    >
+      <Mail size={15} aria-hidden />
+    </Button>
+  );
+}
+
 function StatusBadge({ banned }: { banned: boolean }) {
   return banned ? <Badge tone="red">Bloqueado</Badge> : <Badge tone="green">Activo</Badge>;
 }
@@ -68,6 +96,7 @@ export default function UsuariosPage() {
   const [data, setData] = useState<StaffUsersListing | null>(null);
   const [error, setError] = useState<LoadError | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -88,8 +117,9 @@ export default function UsuariosPage() {
     };
   }, []);
 
-  const saved = () => {
+  const saved = (message?: string) => {
     setModal(null);
+    setNotice(message ?? null);
     void refresh();
   };
 
@@ -118,6 +148,8 @@ export default function UsuariosPage() {
         </p>
       )}
 
+      {notice && <p role="status" className="text-sm font-bold text-gray-700">{notice}</p>}
+
       {error && (
         <p role="alert" className="text-sm font-bold text-red-600">
           {error.status === 501 ? "La gestión de usuarios solo está disponible con la base D1." : error.message}
@@ -138,7 +170,9 @@ export default function UsuariosPage() {
                       <p className="font-bold text-sm text-gray-800 truncate">{u.name || "Sin nombre"}{u.id === data.currentUserId && <span className="ml-2 text-[11px] font-bold text-gray-500">(vos)</span>}</p>
                       <p className="text-xs text-gray-500 truncate">{u.email}</p>
                     </div>
-                    <span title={u.canEdit ? undefined : blockedReason(data.superOwnerConfigured)} className="inline-flex shrink-0">
+                    <span className="inline-flex shrink-0 items-center gap-1">
+                    {u.canEdit && !u.banned && u.id !== data.currentUserId && <ResendWelcomeButton user={u} onDone={setNotice} />}
+                    <span title={u.canEdit ? undefined : blockedReason(data.superOwnerConfigured)} className="inline-flex">
                       <Button
                         variant="icon"
                         size="sm"
@@ -150,6 +184,7 @@ export default function UsuariosPage() {
                       >
                         <Pencil size={15} aria-hidden />
                       </Button>
+                    </span>
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -188,6 +223,8 @@ export default function UsuariosPage() {
                       <td className="px-4 py-3"><StatusBadge banned={u.banned} /></td>
                       <td className="px-4 py-3 text-right">
                         {/* El tooltip va en el contenedor: un botón deshabilitado no siempre lo muestra. */}
+                        <span className="inline-flex items-center gap-1">
+                        {u.canEdit && !u.banned && u.id !== data.currentUserId && <ResendWelcomeButton user={u} onDone={setNotice} />}
                         <span title={u.canEdit ? undefined : blockedReason(data.superOwnerConfigured)} className="inline-flex">
                           <Button
                             variant="icon"
@@ -200,6 +237,7 @@ export default function UsuariosPage() {
                           >
                             <Pencil size={15} aria-hidden />
                           </Button>
+                        </span>
                         </span>
                       </td>
                     </tr>

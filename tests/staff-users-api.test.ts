@@ -33,6 +33,7 @@ function setup(superOwnerEmail: string | null = "dueno@local.test") {
     list: (actor) => listStaffUsers(db, actor, opts),
     create: (actor, input) => createStaffUser(db, auth, actor, input, opts),
     update: (actor, id, patch) => updateStaffUser(db, auth, actor, id, patch, opts),
+    sendWelcome: async () => ({ ok: true }),
   };
   return { db, port, actor: asAdmin("dueno") };
 }

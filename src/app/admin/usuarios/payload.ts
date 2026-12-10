@@ -1,6 +1,6 @@
 import { STAFF_ROLES, type Permissions, type StaffRole } from "@/lib/auth/permissions";
 import { permissionsDiffer, permissionsPayload } from "@/app/admin/usuarios/permissions-form";
-import type { StaffUserPublic } from "@/lib/staff-users/types";
+import { STAFF_MIN_PASSWORD, type StaffUserPublic } from "@/lib/staff-users/types";
 
 export interface UserFormState {
   name: string;
@@ -11,6 +11,8 @@ export interface UserFormState {
   role: StaffRole;
   permissions: Permissions;
   banned: boolean;
+  /** Alta: la persona crea su contraseña con el mail de bienvenida (en vez de definirla acá). */
+  sendWelcome: boolean;
 }
 
 /**
@@ -21,12 +23,20 @@ export function selectableRoles(viewerIsSuperOwner: boolean, originalRole: Staff
   return STAFF_ROLES.filter((r) => r !== "admin" || viewerIsSuperOwner || originalRole === "admin");
 }
 
+/** Error del alta antes de enviar, o null. Con bienvenida no hace falta contraseña. */
+export function createFormError(form: UserFormState): string | null {
+  if (form.sendWelcome) return null;
+  return form.password.length < STAFF_MIN_PASSWORD
+    ? `La contraseña tiene que tener al menos ${STAFF_MIN_PASSWORD} caracteres.`
+    : null;
+}
+
 /** Cuerpo del alta. El dueño no manda permisos (son fijos). */
 export function buildCreateBody(form: UserFormState): Record<string, unknown> {
   return {
     name: form.name.trim(),
     email: form.email.trim(),
-    password: form.password,
+    ...(form.sendWelcome ? { send_welcome: true } : { password: form.password }),
     staff_role: form.role,
     ...(form.role === "admin" ? {} : { permissions: permissionsPayload(form.permissions) }),
   };

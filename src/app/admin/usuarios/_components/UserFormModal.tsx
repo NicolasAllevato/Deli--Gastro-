@@ -12,7 +12,7 @@ import {
 } from "@/lib/auth/permissions";
 import { resetTabToSection, setCapability, setSectionLevel, setTabLevel } from "../permissions-form";
 import { STAFF_MIN_PASSWORD, type StaffUserPublic } from "@/lib/staff-users/types";
-import { buildCreateBody, buildPatchBody, selectableRoles, type UserFormState } from "../payload";
+import { buildCreateBody, buildPatchBody, createFormError, selectableRoles, type UserFormState } from "../payload";
 import { PermissionsEditor } from "./PermissionsEditor";
 import { Segmented } from "./Segmented";
 
@@ -26,13 +26,14 @@ interface UserFormModalProps {
   /** Quien edita es el dueño principal: único que ve la opción "Dueño" del rol. */
   viewerIsSuperOwner: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  /** `notice`: aviso para la lista (p. ej. el mail de bienvenida no salió). */
+  onSaved: (notice?: string) => void;
 }
 
-async function send(url: string, method: "POST" | "PATCH", body: Record<string, unknown>): Promise<void> {
+async function send(url: string, method: "POST" | "PATCH", body: Record<string, unknown>): Promise<{ welcome?: string }> {
   const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (res.ok) return;
-  const json = (await res.json().catch(() => null)) as { error?: string } | null;
+  const json = (await res.json().catch(() => null)) as { error?: string; welcome?: string } | null;
+  if (res.ok) return { welcome: json?.welcome };
   throw new Error(json?.error ?? "No se pudo guardar. Probá de nuevo.");
 }
 
@@ -54,6 +55,7 @@ export function UserFormModal({ user, currentUserId, viewerIsSuperOwner, onClose
     role: user?.staff_role ?? "cajero",
     permissions: user?.permissions ?? DEFAULT_PERMISSIONS.cajero,
     banned: user?.banned ?? false,
+    sendWelcome: true,
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,8 +72,9 @@ export function UserFormModal({ user, currentUserId, viewerIsSuperOwner, onClose
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (isNew && form.password.length < STAFF_MIN_PASSWORD) {
-      setError(`La contraseña tiene que tener al menos ${STAFF_MIN_PASSWORD} caracteres.`);
+    const createError = isNew ? createFormError(form) : null;
+    if (createError) {
+      setError(createError);
       return;
     }
     if (isSelf && form.password && !form.currentPassword) {
@@ -85,14 +88,16 @@ export function UserFormModal({ user, currentUserId, viewerIsSuperOwner, onClose
     }
     setSaving(true);
     try {
-      await send(isNew ? "/api/admin/usuarios" : `/api/admin/usuarios/${user.id}`, isNew ? "POST" : "PATCH", body);
+      const { welcome } = await send(isNew ? "/api/admin/usuarios" : `/api/admin/usuarios/${user.id}`, isNew ? "POST" : "PATCH", body);
       // Cambiar la propia contraseña cierra todas las sesiones, la de este navegador incluida: hay que volver a ingresar.
       if (isSelf && form.password) {
         router.replace("/login");
         router.refresh();
         return;
       }
-      onSaved();
+      onSaved(welcome === "failed"
+        ? `Se creó a ${form.name.trim()}, pero no se pudo enviar el mail de bienvenida. Usá «Reenviar bienvenida» en la lista.`
+        : undefined);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "No se pudo guardar. Probá de nuevo.");
       setSaving(false);
@@ -135,7 +140,15 @@ export function UserFormModal({ user, currentUserId, viewerIsSuperOwner, onClose
             hint="Solo si vas a cambiar tu contraseña."
           />
         )}
-        <Field
+        {isNew && (
+          <Switch
+            checked={form.sendWelcome}
+            onChange={(sendWelcome) => patch({ sendWelcome, password: "" })}
+            label="Enviar mail de bienvenida para que cree su contraseña"
+            hint="Recibe un enlace (vence en 72 horas) para elegir su contraseña. Apagalo para definirla vos ahora."
+          />
+        )}
+        {(!isNew || !form.sendWelcome) && <Field
           label={isNew ? "Contraseña inicial" : "Nueva contraseña"}
           type="password"
           required={isNew}
@@ -148,7 +161,7 @@ export function UserFormModal({ user, currentUserId, viewerIsSuperOwner, onClose
             : isSelf
               ? "Opcional. Al cambiarla se cierran todas tus sesiones y tenés que volver a ingresar."
               : "Opcional. Si la completás, se cierran sus sesiones abiertas y entra con esta."}
-        />
+        />}
         <Segmented
           name="usuario-rol"
           legend="Rol"

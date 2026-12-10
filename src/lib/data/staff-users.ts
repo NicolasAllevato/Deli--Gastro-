@@ -67,7 +67,8 @@ export type UserResult<T> = { ok: true; value: T } | UserFailure;
 export interface CreateStaffInput {
   name: string;
   email: string;
-  password: string;
+  /** Sin contraseña: la cuenta queda con una aleatoria que nadie conoce y la persona elige la suya con el mail de bienvenida. */
+  password?: string;
   staffRole: StaffRole;
   /** Ajustes por sección; se guardan solo las que difieren de los defaults del rol. */
   permissions?: PermissionOverrides;
@@ -195,7 +196,7 @@ export async function createStaffUser(
 
   const id = randomUUID();
   const now = nowIso();
-  const passwordHash = await hashPassword(auth, input.password);
+  const passwordHash = await hashPassword(auth, input.password ?? randomUUID() + randomUUID());
   try {
     await db.batch([
       db

@@ -12,7 +12,7 @@ const original = {
   permissions: DEFAULT_PERMISSIONS.gerente, banned: false, createdAt: "2026-11-19T00:00:00.000Z",
   isSuperOwner: false, canEdit: true,
 };
-const form = { name: "Gerardo", email: "g@local.test", password: "", currentPassword: "", role: "gerente" as const, permissions: DEFAULT_PERMISSIONS.gerente, banned: false };
+const form = { name: "Gerardo", email: "g@local.test", password: "", currentPassword: "", role: "gerente" as const, permissions: DEFAULT_PERMISSIONS.gerente, banned: false, sendWelcome: false };
 
 describe("buildCreateBody", () => {
   it("manda nombre, email, contraseña, rol y permisos", () => {
