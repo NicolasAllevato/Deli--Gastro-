@@ -2,6 +2,7 @@ import { resolveEmailSender } from "@/lib/daily-summary/email";
 import { getEmailBinding } from "@/lib/daily-summary/email-binding";
 import { buildResetEmail } from "@/lib/auth/reset-email";
 import { buildVerifyEmail } from "@/lib/auth/verify-email";
+import { buildWelcomeEmail, type WelcomeMessage } from "@/lib/auth/welcome-email";
 import { clientMailUrl } from "@/lib/auth/client-links";
 import { loadBrand } from "./brand-server.ts";
 
@@ -22,4 +23,12 @@ export async function sendVerificationEmail(to: string, url: string): Promise<vo
     return;
   }
   await sender.send({ to, ...buildVerifyEmail(clientMailUrl(url, process.env.PEDIDOS_URL), await loadBrand()) });
+}
+
+/** Bienvenida del personal nuevo. A diferencia de los otros, tira si no hay proveedor: el admin tiene que enterarse de que no salió. */
+export async function sendStaffWelcomeMail(message: WelcomeMessage): Promise<void> {
+  const sender = resolveEmailSender(undefined, { binding: await getEmailBinding() });
+  if (!sender) throw new Error("No hay proveedor de correo configurado");
+  const { to, ...content } = message;
+  await sender.send({ to, ...buildWelcomeEmail(content, await loadBrand()) });
 }

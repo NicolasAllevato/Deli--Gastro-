@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { Mail, Pencil, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ACCESS_LEVEL_LABELS, CAPABILITIES, CAPABILITY_LABELS, SECTION_LABELS, STAFF_ROLE_LABELS, type StaffRole } from "@/lib/auth/permissions";
@@ -60,14 +60,82 @@ function blockedReason(superOwnerConfigured: boolean): string {
     : "No hay dueño principal configurado (SUPER_OWNER_EMAIL): por seguridad nadie puede modificar a otro dueño.";
 }
 
+async function resendWelcome(userId: string): Promise<string> {
+  const res = await fetch(`/api/admin/usuarios/${userId}/bienvenida`, { method: "POST" });
+  if (res.ok) return "Se envió el mail de bienvenida.";
+  return res.status === 409 || res.status === 429 ? await errorMessage(res) : "No se pudo enviar el mail. Probá de nuevo.";
+}
+
+async function errorMessage(res: Response): Promise<string> {
+  const json = (await res.json().catch(() => null)) as { error?: string } | null;
+  return json?.error ?? "No se pudo enviar el mail. Probá de nuevo.";
+}
+
+function ResendWelcomeButton({ user, onDone }: { user: StaffUserPublic; onDone: (message: string) => void }) {
+  const [sending, setSending] = useState(false);
+  const label = user.name || user.email;
+  const resend = async () => {
+    setSending(true);
+    try {
+      onDone(await resendWelcome(user.id));
+    } catch {
+      onDone("No se pudo enviar el mail. Probá de nuevo.");
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <Button
+      variant="icon"
+      size="sm"
+      loading={sending}
+      aria-label={`Reenviar bienvenida a ${label}`}
+      title="Reenviar bienvenida"
+      onClick={resend}
+    >
+      <Mail size={15} aria-hidden />
+    </Button>
+  );
+}
+
 function StatusBadge({ banned }: { banned: boolean }) {
   return banned ? <Badge tone="red">Bloqueado</Badge> : <Badge tone="green">Activo</Badge>;
+}
+
+function RowActions({ user, data, onEdit, onNotice }: {
+  user: StaffUserPublic;
+  data: StaffUsersListing;
+  onEdit: () => void;
+  onNotice: (message: string) => void;
+}) {
+  const label = user.name || user.email;
+  const canResend = user.canEdit && user.welcome_pending && !user.banned && user.id !== data.currentUserId;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      {canResend && <ResendWelcomeButton user={user} onDone={onNotice} />}
+      {/* El tooltip va en el contenedor: un botón deshabilitado no siempre lo muestra. */}
+      <span title={user.canEdit ? undefined : blockedReason(data.superOwnerConfigured)} className="inline-flex">
+        <Button
+          variant="icon"
+          size="sm"
+          disabled={!user.canEdit}
+          aria-label={user.canEdit
+            ? `Editar a ${label}`
+            : `Editar a ${label} (no disponible: ${blockedReason(data.superOwnerConfigured)})`}
+          onClick={onEdit}
+        >
+          <Pencil size={15} aria-hidden />
+        </Button>
+      </span>
+    </span>
+  );
 }
 
 export default function UsuariosPage() {
   const [data, setData] = useState<StaffUsersListing | null>(null);
   const [error, setError] = useState<LoadError | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -88,8 +156,9 @@ export default function UsuariosPage() {
     };
   }, []);
 
-  const saved = () => {
+  const saved = (message?: string) => {
     setModal(null);
+    setNotice(message ?? null);
     void refresh();
   };
 
@@ -118,6 +187,8 @@ export default function UsuariosPage() {
         </p>
       )}
 
+      {notice && <p role="status" className="text-sm font-bold text-gray-700">{notice}</p>}
+
       {error && (
         <p role="alert" className="text-sm font-bold text-red-600">
           {error.status === 501 ? "La gestión de usuarios solo está disponible con la base D1." : error.message}
@@ -138,19 +209,7 @@ export default function UsuariosPage() {
                       <p className="font-bold text-sm text-gray-800 truncate">{u.name || "Sin nombre"}{u.id === data.currentUserId && <span className="ml-2 text-[11px] font-bold text-gray-500">(vos)</span>}</p>
                       <p className="text-xs text-gray-500 truncate">{u.email}</p>
                     </div>
-                    <span title={u.canEdit ? undefined : blockedReason(data.superOwnerConfigured)} className="inline-flex shrink-0">
-                      <Button
-                        variant="icon"
-                        size="sm"
-                        disabled={!u.canEdit}
-                        aria-label={u.canEdit
-                          ? `Editar a ${u.name || u.email}`
-                          : `Editar a ${u.name || u.email} (no disponible: ${blockedReason(data.superOwnerConfigured)})`}
-                        onClick={() => setModal({ user: u })}
-                      >
-                        <Pencil size={15} aria-hidden />
-                      </Button>
-                    </span>
+                    <RowActions user={u} data={data} onEdit={() => setModal({ user: u })} onNotice={setNotice} />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={ROLE_TONE[u.staff_role]}>{STAFF_ROLE_LABELS[u.staff_role]}</Badge>
@@ -187,20 +246,7 @@ export default function UsuariosPage() {
                       <td className="px-4 py-3 max-w-md"><AccessSummary user={u} /></td>
                       <td className="px-4 py-3"><StatusBadge banned={u.banned} /></td>
                       <td className="px-4 py-3 text-right">
-                        {/* El tooltip va en el contenedor: un botón deshabilitado no siempre lo muestra. */}
-                        <span title={u.canEdit ? undefined : blockedReason(data.superOwnerConfigured)} className="inline-flex">
-                          <Button
-                            variant="icon"
-                            size="sm"
-                            disabled={!u.canEdit}
-                            aria-label={u.canEdit
-                              ? `Editar a ${u.name || u.email}`
-                              : `Editar a ${u.name || u.email} (no disponible: ${blockedReason(data.superOwnerConfigured)})`}
-                            onClick={() => setModal({ user: u })}
-                          >
-                            <Pencil size={15} aria-hidden />
-                          </Button>
-                        </span>
+                        <RowActions user={u} data={data} onEdit={() => setModal({ user: u })} onNotice={setNotice} />
                       </td>
                     </tr>
                   ))}

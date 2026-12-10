@@ -23,6 +23,7 @@ import {
 } from "../auth/owner-rules.ts";
 import { requireStaff, type Actor } from "./actor.ts";
 import type { Auth } from "./auth.ts";
+import { revokeResetTokensStatement } from "./reset-tokens.ts";
 import { nowIso, type SqlDatabase, type SqlStatement, type SqlValue } from "./sql.ts";
 
 export interface StaffUser {
@@ -33,6 +34,7 @@ export interface StaffUser {
   /** Permisos efectivos (rol + ajustes). */
   permissions: Permissions;
   banned: boolean;
+  welcomePending: boolean;
   createdAt: string;
   /** Es el dueño principal (el del email de SUPER_OWNER_EMAIL). */
   isSuperOwner: boolean;
@@ -67,7 +69,8 @@ export type UserResult<T> = { ok: true; value: T } | UserFailure;
 export interface CreateStaffInput {
   name: string;
   email: string;
-  password: string;
+  /** Sin contraseña: la cuenta queda con una aleatoria que nadie conoce y la persona elige la suya con el mail de bienvenida. */
+  password?: string;
   staffRole: StaffRole;
   /** Ajustes por sección; se guardan solo las que difieren de los defaults del rol. */
   permissions?: PermissionOverrides;
@@ -84,7 +87,7 @@ export interface UpdateStaffInput {
   currentPassword?: string;
 }
 
-interface UserRow {
+export interface UserRow {
   id: string;
   name: string | null;
   email: string;
@@ -92,10 +95,11 @@ interface UserRow {
   staff_role: string | null;
   permissions: string | null;
   banned: number | boolean | null;
+  welcome_pending?: number | null;
   createdAt: string | null;
 }
 
-const COLS = `id, name, email, role, staff_role, permissions, banned, createdAt`;
+const COLS = `id, name, email, role, staff_role, permissions, banned, welcome_pending, createdAt`;
 
 const fail = (status: UserFailure["status"], error: string): UserFailure => ({ ok: false, status, error });
 
@@ -110,6 +114,7 @@ function toStaffUser(r: UserRow, actor: RuleActor, opts: StaffRulesOptions): Sta
     staffRole,
     permissions: resolvePermissions(staffRole, r.permissions),
     banned: isBanned(r),
+    welcomePending: r.welcome_pending === 1,
     createdAt: String(r.createdAt ?? ""),
     isSuperOwner: staffRole === "admin" && isSuperOwnerEmail(r.email, opts.superOwnerEmail),
     canEdit: canEditTarget(actor, { id: r.id, staffRole }),
@@ -117,7 +122,7 @@ function toStaffUser(r: UserRow, actor: RuleActor, opts: StaffRulesOptions): Sta
 }
 
 /** Quien hace el pedido, resuelto desde la base. Sin fila de dueño activo no tiene facultades de dueño. */
-async function resolveActor(db: SqlDatabase, actor: Actor, opts: StaffRulesOptions): Promise<RuleActor> {
+export async function resolveActor(db: SqlDatabase, actor: Actor, opts: StaffRulesOptions): Promise<RuleActor> {
   requireStaff(actor);
   if (actor.kind !== "admin") return SYSTEM_ACTOR;
   const row = await findUserRow(db, actor.userId);
@@ -145,7 +150,7 @@ export async function listStaffUsers(
   };
 }
 
-async function findUserRow(db: SqlDatabase, id: string): Promise<UserRow | null> {
+export async function findUserRow(db: SqlDatabase, id: string): Promise<UserRow | null> {
   return db.prepare(`SELECT ${COLS} FROM "user" WHERE id = ?`).bind(id).first<UserRow>();
 }
 
@@ -195,12 +200,12 @@ export async function createStaffUser(
 
   const id = randomUUID();
   const now = nowIso();
-  const passwordHash = await hashPassword(auth, input.password);
+  const passwordHash = await hashPassword(auth, input.password ?? randomUUID() + randomUUID());
   try {
     await db.batch([
       db
-        .prepare(`INSERT INTO "user" (id, name, email, emailVerified, role, staff_role, permissions, banned, createdAt, updatedAt) VALUES (?, ?, ?, 1, 'admin', ?, ?, 0, ?, ?)`)
-        .bind(id, input.name.trim().slice(0, 120), email, input.staffRole, permissions, now, now),
+        .prepare(`INSERT INTO "user" (id, name, email, emailVerified, role, staff_role, permissions, banned, welcome_pending, createdAt, updatedAt) VALUES (?, ?, ?, 1, 'admin', ?, ?, 0, ?, ?, ?)`)
+        .bind(id, input.name.trim().slice(0, 120), email, input.staffRole, permissions, input.password === undefined ? 1 : 0, now, now),
       db
         .prepare(`INSERT INTO "account" (id, accountId, providerId, userId, password, createdAt, updatedAt) VALUES (?, ?, 'credential', ?, ?, ?, ?)`)
         .bind(randomUUID(), id, id, passwordHash, now, now),
@@ -299,12 +304,15 @@ export async function updateStaffUser(
     const hash = await hashPassword(auth, patch.password);
     after.push(
       db.prepare(`UPDATE "account" SET password = ?, updatedAt = ? WHERE userId = ? AND providerId = 'credential'`).bind(hash, now, id),
+      db.prepare(`UPDATE "user" SET welcome_pending = 0 WHERE id = ?`).bind(id),
       // Si no tenía cuenta de contraseña (no debería pasar), se crea.
       db
         .prepare(`INSERT INTO "account" (id, accountId, providerId, userId, password, createdAt, updatedAt) SELECT ?, ?, 'credential', ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM "account" WHERE userId = ? AND providerId = 'credential')`)
         .bind(randomUUID(), id, id, hash, now, now, id),
     );
   }
+  // Con la contraseña nueva o el bloqueo, los links de bienvenida o recuperación abiertos dejan de servir.
+  if (patch.password !== undefined || (nextBanned && !currentBanned)) after.push(revokeResetTokensStatement(db, id));
   if (revokeSessions) after.push(db.prepare(`DELETE FROM "session" WHERE userId = ?`).bind(id));
   if (after.length > 0) await db.batch(after);
 

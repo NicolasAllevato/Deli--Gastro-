@@ -34,9 +34,15 @@ const nameSchema = z.string({ error: "Poné un nombre." }).trim().min(1, "Poné 
 export const createStaffSchema = z.strictObject({
   name: nameSchema,
   email: z.email({ error: "Email inválido." }).max(254, "Email inválido."),
-  password: passwordSchema,
+  /** Opcional si se manda el mail de bienvenida (la persona elige la suya). */
+  password: passwordSchema.optional(),
+  /** Manda el mail con el link para crear la contraseña. */
+  send_welcome: z.boolean({ error: "Dato inválido." }).optional(),
   staff_role: z.enum(STAFF_ROLES, { error: "Rol inválido." }),
   permissions: permissionsSchema.optional(),
+}).refine((v) => (v.password !== undefined) !== (v.send_welcome === true), {
+  message: "Poné una contraseña o mandá el mail de bienvenida, pero no las dos.",
+  path: ["password"],
 });
 
 export const updateStaffSchema = z
@@ -63,6 +69,7 @@ export interface StaffUserView {
   staffRole: StaffRole;
   permissions: Permissions;
   banned: boolean;
+  welcomePending: boolean;
   createdAt: string;
   isSuperOwner: boolean;
   canEdit: boolean;
@@ -73,8 +80,10 @@ export type PortResult = { ok: true; value: StaffUserView } | { ok: false; statu
 export interface StaffUsersPort<A> {
   list(actor: A): Promise<{ staff: StaffUserView[]; couriers: CourierView[]; viewer: { isSuperOwner: boolean; superOwnerConfigured: boolean } }>;
   create(actor: A, input: {
-    name: string; email: string; password: string; staffRole: StaffRole; permissions?: PermissionOverrides;
+    name: string; email: string; password?: string; staffRole: StaffRole; permissions?: PermissionOverrides;
   }): Promise<PortResult>;
+  /** Manda la bienvenida; tira si el envío falla. */
+  sendWelcome(actor: A, id: string): Promise<{ ok: true } | { ok: false; status: number; error: string }>;
   update(actor: A, id: string, patch: {
     name?: string; staffRole?: StaffRole; permissions?: PermissionOverrides; banned?: boolean;
     password?: string; currentPassword?: string;
@@ -98,6 +107,7 @@ function present(u: StaffUserView): StaffUserPublic {
     staff_role: u.staffRole,
     permissions: u.permissions,
     banned: u.banned,
+    welcome_pending: u.welcomePending,
     createdAt: u.createdAt,
     isSuperOwner: u.isSuperOwner,
     canEdit: u.canEdit,
@@ -126,9 +136,34 @@ export async function createStaffUserApi<A>(port: StaffUsersPort<A>, access: Sta
   if (!canManageUsers(access)) return NOT_OWNER;
   const parsed = createStaffSchema.safeParse(rawBody);
   if (!parsed.success) return err(400, firstIssue(parsed.error));
-  const { staff_role, ...rest } = parsed.data;
+  const { staff_role, send_welcome, ...rest } = parsed.data;
   const result = await port.create(actor, { ...rest, staffRole: staff_role });
-  return result.ok ? ok(201, { user: present(result.value) }) : fromFailure(result);
+  if (!result.ok) return fromFailure(result);
+  // El usuario ya existe: si el mail falla se avisa, pero no se deshace el alta.
+  const welcome = send_welcome ? await tryWelcome(port, actor, result.value.id) : undefined;
+  return ok(201, { user: present(result.value), ...(welcome ? { welcome } : {}) });
+}
+
+async function tryWelcome<A>(port: StaffUsersPort<A>, actor: A, id: string): Promise<"sent" | "failed"> {
+  try {
+    return (await port.sendWelcome(actor, id)).ok ? "sent" : "failed";
+  } catch (e: unknown) {
+    console.error("[admin/usuarios] bienvenida", e instanceof Error ? e.message : e);
+    return "failed";
+  }
+}
+
+/** Reenvío de la bienvenida (solo dueño). 502 si el envío falla. */
+export async function resendWelcomeApi<A>(port: StaffUsersPort<A>, access: StaffAccess, actor: A, id: string): Promise<ApiResult> {
+  if (!canManageUsers(access)) return NOT_OWNER;
+  if (!userIdSchema.safeParse(id).success) return err(400, "Usuario inválido.");
+  try {
+    const r = await port.sendWelcome(actor, id);
+    return r.ok ? ok(200, { welcome: "sent" }) : err(r.status, r.error);
+  } catch (e: unknown) {
+    console.error("[admin/usuarios] reenvío de bienvenida", e instanceof Error ? e.message : e);
+    return err(502, "No se pudo enviar el mail. Probá de nuevo en un rato.");
+  }
 }
 
 export async function updateStaffUserApi<A>(

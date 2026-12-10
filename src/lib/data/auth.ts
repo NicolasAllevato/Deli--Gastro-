@@ -103,6 +103,9 @@ export function createAuth(env: AuthEnv) {
       sendResetPassword: async ({ user, url }) => {
         if (sendReset) await sendReset(user.email, url);
       },
+      onPasswordReset: async ({ user }) => {
+        await (await auth.$context).internalAdapter.updateUser(user.id, { welcome_pending: 0 });
+      },
     },
     emailVerification: {
       // El alta y el reenvío manual (/send-verification-email, con tope de uso) mandan el link; vence a la hora.
@@ -129,6 +132,8 @@ export function createAuth(env: AuthEnv) {
         // Solo los escribe /api/admin/usuarios; el usuario no puede auto-otorgárselos por update-user.
         staff_role: { type: "string", required: false, input: false },
         permissions: { type: "string", required: false, input: false },
+        // 1 = personal creado sin contraseña que todavía no eligió la suya (src/lib/data/staff-welcome.ts).
+        welcome_pending: { type: "number", required: false, defaultValue: 0, input: false },
       },
     },
     session: {

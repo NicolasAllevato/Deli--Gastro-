@@ -33,6 +33,7 @@ function setup(superOwnerEmail: string | null = "dueno@local.test") {
     list: (actor) => listStaffUsers(db, actor, opts),
     create: (actor, input) => createStaffUser(db, auth, actor, input, opts),
     update: (actor, id, patch) => updateStaffUser(db, auth, actor, id, patch, opts),
+    sendWelcome: async () => ({ ok: true }),
   };
   return { db, port, actor: asAdmin("dueno") };
 }
@@ -65,7 +66,7 @@ describe("POST: crear", () => {
     const user = (r.body as { user: Record<string, unknown> }).user;
     assert.equal(user.email, "rodri@local.test");
     assert.equal(user.staff_role, "cajero");
-    assert.deepEqual(Object.keys(user).sort(), ["banned", "canEdit", "createdAt", "email", "id", "isSuperOwner", "name", "permissions", "staff_role"]);
+    assert.deepEqual(Object.keys(user).sort(), ["banned", "canEdit", "createdAt", "email", "id", "isSuperOwner", "name", "permissions", "staff_role", "welcome_pending"]);
     assert.ok(!JSON.stringify(r.body).includes(valid.password));
     assert.equal((user.permissions as Record<string, string>).pedidos, "edit");
   });
