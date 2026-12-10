@@ -270,8 +270,8 @@ describe("repo D1: tickets y último mensaje del bot", () => {
     const admin = { kind: "admin", userId: "u1" } as const;
     const [r] = await listReclamos(db, admin);
     assert.deepEqual([r.motivo, r.estado, r.client_name], ["llegó frío", "abierto", "Tata"]);
-    assert.equal(await setReclamoEstado(db, admin, { id: r.id, estado: "resuelto" }), true);
-    assert.equal((await listReclamos(db, admin))[0].estado, "resuelto");
+    assert.equal(await setReclamoEstado(db, admin, { id: r.id, estado: "en_curso" }), true);
+    assert.equal((await listReclamos(db, admin))[0].estado, "en_curso");
     await assert.rejects(() => listReclamos(db, { kind: "cliente", userId: "x" } as const), /No autorizado/);
   });
 });

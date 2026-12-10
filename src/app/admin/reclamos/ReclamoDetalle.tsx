@@ -223,7 +223,7 @@ export function ReclamoDetalle({ id, onChanged }: Props) {
 
       {r.estado !== "resuelto" && (
         <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); resolver(consulta); }}>
-          <label className="text-xs font-bold text-gray-600 block" htmlFor="reclamo-resolucion">{consulta ? "Respuesta a la consulta" : "Resolución"}</label>
+          <label className="text-xs font-bold text-gray-600 block" htmlFor="reclamo-resolucion">{consulta ? "Respuesta a la consulta" : "Solución (obligatoria)"}</label>
           <textarea id="reclamo-resolucion" className={inputClass} rows={2} maxLength={1000} value={resolucion} onChange={(e) => setResolucion(e.target.value)} />
           {!consulta && (
             <div className="flex flex-wrap gap-2 items-end">
@@ -244,10 +244,10 @@ export function ReclamoDetalle({ id, onChanged }: Props) {
             </div>
           )}
           <label className="text-xs font-bold text-gray-600 block" htmlFor="reclamo-mensaje-cliente">
-            {consulta ? "Mensaje al cliente (vacío = se arma con la respuesta)" : "Mensaje al cliente (vacío = se arma con la resolución y la compensación)"}
+            {consulta ? "Mensaje al cliente (vacío = se arma con la respuesta)" : "Mensaje al cliente (vacío = se arma con la solución y la compensación; el reclamo queda cerrado)"}
           </label>
           <textarea id="reclamo-mensaje-cliente" className={inputClass} rows={3} maxLength={1000} value={mensajeCliente} onChange={(e) => setMensajeCliente(e.target.value)} />
-          <Button size="sm" type="submit" disabled={busy || !resolucion.trim()}>{consulta ? "Marcar como respondida y avisar al cliente" : "Resolver y avisar al cliente"}</Button>
+          <Button size="sm" type="submit" disabled={busy || !resolucion.trim()}>{consulta ? "Marcar como respondida y avisar al cliente" : "Enviar solución y cerrar"}</Button>
         </form>
       )}
 

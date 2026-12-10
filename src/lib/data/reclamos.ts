@@ -106,8 +106,8 @@ export const reclamoFiltrosSchema = z
   .strict();
 export type ReclamoFiltros = z.infer<typeof reclamoFiltrosSchema>;
 
-/** Compatibilidad con la lista vieja de /admin/conocimiento. */
-export const reclamoEstadoSchema = z.object({ id: z.string().min(1).max(64), estado: z.enum(RECLAMO_ESTADOS) }).strict();
+/** Lista vieja de /admin/conocimiento: no puede marcar «resuelto» (solo se cierra enviando una solución). */
+export const reclamoEstadoSchema = z.object({ id: z.string().min(1).max(64), estado: z.enum(["abierto", "en_curso"]) }).strict();
 export type ReclamoEstado = z.infer<typeof reclamoEstadoSchema>;
 
 const texto = (max: number) => z.string().trim().min(1, "Escribí algo").max(max);
@@ -246,16 +246,16 @@ function eventoStmt(db: SqlDatabase, reclamoId: string, tipo: ReclamoEvento["tip
     .bind(crypto.randomUUID(), reclamoId, tipo, detalle.slice(0, 2000), autor, nowIso());
 }
 
-/** Lista vieja: marcar abierto/en curso/resuelto sin más datos. false si no existe. */
+/** Lista vieja: marcar abierto/en curso sin más datos (nunca resuelto). false si no existe o ya está resuelto. */
 export async function setReclamoEstado(db: SqlDatabase, actor: Actor, input: ReclamoEstado): Promise<boolean> {
   requireStaff(actor);
   const now = nowIso();
   const [r] = await db.batch([
     db
-      .prepare("UPDATE reclamos SET estado = ?, resolved_at = ?, updated_at = ? WHERE id = ?")
-      .bind(input.estado, input.estado === "resuelto" ? now : null, now, input.id),
+      .prepare("UPDATE reclamos SET estado = ?, resolved_at = NULL, updated_at = ? WHERE id = ? AND estado <> 'resuelto'")
+      .bind(input.estado, now, input.id),
     db
-      .prepare("INSERT INTO reclamos_eventos (id, reclamo_id, tipo, detalle, autor, created_at) SELECT ?, id, 'estado', ?, 'admin', ? FROM reclamos WHERE id = ?")
+      .prepare("INSERT INTO reclamos_eventos (id, reclamo_id, tipo, detalle, autor, created_at) SELECT ?, id, 'estado', ?, 'admin', ? FROM reclamos WHERE id = ? AND changes() = 1")
       .bind(crypto.randomUUID(), `Estado: ${input.estado}`, now, input.id),
   ]);
   return r.meta.changes === 1;
