@@ -1,5 +1,6 @@
 import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
 import { describeNowAr } from "../../../../src/lib/scheduling.ts";
+import { respuestaText, type RespuestaKey } from "../../../../src/lib/agent/bot-respuestas.ts";
 import type { Intent } from "../ai/classifier.ts";
 import { openNow, type BotSettings } from "./settings.ts";
 import type { CustomerProfile, KnowledgeEntry } from "../repo/types.ts";
@@ -19,10 +20,14 @@ export const REPLIES = {
   audioFailed: "No pude escuchar el audio. ¿Me lo escribís, porfa?",
 } as const;
 
+/** Respuesta fija editable (`bot_respuestas`); con el texto de fábrica es idéntica a `REPLIES`. */
+export const fixedReply = (settings: BotSettings, key: RespuestaKey, vars: Record<string, string | number> = {}): string =>
+  respuestaText(settings.respuestas, key, vars);
+
 /** Mientras el tomador de pedidos (fase 5) no esté en el Worker, los pedidos se derivan a la web. */
 export function orderReply(appUrl: string, settings: BotSettings): string {
   if (!openNow(settings)) {
-    return `Ahora no estamos tomando pedidos (atendemos ${describeScheduleInline(settings.hours)}). ¿Te ayudo con el menú?`;
+    return respuestaText(settings.respuestas, "fuera_de_horario", { horario: describeScheduleInline(settings.hours) });
   }
   return `¡Genial! Podés hacer tu pedido acá: ${appUrl}/cliente`;
 }

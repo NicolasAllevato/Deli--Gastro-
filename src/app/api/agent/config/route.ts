@@ -7,8 +7,18 @@ import { loadAgentSettings, loadOpenAIKey, saveOpenAIKey } from "@/lib/agent/set
 import { maskSecret } from "@/lib/whatsapp/mask";
 import { readConfig } from "@/lib/orders-server";
 import { readBotSettings } from "@/lib/agent/bot-config";
+import { BOT_RESPUESTAS_KEY, botRespuestasSchema, respuestasFromConfig } from "@/lib/agent/bot-respuestas";
+import { actorFromSession, dataFor, demoOrD1 } from "@/lib/data";
+import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
+import type { Json } from "@/types/database";
 
-const putSchema = z.object({ openaiKey: z.string().trim().min(10, "La clave parece incompleta").max(300) }).strict();
+const putSchema = z
+  .object({
+    openaiKey: z.string().trim().min(10, "La clave parece incompleta").max(300).optional(),
+    botRespuestas: botRespuestasSchema.optional(),
+  })
+  .strict()
+  .refine((body) => body.openaiKey !== undefined || body.botRespuestas !== undefined, "Body inválido.");
 
 async function currentState() {
   const db = createAdminClient();
@@ -17,6 +27,7 @@ async function currentState() {
     settings,
     keyHint: maskSecret(key),
     bot: readBotSettings(config),
+    respuestas: respuestasFromConfig(config),
     // openai: responde con el modelo real; demo: modelo de juguete; none: no puede responder.
     mode: key ? "openai" : isDemoMode() ? "demo" : "none",
   } as const;
@@ -28,7 +39,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(await currentState());
 }
 
-/** Guarda la clave de OpenAI (solo escritura: nunca se devuelve completa). */
+/** Guarda la clave de OpenAI (solo escritura: nunca se devuelve completa) y/o los textos de «Respuestas del bot». */
 export async function PUT(req: NextRequest) {
   const denied = await guardAdmin(req, 20);
   if (denied) return denied;
@@ -38,10 +49,30 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Body inválido." }, { status: 400 });
   }
 
-  try {
-    await saveOpenAIKey(createAdminClient(), parsed.data.openaiKey);
-  } catch {
-    return NextResponse.json({ error: "No se pudo guardar la clave." }, { status: 500 });
+  const { openaiKey, botRespuestas } = parsed.data;
+  if (openaiKey !== undefined) {
+    try {
+      await saveOpenAIKey(createAdminClient(), openaiKey);
+    } catch {
+      return NextResponse.json({ error: "No se pudo guardar la clave." }, { status: 500 });
+    }
+  }
+  if (botRespuestas !== undefined) {
+    const auth = await requireRole("admin", req);
+    if (isAuthorizationError(auth)) return auth.error;
+    const rows: Array<{ key: string; value: Json }> = [{ key: BOT_RESPUESTAS_KEY, value: botRespuestas }];
+    try {
+      await demoOrD1(
+        async () => {
+          const { error } = await createAdminClient().from("global_config").upsert(rows, { onConflict: "key" });
+          if (error) throw new Error(error.message);
+        },
+        async () => (await dataFor(actorFromSession({ userId: auth.user.id, role: auth.role }))).catalog.setConfigMany(rows),
+      );
+    } catch (err) {
+      console.error("[agent/config] respuestas", err instanceof Error ? err.message : err);
+      return NextResponse.json({ error: "No se pudieron guardar las respuestas." }, { status: 500 });
+    }
   }
   return NextResponse.json(await currentState());
 }

@@ -2,6 +2,7 @@ import { readBotSettings } from "../../../../src/lib/agent/bot-config.ts";
 import { isOpenNow, OPEN_DAYS_KEY, parseOpenDays } from "../../../../src/lib/agent/hours.ts";
 import { localAddressFrom } from "../../../../src/lib/fulfillment.ts";
 import { scheduleSettingsFrom, type ScheduleSettings } from "../../../../src/lib/scheduling.ts";
+import { respuestasFromConfig, type Respuestas } from "../../../../src/lib/agent/bot-respuestas.ts";
 import { sessionIdleMs } from "./session.ts";
 import { portalIdleHours } from "./portal.ts";
 import { parsePromoSchedule, PROMO_SCHEDULE_KEY, type PromoSchedule } from "../../../../src/lib/promos-schedule.ts";
@@ -40,6 +41,8 @@ export interface BotSettings {
   promoSchedule: PromoSchedule;
   /** Pedidos programados: anticipación mínima, máximo de días y aviso previo (`programados_*`). */
   schedule: ScheduleSettings;
+  /** Textos fijos editables en /admin/agente (`bot_respuestas`); lo no cargado usa el de fábrica. */
+  respuestas: Respuestas;
 }
 
 const positive = (value: unknown): number | null => {
@@ -79,6 +82,7 @@ export function settingsFromConfig(config: Record<string, unknown>): BotSettings
     localAddress: localAddressFrom(config),
     promoSchedule: parsePromoSchedule(config[PROMO_SCHEDULE_KEY]),
     schedule: scheduleSettingsFrom(config),
+    respuestas: respuestasFromConfig(config),
   };
 }
 

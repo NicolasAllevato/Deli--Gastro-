@@ -13,7 +13,7 @@ import { inspectInbound, inspectOutbound, wrapUntrusted } from "../guardrails.ts
 import type { BotConversation, BotRepo } from "../repo/types.ts";
 import { detectKeyword } from "../../../../src/lib/whatsapp/keywords.ts";
 import { decideInboundLimit } from "../../../../src/lib/agent/limits.ts";
-import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, CONSULTA_NO_TICKET_TRAINING_REPLY, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
+import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, CONSULTA_NO_TICKET_TRAINING_REPLY, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, fixedReply, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
 import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
 import { deniesExistingProduct, hoursMismatch, zoneMismatch } from "./draft-checks.ts";
 import { greetingName, isPureGreeting, promosForToday, renderGreeting, shouldGreetNow } from "./greeting.ts";
@@ -203,7 +203,7 @@ function complaintMode(settings: BotSettings): ComplaintMode {
  * Un pedido de hablar con una persona SIN queja, con el local abierto, solo deriva.
  */
 async function complaintFlow(
-  deps: TurnDeps, conversation: BotConversation, settings: BotSettings, text: string, extras: TurnExtras, openReply: string = REPLIES.handoff,
+  deps: TurnDeps, conversation: BotConversation, settings: BotSettings, text: string, extras: TurnExtras, openReply: string = fixedReply(settings, "humano"),
 ): Promise<TurnOutcome> {
   const shopOpen = openNow(settings);
   const isComplaint = esQueja(text) || extras.images.length > 0;
@@ -251,7 +251,7 @@ async function consultaFlow(deps: TurnDeps, conversation: BotConversation, setti
     return "answered";
   }
   await deps.repo.setTakeover(conversation.id);
-  await reply(deps, conversation, REPLIES.handoff, false);
+  await reply(deps, conversation, fixedReply(settings, "humano"), false);
   return "answered";
 }
 
@@ -447,7 +447,7 @@ async function answer(
   const clientTexts = history.filter((h) => h.direction === "in").map((h) => h.body);
   const lastBot = history.filter((h) => h.direction === "out").at(-1)?.body ?? null;
   if (order && intent !== "pedido_cancelar" && intent !== "pedido_estado" && asksHugeQuantity(turnText, settings.maxUnits)) {
-    await reply(deps, conversation, REPLIES.handoff, false);
+    await reply(deps, conversation, fixedReply(settings, "humano"), false);
     await deps.repo.setTakeover(conversation.id);
     return "answered";
   }
@@ -515,7 +515,7 @@ ${h}`).join("");
   }
 
   if (handedOffNow) {
-    await reply(deps, conversation, issue ? REPLIES.handoff : draft, false);
+    await reply(deps, conversation, issue ? fixedReply(settings, "humano") : draft, false);
     return "answered";
   }
   if (ticketNow !== null) return ticketFlow(deps, conversation, settings, turnText, ticketNow, extras);
@@ -537,7 +537,7 @@ ${h}`).join("");
     const orderIntent = intent === "pedido_nuevo" || intent === "pedido_datos" || intent === "pedido_confirmar";
     // Tope pasado en un mensaje reciente y el modelo rechazó el pedido solo: lo toma una persona (no se le pide «una cantidad menor»).
     if (orderIntent && (issue === "limits" || issue === "template" || issue === "promise") && asksHugeQuantity([...clientTexts.slice(-3), turnText].join("\n"), settings.maxUnits)) {
-      await reply(deps, conversation, REPLIES.handoff, false);
+      await reply(deps, conversation, fixedReply(settings, "humano"), false);
       await deps.repo.setTakeover(conversation.id);
       return "answered";
     }
@@ -663,13 +663,13 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
   const limit = decideInboundLimit(await deps.repo.inboundCounts(conversation.id));
   if (limit === "silent") return "rate_silent";
   if (limit === "notify") {
-    await reply(deps, conversation, REPLIES.rateLimited);
+    await reply(deps, conversation, fixedReply(settings, "demasiados_mensajes"));
     return "rate_notify";
   }
 
   const text = await resolveAudios(turn, deps, settings);
   if (text === null) {
-    await reply(deps, conversation, REPLIES.audioFailed);
+    await reply(deps, conversation, fixedReply(settings, "audio_no_entendido"));
     return "empty";
   }
   if (!text.trim()) return "empty";
@@ -776,7 +776,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
     // Dudoso: en vez de la repregunta genérica, el modelo interpreta con el contexto y, si duda, sugiere opciones.
     // Mensaje sospechoso: la respuesta fija de siempre (sin modelo ni herramientas).
     if (inbound.verdict === "suspicious") {
-      await reply(deps, conversation, reminder ? `${REPLIES.unclear}\n\n${reminder}` : REPLIES.unclear);
+      await reply(deps, conversation, reminder ? `${fixedReply(settings, "no_entendi")}\n\n${reminder}` : fixedReply(settings, "no_entendi"));
       return "unclear";
     }
     const outcome = await answer(text, "otro", false, conversation, settings, deps, order, lastQuoteAddress(outNewestFirst), reminder);
