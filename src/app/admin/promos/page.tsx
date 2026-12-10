@@ -6,6 +6,8 @@ import { Lightbulb, Plus, Save, Tag, Trash2 } from "lucide-react";
 import { Switch } from "@/components/ui/Switch";
 import { DIAS_SEMANA, MAX_PROMOS, PROMO_CONFIG_KEY, parsePromos, promoListSchema, type Promo } from "@/lib/promos";
 import { PROMO_SCHEDULE_KEY, isPromoCategory, parsePromoSchedule, promoScheduleSchema, type PromoSchedule } from "@/lib/promos-schedule";
+import { DEFAULT_DESTACADOS_LABEL, PORTAL_DESTACADOS_KEY, parsePortalDestacados, portalDestacadosSchema, type PortalDestacados } from "@/lib/portal-destacados";
+import { DestacadosSection } from "./_components/DestacadosSection";
 import { FudoPromosSection, type FudoPromo } from "./_components/FudoPromosSection";
 import { patchVisibility, type VisibilityKey } from "../_components/VisibilityBulkBar";
 
@@ -28,6 +30,7 @@ function PromosAdminPageContent() {
   const [promos, setPromos] = useState<Promo[] | null>(null);
   const [products, setProducts] = useState<ProductOption[]>([]);
   const [schedule, setSchedule] = useState<PromoSchedule>({});
+  const [destacados, setDestacados] = useState<PortalDestacados>({ etiqueta: DEFAULT_DESTACADOS_LABEL, productos: [] });
   const [fudoPromos, setFudoPromos] = useState<FudoPromo[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -41,6 +44,7 @@ function PromosAdminPageContent() {
       .then(([config, catalog]: [Record<string, unknown>, { products: ProductOption[]; categories: CategoryOption[] }]) => {
         setPromos(parsePromos(config[PROMO_CONFIG_KEY]));
         setSchedule(parsePromoSchedule(config[PROMO_SCHEDULE_KEY]));
+        setDestacados(parsePortalDestacados(config[PORTAL_DESTACADOS_KEY]));
         const active = catalog.products.filter((p) => p.is_active);
         setProducts(active);
         const promoCategories = new Set(catalog.categories.filter((c) => isPromoCategory(c.name)).map((c) => c.id));
@@ -82,13 +86,18 @@ function PromosAdminPageContent() {
       setError(scheduleParsed.error.issues[0]?.message ?? "Revisá los datos de las promos de Fudo.");
       return;
     }
+    const destacadosParsed = portalDestacadosSchema.safeParse(destacados);
+    if (!destacadosParsed.success) {
+      setError(destacadosParsed.error.issues[0]?.message ?? "Revisá los destacados del portal.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       const res = await fetch("/api/config", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [PROMO_CONFIG_KEY]: parsed.data, [PROMO_SCHEDULE_KEY]: scheduleParsed.data }),
+        body: JSON.stringify({ [PROMO_CONFIG_KEY]: parsed.data, [PROMO_SCHEDULE_KEY]: scheduleParsed.data, [PORTAL_DESTACADOS_KEY]: destacadosParsed.data }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "No se pudo guardar.");
       setSchedule(scheduleParsed.data);
@@ -117,6 +126,14 @@ function PromosAdminPageContent() {
       {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
       {notice && <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100">{notice}</p>}
       {!promos && !error && <div className="h-40 rounded-2xl shimmer" aria-hidden />}
+
+      {promos && (
+        <DestacadosSection
+          value={destacados}
+          options={products.filter((p) => p.show_in_portal !== false)}
+          onChange={(next) => { setNotice(null); setDestacados(next); }}
+        />
+      )}
 
       {promos && <FudoPromosSection promos={fudoPromos} schedule={schedule} onChange={(next) => { setNotice(null); setSchedule(next); }} onVisibility={setVisibility} />}
 
