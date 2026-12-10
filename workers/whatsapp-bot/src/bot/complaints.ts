@@ -92,22 +92,38 @@ export function complaintUpdateReply(numero: number, mode: ComplaintMode, openAt
 export const isComplaintReply = (body: string | null | undefined): boolean =>
   !!body && /\breclamo #\d+/.test(body) && !/\b(?:lo|la)\s+sum[eé](?![a-záéíóúñ])/i.test(body);
 
-const ORDER_VERB = /\b(?:quiero|quisiera|quer[ií]a|dame|damelo|mandame|pasame|necesito|pido|pedir)\b/i;
-const ORDER_THING = /\d|\b(?:una?|unos|unas|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|media|medio|docena|pizzas?|empanadas?|napo|muzza|muzzarella|promo|combo|pedido)\b/i;
-const COMPLAINT_WORD = /\b(?:llegó|llego|faltó|falto|faltan|fr[ií]o|tarde|mal|mala|reclamo|queja|devuelv\w*|reembols\w*|plata|cobr\w*|dinero|cruda?|quemad[oa]s?|equivocad[oa]s?|error|vino|trajeron)\b/i;
-const PRODUCT_WORD = String.raw`pizzas?|muzza\w*|mozzarella|napo\w*|fugazz\w*|fain[aá]|empanadas?|calzone|hamburguesas?|papas|cervezas?|gaseosas?|coca|bebidas?|promo|combo`;
-// «2 muzzas», «una napo para Juramento 1500»: cantidad + producto al arranque, sin verbo.
-const QUANTITY_PRODUCT = new RegExp(String.raw`^\W*(?:\d+|un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|media|medio|docena)\s+(?:de\s+)?(?:[\p{L}\d]+\s+){0,2}?(?:${PRODUCT_WORD})\b`, "iu");
-// Pedir de forma explícita gana sobre una palabra de queja («quiero pedir, me cobraron mal»), salvo «quiero pedir que me devuelvan».
-const EXPLICIT_ORDER = /\b(?:(?:quiero|quisiera|quer[ií]a|voy a|vamos a)\s+pedir(?!\s+(?:que|un\s+reembolso|reembolso|la\s+devoluci|disculpas|perd[oó]n))|(?:quiero|quisiera|quer[ií]a|haceme|hago|hacer|armame)\s+(?:hacer\s+)?un\s+pedido|pedido\s+nuevo|nuevo\s+pedido|pido\s+(?:\d|una?|dos|tres|media|medio|docena))\b/i;
+// \b no sirve con tildes (llegó, frío): se delimita con lookarounds sobre letras Unicode.
+const word = (src: string): RegExp => new RegExp(String.raw`(?<!\p{L})(?:${src})(?!\p{L})`, "iu");
 
-/** ¿Es un pedido nuevo y no la respuesta al reclamo? Con un reclamo abierto no se lo traga el seguimiento del reclamo. */
+const ORDER_VERB = word("quiero|quisiera|quer[ií]a|dame|damelo|mandame|pasame|necesito|pido|pedir");
+const ORDER_THING = word(String.raw`\d|una?|unos|unas|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|media|medio|docena|pizzas?|empanadas?|napo|muzza|muzzarella|promo|combo|pedido`);
+// Ante la duda gana el reclamo: la lista es amplia a propósito.
+const COMPLAINT_WORD = word(
+  String.raw`lleg[óo]|llegaron|falt[óo]|faltaron|faltan|fr[ií][oa]s?|tarde|tardaron|tard[óo]|mal|mala|malo|reclamo|queja|devuelv\p{L}*|devoluci\p{L}*|reembols\p{L}*|plata|cobr\p{L}*|dinero|cruda?|quemad[oa]s?|equivocad[oa]s?|error|vino|vinieron|trajeron|sin|helad\p{L}*|caliente|incomible|pelo|estaba|estaban|no\s+(?:lleg|vin)\p{L}*`,
+);
+const PAST_OR_NEGATION = new RegExp(String.raw`(?<!\p{L})(?:no|ni|nunca|tampoco|me\s+(?:lleg|trajo)\p{L}*|\p{L}{3,}(?:aron|ieron|aba|aban|ía|ían))(?!\p{L})`, "iu");
+const PRODUCT_WORD = String.raw`pizzas?|muz+arel\p{L}*|moz+arel\p{L}*|muzza\p{L}*|napo\p{L}*|fugazz\p{L}*|fain[aá]|empanadas?|calzone|hamburguesas?|papas|cervezas?|gaseosas?|coca|bebidas?|promo|combo|jam[oó]n|especial|grandes?`;
+// «2 muzzas», «una napo para Juramento 1500»: cantidad + producto, sin verbo.
+const QUANTITY_PRODUCT = word(String.raw`(?:\d+|un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|media|medio|docena)\s+(?:de\s+)?(?:[\p{L}\d]+\s+){0,2}?(?:${PRODUCT_WORD})`);
+const DELIVERY_ADDRESS = new RegExp(String.raw`(?<!\p{L})(?:para|en|a)\s+(?:\p{L}[\p{L}.]*\s+){1,4}\d{1,5}(?!\d)`, "iu");
+const SHORT_MESSAGE_WORDS = 6;
+// «quiero pedir» pelado gana sobre una palabra de queja («quiero pedir, me cobraron mal»), salvo si pide plata, cambio o explicaciones.
+const BARE_ORDER = word(String.raw`(?:quiero|quisiera|quer[ií]a|voy a|vamos a)\s+pedir`);
+const ASKS_FOR_REDRESS = word(String.raw`pedir\s+que|reembols\p{L}*|devoluci\p{L}*|devuelv\p{L}*|dinero|plata|explicaci\p{L}*|cambio|disculp\p{L}*|perd[oó]n`);
+const FORMAL_ORDER = word(String.raw`(?:quiero|quisiera|quer[ií]a|haceme|hago|hacer|armame)\s+(?:hacer\s+)?un\s+pedido|pedido\s+nuevo|nuevo\s+pedido|pido\s+(?:\d|una?|dos|tres|media|medio|docena)`);
+
+const looksLikeBareQuantityOrder = (text: string): boolean => {
+  if (PAST_OR_NEGATION.test(text) || !QUANTITY_PRODUCT.test(text)) return false;
+  return text.trim().split(/\s+/).length <= SHORT_MESSAGE_WORDS || DELIVERY_ADDRESS.test(text);
+};
+
+/** ¿Es un pedido nuevo y no la respuesta al reclamo? Con un reclamo abierto no se lo traga el seguimiento del reclamo. Ante la duda, es reclamo. */
 export const looksLikeNewOrder = (raw: string): boolean => {
-  // «[audio] »: marca que el turno antepone a lo transcripto; con ella la cantidad ya no queda al arranque.
-  const text = raw.replace(/^\s*\[audio\]\s*/i, "");
-  if (EXPLICIT_ORDER.test(text)) return true;
+  // «[audio]» lo antepone el turno a cada transcripción, en cualquier posición de la ráfaga.
+  const text = raw.replace(/\[audio\]\s*/gi, "");
+  if (BARE_ORDER.test(text)) return !ASKS_FOR_REDRESS.test(text);
   if (COMPLAINT_WORD.test(text)) return false;
-  return (ORDER_VERB.test(text) && ORDER_THING.test(text)) || QUANTITY_PRODUCT.test(text);
+  return FORMAL_ORDER.test(text) || (ORDER_VERB.test(text) && ORDER_THING.test(text)) || looksLikeBareQuantityOrder(text);
 };
 
 /** Saca las marcas de foto del texto combinado del turno. */

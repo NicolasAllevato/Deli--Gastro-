@@ -43,11 +43,31 @@ describe("reclamo: qué mensajes del bot permiten seguir el reclamo", () => {
 
   it("looksLikeNewOrder: pedir explícito gana sobre una palabra de queja; la queja real sigue siendo queja", () => {
     assert.equal(looksLikeNewOrder("quiero pedir, cobraron mal la última vez"), true);
-    assert.equal(looksLikeNewOrder("haceme un pedido nuevo, el anterior llegó tarde"), true);
+    assert.equal(looksLikeNewOrder("haceme un pedido nuevo"), true);
+    assert.equal(looksLikeNewOrder("haceme un pedido nuevo, el anterior llegó tarde"), false);
     assert.equal(looksLikeNewOrder("pido 2 muzzas"), true);
     assert.equal(looksLikeNewOrder("llegó frío, quiero que me devuelvan la plata"), false);
     assert.equal(looksLikeNewOrder("quiero pedir que me devuelvan la plata"), false);
     assert.equal(looksLikeNewOrder("pido disculpas pero llegó mal"), false);
+    for (const text of ["quiero pedir el reembolso", "pido una devolución", "el pedido nuevo llegó frío", "quiero pedir una explicación", "quiero pedir un cambio"]) {
+      assert.equal(looksLikeNewOrder(text), false, text);
+    }
+  });
+
+  it("looksLikeNewOrder: quejas con cantidad + producto siguen siendo queja", () => {
+    const quejas = [
+      "2 pizzas llegaron frías", "dos empanadas faltaron", "una pizza no llegó", "una pizza sin queso", "2 pizzas tardaron una hora",
+      "una pizza estaba incomible", "una pizza me llegó helada", "una coca no llegó", "una pizza con pelo", "una cerveza estaba caliente",
+    ];
+    for (const text of quejas) assert.equal(looksLikeNewOrder(text), false, text);
+  });
+
+  it("looksLikeNewOrder: variantes de producto y marcas de audio", () => {
+    assert.equal(looksLikeNewOrder("una muzarela"), true);
+    assert.equal(looksLikeNewOrder("2 muzarelas"), true);
+    assert.equal(looksLikeNewOrder("[audio] hola 2 muzzas"), true);
+    assert.equal(looksLikeNewOrder("hola\n[audio] dos muzzas para Juramento 1500"), true);
+    assert.equal(looksLikeNewOrder("[audio] una pizza me llegó helada"), false);
   });
 });
 
@@ -81,23 +101,26 @@ function world(lastOut: string, opts: { open?: boolean; transcribe?: (id: string
   const send = (text: string) => processTurn({ phone: "5491170000001", text, wamids: ["w1"], audios: [], receivedAt: 0 }, deps);
   const sendAudio = () => processTurn({ phone: "5491170000001", text: "[audio:w1]", wamids: ["w1"], audios: [{ wamid: "w1", mediaId: "m1" }], receivedAt: 0 }, deps);
   const sendPhoto = () => processTurn({ phone: "5491170000001", text: "[foto]", wamids: ["w1"], audios: [], images: [{ wamid: "w1", mediaId: "img1" }], receivedAt: 0 }, deps);
-  return { send, sendAudio, sendPhoto, sent, complaints, transcripts };
+  const sendRaw = (text: string) => processTurn({ phone: "5491170000001", text, wamids: ["w1"], audios: [{ wamid: "w1", mediaId: "m1" }], receivedAt: 0 }, deps);
+  return { sendRaw, send, sendAudio, sendPhoto, sent, complaints, transcripts };
 }
 
 describe("reclamo abierto: el cliente puede volver a pedir", () => {
   it("tras el acuse «lo sumé a tu reclamo», un pedido nuevo NO se suma al reclamo", async () => {
     const w = world(ACUSE);
     const outcome = await w.send("quiero 1 muzzarella grande para delivery a Av. Santa Fe 1234, Palermo");
-    assert.notEqual(outcome, "ticket");
+    assert.equal(outcome, "order_redirect");
     assert.equal(w.complaints.length, 0);
+    assert.doesNotMatch(w.sent.join("\n"), /reclamo #1/);
     assert.doesNotMatch(w.sent.join("\n"), /lo sumé a tu reclamo/);
   });
 
   it("justo después del aviso de registro, un pedido claro tampoco se suma al reclamo", async () => {
     const w = world(REGISTRO);
     const outcome = await w.send("quiero 2 empanadas de carne para delivery a Juramento 1500");
-    assert.notEqual(outcome, "ticket");
+    assert.equal(outcome, "order_redirect");
     assert.equal(w.complaints.length, 0);
+    assert.doesNotMatch(w.sent.join("\n"), /reclamo #1/);
   });
 
   it("justo después del aviso de registro, la respuesta del cliente sí se suma al mismo reclamo", async () => {
@@ -112,8 +135,9 @@ describe("reclamo: pedidos sin verbo, cerrados y audios", () => {
   it("«2 muzzas» y «una napo para Juramento 1500» tras el aviso del reclamo no se suman", async () => {
     for (const text of ["2 muzzas", "una napo para Juramento 1500", "quiero pedir, cobraron mal"]) {
       const w = world(REGISTRO);
-      assert.notEqual(await w.send(text), "ticket", text);
+      assert.equal(await w.send(text), "order_redirect", text);
       assert.equal(w.complaints.length, 0, text);
+      assert.doesNotMatch(w.sent.join("\n"), /reclamo #1/, text);
     }
   });
 
@@ -124,17 +148,27 @@ describe("reclamo: pedidos sin verbo, cerrados y audios", () => {
 
   it("con el reclamo cerrado no se suma nada: ni texto después del aviso ni fotos", async () => {
     const texto = world(REGISTRO, { open: false });
-    assert.notEqual(await texto.send("sí, llegó frío y faltó una bebida"), "ticket");
+    assert.equal(await texto.send("sí, llegó frío y faltó una bebida"), "order_redirect");
     assert.equal(texto.complaints.length, 0);
+    assert.doesNotMatch(texto.sent.join("\n"), /lo sumé a tu reclamo/);
     const foto = world(REGISTRO, { open: false });
     assert.notEqual(await foto.sendPhoto(), "ticket");
     assert.equal(foto.complaints.length, 0);
+    assert.doesNotMatch(foto.sent.join("\n"), /sumé al reclamo/);
   });
 
   it("audio transcripto: se guarda la transcripción y un pedido hablado no se suma al reclamo", async () => {
     const w = world(REGISTRO, { transcribe: async () => "dos muzzas para Juramento 1500" });
-    assert.notEqual(await w.sendAudio(), "ticket");
+    assert.equal(await w.sendAudio(), "order_redirect");
     assert.deepEqual(w.transcripts, [["w1", "dos muzzas para Juramento 1500"]]);
+    assert.equal(w.complaints.length, 0);
+    assert.doesNotMatch(w.sent.join("\n"), /reclamo #1/);
+  });
+
+  it("ráfaga texto + audio: el pedido hablado tampoco se suma al reclamo", async () => {
+    const w = world(REGISTRO, { transcribe: async () => "dos muzzas" });
+    const outcome = await w.sendRaw("hola\n[audio:w1]");
+    assert.equal(outcome, "order_redirect");
     assert.equal(w.complaints.length, 0);
   });
 
