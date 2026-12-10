@@ -10,4 +10,11 @@ describe("buildVerifyEmail", () => {
     assert.ok(subject.includes("La Gambeta"));
     assert.ok(text.includes("no vas a poder ingresar"));
   });
+
+  it("usa la marca: bordó, sin naranja, modo claro forzado", () => {
+    const { html } = buildVerifyEmail("https://x.test/v");
+    assert.ok(html.includes("#711b2b"));
+    assert.ok(!/#ff7b00/i.test(html));
+    assert.ok(html.includes('name="color-scheme"'));
+  });
 });
