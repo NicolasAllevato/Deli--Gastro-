@@ -43,22 +43,34 @@ export function docenaConfigFrom(config: Record<string, unknown>): DocenaConfig 
   return { docenaFudoId, docenaUnits, gustosMap };
 }
 
+// D1 acepta como máximo 100 parámetros por consulta: un `.in()` más largo falla y el catálogo quedaba vacío.
+const IN_CHUNK = 90;
+
+async function selectIn<T>(ids: readonly number[], query: (chunk: number[]) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[] | null> {
+  const rows: T[] = [];
+  for (let i = 0; i < ids.length; i += IN_CHUNK) {
+    const { data, error } = await query(ids.slice(i, i + IN_CHUNK));
+    if (error) return null;
+    rows.push(...((data ?? []) as T[]));
+  }
+  return rows;
+}
+
 /** Catálogo de modificadores de los productos dados (por id Fudo). Un error de lectura cuenta como "sin modificadores". */
 export async function loadModifierCatalog(db: Db, productFudoIds: readonly number[]): Promise<ModifierCatalog> {
   if (productFudoIds.length === 0) return EMPTY_CATALOG;
-  const { data: pg, error } = await db.from("fudo_product_groups").select("product_fudo_id, group_fudo_id").in("product_fudo_id", [...productFudoIds]);
-  const productGroups = (pg ?? []) as ProductGroupRow[];
-  if (error || productGroups.length === 0) return EMPTY_CATALOG;
+  const productGroups = await selectIn<ProductGroupRow>(productFudoIds, (chunk) =>
+    db.from("fudo_product_groups").select("product_fudo_id, group_fudo_id").in("product_fudo_id", chunk),
+  );
+  if (!productGroups || productGroups.length === 0) return EMPTY_CATALOG;
   const groupIds = [...new Set(productGroups.map((r) => r.group_fudo_id))];
-  const [{ data: groups }, { data: options }] = await Promise.all([
-    db.from("fudo_modifier_groups").select("fudo_id, name, min_qty, max_qty").in("fudo_id", groupIds),
-    db.from("fudo_modifier_options").select("fudo_id, group_fudo_id, product_fudo_id, name, price_cents, position, is_active").in("group_fudo_id", groupIds),
+  const [groups, options] = await Promise.all([
+    selectIn<ModifierGroupRow>(groupIds, (chunk) => db.from("fudo_modifier_groups").select("fudo_id, name, min_qty, max_qty").in("fudo_id", chunk)),
+    selectIn<ModifierOptionRow>(groupIds, (chunk) =>
+      db.from("fudo_modifier_options").select("fudo_id, group_fudo_id, product_fudo_id, name, price_cents, position, is_active").in("group_fudo_id", chunk),
+    ),
   ]);
-  return buildModifierCatalog({
-    groups: (groups ?? []) as ModifierGroupRow[],
-    options: (options ?? []) as ModifierOptionRow[],
-    productGroups,
-  });
+  return buildModifierCatalog({ groups: groups ?? [], options: options ?? [], productGroups });
 }
 
 /**
