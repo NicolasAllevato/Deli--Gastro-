@@ -5,6 +5,7 @@ import Image from "next/image";
 import { FileText, ImageIcon, Search, X } from "lucide-react";
 import { formatMoney } from "@/lib/orders";
 import { groupProducts } from "@/lib/catalog/category-order";
+import type { ProductOptions } from "@/lib/portal-options";
 import { AddToCartButton } from "./AddToCartButton";
 
 export interface MenuCategory {
@@ -19,6 +20,8 @@ export interface MenuProduct {
   price: number;
   image_url: string;
   category_id: string | null;
+  /** Grupos a elegir al agregar (sabores de la docena, opciones de una promo). */
+  options?: ProductOptions;
 }
 
 interface Props {
@@ -143,6 +146,7 @@ export function MenuSection({ categories, products, paused }: Props) {
                   <AddToCartButton
                     variant="row"
                     product={{ id: product.id, name: product.name, price: product.price, image_url: product.image_url }}
+                    options={product.options}
                     disabled={paused}
                   />
                 </li>

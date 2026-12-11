@@ -45,7 +45,7 @@ export function TodayPicks({ promos, fudoPromos = [], products, paused }: Props)
               </div>
               <div className="mt-auto flex items-center justify-between gap-2">
                 <span className="text-sm font-black">{formatMoney(product.price)}</span>
-                <AddToCartButton product={{ id: product.id, name: product.name, price: product.price, image_url: product.image_url }} disabled={paused} />
+                <AddToCartButton product={{ id: product.id, name: product.name, price: product.price, image_url: product.image_url }} options={product.options} disabled={paused} />
               </div>
             </li>
           ))}
@@ -61,7 +61,7 @@ export function TodayPicks({ promos, fudoPromos = [], products, paused }: Props)
               {product && (
                 <div className="mt-auto flex items-center justify-between gap-2">
                   <span className="text-sm font-black">{product.name} · {formatMoney(product.price)}</span>
-                  <AddToCartButton product={{ id: product.id, name: product.name, price: product.price, image_url: product.image_url }} disabled={paused} />
+                  <AddToCartButton product={{ id: product.id, name: product.name, price: product.price, image_url: product.image_url }} options={product.options} disabled={paused} />
                 </div>
               )}
             </li>
@@ -92,7 +92,7 @@ export function TodayPicks({ promos, fudoPromos = [], products, paused }: Props)
                   {product && (
                     <div className="mt-auto pt-2 flex items-center justify-between gap-2">
                       <span className="text-sm font-black text-brand-orange">{product.name} · {formatMoney(product.price)}</span>
-                      <AddToCartButton product={{ id: product.id, name: product.name, price: product.price, image_url: product.image_url }} disabled={paused} />
+                      <AddToCartButton product={{ id: product.id, name: product.name, price: product.price, image_url: product.image_url }} options={product.options} disabled={paused} />
                     </div>
                   )}
                 </div>

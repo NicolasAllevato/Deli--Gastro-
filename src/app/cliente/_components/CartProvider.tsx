@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { cartLineKey, optionsExtra, type CartOption } from "@/lib/cart-line";
 
 export interface CartProduct {
   id: string;
@@ -18,15 +19,20 @@ export interface CartProduct {
 }
 
 export interface CartLine extends CartProduct {
+  /** Producto + opciones: identifica la línea (el `id` solo no alcanza, hay docenas con gustos distintos). */
+  key: string;
   qty: number;
+  /** Elegidas en el selector; ausentes en productos sin opciones y en carritos guardados antes de existir. */
+  options?: CartOption[];
 }
 
 interface CartContextValue {
   lines: readonly CartLine[];
   count: number;
   subtotal: number;
-  add: (product: CartProduct) => void;
-  setQty: (productId: string, qty: number) => void;
+  /** Con `options` el precio de la línea suma lo que cuestan; la cantidad de cada opción es por unidad. */
+  add: (product: CartProduct, options?: CartOption[]) => void;
+  setQty: (lineKey: string, qty: number) => void;
   /** Recompensa de puntos elegida para este pedido (se aplica y cobra al confirmarlo). */
   rewardId: string | null;
   setReward: (rewardId: string | null) => void;
@@ -43,7 +49,8 @@ function readStored(): CartLine[] {
   try {
     const raw = window.sessionStorage.getItem(STORAGE_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? (parsed as CartLine[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as Array<Omit<CartLine, "key"> & { key?: string }>).map((l) => ({ ...l, key: l.key ?? cartLineKey(l.id, l.options) }));
   } catch {
     return [];
   }
@@ -89,19 +96,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [rewardId, hydrated]);
 
-  const add = useCallback((product: CartProduct) => {
+  const add = useCallback((product: CartProduct, options?: CartOption[]) => {
+    const key = cartLineKey(product.id, options);
     setLines((prev) => {
-      const existing = prev.find((l) => l.id === product.id);
-      if (!existing) return [...prev, { ...product, qty: 1 }];
-      return prev.map((l) => (l.id === product.id ? { ...l, qty: Math.min(MAX_QTY, l.qty + 1) } : l));
+      const existing = prev.find((l) => l.key === key);
+      if (!existing) {
+        const withOptions = options && options.length > 0 ? { options, price: product.price + optionsExtra(options) } : {};
+        return [...prev, { ...product, ...withOptions, key, qty: 1 }];
+      }
+      return prev.map((l) => (l.key === key ? { ...l, qty: Math.min(MAX_QTY, l.qty + 1) } : l));
     });
   }, []);
 
-  const setQty = useCallback((productId: string, qty: number) => {
+  const setQty = useCallback((lineKey: string, qty: number) => {
     setLines((prev) =>
       qty <= 0
-        ? prev.filter((l) => l.id !== productId)
-        : prev.map((l) => (l.id === productId ? { ...l, qty: Math.min(MAX_QTY, qty) } : l)),
+        ? prev.filter((l) => l.key !== lineKey)
+        : prev.map((l) => (l.key === lineKey ? { ...l, qty: Math.min(MAX_QTY, qty) } : l)),
     );
   }, []);
 

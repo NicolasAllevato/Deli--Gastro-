@@ -35,7 +35,7 @@ export function FeaturedHero({ label, featured, firstName, paused }: Props) {
                 <h2 className="font-headline text-xl font-bold uppercase text-gray-800 leading-tight">{product.name}</h2>
                 {product.description && <p className="text-gray-500 text-sm leading-relaxed">{product.description}</p>}
                 <div className="mt-auto">
-                  <AddToCartButton variant="hero" product={product} disabled={paused} />
+                  <AddToCartButton variant="hero" product={product} options={product.options} disabled={paused} />
                 </div>
               </div>
             </li>
@@ -61,7 +61,7 @@ export function FeaturedHero({ label, featured, firstName, paused }: Props) {
         <p className="text-gray-500 text-sm max-w-[240px] mb-5 leading-relaxed">
           {product?.description ?? FALLBACK_TEXT}
         </p>
-        {product && <AddToCartButton variant="hero" product={product} disabled={paused} />}
+        {product && <AddToCartButton variant="hero" product={product} options={product.options} disabled={paused} />}
       </div>
 
       {product?.image_url && (

@@ -17,6 +17,15 @@ export interface Database {
           name: string
           phone: string | null
           address: string | null
+          /** Partes de la dirección y su coordenada (migración 0042); `address` es el texto armado con ellas. */
+          address_street?: string | null
+          address_number?: string | null
+          address_floor?: string | null
+          address_between?: string | null
+          address_locality?: string | null
+          address_notes?: string | null
+          address_lat?: number | null
+          address_lng?: number | null
           tier: ClientTier
           total_points: number
           /** Saldo a favor en pesos (migración 0024). Lo mueve el trigger de credit_ledger; no se escribe a mano. */
@@ -38,6 +47,14 @@ export interface Database {
           name: string
           phone?: string | null
           address?: string | null
+          address_street?: string | null
+          address_number?: string | null
+          address_floor?: string | null
+          address_between?: string | null
+          address_locality?: string | null
+          address_notes?: string | null
+          address_lat?: number | null
+          address_lng?: number | null
           tier?: ClientTier
           total_points?: number
           wa_marketing_opt_in?: boolean
@@ -51,6 +68,14 @@ export interface Database {
           name?: string
           phone?: string | null
           address?: string | null
+          address_street?: string | null
+          address_number?: string | null
+          address_floor?: string | null
+          address_between?: string | null
+          address_locality?: string | null
+          address_notes?: string | null
+          address_lat?: number | null
+          address_lng?: number | null
           tier?: ClientTier
           total_points?: number
           wa_marketing_opt_in?: boolean
