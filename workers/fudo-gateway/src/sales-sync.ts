@@ -6,8 +6,8 @@ import { loadCatalogIndex } from "./catalog-index.ts";
 import { ordersNeedingLines, repairOrderLines } from "./line-repair.ts";
 import { shiftDay, soleCourier } from "../../../src/lib/courier-shift-day.ts";
 import { COURIER_ASSIGN_MODE_KEY, buildCandidates, courierPicker, parseAssignMode } from "../../../src/lib/courier-assign.ts";
-import { listPublicResource, publicGet, type FudoEnv } from "./fudo";
-import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, phoneKey, planSalesImport, salePaymentLines, type ExistingOrder, type FudoItem, type SalesRange } from "./sales.ts";
+import { FudoError, listPublicResource, publicGet, type FudoEnv } from "./fudo";
+import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, phoneKey, planSalesImport, salePaymentLines, type AnonRelink, type ExistingOrder, type FudoItem, type SalesRange } from "./sales.ts";
 
 /**
  * Importa ventas (delivery y take away) y clientes de Fudo a la app. Usa los planes puros de `sales.ts` y
@@ -38,6 +38,8 @@ export const DEFAULT_SALES_WINDOW_HOURS = 48;
 const MAX_CLIENT_UPDATES_PER_RUN = 300;
 /** Tope de pedidos viejos a los que se les completa el detalle de pagos por corrida: cada uno es un PATCH. */
 const MAX_PAYMENT_FILLS_PER_RUN = 10;
+/** Tope de pedidos viejos a los que se les completa nombre/dirección o cliente por corrida: cada uno es un PATCH. */
+const MAX_DETAIL_FILLS_PER_RUN = 30;
 const ID_BATCH = 80; // D1: in() admite hasta 90 valores (MAX_IN en plan-sql.ts)
 const IMPORTED_SALE_TYPES = ["DELIVERY", "TAKEAWAY"] as const;
 
@@ -97,6 +99,25 @@ async function saleItemsFor(
   return { items: (fresh?.itemIds ?? []).map((id) => byId.get(id)).filter((i): i is FudoItem => i !== undefined), fetched: true };
 }
 
+/** Pasa pedidos del cliente anónimo «Sin nombre» al cliente real o al anónimo con su nombre; no toca clientes existentes. */
+async function relinkAnonymous(env: DbEnv, relinks: readonly AnonRelink[]): Promise<void> {
+  const unresolved = relinks.filter((r) => r.to_client_id === null);
+  const linked = await linkAnonymousClients(
+    (path, init) => rest(env, path, init),
+    unresolved.map((r) => ({ client_id: null as string | null, customer_name: r.customer_name, fudo_source: r.fudo_source, fudo_sale_type: r.fudo_sale_type, orderId: r.id })),
+  );
+  const resolved = new Map(linked.map((l) => [l.orderId, l.client_id]));
+  for (const r of relinks) {
+    const to = r.to_client_id ?? resolved.get(r.id) ?? null;
+    if (!to || to === r.from_client_id) continue;
+    await rest(env, `orders?id=eq.${r.id}&channel=eq.fudo&client_id=eq.${r.from_client_id}`, {
+      method: "PATCH",
+      headers: { prefer: "return=minimal" },
+      body: JSON.stringify({ client_id: to }),
+    });
+  }
+}
+
 export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: SalesRange | null = null): Promise<SalesSyncSummary> {
   try {
     const to = window?.to ?? new Date();
@@ -110,7 +131,12 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
     const methodByPayment = new Map<number, number>();
     const paymentRows = new Map<number, ReturnType<typeof parsePaymentRows> extends Map<number, infer R> ? R : never>();
     for (const type of IMPORTED_SALE_TYPES) {
-      const page = await listPublicResource(env, "sales", `${range}&filter[saleType]=eq.${type}&include=items,payments`);
+      const query = `${range}&filter[saleType]=eq.${type}`;
+      // `customer` no está documentado en la API pública: si Fudo lo rechaza con 400, se sigue sin él para no frenar la sync.
+      const page = await listPublicResource(env, "sales", `${query}&include=items,payments,customer`).catch((err: unknown) => {
+        if (err instanceof FudoError && err.status === 400) return listPublicResource(env, "sales", `${query}&include=items,payments`);
+        throw err;
+      });
       sales.push(...parseFudoSales(page));
       for (const raw of page.included) {
         if ((raw as { type?: unknown }).type !== "Item") continue;
@@ -124,7 +150,7 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
 
     const existing: ExistingOrder[] = [];
     for (const ids of chunk(sales.map((s) => s.id), ID_BATCH)) {
-      existing.push(...(await rest<ExistingOrder[]>(env, `orders?fudo_order_id=in.(${ids.join(",")})&select=id,fudo_order_id,channel,status,fudo_sale_state,client_id,fudo_source,fudo_payments,total,picked_up_at,courier_name`)));
+      existing.push(...(await rest<ExistingOrder[]>(env, `orders?fudo_order_id=in.(${ids.join(",")})&select=id,fudo_order_id,channel,status,fudo_sale_state,client_id,fudo_source,fudo_payments,total,picked_up_at,courier_name,customer_name,delivery_address`)));
     }
     const known = new Set(existing.map((o) => o.fudo_order_id));
 
@@ -156,7 +182,7 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
         env,
         "fudo_product_map?select=fudo_product_id,product_id,products(name)",
       ),
-      rest<Array<{ id: string; phone: string | null; address: string | null; fudo_customer_id: number | null }>>(env, "clients?select=id,phone,address,fudo_customer_id"),
+      rest<Array<{ id: string; phone: string | null; address: string | null; fudo_customer_id: number | null; is_anonymous: number | boolean | null }>>(env, "clients?select=id,phone,address,fudo_customer_id,is_anonymous"),
       // Solo hace falta para ventas nuevas: el catálogo da nombres, genéricos y opciones.
       needsLines ? loadCatalogIndex(env) : Promise.resolve(undefined),
     ]);
@@ -197,6 +223,7 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       clientsByPhone,
       paymentNamesBySale,
       paymentLinesBySale,
+      anonymousClientIds: new Set(clients.filter((c) => c.is_anonymous === true || c.is_anonymous === 1).map((c) => c.id)),
       clientAddressById: new Map(clients.filter((c) => c.address).map((c) => [c.id, c.address as string])),
     });
 
@@ -259,6 +286,11 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
           });
         }
       }
+      for (const { id, ...patch } of plan.detailFills.slice(0, MAX_DETAIL_FILLS_PER_RUN)) {
+        const guards = [patch.customer_name ? "&customer_name=is.null" : "", patch.delivery_address ? "&delivery_address=is.null" : ""].join("");
+        await rest(env, `orders?id=eq.${id}&channel=eq.fudo${guards}`, { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify(patch) });
+      }
+      await relinkAnonymous(env, plan.anonRelinks.slice(0, MAX_DETAIL_FILLS_PER_RUN));
       // Agrupados por valores iguales: un PATCH por combinación canal/nombre/medio, no por pedido.
       const groups = new Map<string, { body: Omit<(typeof plan.enrich)[number], "id">; ids: string[] }>();
       for (const { id, ...body } of plan.enrich) {
