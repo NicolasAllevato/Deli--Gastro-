@@ -23,6 +23,8 @@ export interface FudoSale {
   saleState: string;
   customerId: number | null;
   anon: { name: string | null; phone: string | null; address: string | null } | null;
+  /** Cliente registrado de Fudo (entidad `Customer` de `included`): trae los datos que la venta no repite. */
+  customer: { name: string | null; phone: string | null; address: string | null } | null;
   customerName: string | null;
   comment: string | null;
   itemIds: number[];
@@ -82,8 +84,21 @@ function relIds(e: Entry, name: string): number[] {
 
 const SALE_TYPES: readonly FudoSaleType[] = ["DELIVERY", "TAKEAWAY", "EAT-IN"];
 
+/** Clientes de `included` (con `include=customer`): id → nombre, teléfono y dirección. */
+function includedCustomers(raw: unknown): Map<number, NonNullable<FudoSale["customer"]>> {
+  const out = new Map<number, NonNullable<FudoSale["customer"]>>();
+  const included = isObject(raw) && Array.isArray(raw.included) ? raw.included : [];
+  for (const e of included) {
+    if (!isObject(e) || e.type !== "Customer" || !isObject(e.attributes)) continue;
+    const id = positiveInt(e.id);
+    if (id !== null) out.set(id, { name: str(e.attributes.name), phone: str(e.attributes.phone), address: str(e.attributes.address) });
+  }
+  return out;
+}
+
 export function parseFudoSales(raw: unknown): FudoSale[] {
   const list = isObject(raw) && Array.isArray(raw.data) ? raw.data : Array.isArray(raw) ? raw : [];
+  const customers = includedCustomers(raw);
   const out: FudoSale[] = [];
   for (const e of list) {
     if (!isObject(e) || !isObject(e.attributes)) continue;
@@ -94,6 +109,7 @@ export function parseFudoSales(raw: unknown): FudoSale[] {
     const anon = isObject(a.anonymousCustomer)
       ? { name: str(a.anonymousCustomer.name), phone: str(a.anonymousCustomer.phone), address: str(a.anonymousCustomer.address) }
       : null;
+    const customerId = relId(e, "customer");
     out.push({
       id,
       createdAt: str(a.createdAt) ?? new Date().toISOString(),
@@ -101,8 +117,9 @@ export function parseFudoSales(raw: unknown): FudoSale[] {
       total: num(a.total),
       saleType,
       saleState: str(a.saleState) ?? "IN-COURSE",
-      customerId: relId(e, "customer"),
+      customerId,
       anon,
+      customer: customerId !== null ? customers.get(customerId) ?? null : null,
       customerName: str(a.customerName),
       comment: str(a.comment),
       itemIds: relIds(e, "items"),
@@ -308,6 +325,8 @@ export interface ExistingOrder {
   total?: number | string | null;
   picked_up_at?: string | null;
   courier_name?: string | null;
+  customer_name?: string | null;
+  delivery_address?: string | null;
 }
 
 /** Completa canal, nombre y medio de pago en pedidos importados antes de que existieran esas columnas. */
@@ -324,6 +343,26 @@ export interface ClientRelink {
   orderIds: string[];
 }
 
+/** Nombre y dirección que faltaban en un pedido ya importado y que Fudo ahora informa. */
+export interface OrderDetailFill {
+  id: string;
+  customer_name?: string;
+  delivery_address?: string;
+}
+
+/**
+ * Pedido ya importado vinculado a un cliente anónimo «Sin nombre · …» cuyo nombre ahora se conoce:
+ * pasa al cliente real (si Fudo lo trae) o al anónimo con ese nombre.
+ */
+export interface AnonRelink {
+  id: string;
+  from_client_id: string;
+  to_client_id: string | null;
+  customer_name: string | null;
+  fudo_sale_type: FudoSaleType;
+  fudo_source: FudoSource;
+}
+
 export interface SalesPlanInput {
   sales: FudoSale[];
   itemsBySale: ReadonlyMap<number, FudoItem[]>;
@@ -337,6 +376,8 @@ export interface SalesPlanInput {
   paymentNamesBySale?: ReadonlyMap<number, string[]>;
   /** Dirección guardada de cada cliente de la app: las ventas de clientes registrados no traen dirección propia. */
   clientAddressById?: ReadonlyMap<string, string>;
+  /** Ids de los clientes anónimos: un pedido vinculado a uno sin nombre se re-vincula cuando Fudo informa el nombre. */
+  anonymousClientIds?: ReadonlySet<string>;
   /** Pagos de cada venta con su monto. */
   paymentLinesBySale?: ReadonlyMap<number, FudoPaymentLine[]>;
   /** Hora de esta corrida (ISO), para fechar los cambios de estado detectados. */
@@ -354,6 +395,8 @@ export interface SalesPlan {
   inserts: SaleOrderInsert[];
   updates: SaleOrderUpdate[];
   relinks: ClientRelink[];
+  detailFills: OrderDetailFill[];
+  anonRelinks: AnonRelink[];
   enrich: SaleOrderEnrich[];
   /** Pedidos ya importados a los que les falta el detalle de pagos. */
   paymentFills: Array<{ id: string; fudo_payments: FudoPaymentLine[] }>;
@@ -363,9 +406,18 @@ export interface SalesPlan {
 
 const NOTES_MAX = 300;
 
+/** Nombre del cliente de la venta: el anónimo, el escrito a mano o el cliente registrado de Fudo. */
+export function saleCustomerName(sale: FudoSale): string | null {
+  return sale.anon?.name ?? sale.customerName ?? sale.customer?.name ?? null;
+}
+
+function saleAddress(sale: FudoSale): string | null {
+  return parseFudoAddress(sale.anon?.address) ?? parseFudoAddress(sale.customer?.address);
+}
+
 function saleMeta(sale: FudoSale, input: SalesPlanInput): Omit<SaleOrderEnrich, "id"> {
   const names = input.paymentNamesBySale?.get(sale.id) ?? [];
-  const customer = sale.anon?.name ?? sale.customerName;
+  const customer = saleCustomerName(sale);
   return {
     fudo_source: fudoSourceFromMethods(names),
     customer_name: customer ? customer.slice(0, 120) : null,
@@ -374,7 +426,7 @@ function saleMeta(sale: FudoSale, input: SalesPlanInput): Omit<SaleOrderEnrich, 
 }
 
 function clientFor(sale: FudoSale, input: SalesPlanInput): string | null {
-  const key = phoneKey(sale.anon?.phone);
+  const key = phoneKey(sale.anon?.phone ?? sale.customer?.phone);
   return (
     (sale.customerId !== null ? input.clientsByFudoId.get(sale.customerId) : undefined) ??
     (key ? input.clientsByPhone.get(key) : undefined) ??
@@ -404,9 +456,37 @@ function withCourier(courier: string | null): { courier_name?: string } {
   return courier ? { courier_name: courier } : {};
 }
 
+const blank = (v: string | null | undefined): boolean => !v || !v.trim();
+
+/** Completa nombre y dirección vacíos de un pedido ya importado (nunca pisa uno cargado) y suelta el cliente anónimo sin nombre. */
+function planDetailFill(plan: SalesPlan, existing: ExistingOrder, sale: FudoSale, input: SalesPlanInput): void {
+  const name = saleCustomerName(sale)?.slice(0, 120) ?? null;
+  const address = sale.saleType === "DELIVERY" ? saleAddress(sale) : null;
+  const fill: OrderDetailFill = {
+    id: existing.id,
+    ...(blank(existing.customer_name) && name && existing.fudo_source !== null ? { customer_name: name } : {}),
+    ...(existing.delivery_address !== undefined && blank(existing.delivery_address) && address ? { delivery_address: address } : {}),
+  };
+  if (fill.customer_name || fill.delivery_address) plan.detailFills.push(fill);
+
+  const onAnonymous = existing.client_id != null && input.anonymousClientIds?.has(existing.client_id);
+  const gotName = blank(existing.customer_name) && name !== null;
+  const realClient = onAnonymous ? clientFor(sale, input) : null;
+  if (onAnonymous && existing.client_id && (gotName || realClient)) {
+    plan.anonRelinks.push({
+      id: existing.id,
+      from_client_id: existing.client_id,
+      to_client_id: realClient,
+      customer_name: gotName ? name : existing.customer_name ?? null,
+      fudo_sale_type: sale.saleType,
+      fudo_source: (existing.fudo_source as FudoSource | null) ?? saleMeta(sale, input).fudo_source,
+    });
+  }
+}
+
 export function planSalesImport(input: SalesPlanInput): SalesPlan {
   const now = input.now ?? new Date().toISOString();
-  const plan: SalesPlan = { inserts: [], updates: [], relinks: [], enrich: [], paymentFills: [], autoAssign: [] };
+  const plan: SalesPlan = { inserts: [], updates: [], relinks: [], detailFills: [], anonRelinks: [], enrich: [], paymentFills: [], autoAssign: [] };
   const byFudoId = new Map(input.existing.map((o) => [o.fudo_order_id, o]));
   const relinks = new Map<string, string[]>();
 
@@ -435,6 +515,7 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
       // Solo se completa un cliente faltante; nunca se pisa uno ya asignado.
       const relinkTo = existing.client_id === null ? clientFor(sale, input) : null;
       if (relinkTo) relinks.set(relinkTo, [...(relinks.get(relinkTo) ?? []), existing.id]);
+      planDetailFill(plan, existing, sale, input);
       // Pedidos importados antes de tener canal: se completan canal, nombre y medio de pago una vez.
       if (existing.fudo_source === null && input.paymentNamesBySale) plan.enrich.push({ id: existing.id, ...saleMeta(sale, input) });
       const paymentLines = input.paymentLinesBySale?.get(sale.id);
@@ -444,7 +525,7 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
 
     const lines = buildSaleLines(input.itemsBySale.get(sale.id) ?? [], input.productsByFudoId, input.catalog);
     const clientId = clientFor(sale, input);
-    const notes = [sale.anon?.name ?? sale.customerName, sale.anon?.phone, sale.comment].filter(Boolean).join(" · ");
+    const notes = [saleCustomerName(sale), sale.anon?.phone ?? sale.customer?.phone, sale.comment].filter(Boolean).join(" · ");
 
     plan.inserts.push({
       fudo_order_id: sale.id,
@@ -452,7 +533,7 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
       status: target,
       total: sale.total,
       items_desc: lines.length ? saleItemsDesc(lines) : `Venta Fudo #${sale.id}`,
-      delivery_address: sale.saleType === "DELIVERY" ? parseFudoAddress(sale.anon?.address) ?? (clientId ? input.clientAddressById?.get(clientId) ?? null : null) : null,
+      delivery_address: sale.saleType === "DELIVERY" ? saleAddress(sale) ?? (clientId ? input.clientAddressById?.get(clientId) ?? null : null) : null,
       notes: notes ? notes.slice(0, NOTES_MAX) : null,
       created_at: sale.createdAt,
       // Una venta que ya llega cerrada solo tiene hora de cierre si Fudo la informa: no se inventa.
