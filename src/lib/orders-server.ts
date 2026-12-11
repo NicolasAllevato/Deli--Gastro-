@@ -86,10 +86,10 @@ export function numberConfig(config: Record<string, unknown>, key: string, fallb
 
 export async function enrichOrders(db: Db, orders: RawOrder[]): Promise<EnrichedOrder[]> {
   const ids = [...new Set(orders.map((o) => o.client_id).filter((id): id is string => Boolean(id)))];
-  const clientsById = new Map<string, { name: string; phone: string | null }>();
+  const clientsById = new Map<string, { name: string; phone: string | null; anonymous: boolean }>();
   if (ids.length > 0) {
-    const { data } = await db.from("clients").select("id, name, phone").in("id", ids);
-    for (const c of data ?? []) clientsById.set(c.id, { name: c.name, phone: c.phone });
+    const { data } = await db.from("clients").select("id, name, phone, is_anonymous").in("id", ids);
+    for (const c of data ?? []) clientsById.set(c.id, { name: c.name, phone: c.phone, anonymous: Boolean(c.is_anonymous) });
   }
 
   return orders.map((o) => {
@@ -97,8 +97,9 @@ export async function enrichOrders(db: Db, orders: RawOrder[]): Promise<Enriched
     return {
       id: o.id,
       client_id: o.client_id,
-      // Sin cliente vinculado, el nombre que informó Fudo (anónimo o de PedidosYa/Rappi) antes que «Mostrador».
-      client_name: client?.name ?? o.customer_name?.trim() ?? "Mostrador",
+      // El cliente anónimo es genérico («Sin nombre · Delivery»): el nombre que informó Fudo es más específico.
+      // Sin cliente vinculado, ese nombre va antes que «Mostrador».
+      client_name: (client?.anonymous ? o.customer_name?.trim() || undefined : undefined) ?? client?.name ?? o.customer_name?.trim() ?? "Mostrador",
       client_phone: client?.phone ?? null,
       status: o.status,
       items_desc: o.items_desc,
