@@ -17,7 +17,8 @@ async function pagarConMercadoPago(page: Page): Promise<string> {
 
   await page.goto("/cliente/carrito");
   await page.getByRole("button", { name: "Av. Corrientes 1234, CABA" }).click();
-  await page.getByRole("radio", { name: "Mercado Pago" }).check({ force: true });
+  await page.locator("label", { hasText: /^Mercado Pago$/ }).click();
+  await expect(page.getByRole("radio", { name: "Mercado Pago" })).toBeChecked();
 
   const pagar = page.getByRole("button", { name: /^Pagar con Mercado Pago/ });
   await expect(pagar).toBeEnabled();
