@@ -208,6 +208,8 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
 
   const confirm = async () => {
     if (!address) return;
+    // Una dirección de ejemplo (demo) se elige sin completar el formulario: va solo el punto, sin partes.
+    const sentForm = usingSaved && savedAddress ? savedAddress.form : isAddressSearchable(form) ? form : null;
     setError(null);
     setSubmitting(true);
     try {
@@ -217,8 +219,8 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
         body: JSON.stringify({
           items: lines.map((l) => ({ productId: l.id, qty: l.qty, options: apiOptions(l.options) })),
           address: { address: address.label, lat: address.lat, lng: address.lng },
-          addressForm: normalizeAddressForm(usingSaved && savedAddress ? savedAddress.form : form),
-          saveAddress: !usingSaved && saveAsMine,
+          addressForm: sentForm ? normalizeAddressForm(sentForm) : undefined,
+          saveAddress: !usingSaved && saveAsMine && sentForm !== null,
           paymentMethod: payment,
           notes: notes.trim() || undefined,
           rewardId: reward?.id,
