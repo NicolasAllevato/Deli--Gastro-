@@ -485,7 +485,7 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
                 <label
                   key={value}
                   className={cn(
-                    "cursor-pointer flex items-center justify-center gap-1.5 text-center px-2 py-3 rounded-xl text-xs font-bold transition-all",
+                    "relative cursor-pointer flex items-center justify-center gap-1.5 text-center px-2 py-3 rounded-xl text-xs font-bold transition-all",
                     when === value
                       ? "bg-brand-orange text-white"
                       : "neumorphic-inset text-gray-600",
@@ -552,7 +552,7 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
               <label
                 key={method}
                 className={cn(
-                  "cursor-pointer text-center px-2 py-3 rounded-xl text-xs font-bold transition-all",
+                  "relative cursor-pointer text-center px-2 py-3 rounded-xl text-xs font-bold transition-all",
                   payment === method
                     ? "bg-brand-orange text-white"
                     : "neumorphic-inset text-gray-600",
