@@ -29,12 +29,14 @@ interface Props {
   products: readonly MenuProduct[];
   /** Con el local en pausa se puede ver el menú pero no agregar. */
   paused: boolean;
+  /** Keys de grupo en el orden que eligió el local; vacío = orden natural. */
+  groupOrder?: readonly string[];
 }
 
 /** Normaliza para buscar sin importar mayúsculas ni tildes ("limon" encuentra "Limón"). */
 const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export function MenuSection({ categories, products, paused }: Props) {
+export function MenuSection({ categories, products, paused, groupOrder }: Props) {
   const [active, setActive] = useState<string>("all");
   const [query, setQuery] = useState("");
 
@@ -43,13 +45,13 @@ export function MenuSection({ categories, products, paused }: Props) {
   const groups = useMemo(() => {
     const q = normalize(query.trim());
     const matching = q ? products.filter((p) => normalize(`${p.name} ${p.description}`).includes(q)) : products;
-    return groupProducts(matching, nameById);
-  }, [products, nameById, query]);
+    return groupProducts(matching, nameById, groupOrder);
+  }, [products, nameById, query, groupOrder]);
 
   // Los chips salen de todos los grupos (sin buscar), para que no desaparezcan al escribir.
   const chips = useMemo(() => {
-    return [{ key: "all", label: "Todo" }, ...groupProducts(products, nameById).map((g) => ({ key: g.key, label: g.label }))];
-  }, [products, nameById]);
+    return [{ key: "all", label: "Todo" }, ...groupProducts(products, nameById, groupOrder).map((g) => ({ key: g.key, label: g.label }))];
+  }, [products, nameById, groupOrder]);
 
   const shown = active === "all" ? groups : groups.filter((g) => g.key === active);
   const total = shown.reduce((n, g) => n + g.items.length, 0);
