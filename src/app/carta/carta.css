@@ -68,9 +68,6 @@ html:has(.carta-web) {
   margin: 0 auto;
   padding: 0 1rem 3rem;
 }
-body:has([aria-label="Preferencias de cookies"]) .carta-pagina {
-  padding-bottom: 14rem;
-}
 
 .carta-encabezado {
   padding: 1.25rem 0 0.5rem;

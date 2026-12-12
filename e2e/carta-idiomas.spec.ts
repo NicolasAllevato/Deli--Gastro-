@@ -26,6 +26,23 @@ test.describe("carta web con idiomas", () => {
   test.beforeAll(async ({ browser }) => resetDemo(browser));
   test.afterAll(async ({ browser }) => resetDemo(browser));
 
+  test("la carta no muestra el aviso de cookies y el resto de la app sí", async ({ browser }) => {
+    test.setTimeout(3 * COLD_ROUTE_TIMEOUT_MS);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const aviso = page.getByRole("region", { name: "Preferencias de cookies" });
+    try {
+      await page.goto("/login", { timeout: COLD_ROUTE_TIMEOUT_MS });
+      await expect(aviso).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS });
+      await abrirCarta(page);
+      await page.getByRole("link", { name: "English" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(TITULO.en);
+      await expect(aviso).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("anónimo ve la carta en español y cambia a English y Português sin recargar", async ({ browser }) => {
     test.setTimeout(4 * COLD_ROUTE_TIMEOUT_MS);
     const { context, page } = await contextoAnonimo(browser, "es-AR");
