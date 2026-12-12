@@ -7,12 +7,14 @@ import { Switch } from "@/components/ui/Switch";
 import { DIAS_SEMANA, MAX_PROMOS, PROMO_CONFIG_KEY, parsePromos, promoListSchema, type Promo } from "@/lib/promos";
 import { PROMO_SCHEDULE_KEY, isPromoCategory, parsePromoSchedule, promoScheduleSchema, type PromoSchedule } from "@/lib/promos-schedule";
 import { DEFAULT_DESTACADOS_LABEL, PORTAL_DESTACADOS_KEY, parsePortalDestacados, portalDestacadosSchema, type PortalDestacados } from "@/lib/portal-destacados";
+import { PORTAL_ORDEN_MENU_KEY, parsePortalOrdenMenu, portalOrdenMenuSchema } from "@/lib/portal-orden-menu";
+import { OrdenMenuSection } from "./_components/OrdenMenuSection";
 import { DestacadosSection } from "./_components/DestacadosSection";
 import { FudoPromosSection, type FudoPromo } from "./_components/FudoPromosSection";
 import { patchVisibility, type VisibilityKey } from "../_components/VisibilityBulkBar";
 
 interface ProductOption { id: string; name: string; is_active: boolean; price: number; category_id: string | null; show_in_portal?: boolean; show_in_site?: boolean }
-interface CategoryOption { id: string; name: string }
+interface CategoryOption { id: string; name: string; is_active?: boolean }
 
 const newPromo = (): Promo => ({
   id: crypto.randomUUID().slice(0, 12),
@@ -31,6 +33,8 @@ function PromosAdminPageContent() {
   const [products, setProducts] = useState<ProductOption[]>([]);
   const [schedule, setSchedule] = useState<PromoSchedule>({});
   const [destacados, setDestacados] = useState<PortalDestacados>({ etiqueta: DEFAULT_DESTACADOS_LABEL, productos: [] });
+  const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [ordenMenu, setOrdenMenu] = useState<string[]>([]);
   const [fudoPromos, setFudoPromos] = useState<FudoPromo[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -45,6 +49,8 @@ function PromosAdminPageContent() {
         setPromos(parsePromos(config[PROMO_CONFIG_KEY]));
         setSchedule(parsePromoSchedule(config[PROMO_SCHEDULE_KEY]));
         setDestacados(parsePortalDestacados(config[PORTAL_DESTACADOS_KEY]));
+        setOrdenMenu(parsePortalOrdenMenu(config[PORTAL_ORDEN_MENU_KEY]));
+        setCategories(catalog.categories.filter((c) => c.is_active !== false));
         const active = catalog.products.filter((p) => p.is_active);
         setProducts(active);
         const promoCategories = new Set(catalog.categories.filter((c) => isPromoCategory(c.name)).map((c) => c.id));
@@ -91,13 +97,18 @@ function PromosAdminPageContent() {
       setError(destacadosParsed.error.issues[0]?.message ?? "Revisá los destacados del portal.");
       return;
     }
+    const ordenParsed = portalOrdenMenuSchema.safeParse(ordenMenu);
+    if (!ordenParsed.success) {
+      setError(ordenParsed.error.issues[0]?.message ?? "Revisá el orden del menú.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       const res = await fetch("/api/config", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [PROMO_CONFIG_KEY]: parsed.data, [PROMO_SCHEDULE_KEY]: scheduleParsed.data, [PORTAL_DESTACADOS_KEY]: destacadosParsed.data }),
+        body: JSON.stringify({ [PROMO_CONFIG_KEY]: parsed.data, [PROMO_SCHEDULE_KEY]: scheduleParsed.data, [PORTAL_DESTACADOS_KEY]: destacadosParsed.data, [PORTAL_ORDEN_MENU_KEY]: ordenParsed.data }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "No se pudo guardar.");
       setSchedule(scheduleParsed.data);
@@ -132,6 +143,15 @@ function PromosAdminPageContent() {
           value={destacados}
           options={products.filter((p) => p.show_in_portal !== false)}
           onChange={(next) => { setNotice(null); setDestacados(next); }}
+        />
+      )}
+
+      {promos && (
+        <OrdenMenuSection
+          products={products.filter((p) => p.show_in_portal !== false)}
+          categories={categories}
+          value={ordenMenu}
+          onChange={(next) => { setNotice(null); setOrdenMenu(next); }}
         />
       )}
 

@@ -10,6 +10,7 @@ import { redeemRecommendation } from "@/lib/loyalty/recommendation";
 import { GoogleReviewsBlock } from "./_components/GoogleReviewsBlock";
 import { FeaturedHero } from "./_components/FeaturedHero";
 import { PORTAL_DESTACADOS_KEY, parsePortalDestacados, pickFeatured } from "@/lib/portal-destacados";
+import { PORTAL_ORDEN_MENU_KEY, parsePortalOrdenMenu } from "@/lib/portal-orden-menu";
 import { AnimatedClock } from "./_components/AnimatedClock";
 import { TodayPicks } from "./_components/TodayPicks";
 import { PROMO_CONFIG_KEY, parsePromos, promosForToday } from "@/lib/promos";
@@ -177,7 +178,7 @@ export default async function ClienteDashboardPage() {
 
       <TodayPicks promos={todayPromos} fudoPromos={fudoPromos} products={products} paused={paused} />
 
-      <MenuSection categories={categories} products={products} paused={paused} />
+      <MenuSection categories={categories} products={products} paused={paused} groupOrder={parsePortalOrdenMenu(config[PORTAL_ORDEN_MENU_KEY])} />
 
       <Suspense fallback={null}>
         <GoogleReviewsBlock />

@@ -598,6 +598,7 @@ const CONFIG_KEY_TABS: Readonly<Record<string, readonly TabId[]>> = {
   promos_del_dia: ["configuracion.promos"],
   promos_programacion: ["configuracion.promos"],
   portal_destacados: ["configuracion.promos"],
+  portal_orden_menu: ["configuracion.promos"],
   resumen_diario: ["configuracion.notificaciones"],
 };
 

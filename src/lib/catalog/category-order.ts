@@ -3,6 +3,8 @@
  * «Platos Principales», así que el grupo sale del nombre del producto y no solo de la categoría.
  */
 
+import { applyGroupOrder } from "../portal-orden-menu.ts";
+
 export const RANK = {
   promos: 0,
   pizzas: 1,
@@ -67,10 +69,11 @@ export interface ProductGroup<P> {
   items: P[];
 }
 
-/** Agrupa productos y ordena los grupos por rango; el desempate es el orden de aparición (estable). */
+/** Agrupa productos y ordena los grupos por rango (desempate: orden de aparición); `order` son las keys que el local eligió. */
 export function groupProducts<P extends { name: string; category_id: string | null }>(
   products: readonly P[],
   categoryNameById: ReadonlyMap<string, string>,
+  order: readonly string[] = [],
 ): ProductGroup<P>[] {
   const groups = new Map<string, ProductGroup<P>>();
   for (const p of products) {
@@ -79,10 +82,11 @@ export function groupProducts<P extends { name: string; category_id: string | nu
     if (existing) existing.items.push(p);
     else groups.set(g.key, { ...g, items: [p] });
   }
-  return [...groups.values()]
+  const natural = [...groups.values()]
     .map((g, i) => ({ g, i }))
     .sort((a, b) => a.g.rank - b.g.rank || a.i - b.i)
     .map(({ g }) => g);
+  return applyGroupOrder(natural, order);
 }
 
 /** Ordena categorías por rango; estable respecto al orden de entrada. */
