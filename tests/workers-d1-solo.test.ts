@@ -102,7 +102,8 @@ describe("fudo-gateway en modo d1: pedido completo y triggers", () => {
     assert.equal(claimed.order.total, 12500.5);
     assert.equal(claimed.order.client?.name, "Ana");
     assert.equal(claimed.order.items.length, 1);
-    assert.equal(await claimOrder(env, "o-ana-1").then((c) => c?.attempts), 2);
+    // El claim lo deja `skipped` (envío sin confirmar): un segundo proceso no lo vuelve a tomar.
+    assert.equal(await claimOrder(env, "o-ana-1"), null);
     const before = version("order:o-ana-1");
     await markSent(env, "o-ana-1", 991);
     assert.ok(version("order:o-ana-1") > before);

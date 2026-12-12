@@ -48,9 +48,36 @@ describe("buildFudoOrder: opciones como subitems (sin verificar contra Fudo real
     assert.equal(r.body.order.discounts, undefined);
   });
 
-  it("opciones sin producto o grupo de Fudo se ignoran", () => {
-    const r = buildFudoOrder({ ...base, total: 5000, items: [{ product_id: PIZZA, name: "Pizza", qty: 1, unit_price: 5000, fudo_options: [{ qty: 1, name: "x" }] }] }, maps);
+  it("una opción elegida sin producto o grupo de Fudo rechaza el pedido en vez de perderla", () => {
+    const r = buildFudoOrder({ ...base, total: 5000, items: [{ product_id: PIZZA, name: "Pizza", qty: 1, unit_price: 5000, fudo_options: [{ qty: 1, name: "Carne" }, { qty: 1, name: "Carne", fudo_product_id: 1 }] }] }, maps);
+    assert.deepEqual(r, { ok: false, reason: "Opciones sin mapear a Fudo: Carne" });
+  });
+
+  it("una opción con cantidad 0 sin ids no bloquea", () => {
+    const r = buildFudoOrder({ ...base, total: 5000, items: [{ product_id: PIZZA, name: "Pizza", qty: 1, unit_price: 5000, fudo_options: [{ qty: 0, name: "x" }] }] }, maps);
     assert.ok(r.ok);
-    assert.deepEqual(r.body.order.items, [{ product: { id: 11 }, quantity: 1, price: 5000 }]);
+  });
+});
+
+describe("buildFudoOrder: pedidos que no cierran", () => {
+  const line = { product_id: PIZZA, name: "Pizza", qty: 1, unit_price: 5000, fudo_options: null };
+
+  it("delivery sin dirección se rechaza", () => {
+    for (const delivery_address of [null, "   "]) {
+      const r = buildFudoOrder({ ...base, delivery_address, total: 5000, items: [line] }, maps);
+      assert.equal(r.ok, false);
+    }
+  });
+
+  it("el retiro no necesita dirección", () => {
+    assert.ok(buildFudoOrder({ ...base, delivery_address: null, fulfillment: "pickup", total: 5000, items: [line] }, maps).ok);
+  });
+
+  it("total mayor que líneas + envío se rechaza; menor es canje de puntos (descuento)", () => {
+    assert.match((buildFudoOrder({ ...base, delivery_fee: 500, total: 5600, items: [line] }, maps) as { reason: string }).reason, /importes no cierran/);
+    const ok = buildFudoOrder({ ...base, delivery_fee: 500, total: 5500, items: [line] }, maps);
+    assert.ok(ok.ok);
+    const desc = buildFudoOrder({ ...base, total: 4000, items: [line] }, maps);
+    assert.ok(desc.ok && desc.body.order.discounts?.[0].amount === 1000);
   });
 });

@@ -17,7 +17,8 @@ export type MappedPaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export const FUDO_NAME_MAX = 120;
 export const CATALOG_MAX_ITEMS = 5000;
-const REQUEUE_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Igual a `RETRY_MAX_AGE_MS` del Worker (db.ts): más viejos, el cron no los toma y quedarían `pending` para siempre. */
+export const REQUEUE_WINDOW_MS = 2 * 60 * 60 * 1000;
 /** Texto con el que el Worker marca `fudo_error` cuando falta mapear productos (workers/fudo-gateway/src/payload.ts). */
 export const UNMAPPED_ERROR_PREFIX = "Productos sin mapear a Fudo";
 
@@ -246,7 +247,7 @@ const GATEWAY_MAX_ATTEMPTS = 6;
 export interface SkippedSummary {
   /** Omitidos por falta de mapeo (últimos 30 días): nunca se reintentan solos. */
   byMapping: { count: number; oldestAt: string | null; recentCount: number };
-  /** Omitidos por otro motivo (rechazo de Fudo, sin líneas, intentos agotados), sin solaparse con byMapping. */
+  /** Omitidos por otro motivo (rechazo de Fudo, envío sin confirmar, sin líneas, intentos agotados), sin solaparse con byMapping. */
   otherSkipped: number;
   /** Pending/failed con más de 10 minutos de espera y todavía con intentos disponibles. */
   stuck: number;

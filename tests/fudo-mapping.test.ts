@@ -200,7 +200,7 @@ describe("mapeo Fudo: aviso de omitidos", () => {
     const old = hoursAgo(50);
     store.orders.push(
       order("a", {}),
-      order("b", { created_at: hoursAgo(5) }),
+      order("b", { created_at: hoursAgo(1.5) }),
       order("c", { created_at: old }),
       order("d", { fudo_error: "Fudo /orders 400" }),
       order("e", { fudo_sync_status: "sent", fudo_error: null }),
@@ -259,7 +259,7 @@ describe("mapeo Fudo: aviso de omitidos", () => {
     const first = String(store.products[0].id);
     store.orders.length = 0;
     store.orders.push(
-      order("a", {}), order("b", { created_at: hoursAgo(20) }), order("c", { created_at: hoursAgo(30) }),
+      order("a", {}), order("b", { created_at: hoursAgo(1.5) }), order("c", { created_at: hoursAgo(3) }),
       order("d", { fudo_error: "Fudo /orders 400" }),
     );
     const before = await countSkippedOrders(db);
@@ -351,4 +351,10 @@ describe("fetchFudoCatalog", () => {
     const big = JSON.stringify({ products: [{ id: 1, name: "é".repeat(600_000) }] }); // < 1M caracteres, > 1 MB en bytes
     await withFetch(async () => new Response(big), async () => assert.deepEqual(await fetchFudoCatalog(config), []));
   });
+});
+
+it("la ventana de reposición coincide con la del cron del Worker", async () => {
+  const { REQUEUE_WINDOW_MS } = await import("../src/lib/fudo/mapping.ts");
+  const { RETRY_MAX_AGE_MS } = await import("../workers/fudo-gateway/src/db.ts");
+  assert.equal(REQUEUE_WINDOW_MS, RETRY_MAX_AGE_MS);
 });

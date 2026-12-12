@@ -48,7 +48,7 @@ export interface FudoOrderBody {
   };
 }
 
-/** `items[].subitems[]` del OpenAPI de Fudo. SIN VERIFICAR contra Fudo real (ENABLE_WRITES=false): ver docs/FUDO_INTEGRACION.md. */
+/** `items[].subitems[]` del OpenAPI de Fudo. SIN VERIFICAR contra Fudo real hasta la prueba controlada (ENABLE_ORDERS): ver docs/FUDO_INTEGRACION.md. */
 export interface FudoSubitem {
   productId: number;
   productGroupId: number;
@@ -96,6 +96,14 @@ export function buildFudoOrder(order: OrderForFudo, maps: FudoMaps): BuildResult
   const unmapped = order.items.filter((i) => !i.product_id || !maps.products.has(i.product_id)).map((i) => i.name);
   if (unmapped.length > 0) return { ok: false, reason: `Productos sin mapear a Fudo: ${unmapped.join(", ")}` };
 
+  const unmappedOptions = order.items.flatMap((i) =>
+    (i.fudo_options ?? []).filter((o) => o.qty > 0 && (o.fudo_product_id == null || o.group_fudo_id == null)).map((o) => o.name?.trim() || "(sin nombre)"),
+  );
+  if (unmappedOptions.length > 0) return { ok: false, reason: `Opciones sin mapear a Fudo: ${[...new Set(unmappedOptions)].join(", ")}` };
+
+  const pickup = order.fulfillment === "pickup";
+  if (!pickup && !order.delivery_address?.trim()) return { ok: false, reason: "El pedido de delivery no tiene dirección." };
+
   const items = order.items.flatMap((i) => itemsFor(i, maps.products.get(i.product_id!)!));
 
   // El canje de puntos no viaja como línea: es la diferencia entre lo que suman las líneas + envío y el total cobrado.
@@ -103,8 +111,10 @@ export function buildFudoOrder(order: OrderForFudo, maps: FudoMaps): BuildResult
     (sum, i) => sum + i.quantity * (i.price + (i.subitems ?? []).reduce((s, sub) => s + sub.price * sub.quantity, 0)),
     0,
   );
-  const pickup = order.fulfillment === "pickup";
   const discount = round2(subtotal + order.delivery_fee - order.total);
+  if (discount < -0.01) {
+    return { ok: false, reason: `Los importes no cierran: el total (${order.total}) supera las líneas + envío (${round2(subtotal + order.delivery_fee)}).` };
+  }
 
   const paymentId = order.payment_method ? maps.payments.get(order.payment_method) : undefined;
   const body: FudoOrderBody = {
@@ -112,7 +122,7 @@ export function buildFudoOrder(order: OrderForFudo, maps: FudoMaps): BuildResult
       externalId: order.id,
       ...(pickup
         ? { type: "pickup" as const }
-        : { type: "delivery" as const, typeOptions: { address: clip(order.delivery_address?.trim() || "Sin dirección", 254) } }),
+        : { type: "delivery" as const, typeOptions: { address: clip(order.delivery_address!.trim(), 254) } }),
       items,
       payment: { total: round2(order.total), ...(paymentId !== undefined ? { paymentMethod: { id: paymentId } } : {}) },
     },

@@ -268,7 +268,7 @@ function FudoMapPageContent() {
                   <p>
                     {data.skipped.byMapping.count} {data.skipped.byMapping.count === 1 ? "pedido no llegó" : "pedidos no llegaron"} a Fudo por productos sin mapear
                     {data.skipped.byMapping.oldestAt ? ` (el más viejo: ${formatDate(data.skipped.byMapping.oldestAt)})` : ""}.
-                    {" "}Cargá el mapeo y guardá: los de las últimas 24 h ({data.skipped.byMapping.recentCount}) se reenvían al guardar; los más viejos no se reenvían solos, pasalos a Fudo a mano.
+                    {" "}Cargá el mapeo y guardá: los de las últimas 2 h ({data.skipped.byMapping.recentCount}) se reenvían al guardar; los más viejos no se reenvían solos, pasalos a Fudo a mano.
                   </p>
                 )}
                 {data.skipped.otherSkipped > 0 && (

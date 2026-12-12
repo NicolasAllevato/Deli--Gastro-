@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createDemoDb, setConfig, type DemoDb } from "./helpers/demo-db.ts";
 
 const { priceOrder, createDeliveryOrder } = await import("../src/lib/orders-create.ts");
+const { SAMPLE_ADDRESSES } = await import("../src/lib/restaurant.ts");
 const { quoteSchema } = await import("../src/lib/bot-internal/schemas.ts");
 const { parseDraft } = await import("../src/lib/agent/draft.ts");
 const { isDeliveryOrder, needsAutoAssign } = await import("../src/lib/courier-assign.ts");
@@ -51,6 +52,32 @@ describe("retiro en el local: cotización y pedido", () => {
     assert.equal(r.value.delivery_address, null);
     assert.equal(r.value.delivery_lat, null);
     assert.equal((r.value as { fulfillment?: string }).fulfillment, "pickup");
+  });
+
+  it("con el gateway conectado, el retiro no queda pending ni pide envío a Fudo; el delivery sí", async () => {
+    const prev = { url: process.env.FUDO_GATEWAY_URL, secret: process.env.FUDO_GATEWAY_SECRET, fetch: globalThis.fetch };
+    process.env.FUDO_GATEWAY_URL = "https://gw.test";
+    process.env.FUDO_GATEWAY_SECRET = "s";
+    const syncs: string[] = [];
+    globalThis.fetch = (async (url: string) => (syncs.push(String(url)), new Response("{}"))) as never;
+    try {
+      const demo = createDemoDb();
+      const base = { clientId: clientId(demo), items: [{ productId: productId(demo, "Hamburguesa Clásica"), qty: 1 }], paymentMethod: "Efectivo" as const, channel: "whatsapp" as const, actor: "bot" as const };
+      const retiro = await createDeliveryOrder(demo.db, { ...base, address: null, fulfillment: "pickup", expectedTotal: 8500 });
+      assert.ok(retiro.ok);
+      assert.equal(retiro.value.fudo_sync_status, null);
+      assert.deepEqual(syncs, []);
+      const envio = await createDeliveryOrder(demo.db, { ...base, address: SAMPLE_ADDRESSES[0]!, expectedTotal: 9100 });
+      assert.ok(envio.ok);
+      assert.equal(envio.value.fudo_sync_status, "pending");
+      assert.equal(syncs.length, 1);
+    } finally {
+      for (const [k, v] of [["FUDO_GATEWAY_URL", prev.url], ["FUDO_GATEWAY_SECRET", prev.secret]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      globalThis.fetch = prev.fetch;
+    }
   });
 
   it("un envío no escribe la columna fulfillment (no depende de la migración 0028)", async () => {
