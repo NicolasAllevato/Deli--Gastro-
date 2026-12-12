@@ -41,11 +41,14 @@ function PromosAdminPageContent() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    // Una carga descartada (el efecto corre dos veces en desarrollo) no puede pisar lo que ya se editó.
+    let alive = true;
     Promise.all([
       fetch("/api/config", { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("config")))),
       fetch("/api/products", { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("productos")))),
     ])
       .then(([config, catalog]: [Record<string, unknown>, { products: ProductOption[]; categories: CategoryOption[] }]) => {
+        if (!alive) return;
         setPromos(parsePromos(config[PROMO_CONFIG_KEY]));
         setSchedule(parsePromoSchedule(config[PROMO_SCHEDULE_KEY]));
         setDestacados(parsePortalDestacados(config[PORTAL_DESTACADOS_KEY]));
@@ -61,7 +64,10 @@ function PromosAdminPageContent() {
             .sort((a, b) => a.name.localeCompare(b.name, "es")),
         );
       })
-      .catch(() => setError("No se pudo cargar la configuración."));
+      .catch(() => alive && setError("No se pudo cargar la configuración."));
+    return () => {
+      alive = false;
+    };
   }, []);
 
   // Interruptores del combo: se guardan al instante por la API de productos (no pasan por el botón «Guardar»).
