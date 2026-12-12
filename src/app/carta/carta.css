@@ -1,0 +1,208 @@
+/* Carta web pública: la carta impresa (crema, títulos rojos, tinta oscura). Tema claro fijo; los colores salen del PDF. */
+.carta-web {
+  --carta-crema: #f6e8d1;
+  --carta-rojo: #b31714;
+  --carta-tinta: #291a12;
+  --carta-suave: #735440;
+  --carta-ancho-precio: 4.75rem;
+
+  min-height: 100dvh;
+  background: var(--carta-crema);
+  color: var(--carta-tinta);
+  font-family: var(--font-lora), Georgia, "Times New Roman", serif;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+html:has(.carta-web) {
+  background: #f6e8d1;
+}
+
+/* Un solo idioma a la vez: la página trae los tres y data-lang elige. */
+.carta-web [data-l] {
+  display: none;
+}
+.carta-web[data-lang="es"] [data-l="es"],
+.carta-web[data-lang="en"] [data-l="en"],
+.carta-web[data-lang="pt"] [data-l="pt"] {
+  display: block;
+}
+
+.carta-web a:focus-visible {
+  outline: 3px solid var(--carta-tinta);
+  outline-offset: 2px;
+}
+
+.carta-selector {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  gap: 0.5rem;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 0.5rem 1rem;
+  background: var(--carta-crema);
+  border-bottom: 2px solid var(--carta-rojo);
+}
+.carta-selector__opcion {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border: 2px solid var(--carta-rojo);
+  border-radius: 999px;
+  color: var(--carta-rojo);
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+.carta-selector__opcion[aria-current="true"] {
+  background: var(--carta-rojo);
+  color: var(--carta-crema);
+}
+
+.carta-pagina {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 0 1rem 3rem;
+}
+body:has([aria-label="Preferencias de cookies"]) .carta-pagina {
+  padding-bottom: 14rem;
+}
+
+.carta-encabezado {
+  padding: 1.25rem 0 0.5rem;
+  text-align: center;
+}
+.carta-logo {
+  width: min(15.5rem, 80%);
+  height: auto;
+  margin: 0 auto;
+}
+.carta-titulo {
+  margin-top: 0.75rem;
+  color: var(--carta-rojo);
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.carta-lema,
+.carta-nota,
+.carta-item__nota,
+.carta-pie {
+  color: var(--carta-suave);
+  font-style: italic;
+}
+.carta-lema {
+  margin-top: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.carta-seccion {
+  margin-top: 1.75rem;
+}
+.carta-seccion__cabecera,
+.carta-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(var(--carta-cols), var(--carta-ancho-precio));
+  column-gap: 0.25rem;
+  align-items: end;
+}
+.carta-seccion__cabecera {
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--carta-rojo);
+}
+.carta-seccion__titulo {
+  color: var(--carta-rojo);
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.carta-columna {
+  color: var(--carta-rojo);
+  font-size: 0.72rem;
+  font-style: italic;
+  text-align: right;
+  line-height: 1.15;
+}
+.carta-nota {
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+}
+.carta-lista {
+  margin-top: 0.4rem;
+  list-style: none;
+  padding: 0;
+}
+.carta-item {
+  padding: 0.3rem 0;
+}
+.carta-item__nombre {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.35rem;
+  font-size: 1rem;
+}
+.carta-item__nombre--guia::after {
+  content: "";
+  flex: 1 1 1rem;
+  min-width: 0.5rem;
+  margin-bottom: 0.3em;
+  border-bottom: 2px dotted var(--carta-suave);
+  opacity: 0.55;
+}
+.carta-precio {
+  text-align: right;
+  font-weight: 700;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+.carta-item__nota {
+  grid-column: 1 / -1;
+  font-size: 0.8rem;
+}
+
+/* «Gustos» (empanadas): un solo precio en el título y la lista de gustos sin precio. */
+.carta-seccion--gustos .carta-seccion__cabecera {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.carta-seccion--gustos .carta-item {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.carta-pie {
+  margin-top: 2rem;
+  font-size: 0.8rem;
+  text-align: center;
+}
+.carta-pie p + p {
+  margin-top: 0.25rem;
+}
+.carta-pdf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  margin-top: 1rem;
+  padding: 0 1.25rem;
+  border: 2px solid var(--carta-rojo);
+  border-radius: 999px;
+  color: var(--carta-rojo);
+  font-style: normal;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+.carta-falla {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  border: 2px solid var(--carta-rojo);
+  border-radius: 0.75rem;
+  color: var(--carta-tinta);
+  text-align: center;
+}

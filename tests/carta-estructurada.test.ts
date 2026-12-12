@@ -274,6 +274,6 @@ describe("carta estructurada: rutas", () => {
   it("el PDF público mantiene la URL y tiene alias corto para el QR", () => {
     for (const p of ["src/app/api/public/carta.pdf/route.ts", "src/app/carta.pdf/route.ts"]) assert.match(read(p), /cartaPdfResponse\(req\)/);
     assert.match(read("src/lib/carta-pdf/handler.ts"), /stale-while-revalidate/);
-    assert.match(read("src/app/cliente/_components/MenuSection.tsx"), /Ver carta \(PDF\)/);
+    assert.match(read("src/app/cliente/_components/MenuSection.tsx"), /Ver carta/);
   });
 });

@@ -6,6 +6,7 @@
  */
 import * as assets from "./assets.generated.ts";
 import type { CartaFontAsset, CartaImageAsset } from "./assets.generated.ts";
+import { precioUnicoGustos } from "./gustos.ts";
 
 export interface CartaPdfItem {
   nombre: string;
@@ -167,7 +168,7 @@ function layout(input: CartaPdfInput): Page[] {
     const cols = Math.max(1, s.columnas.length);
     page.text("B", 15, RED, X0, page.y, s.titulo.toUpperCase());
     if (s.estilo === "gustos") {
-      const unico = s.items.flatMap((i) => i.precios).find((p): p is number => typeof p === "number");
+      const unico = precioUnicoGustos(s.items);
       if (unico !== undefined) page.right("B", 13, INK, COL_RIGHT, page.y, `${pesosCarta(unico)} c/u`);
     } else {
       s.columnas.forEach((label, i) => page.right("I", 8.5, RED, colRight(cols, i), page.y, `(${label})`));
