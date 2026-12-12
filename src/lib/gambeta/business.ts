@@ -5,7 +5,10 @@
 import { describeOpenDays, OPEN_DAYS_KEY, parseOpenDays } from "../agent/hours.ts";
 import { WHATSAPP_PROVIDER_KEY } from "../whatsapp/provider.ts";
 import { localAddressFrom } from "../fulfillment.ts";
+import { normalizeInstagram } from "../instagram.ts";
 import { GambetaError, type GambetaClient } from "./client.ts";
+
+export { normalizeInstagram };
 
 export interface OpeningHours {
   days: string;
@@ -72,18 +75,6 @@ export function openingHoursFrom(config: Record<string, unknown>): OpeningHours[
   const open = str(config.horario_apertura) || DEFAULT_OPEN;
   const close = str(config.horario_cierre) || DEFAULT_CLOSE;
   return [{ days: siteDays(describeOpenDays(parseOpenDays(config[OPEN_DAYS_KEY]))), time: `${open}-${close}` }];
-}
-
-/**
- * Instagram como lo espera el sitio: «@usuario» (el link se arma con `instagram.replace('@','')`).
- * Acepta «usuario», «@usuario» o una URL de instagram.com; devuelve null si no hay un usuario válido.
- */
-export function normalizeInstagram(value: unknown): string | null {
-  let raw = str(value);
-  const url = /^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([^/?#\s]+)/i.exec(raw);
-  if (url) raw = url[1];
-  const handle = raw.replace(/^@/, "");
-  return /^[A-Za-z0-9._]{1,30}$/.test(handle) ? `@${handle}` : null;
 }
 
 /** Número de WhatsApp (ej. «+54 9 11 3084-8283») → solo dígitos con 549…; null si no es un celular argentino válido. */

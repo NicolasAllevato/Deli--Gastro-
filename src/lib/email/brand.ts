@@ -1,5 +1,6 @@
 import { describeSchedule, parseOpenDays, OPEN_DAYS_KEY } from "../agent/hours.ts";
 import { localAddressFrom } from "../fulfillment.ts";
+import { normalizeInstagram } from "../instagram.ts";
 import { DEFAULT_BRAND, type EmailBrand } from "./template.ts";
 
 const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -16,7 +17,7 @@ export function brandFromConfig(config: Record<string, unknown> | null | undefin
     ...DEFAULT_BRAND,
     address: localAddressFrom(cfg),
     phone: str(cfg.local_telefono) || undefined,
-    instagram: str(cfg.local_instagram) || undefined,
+    instagram: normalizeInstagram(cfg.local_instagram) ?? undefined,
     hours: open && close ? describeSchedule({ open, close, days: parseOpenDays(cfg[OPEN_DAYS_KEY]) }) : undefined,
   };
 }
