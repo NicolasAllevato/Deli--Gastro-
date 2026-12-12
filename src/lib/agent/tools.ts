@@ -2,8 +2,8 @@ import { z } from "zod";
 import { isPortalVisible } from "@/lib/catalog/visibility";
 import { createAdminClient } from "@/utils/db/admin";
 import type { Database } from "@/types/database";
-import { PAYMENT_METHODS } from "@/lib/orders";
-import { getGateway } from "@/lib/payments/gateway";
+import { loadAvailableMethods } from "@/lib/payments/available-methods";
+import { CHECKOUT_METHODS } from "@/lib/payments/methods";
 import { loadDeliverySettings } from "@/lib/zones-server";
 import type { AgentTool } from "./loop.ts";
 import { describeSchedule, isOpenNow } from "./hours.ts";
@@ -57,7 +57,7 @@ const quoteSchema = z.object({
 });
 
 const confirmSchema = z.object({
-  payment_method: z.enum(PAYMENT_METHODS),
+  payment_method: z.enum(CHECKOUT_METHODS),
   notes: z.string().trim().max(300).optional(),
 });
 
@@ -95,7 +95,7 @@ export function buildTools(ctx: ToolContext): AgentTool[] {
       parameters: EMPTY_SCHEMA,
       schema: z.object({}),
       run: async () => {
-        const [settings, delivery, gateway] = await Promise.all([loadAgentSettings(db), loadDeliverySettings(db), getGateway()]);
+        const [settings, delivery, paymentMethods] = await Promise.all([loadAgentSettings(db), loadDeliverySettings(db), loadAvailableMethods(db, actions.gateway)]);
         return {
           business: settings.businessName,
           hours: settings.hours,
@@ -106,7 +106,7 @@ export function buildTools(ctx: ToolContext): AgentTool[] {
           zones: delivery.zones
             .filter((z) => z.is_active)
             .map((z) => ({ name: z.name, delivery_fee: z.fee, min_order: z.min_order })),
-          payment_methods: PAYMENT_METHODS.filter((m) => m !== "Mercado Pago" || gateway !== null),
+          payment_methods: paymentMethods,
         };
       },
     }),
@@ -157,7 +157,7 @@ export function buildTools(ctx: ToolContext): AgentTool[] {
       parameters: {
         type: "object",
         properties: {
-          payment_method: { type: "string", enum: [...PAYMENT_METHODS] },
+          payment_method: { type: "string", enum: [...CHECKOUT_METHODS] },
           notes: { type: "string", description: "Aclaraciones del cliente (opcional)" },
         },
         required: ["payment_method"],

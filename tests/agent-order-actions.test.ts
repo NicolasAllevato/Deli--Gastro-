@@ -300,7 +300,7 @@ describe("confirmOrder", () => {
     const demo = newDemo();
     await quoted(demo, "m1");
     const out = await confirmOrder(depsFor(demo, "m2", { gateway: () => null }), { payment_method: "Mercado Pago" });
-    assert.deepEqual(out, { error: "El pago con Mercado Pago todavía no está habilitado. Ofrecé efectivo o tarjeta." });
+    assert.deepEqual(out, { error: "Esa forma de pago no está disponible. Podés pagar con Efectivo.", code: "payment_not_supported" });
     assert.equal(demo.store.payment_intents.length, 0);
     assert.ok(draftOf(demo));
   });

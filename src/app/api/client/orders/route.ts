@@ -9,6 +9,7 @@ import { createDeliveryOrder } from "@/lib/orders-create";
 import { notifyOrderEvent } from "@/lib/whatsapp/notify";
 import { getGateway } from "@/lib/payments/gateway";
 import { startOnlinePayment } from "@/lib/payments/intents";
+import { checkoutMethodRejection } from "@/lib/payments/available-methods";
 import { clientOrders } from "@/lib/client-reads";
 import { loadAgentSettings } from "@/lib/agent/settings";
 import { orderItemSchema, addressFormSchema } from "@/lib/client-order-schema";
@@ -81,6 +82,10 @@ export async function POST(req: NextRequest) {
   };
 
   const db = createAdminClient();
+
+  // Con el saldo a favor cubriendo todo no se cobra nada, pero igual hace falta un medio habilitado: no es un atajo al interruptor.
+  const rejectedMethod = await checkoutMethodRejection(db, paymentMethod);
+  if (rejectedMethod) return NextResponse.json({ error: rejectedMethod, code: "payment_not_supported" }, { status: 400 });
 
   // Pedido programado: mismas reglas que el bot (anticipación, máximo de días y horario del local).
   let schedule: { scheduledFor: string; text: string } | null = null;

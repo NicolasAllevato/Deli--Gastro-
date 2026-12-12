@@ -118,6 +118,7 @@ export async function crearPedidoComoCliente(page: Page): Promise<{ codigo: stri
 
   await page.goto("/cliente/carrito");
   await page.getByRole("button", { name: "Av. Corrientes 1234, CABA" }).click();
+  await page.locator("label", { hasText: /^Efectivo$/ }).click();
   const confirmar = page.getByRole("button", { name: /^Confirmar pedido/ });
   await expect(confirmar).toBeEnabled();
   await confirmar.click();

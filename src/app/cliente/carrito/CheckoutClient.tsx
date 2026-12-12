@@ -4,8 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CalendarClock, Gift, ImageIcon, Loader2, MapPin, Minus, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
-import { formatMoney, PAYMENT_METHODS, REWARDS } from "@/lib/orders";
+import { ArrowLeft, Banknote, CalendarClock, CreditCard, Gift, ImageIcon, Loader2, MapPin, Minus, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
+import { formatMoney, REWARDS } from "@/lib/orders";
+import type { CheckoutMethod } from "@/lib/payments/methods";
 import { applyReward } from "@/lib/rewards";
 import { SAMPLE_ADDRESSES } from "@/lib/restaurant";
 import type { DeliveryQuote } from "@/lib/zones";
@@ -50,8 +51,8 @@ interface Props {
   productCategories: Record<string, string>;
   /** Bebidas y postres visibles en el portal para sugerir antes de pagar. */
   suggestions: Suggestion[];
-  /** El cobro con Mercado Pago está configurado: si no, la opción no se ofrece. */
-  onlinePayments: boolean;
+  /** Formas de pago que el local ofrece ahora (ya filtradas por interruptor y credenciales). Vacío = no se puede pedir. */
+  methods: CheckoutMethod[];
   /** Días y horarios válidos para programar el pedido (vacío = no se ofrece). */
   scheduleDays: ScheduleDay[];
   /** Anticipación mínima (minutos) para pagar con Mercado Pago un pedido programado. */
@@ -69,7 +70,7 @@ async function readError(res: Response, fallback: string): Promise<string> {
   return json.error ?? fallback;
 }
 
-export default function CheckoutClient({ savedAddress, defaultLocality, paused, showSamples, points, credit, productCategories, suggestions, onlinePayments, scheduleDays, mercadoPagoLeadMin }: Props) {
+export default function CheckoutClient({ savedAddress, defaultLocality, paused, showSamples, points, credit, productCategories, suggestions, methods, scheduleDays, mercadoPagoLeadMin }: Props) {
   const router = useRouter();
   const { lines, subtotal, setQty, clear, rewardId, setReward } = useCart();
   const picks = useMemo(() => pickSuggestions(suggestions, lines), [suggestions, lines]);
@@ -84,8 +85,7 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
   const [address, setAddress] = useState<Place | null>(savedAddress ? { label: savedAddress.text, lat: savedAddress.lat, lng: savedAddress.lng } : null);
   const [quote, setQuote] = useState<DeliveryQuote | null>(null);
   const [quoting, setQuoting] = useState(false);
-  const [payment, setPayment] = useState<(typeof PAYMENT_METHODS)[number]>("Tarjeta");
-  const methods = PAYMENT_METHODS.filter((m) => onlinePayments || m !== "Mercado Pago");
+  const [payment, setPayment] = useState<CheckoutMethod | null>(methods[0] ?? null);
   const [notes, setNotes] = useState("");
   const [when, setWhen] = useState<"asap" | "later">("asap");
   const [dayKey, setDayKey] = useState(scheduleDays[0]?.date ?? "");
@@ -204,7 +204,7 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
   const total = payable - creditApplied;
   // Con el saldo cubriendo todo no hay nada que pagar: no se abre Mercado Pago.
   const payOnline = payment === "Mercado Pago" && total > 0;
-  const canOrder = address !== null && covered !== null && !belowMin && !quoting && !rewardBlocked && !scheduleMissing;
+  const canOrder = payment !== null && address !== null && covered !== null && !belowMin && !quoting && !rewardBlocked && !scheduleMissing;
 
   const confirm = async () => {
     if (!address) return;
@@ -536,7 +536,7 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
                 {scheduledText
                   ? `Programado para ${scheduledText}. Empezamos a prepararlo un rato antes.`
                   : daySlots.length === 0
-                    ? "No hay horarios disponibles ese día. Probá con otro día o con otra forma de pago."
+                    ? `No hay horarios disponibles ese día. Probá con otro día${methods.length > 1 ? " o con otra forma de pago" : ""}.`
                     : "Elegí un día y una hora de entrega."}
               </p>
             </div>
@@ -547,35 +547,45 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
       <section className="neumorphic rounded-2xl p-5 space-y-3">
         <fieldset>
           <legend className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3">Forma de pago</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {methods.map((method) => (
-              <label
-                key={method}
-                className={cn(
-                  "relative cursor-pointer text-center px-2 py-3 rounded-xl text-xs font-bold transition-all",
-                  payment === method
-                    ? "bg-brand-orange text-white"
-                    : "neumorphic-inset text-gray-600",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="payment"
-                  value={method}
-                  checked={payment === method}
-                  onChange={() => setPayment(method)}
-                  className="sr-only"
-                />
-                {method}
-              </label>
-            ))}
-          </div>
+          {methods.length === 0 ? (
+            <p role="status" className="text-xs font-bold text-gray-600">
+              El local no tiene medios de pago habilitados en este momento, así que por ahora no se puede pedir. Probá más tarde.
+            </p>
+          ) : (
+            <div className={cn("grid gap-2", methods.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
+              {methods.map((method) => (
+                <label
+                  key={method}
+                  className={cn(
+                    "relative cursor-pointer flex flex-col items-center gap-1 text-center px-2 py-3 rounded-xl text-xs font-bold transition-all",
+                    payment === method
+                      ? "bg-brand-orange text-white"
+                      : "neumorphic-inset text-gray-600",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="payment"
+                    value={method}
+                    checked={payment === method}
+                    onChange={() => setPayment(method)}
+                    className="sr-only"
+                  />
+                  {method === "Mercado Pago" ? <CreditCard size={16} aria-hidden /> : <Banknote size={16} aria-hidden />}
+                  {method}
+                </label>
+              ))}
+            </div>
+          )}
         </fieldset>
 
         {payOnline && (
           <p role="note" className="text-xs text-gray-500">
             Vas a pagar en Mercado Pago. Tu pedido se confirma y pasa a la cocina cuando se acredita el pago.
           </p>
+        )}
+        {payment === "Efectivo" && total > 0 && (
+          <p role="note" className="text-xs text-gray-500">Pagás en efectivo al recibir el pedido.</p>
         )}
 
         <div>

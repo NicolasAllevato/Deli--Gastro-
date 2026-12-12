@@ -25,6 +25,7 @@ test.describe("pedido de punta a punta", () => {
       // 2. Checkout: elige una dirección de ejemplo cubierta y confirma.
       await cliente.page.goto("/cliente/carrito");
       await cliente.page.getByRole("button", { name: "Av. Corrientes 1234, CABA" }).click();
+      await cliente.page.locator("label", { hasText: /^Efectivo$/ }).click();
       const confirmar = cliente.page.getByRole("button", { name: /^Confirmar pedido/ });
       await expect(confirmar).toBeEnabled();
       await confirmar.click();

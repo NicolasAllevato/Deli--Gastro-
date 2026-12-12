@@ -554,7 +554,7 @@ export function errorReply(failure: OrderFailure, ctx: ErrorContext | string): s
   if (code === "limit_exceeded") return `${why} También podés hacer tu pedido desde la web: ${appUrl}/cliente`;
   if (code === "forbidden") return ORDER_REPLIES.retryLater;
   if (code === "human_takeover") return ORDER_REPLIES.humanHas;
-  if (code === "payment_not_supported") return ORDER_REPLIES.mpOnly;
+  if (code === "payment_not_supported") return why || ORDER_REPLIES.mpOnly;
   if (code === "closed") {
     return hours ? `Ahora estamos cerrados. Atendemos ${describeScheduleInline(hours)}.` : "Ahora estamos cerrados.";
   }

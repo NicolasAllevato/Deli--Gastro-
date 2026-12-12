@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Copy, CreditCard, Plug, Save, Trash2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
+import { MediosDePagoCard } from "./MediosDePagoCard";
 
 type Source = "panel" | "entorno" | null;
 
@@ -90,6 +91,8 @@ export function MercadoPagoTab() {
 
   return (
     <div className="space-y-5">
+      <MediosDePagoCard mpReady={status?.ready ?? null} />
+
       <div className="flex flex-wrap items-center gap-3">
         <CreditCard size={16} className="text-brand-orange" aria-hidden />
         <p className="text-sm font-bold text-gray-700">Credenciales de Mercado Pago</p>

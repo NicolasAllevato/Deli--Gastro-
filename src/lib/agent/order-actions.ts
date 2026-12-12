@@ -7,6 +7,8 @@ import { minutesSince, pointsForLines, type PAYMENT_METHODS } from "@/lib/orders
 import { availableCredit } from "@/lib/credit-server";
 import { cancelOrderForClient, createDeliveryOrder, priceOrder } from "@/lib/orders-create";
 import { getGateway, type PaymentGateway } from "@/lib/payments/gateway";
+import { loadAvailableMethods } from "@/lib/payments/available-methods";
+import { methodRejection } from "@/lib/payments/methods";
 import { cancelPendingIntent, latestPendingIntent, startOnlinePayment } from "@/lib/payments/intents";
 import { SAMPLE_ADDRESSES } from "@/lib/restaurant";
 import { ensureClientForConversation } from "@/lib/whatsapp/clients";
@@ -328,6 +330,18 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
   };
 }
 
+/**
+ * Rechaza un medio apagado (o «Tarjeta») antes de reclamar el borrador, así queda para reintentar con otro.
+ * Con el saldo a favor cubriendo todo el pedido no se cobra nada y el Worker manda «Efectivo» sin que el cliente lo
+ * elija: se acepta mientras quede algún medio habilitado.
+ */
+async function paymentMethodError(deps: OrderActionDeps, draft: OrderDraft, method: OrderPaymentMethod): Promise<ActionError | null> {
+  const available = await loadAvailableMethods(deps.db, deps.gateway ?? getGateway);
+  const covered = draft.subtotal + draft.fee - (draft.creditApplied ?? 0) <= 0;
+  const message = covered && available.length > 0 ? null : methodRejection(method, available);
+  return message ? { error: message, code: "payment_not_supported" } : null;
+}
+
 export async function confirmOrder(deps: OrderActionDeps, input: ConfirmInput): Promise<ConfirmResult> {
   const { db } = deps;
   const conversation = await reloadConversation(deps);
@@ -348,6 +362,8 @@ export async function confirmOrder(deps: OrderActionDeps, input: ConfirmInput): 
       return { error: `Para pagar con Mercado Pago un pedido programado necesitamos al menos ${needed} minutos de anticipación. Podés pagar en efectivo o elegir otra hora.`, code: "schedule_invalid" };
     }
   }
+  const methodError = await paymentMethodError(deps, check.draft, input.payment_method);
+  if (methodError) return methodError;
   // Sobre el borrador que se va a reclamar (recién releído), no sobre uno leído antes.
   const rejected = await deps.checkDraft?.(check.draft);
   if (rejected) return rejected;
@@ -412,7 +428,7 @@ async function createFromDraft(
     const gateway = await (deps.gateway ?? getGateway)();
     const started = gateway
       ? await startOnlinePayment(db, gateway, order)
-      : ({ ok: false, message: "El pago con Mercado Pago todavía no está habilitado. Ofrecé efectivo o tarjeta." } as const);
+      : ({ ok: false, message: "El pago con Mercado Pago todavía no está habilitado." } as const);
     if (!started.ok) return failure(started);
     // El saldo a favor cubrió todo: no hay link de pago, el pedido ya está creado.
     if (started.value.order) {
