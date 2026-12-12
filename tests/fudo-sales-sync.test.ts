@@ -59,6 +59,14 @@ describe("ventas en Fudo al confirmar un pedido", () => {
     db = createTestDb();
   });
 
+  it("un pedido que va por la API de integraciones (fudo_sync_status) no crea además una venta", async () => {
+    seed();
+    db.raw.prepare("UPDATE orders SET fudo_sync_status = 'pending' WHERE id = ?").run(ORDER);
+    const { gw, calls } = gateway(okSale);
+    assert.equal((await sales.pushOrderSale(db, admin, gw, ORDER)).result, "skipped");
+    assert.equal(calls.length, 0);
+  });
+
   it("solo el staff puede sincronizar (cliente y repartidor → Forbidden)", async () => {
     seed();
     const { gw, calls } = gateway(okSale);

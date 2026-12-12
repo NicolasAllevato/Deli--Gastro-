@@ -338,7 +338,7 @@ describe("tolerancia a que la migración 0036 todavía no esté aplicada", () =>
     const { listRetryable } = await import("../workers/fudo-gateway/src/db.ts");
     const db = createTestDb();
     db.raw.exec("DROP INDEX orders_scheduled_idx; ALTER TABLE orders DROP COLUMN scheduled_for;");
-    db.raw.prepare("INSERT INTO orders (id, status, items_desc, total_cents, created_at, fudo_sync_status) VALUES ('a', 'Recibidos', 'x', 100, '2026-10-20T10:00:00.000Z', 'pending')").run();
+    db.raw.prepare("INSERT INTO orders (id, status, items_desc, total_cents, created_at, fudo_sync_status) VALUES ('a', 'Recibidos', 'x', 100, '2026-10-20T13:00:00.000Z', 'pending')").run();
     assert.deepEqual(await listRetryable({ DB: db }, 20, Date.parse("2026-10-20T14:00:00.000Z")), ["a"]);
   });
 

@@ -22,6 +22,7 @@ interface OrderRow {
   delivery_fee: number | string;
   delivery_address: string | null;
   fulfillment?: "delivery" | "pickup" | null;
+  channel: string | null;
   payment_method: string | null;
   notes: string | null;
   fudo_order_id: number | null;
@@ -35,22 +36,35 @@ export interface ClaimedOrder {
   attempts: number;
 }
 
+/** Interruptor `global_config.bot_orders_fudo_enabled` (misma semántica que src/lib/data/fudo-sales.ts): ausente = apagado. */
+async function botOrdersEnabled(env: DbEnv): Promise<boolean> {
+  const [row] = await rest<Array<{ value: unknown }>>(env, "global_config?key=eq.bot_orders_fudo_enabled&select=value");
+  return row?.value === true || row?.value === "true" || row?.value === '"true"';
+}
+
+/** Mensaje del claim: si el Worker muere antes de saber qué respondió Fudo, el pedido queda así y el cron no lo repite. */
+export const UNCONFIRMED_SEND_ERROR = "Envío sin confirmar: revisar en Fudo antes de reenviar";
+
 /**
- * Toma el pedido para enviarlo: sube `fudo_attempts` solo si nadie lo tomó antes (mismo valor leído)
- * y todavía no tiene `fudo_order_id`. Así el cron y el pedido directo de la app no lo mandan dos veces.
+ * Toma el pedido para enviarlo: sube `fudo_attempts` solo si nadie lo tomó antes (mismo valor leído),
+ * sigue pending/failed y todavía no tiene `fudo_order_id`. Así el cron y el pedido directo de la app no lo mandan dos veces.
+ * No toma cancelados, retiros (van por fuera de esta vía) ni pedidos del bot con el interruptor apagado.
+ * El mismo PATCH lo deja `skipped` (sin confirmar): markSent / markFailed lo pisan con el resultado real, y
+ * si el Worker muere a mitad el cron no vuelve a crear el pedido (no sabemos si Fudo deduplica por externalId).
  */
 export async function claimOrder(env: DbEnv, orderId: string): Promise<ClaimedOrder | null> {
-  const select = "id,total,delivery_fee,delivery_address,fulfillment,payment_method,notes,fudo_order_id,fudo_attempts,clients(name,phone),order_items(product_id,name,qty,unit_price,fudo_options)";
+  const select = "id,total,delivery_fee,delivery_address,fulfillment,channel,payment_method,notes,fudo_order_id,fudo_attempts,clients(name,phone),order_items(product_id,name,qty,unit_price,fudo_options)";
   const [row] = await rest<OrderRow[]>(
     env,
-    `orders?id=eq.${encodeURIComponent(orderId)}&fudo_sync_status=in.(pending,failed)&fudo_order_id=is.null&select=${select}`,
+    `orders?id=eq.${encodeURIComponent(orderId)}&status=neq.Cancelado&fudo_sync_status=in.(pending,failed)&fudo_order_id=is.null&select=${select}`,
   );
-  if (!row || row.fudo_attempts >= MAX_ATTEMPTS) return null;
+  if (!row || row.fudo_attempts >= MAX_ATTEMPTS || row.fulfillment === "pickup") return null;
+  if (row.channel === "whatsapp" && !(await botOrdersEnabled(env))) return null;
 
   const claimed = await rest<unknown[]>(
     env,
-    `orders?id=eq.${row.id}&fudo_attempts=eq.${row.fudo_attempts}&fudo_order_id=is.null`,
-    { method: "PATCH", body: JSON.stringify({ fudo_attempts: row.fudo_attempts + 1 }) },
+    `orders?id=eq.${row.id}&fudo_attempts=eq.${row.fudo_attempts}&fudo_order_id=is.null&fudo_sync_status=in.(pending,failed)`,
+    { method: "PATCH", body: JSON.stringify({ fudo_attempts: row.fudo_attempts + 1, fudo_sync_status: "skipped", fudo_error: UNCONFIRMED_SEND_ERROR }) },
   );
   if (claimed.length === 0) return null;
 
@@ -61,7 +75,7 @@ export async function claimOrder(env: DbEnv, orderId: string): Promise<ClaimedOr
       total: Number(row.total),
       delivery_fee: Number(row.delivery_fee),
       delivery_address: row.delivery_address,
-      fulfillment: row.fulfillment === "pickup" ? "pickup" : "delivery",
+      fulfillment: "delivery",
       payment_method: row.payment_method,
       notes: row.notes,
       client: row.clients,
@@ -89,13 +103,14 @@ export async function markSent(env: DbEnv, orderId: string, fudoOrderId: number)
   await logEvent(env, orderId, "fudo_enviado", String(fudoOrderId));
 }
 
-export async function markFailed(env: DbEnv, orderId: string, error: string, permanent: boolean): Promise<void> {
-  // `skipped` = no se reintenta (falta mapeo o Fudo rechazó el cuerpo); se corrige y se vuelve a `pending` a mano.
+export async function markFailed(env: DbEnv, orderId: string, error: string, permanent: boolean, uncertain = false): Promise<void> {
+  // `skipped` = no se reintenta: falta mapeo, Fudo rechazó el cuerpo o no se sabe si lo creó (hay que mirar en Fudo antes de reenviar).
   await rest(env, `orders?id=eq.${orderId}`, {
     method: "PATCH",
     body: JSON.stringify({ fudo_sync_status: permanent ? "skipped" : "failed", fudo_error: error.slice(0, 500) }),
   });
-  await logEvent(env, orderId, permanent ? "fudo_rechazado" : "fudo_error", error.slice(0, 200));
+  const event = uncertain ? "fudo_sin_confirmar" : permanent ? "fudo_rechazado" : "fudo_error";
+  await logEvent(env, orderId, event, error.slice(0, 200));
 }
 
 async function logEvent(env: DbEnv, orderId: string, event: string, detail: string): Promise<void> {
@@ -121,21 +136,27 @@ async function prepLeadMinutes(env: DbEnv): Promise<number> {
   }
 }
 
+/** Un pedido más viejo que esto no se manda a la cocina por un reintento tardío (p. ej. al prender el interruptor). */
+export const RETRY_MAX_AGE_MS = 2 * 60 * 60_000;
+
 /**
- * Pendientes y fallidos para el cron: los de más de 1 minuto (el envío directo ya tuvo su oportunidad).
- * Un pedido programado (`scheduled_for`) se manda recién cuando falta `programados_aviso_min` para su hora:
- * Fudo no tiene hora programada y el pedido tiene que entrar a la cocina cuando hay que prepararlo.
+ * Pendientes y fallidos para el cron: los de más de 1 minuto (el envío directo ya tuvo su oportunidad) y de menos de 2 h.
+ * Un pedido programado (`scheduled_for`) se manda recién cuando falta `programados_aviso_min` para su hora
+ * (y hasta 2 h después de ella): Fudo no tiene hora programada y el pedido tiene que entrar a la cocina cuando hay que prepararlo.
  */
 export async function listRetryable(env: DbEnv, limit = 20, now = Date.now()): Promise<string[]> {
   const before = new Date(now - 60_000).toISOString();
-  const base = `orders?fudo_sync_status=in.(pending,failed)&fudo_order_id=is.null&fudo_attempts=lt.${MAX_ATTEMPTS}&created_at=lt.${before}&select=id,created_at&order=created_at.asc&limit=${limit}`;
+  const oldest = new Date(now - RETRY_MAX_AGE_MS).toISOString();
+  // Los del bot apagado no se toman: si quedaran en la lista ocuparían el cupo de los demás.
+  const channelFilter = (await botOrdersEnabled(env)) ? "" : "&channel=neq.whatsapp";
+  const base = `orders?status=neq.Cancelado${channelFilter}&fudo_sync_status=in.(pending,failed)&fudo_order_id=is.null&fudo_attempts=lt.${MAX_ATTEMPTS}&created_at=lt.${before}&select=id,created_at&order=created_at.asc&limit=${limit}`;
   try {
     // El filtro va en SQL (sin `or` en el traductor: dos consultas con límite exacto cada una), así los programados
     // lejanos no ocupan lugar y no tapan a los pedidos inmediatos.
     const dueBefore = new Date(now + (await prepLeadMinutes(env)) * 60_000).toISOString();
     const [immediate, due] = await Promise.all([
-      rest<Array<{ id: string; created_at: string }>>(env, `${base}&scheduled_for=is.null`),
-      rest<Array<{ id: string; created_at: string }>>(env, `${base}&scheduled_for=lte.${dueBefore}`),
+      rest<Array<{ id: string; created_at: string }>>(env, `${base}&scheduled_for=is.null&created_at=gte.${oldest}`),
+      rest<Array<{ id: string; created_at: string }>>(env, `${base}&scheduled_for=gte.${oldest}&scheduled_for=lte.${dueBefore}`),
     ]);
     return [...immediate, ...due]
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
@@ -144,7 +165,7 @@ export async function listRetryable(env: DbEnv, limit = 20, now = Date.now()): P
   } catch (e: unknown) {
     // Desplegado antes que la migración 0036: la columna no existe y todos los pedidos son inmediatos.
     if (!isMissingScheduledColumn(e)) throw e;
-    const rows = await rest<Array<{ id: string }>>(env, base);
+    const rows = await rest<Array<{ id: string }>>(env, `${base}&created_at=gte.${oldest}`);
     return rows.map((r) => r.id);
   }
 }

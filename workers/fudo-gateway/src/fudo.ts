@@ -10,7 +10,7 @@ export interface FudoEnv {
   FUDO_API_SECRET: string;
   FUDO_CLIENT_ID: string;
   FUDO_CLIENT_SECRET: string;
-  FUDO_INTEGRATOR_TOKEN: string;
+  FUDO_INTEGRATOR_TOKEN?: string;
   FUDO_KV: KvStore;
 }
 
@@ -25,6 +25,7 @@ export interface KvStore {
 }
 
 const TOKEN_KEY = "fudo:token";
+const ORDER_TIMEOUT_MS = 15_000;
 // Fudo da 24 h; se renueva a las 23 h para no usar nunca un token a punto de vencer.
 const TOKEN_TTL_SECONDS = 23 * 60 * 60;
 
@@ -32,20 +33,30 @@ export class FudoError extends Error {
   readonly status: number;
   /** 4xx de validación: reintentar no sirve, hay que corregir el pedido o el mapeo. */
   readonly permanent: boolean;
+  /** Fudo pudo haber creado el pedido aunque no lo confirmó: nunca se reintenta solo. */
+  readonly uncertain: boolean;
   // Sin parameter properties: así los tests (node --test, strip-only) pueden importar este módulo.
-  constructor(message: string, status: number, permanent: boolean) {
+  constructor(message: string, status: number, permanent: boolean, uncertain = false) {
     super(message);
     this.status = status;
     this.permanent = permanent;
+    this.uncertain = uncertain;
   }
 }
 
 async function fetchToken(env: FudoEnv): Promise<string> {
-  const res = await fetch(`${env.FUDO_API_URL}/auth`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ clientId: env.FUDO_CLIENT_ID, clientSecret: env.FUDO_CLIENT_SECRET }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${env.FUDO_API_URL}/auth`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ clientId: env.FUDO_CLIENT_ID, clientSecret: env.FUDO_CLIENT_SECRET }),
+      signal: AbortSignal.timeout(ORDER_TIMEOUT_MS),
+    });
+  } catch (e) {
+    // Todavía no se mandó el pedido: reintentable.
+    throw new FudoError(`Fudo /auth no respondió (${e instanceof Error ? e.message : String(e)})`, 0, false);
+  }
   if (!res.ok) throw new FudoError(`Fudo /auth respondió ${res.status}`, res.status, false);
   const json = (await res.json()) as { token?: unknown };
   if (typeof json.token !== "string" || !json.token) throw new FudoError("Fudo /auth no devolvió token", 502, false);
@@ -69,7 +80,8 @@ async function call(env: FudoEnv, path: string, init: RequestInit = {}): Promise
       headers: {
         "content-type": "application/json",
         "Fudo-External-App-Authorization": `Bearer ${token}`,
-        "Fudo-Integrator-Token": env.FUDO_INTEGRATOR_TOKEN,
+        // Fudo confirmó que para pedidos delivery no hace falta: el encabezado va solo si el token existe.
+        ...(env.FUDO_INTEGRATOR_TOKEN ? { "Fudo-Integrator-Token": env.FUDO_INTEGRATOR_TOKEN } : {}),
         ...init.headers,
       },
     });
@@ -77,15 +89,31 @@ async function call(env: FudoEnv, path: string, init: RequestInit = {}): Promise
   return res.status === 401 ? send(await getToken(env, true)) : res;
 }
 
+/** Respuestas de /orders en las que Fudo rechazó sin procesar nada: se puede reintentar. */
+const RETRYABLE_ORDER_STATUSES = new Set([401, 403, 404, 429]);
+
+const uncertainOrder = (detail: string, status: number): FudoError =>
+  new FudoError(`Puede haberse creado en Fudo: revisar antes de reenviar (${detail})`, status, false, true);
+
 export async function createFudoOrder(env: FudoEnv, body: FudoOrderBody): Promise<number> {
-  const res = await call(env, "/orders", { method: "POST", body: JSON.stringify(body) });
-  const text = await res.text();
-  if (res.status !== 201 && res.status !== 200) {
-    const permanent = res.status === 400 || res.status === 422;
-    throw new FudoError(`Fudo /orders ${res.status}: ${text.slice(0, 300)}`, res.status, permanent);
+  let res: Response;
+  try {
+    res = await call(env, "/orders", { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(ORDER_TIMEOUT_MS) });
+  } catch (e) {
+    if (e instanceof FudoError) throw e;
+    throw uncertainOrder(`sin respuesta: ${e instanceof Error ? e.message : String(e)}`, 0);
   }
-  const id = (JSON.parse(text) as { order?: { id?: unknown } }).order?.id;
-  if (typeof id !== "number") throw new FudoError("Fudo /orders no devolvió order.id", 502, false);
+  const text = await res.text().catch(() => "");
+  if (res.status === 400 || res.status === 422) throw new FudoError(`Fudo /orders ${res.status}: ${text.slice(0, 300)}`, res.status, true);
+  if (RETRYABLE_ORDER_STATUSES.has(res.status)) throw new FudoError(`Fudo /orders ${res.status}: ${text.slice(0, 300)}`, res.status, false);
+  if (res.status !== 201 && res.status !== 200) throw uncertainOrder(`Fudo /orders ${res.status}: ${text.slice(0, 200)}`, res.status);
+  let id: unknown;
+  try {
+    id = (JSON.parse(text) as { order?: { id?: unknown } }).order?.id;
+  } catch {
+    throw uncertainOrder("Fudo /orders respondió con JSON inválido", 502);
+  }
+  if (typeof id !== "number") throw uncertainOrder("Fudo /orders no devolvió order.id", 502);
   return id;
 }
 

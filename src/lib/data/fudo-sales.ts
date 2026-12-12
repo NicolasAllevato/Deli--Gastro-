@@ -103,13 +103,14 @@ interface LineRow {
  */
 export const BOT_ORDERS_FUDO_KEY = "bot_orders_fudo_enabled";
 
-/** Toma el pedido para crear su venta. false: ya tiene venta, viene de Fudo, está cancelado, es del bot con el interruptor apagado u otro proceso lo tiene. */
+/** Toma el pedido para crear su venta. false: ya tiene venta, viene de Fudo, va por la API de integraciones (`fudo_sync_status`), está cancelado, es del bot con el interruptor apagado u otro proceso lo tiene. */
 async function claimForSale(db: SqlDatabase, orderId: string): Promise<boolean> {
   const staleBefore = new Date(Date.now() - STALE_CLAIM_MS).toISOString();
   const r = await db
     .prepare(
       `UPDATE orders SET fudo_sale_sync = 'sending', fudo_sale_claimed_at = ?, fudo_sale_error = NULL
        WHERE id = ? AND channel <> 'fudo' AND fudo_order_id IS NULL AND fudo_sale_id IS NULL AND status <> 'Cancelado'
+         AND fudo_sync_status IS NULL
          AND (channel <> 'whatsapp' OR EXISTS (
            SELECT 1 FROM global_config WHERE key = 'bot_orders_fudo_enabled' AND value IN ('true', '"true"')))
          AND (fudo_sale_sync IS NULL OR fudo_sale_sync = 'pending' OR (fudo_sale_sync = 'sending' AND fudo_sale_claimed_at < ?))`,

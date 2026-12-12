@@ -35,7 +35,7 @@ export function verifyGatewaySignature(body: string, signature: string | null, s
 
 /**
  * Pide al Worker que mande el pedido a Fudo. Nunca tira: si falla, el pedido queda `pending`
- * y el cron del Worker lo reintenta.
+ * y el cron del Worker lo reintenta (si el Worker tiene `ENABLE_ORDERS` prendido).
  */
 export async function requestFudoSync(orderId: string, config = fudoGatewayConfig()): Promise<boolean> {
   if (!config) return false;

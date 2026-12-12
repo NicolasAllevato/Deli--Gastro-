@@ -1,13 +1,14 @@
 import { syncCatalog } from "./catalog-sync";
 import { syncCustomers, syncSales } from "./sales-sync.ts";
 import { parseSalesRange } from "./sales.ts";
-import { claimOrder, listRetryable, loadMaps, markFailed, markSent, MAX_ATTEMPTS, type DbEnv } from "./db";
-import { createFudoOrder, FudoError, listFudoCategories, listFudoPaymentMethods, listFudoProducts, type FudoEnv } from "./fudo";
-import { buildFudoOrder, parseFudoWebhook } from "./payload";
+import { listRetryable, type DbEnv } from "./db";
+import { listFudoCategories, listFudoPaymentMethods, listFudoProducts, type FudoEnv } from "./fudo";
+import { cronOrderIds, syncOrder, type OrdersEnv } from "./orders-sync";
+import { parseFudoWebhook } from "./payload";
 import { handleWrite, isWriteRoute, type WriteEnv } from "./sales-write";
 import { hmacHex, verifyHmacHex } from "./signature";
 
-export interface Env extends FudoEnv, DbEnv, WriteEnv {
+export interface Env extends FudoEnv, DbEnv, WriteEnv, OrdersEnv {
   APP_URL: string;
   /** Compartido con la app (FUDO_GATEWAY_SECRET en la app de Cloudflare, opsyn-dely): firma x-gateway-signature en los dos sentidos. */
   FUDO_GATEWAY_SECRET: string;
@@ -28,29 +29,7 @@ const json = (body: unknown, status = 200): Response =>
 
 const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-type SyncResult = "sent" | "skipped" | "failed" | "busy";
-
-/** Manda un pedido a Fudo. Idempotente: un pedido ya enviado o tomado por otro proceso devuelve `busy`. */
-async function syncOrder(env: Env, orderId: string): Promise<SyncResult> {
-  const claimed = await claimOrder(env, orderId);
-  if (!claimed) return "busy";
-
-  const built = buildFudoOrder(claimed.order, await loadMaps(env));
-  if (!built.ok) {
-    await markFailed(env, orderId, built.reason, true);
-    return "skipped";
-  }
-  try {
-    await markSent(env, orderId, await createFudoOrder(env, built.body));
-    return "sent";
-  } catch (e) {
-    const permanent = e instanceof FudoError && e.permanent;
-    await markFailed(env, orderId, errorMessage(e), permanent || claimed.attempts >= MAX_ATTEMPTS);
-    return permanent ? "skipped" : "failed";
-  }
-}
-
-async function handleSync(request: Request, env: Env): Promise<Response> {
+async function handleSync(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const raw = await request.text();
   if (!(await verifyHmacHex(raw, request.headers.get(SIGNATURE_HEADER), env.FUDO_GATEWAY_SECRET))) {
     return json({ error: "Firma inválida." }, 401);
@@ -62,7 +41,10 @@ async function handleSync(request: Request, env: Env): Promise<Response> {
     return json({ error: "JSON inválido." }, 400);
   }
   if (typeof orderId !== "string" || !/^[0-9a-f-]{36}$/i.test(orderId)) return json({ error: "orderId inválido." }, 400);
-  return json({ result: await syncOrder(env, orderId) });
+  // La app corta a los 4 s: sin waitUntil, una respuesta lenta de Fudo perdería el id del pedido ya creado.
+  const result = syncOrder(env, orderId);
+  ctx.waitUntil(result);
+  return json({ result: await result });
 }
 
 /** Webhook de Fudo: se valida la firma con el clientSecret y la app aplica el estado. */
@@ -151,14 +133,14 @@ async function handleSignedSync(request: Request, env: Env, path: SignedJob, run
 const CATALOG_SYNC_EVERY_MINUTES = 15;
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
     // Escrituras de ventas (POST /sales, PATCH /sales/:id/state, POST /payments): gate ENABLE_WRITES.
     if (isWriteRoute(request.method, pathname)) return handleWrite(request, env);
     if (request.method === "POST" && pathname === "/catalog-sync") return handleCatalogSync(request, env);
     if (request.method === "POST" && pathname === "/sales-sync") return handleSignedSync(request, env, "/sales-sync", (dry) => syncSales(env, dry, parseSalesRange(new URL(request.url).searchParams)));
     if (request.method === "POST" && pathname === "/customers-sync") return handleSignedSync(request, env, "/customers-sync", (dry) => syncCustomers(env, dry));
-    if (request.method === "POST" && pathname === "/sync") return handleSync(request, env);
+    if (request.method === "POST" && pathname === "/sync") return handleSync(request, env, ctx);
     if (request.method === "POST" && pathname === "/webhook") return handleWebhook(request, env);
     if (request.method === "GET" && (pathname === "/products" || pathname === "/product-categories" || pathname === "/payment-methods")) {
       return handleCatalog(request, env, pathname);
@@ -170,7 +152,7 @@ export default {
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       (async () => {
-        for (const id of await listRetryable(env)) {
+        for (const id of await cronOrderIds(env, () => listRetryable(env))) {
           try {
             await syncOrder(env, id);
           } catch (e) {

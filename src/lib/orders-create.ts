@@ -348,7 +348,8 @@ const orderItemRow = (orderId: string) => (l: OrderLine) => ({
 
 /** Inserta el pedido de una cotización, cobra los puntos del canje y deja la bitácora. */
 export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recibidos"): Promise<Outcome<OrderRow>> {
-  const fudoSync = fudoGatewayConfig() !== null;
+  // El retiro no va por la API de integraciones de Fudo (solo delivery).
+  const fudoSync = fudoGatewayConfig() !== null && snapshot.fulfillment !== "pickup";
 
   // El saldo a favor se debita ANTES de crear el pedido (un solo INSERT que el CHECK de la base frena si el saldo
   // ya no alcanza: nadie lo gasta dos veces) y queda atado al pedido por su id. Si el pedido no se crea, se devuelve.

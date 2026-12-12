@@ -41,12 +41,17 @@ CUSTOMERS_CRON = "1"
 # Escrituras hacia el Fudo de producción (ventas, pagos, cierre/anulación). Ver GUIA_INTEGRACION_FUDO §9:
 # solo pasar a "true" tras UNA venta de prueba anulada y con OK del usuario.
 ENABLE_WRITES = "false"
+# Pedidos delivery de la app hacia Fudo (POST /orders, API de integraciones). Interruptor propio, separado de ENABLE_WRITES.
+# Solo "true" lo enciende. Antes: prueba controlada (docs/FUDO_INTEGRACION.md, «Prueba controlada y activación»).
+ENABLE_ORDERS = "false"
+# Con ENABLE_ORDERS apagado, deja mandar ÚNICAMENTE el pedido con este id (uuid) para la prueba controlada:
+# ORDERS_TEST_ID = "<uuid del pedido de prueba>"
 # DEBUG_WEBHOOK_BODY = "1"  # temporal: loguea el webhook completo (datos del cliente) hasta conocer el formato
 
 # Secrets (npx wrangler secret put <NOMBRE>, nunca en el repo):
 #   FUDO_API_KEY, FUDO_API_SECRET        credenciales de la API pública (usuario crm-dely@lagambeta): catálogo y ventas
-#   FUDO_CLIENT_ID, FUDO_CLIENT_SECRET   credenciales de la API de integraciones (pedidos); llegan con el integrator token
-#   FUDO_INTEGRATOR_TOKEN                lo asigna Fudo al aprobar la integración
+#   FUDO_CLIENT_ID, FUDO_CLIENT_SECRET   credenciales de la API de integraciones (pedidos delivery)
+#   FUDO_INTEGRATOR_TOKEN                opcional: Fudo confirmó (2026-12-09) que para pedidos delivery no hace falta
 #   FUDO_GATEWAY_SECRET                  compartido con la app (misma variable en la app de Cloudflare, opsyn-dely)
 
 # Rate limit de escrituras (POST /sales, /payments, PATCH /sales/:id/state).

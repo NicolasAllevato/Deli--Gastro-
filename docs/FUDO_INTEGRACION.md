@@ -35,8 +35,8 @@ stock, clientes. Para eso Fudo menciona "una API más extensa" (`soporte@fu.do`)
 | `items[].quantity` | sí | `PricedOrder.lines[].qty` | |
 | `items[].price` | sí | `PricedOrder.lines[].price` | Precio unitario nuestro |
 | `items[].comment` | no | — | Máx. 254 |
-| `items[].subitems[]` | no | `order_items.fudo_options` | **Preparado, SIN VERIFICAR contra Fudo real (`ENABLE_WRITES=false`)**. Cada opción elegida (gusto de la docena, bebida de una promo) viaja como `{productId: fudo_product_id del sabor, productGroupId: group_fudo_id, quantity: qty por unidad, price: precio de la opción}`. Una línea con opciones se expande en `qty` items de cantidad 1 (cada uno con sus subitems) para no depender de si Fudo multiplica los subitems por la cantidad del item; el `price` del item es el base (`unit_price` menos lo que suman las opciones). Ver `buildFudoOrder` en `workers/fudo-gateway/src/payload.ts`. Falta confirmar con una venta real: si el total del item suma los subitems, el `price` y la cantidad. |
-| `type` | sí | `delivery` (siempre hoy) | `pickup` si sumamos retiro |
+| `items[].subitems[]` | no | `order_items.fudo_options` | **Preparado, SIN VERIFICAR contra Fudo real (`ENABLE_ORDERS="false"`)**. Cada opción elegida (gusto de la docena, bebida de una promo) viaja como `{productId: fudo_product_id del sabor, productGroupId: group_fudo_id, quantity: qty por unidad, price: precio de la opción}`. Una línea con opciones se expande en `qty` items de cantidad 1 (cada uno con sus subitems) para no depender de si Fudo multiplica los subitems por la cantidad del item; el `price` del item es el base (`unit_price` menos lo que suman las opciones). Ver `buildFudoOrder` en `workers/fudo-gateway/src/payload.ts`. Falta confirmar con una venta real: si el total del item suma los subitems, el `price` y la cantidad. |
+| `type` | sí | `delivery` | El retiro (`pickup`) NO se manda por esta vía: la app no lo marca `pending` y el Worker no lo toma. `payload.ts` conserva el soporte. |
 | `typeOptions.address` | sí* | `orders.delivery_address` | lat/lng no viajan; ir en `comment` si sirve |
 | `typeOptions.expectedTime` | no | — | Podemos mandar hora estimada |
 | `customer.name` | sí (si va customer) | `clients` (nombre) | Máx. 90 |
@@ -99,7 +99,7 @@ No es posible con esta API. Opciones:
 
 ## 6. Qué pedir a Fudo
 - Aprobación de la integración de pedidos externos.
-- `Fudo-Integrator-Token` para OPSYN.
+- `Fudo-Integrator-Token` para OPSYN: no hace falta para pedidos delivery (confirmado por Fudo el 2026-12-09); el Worker lo manda solo si `FUDO_INTEGRATOR_TOKEN` existe.
 - IDs de medios de pago (o cómo obtenerlos).
 - Ejemplo de payload de cada webhook.
 - Si `externalId` deduplica pedidos.
@@ -112,12 +112,19 @@ Migración `017_order_items_fudo.sql`: tabla `order_items`, columnas `orders.fud
 tablas `fudo_product_map` y `fudo_payment_map`.
 
 Flujo:
-1. `placeOrder` guarda las líneas en `order_items`. Si `FUDO_GATEWAY_URL` está configurada,
+1. `placeOrder` guarda las líneas en `order_items`. Si `FUDO_GATEWAY_URL` está configurada y el pedido es delivery,
    marca el pedido `fudo_sync_status = 'pending'` y llama al Worker (`POST /sync`).
 2. Worker `workers/fudo-gateway`: toma el pedido (lock optimista con `fudo_attempts`), arma el
    cuerpo (`src/payload.ts`) con los mapeos y hace `POST /orders` en Fudo. El token se cachea en KV 23 h.
    Resultado: `sent` (+ `fudo_order_id`), `failed` (se reintenta por cron cada 5 min, hasta 6 veces) o
-   `skipped` (falta mapeo o Fudo rechazó con 400/422: se corrige y se vuelve a `pending` a mano).
+   `skipped` (falta mapeo, opciones sin mapear, sin dirección, importes que no cierran, o Fudo rechazó con 400/422: se corrige y se vuelve a `pending` a mano).
+   Interruptor `ENABLE_ORDERS` (apagado por defecto, separado de `ENABLE_WRITES`): apagado, `syncOrder` devuelve `disabled`
+   sin tocar el pedido (cubre `/sync` y el cron); `ORDERS_TEST_ID` deja pasar solo ese pedido.
+   Nunca se crea el pedido dos veces: al tomarlo, el mismo PATCH lo deja `skipped` («Envío sin confirmar»); solo
+   `markSent`/`markFailed` lo pisan. Un resultado dudoso (timeout de 15 s, error de red en el POST, 5xx, 2xx sin `order.id`)
+   queda `skipped` con «Puede haberse creado en Fudo: revisar antes de reenviar». Se reintenta solo ante fallo de `/auth` o 401/403/404/429.
+   El cron solo toma pedidos de las últimas 2 h (los programados, hasta 2 h después de su hora) y nunca cancelados;
+   los del bot (`whatsapp`) solo con `bot_orders_fudo_enabled`. Un pedido con `fudo_sync_status` no nulo no crea además una venta por la API pública.
 3. Webhooks de Fudo → `POST <worker>/webhook` (firma `fudo-signature` con el clientSecret) →
    el Worker reenvía firmado a la app `POST /api/integrations/fudo/status`, que aplica el estado
    (`src/lib/fudo/status.ts`) con aviso por WhatsApp, puntos y devoluciones. Solo avanza; los repetidos se ignoran.
@@ -131,7 +138,7 @@ cd workers/fudo-gateway
 npx wrangler kv namespace create FUDO_KV      # pegar el id en wrangler.toml
 npx wrangler secret put FUDO_CLIENT_ID
 npx wrangler secret put FUDO_CLIENT_SECRET
-npx wrangler secret put FUDO_INTEGRATOR_TOKEN # cuando Fudo lo asigne
+# FUDO_INTEGRATOR_TOKEN: opcional, no hace falta para delivery
 npx wrangler secret put FUDO_GATEWAY_SECRET
 npx wrangler secret put SUPABASE_URL
 npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
@@ -145,12 +152,12 @@ Pantalla admin de mapeo: HECHA en `/admin/fudo` (Configuración > Fudo; API `/ap
   `{ products: [{ id, name, active, ... }] }`). Si el catálogo está disponible, el servidor valida que el id exista
   (400 si no) y guarda el nombre del catálogo.
 - Medios de pago: la API de Fudo NO tiene endpoint para listarlos; los ids se piden a Fudo y se cargan a mano.
-- Al guardar productos, los pedidos `skipped` por "Productos sin mapear a Fudo" de las últimas 24 h se reencolan a
+- Al guardar productos, los pedidos `skipped` por "Productos sin mapear a Fudo" de las últimas 2 h se reencolan a
   `pending` (con `fudo_attempts = 0`) y el Worker los reenvía en su próximo cron.
 
 Pendiente: ajustar `parseFudoWebhook` con el
 primer webhook real (queda en los logs del Worker); confirmar con Fudo si `externalId` deduplica
-(si no, un timeout después de que Fudo creó el pedido puede duplicarlo al reintentar).
+(si deduplica, se podrían reintentar solos los envíos dudosos, que hoy quedan para revisar a mano).
 
 ## Sincronización del catálogo (migración 022)
 
@@ -181,7 +188,7 @@ Fudo manda en **nombre, precio, disponibilidad y categoría**; la app conserva f
 
 ## Catálogo por la API pública de Fudo (vigente desde 2026-11-03)
 
-El catálogo NO usa la API de integraciones (que exige el integrator token, todavía sin asignar) sino la **API pública**:
+El catálogo NO usa la API de integraciones (la de integraciones, para pedidos, no necesita integrator token en delivery) sino la **API pública**:
 `POST https://auth.fu.do/api` con `{apiKey, apiSecret}` devuelve `{token, exp}` (24 h) y los datos salen de
 `https://api.fu.do/v1alpha1/<recurso>` con `Authorization: Bearer`. Es JSON:API y **paginada** (`page[size]` y `page[number]`;
 el Worker pagina de a 100 hasta una página corta y rechaza un listado que llegue a 6000 sin cortar).
@@ -204,3 +211,22 @@ el Worker pagina de a 100 hasta una página corta y rechaza un listado que llegu
   `customers`. Sirven para traer los productos vendidos; todavía sin implementar.
 - **Gotcha:** `rest()` del Worker fallaba con las respuestas vacías de `Prefer: return=minimal` («Unexpected end of JSON
   input»); corregido, y con eso la bitácora `order_events` deja de fallar en silencio.
+
+## 8. Prueba controlada y activación
+
+1. Avisar al local: va a llegar un pedido de prueba a Fudo.
+2. Desplegar el Worker con `ENABLE_ORDERS = "false"` y conectar `FUDO_GATEWAY_URL` y `FUDO_GATEWAY_SECRET` en `opsyn-dely`.
+   Ojo: desde ese momento cada delivery nuevo queda `pending` y no se envía (el local lo sigue cargando a mano).
+3. Crear el pedido de prueba en el portal, poner su uuid en `ORDERS_TEST_ID` y volver a desplegar el Worker: lo manda el cron siguiente (hasta 5 min).
+4. Revisar en Fudo: tipo delivery, subitems, precio y medio de pago. Probar también un pedido con total 0 (saldo a favor).
+5. Comprobar que el id devuelto por `/orders` es el mismo id de la venta en la API pública: `sales-sync` cruza solo por `fudo_order_id`; si difiere, importaría un duplicado.
+6. Cancelar la prueba en Fudo.
+7. Cerrar los que quedaron en espera, que el local ya cargó a mano: pasar a `skipped` los `pending` con `fudo_attempts = 0`,
+   con `fudo_error = 'Creado con el envío apagado'`. Sin este paso, el cron mandaría otra vez los de las últimas 2 h.
+8. Recién entonces `ENABLE_ORDERS = "true"` (y quitar `ORDERS_TEST_ID`).
+
+### Por qué no se usa la API pública para crear pedidos
+
+Su especificación (`https://api.fu.do/v1alpha1/openapi.yml`, revisada el 2026-12-11) no incluye `POST /sales`: solo lectura y `PATCH`.
+Probado ese día con un usuario Admin y una mesa de la zona «Delivery app»: 403 `forbidden`. Sí permite `POST /items`, `/subitems` y
+`/payments` sobre una venta ya abierta. `src/sales-write.ts` depende de `POST /sales`: no sirve mientras Fudo no lo habilite.
