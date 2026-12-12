@@ -5,13 +5,19 @@ import { availableMethods, methodRejection, PAYMENT_METHODS_KEY, readPaymentMeth
 type Db = ReturnType<typeof createAdminClient>;
 type GatewayLoader = () => PaymentGateway | null | Promise<PaymentGateway | null>;
 
+/** Lectura estricta para el admin: si la base devuelve error lanza, así nunca se muestra ni se guarda sobre un default inventado. */
+export async function readPaymentMethodsSettingStrict(db: Db): Promise<PaymentMethodsSetting> {
+  const { data, error } = await db.from("global_config").select("value").eq("key", PAYMENT_METHODS_KEY).maybeSingle();
+  if (error) throw new Error(error.message);
+  return readPaymentMethodsSetting(data?.value);
+}
+
 /** Si la lectura falla se devuelve el default (todo activo): una falla de base no debe cortar las ventas. */
 export async function loadPaymentMethodsSetting(db: Db): Promise<PaymentMethodsSetting> {
   try {
-    const { data } = await db.from("global_config").select("value").eq("key", PAYMENT_METHODS_KEY).maybeSingle();
-    return readPaymentMethodsSetting(data?.value);
+    return await readPaymentMethodsSettingStrict(db);
   } catch (error: unknown) {
-    console.error("[medios-pago] no se pudo leer el ajuste, se asume todo activo:", error instanceof Error ? error.name : "error");
+    console.error("[medios-pago] no se pudo leer el ajuste, se asume todo activo:", error instanceof Error ? error.message : "error");
     return readPaymentMethodsSetting(undefined);
   }
 }

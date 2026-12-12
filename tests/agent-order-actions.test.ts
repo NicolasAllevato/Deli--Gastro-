@@ -77,6 +77,7 @@ describe("quoteOrder", () => {
       zone: (out as { zone: unknown }).zone,
       resolved_address: NEAR.label,
       points: (out as { points: number }).points,
+      payment_methods: ["Mercado Pago", "Efectivo"],
       note: "Mostrale el resumen y preguntale si confirma. No crees el pedido hasta su respuesta.",
     });
     const draft = draftOf(demo)!;
@@ -300,7 +301,7 @@ describe("confirmOrder", () => {
     const demo = newDemo();
     await quoted(demo, "m1");
     const out = await confirmOrder(depsFor(demo, "m2", { gateway: () => null }), { payment_method: "Mercado Pago" });
-    assert.deepEqual(out, { error: "Esa forma de pago no está disponible. Podés pagar con Efectivo.", code: "payment_not_supported" });
+    assert.deepEqual(out, { error: "Esa forma de pago no está disponible. Podés pagar con Efectivo.", code: "payment_not_supported", payment_methods: ["Efectivo"] });
     assert.equal(demo.store.payment_intents.length, 0);
     assert.ok(draftOf(demo));
   });

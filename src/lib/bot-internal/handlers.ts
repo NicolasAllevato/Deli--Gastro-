@@ -95,7 +95,7 @@ const STATUS_BY_CODE: Record<ActionErrorCode, number> = {
 
 function fromActionError(err: ActionError, fallback: number): BotResponse {
   const status = err.code ? STATUS_BY_CODE[err.code] : fallback;
-  return reply(status, { ok: false, code: err.code ?? "rejected", error: err.error });
+  return reply(status, { ok: false, code: err.code ?? "rejected", error: err.error, ...(err.payment_methods ? { payment_methods: err.payment_methods } : {}) });
 }
 
 /** Medios de pago que acepta el bot. Tarjeta/Transferencia no: no hay cómo verificarlos por chat. */

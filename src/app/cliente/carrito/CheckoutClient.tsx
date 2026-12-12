@@ -85,7 +85,8 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
   const [address, setAddress] = useState<Place | null>(savedAddress ? { label: savedAddress.text, lat: savedAddress.lat, lng: savedAddress.lng } : null);
   const [quote, setQuote] = useState<DeliveryQuote | null>(null);
   const [quoting, setQuoting] = useState(false);
-  const [payment, setPayment] = useState<CheckoutMethod | null>(methods[0] ?? null);
+  const [picked, setPayment] = useState<CheckoutMethod | null>(null);
+  const payment = picked !== null && methods.includes(picked) ? picked : (methods[0] ?? null);
   const [notes, setNotes] = useState("");
   const [when, setWhen] = useState<"asap" | "later">("asap");
   const [dayKey, setDayKey] = useState(scheduleDays[0]?.date ?? "");
@@ -227,8 +228,12 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
           scheduledFor: chosenSlot?.value,
         }),
       });
-      const json = (await res.json()) as { id?: string; paymentUrl?: string; intentId?: string; error?: string };
-      if (!res.ok) throw new Error(json.error ?? "No se pudo crear el pedido.");
+      const json = (await res.json()) as { id?: string; paymentUrl?: string; intentId?: string; error?: string; code?: string };
+      if (!res.ok) {
+        // Los medios cambiaron desde que se abrió el carrito: se vuelven a pedir al servidor.
+        if (json.code === "payment_not_supported") router.refresh();
+        throw new Error(json.error ?? "No se pudo crear el pedido.");
+      }
 
       // Mercado Pago: el pedido se crea cuando se acredita el pago. Se limpia el carrito y se va a pagar.
       if (json.paymentUrl) {

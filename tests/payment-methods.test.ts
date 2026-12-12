@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createDemoDb, setConfig, type DemoDb } from "./helpers/demo-db.ts";
 
 const methods = await import("../src/lib/payments/methods.ts");
-const { checkoutMethodRejection, loadAvailableMethods } = await import("../src/lib/payments/available-methods.ts");
+const { checkoutMethodRejection, loadAvailableMethods, loadPaymentMethodsSetting, readPaymentMethodsSettingStrict } = await import("../src/lib/payments/available-methods.ts");
 const { paymentMethodsBodySchema } = await import("../src/lib/payments/methods-schema.ts");
 const { confirmOrder, quoteOrder } = await import("../src/lib/agent/order-actions.ts");
 const { handleMercadoPagoWebhook } = await import("../src/lib/payments/webhook.ts");
@@ -93,6 +93,28 @@ describe("medios de pago · validación en el servidor", () => {
   it("si falla la lectura del ajuste se asume todo activo", async () => {
     const broken = { from: () => { throw new Error("boom"); } } as never;
     assert.deepEqual(await loadAvailableMethods(broken, withGateway), ["Mercado Pago", "Efectivo"]);
+  });
+
+  it("si la base devuelve error (sin lanzar) la lectura estricta lanza y la tolerante asume todo activo", async () => {
+    const failing = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { message: "boom" } }) }) }) }) } as never;
+    await assert.rejects(readPaymentMethodsSettingStrict(failing), /boom/);
+    assert.deepEqual(await loadPaymentMethodsSetting(failing), on);
+    assert.deepEqual(await loadAvailableMethods(failing, withGateway), ["Mercado Pago", "Efectivo"]);
+  });
+
+  it("la lectura estricta devuelve lo guardado", async () => {
+    const demo = createDemoDb();
+    setConfig(demo.store, "medios_pago", { efectivo: false, mercado_pago: true });
+    assert.deepEqual(await readPaymentMethodsSettingStrict(demo.db), { efectivo: false, mercado_pago: true });
+  });
+
+  it("la ruta del admin lee estricto, combina en el servidor y no escribe si la lectura falla", () => {
+    const route = read("src/app/api/admin/mercadopago/medios/route.ts");
+    assert.doesNotMatch(route, /loadPaymentMethodsSetting/);
+    assert.match(route, /No se pudo leer el ajuste\./);
+    const put = route.slice(route.indexOf("export async function PUT"));
+    assert.ok(put.indexOf("readPaymentMethodsSettingStrict(") < put.indexOf("demoOrD1("));
+    assert.match(put, /\.\.\.parsed\.data/);
   });
 
   it("la ruta del portal valida antes de abrir pagos o crear pedidos", () => {
@@ -190,6 +212,7 @@ describe("medios de pago · bot de WhatsApp (handleBot)", () => {
     const res = await callBot.call(demo, "confirm", callBot.confirmBody({ payment_method: "Efectivo" }));
     assert.deepEqual([res.status, res.body.code], [400, "payment_not_supported"]);
     assert.match(String(res.body.error), /Mercado Pago/);
+    assert.deepEqual(res.body.payment_methods, ["Mercado Pago"]);
     assert.ok(callBot.draftOf(demo));
   });
 
@@ -243,8 +266,10 @@ describe("medios de pago · apagar Mercado Pago no frena pagos ya abiertos", () 
 
 describe("medios de pago · guardado del admin", () => {
   it("el cuerpo es estricto: dos booleanos y nada más", () => {
-    assert.equal(paymentMethodsBodySchema.safeParse({ efectivo: true, mercado_pago: false }).success, true);
-    for (const body of [{}, { efectivo: true }, { efectivo: "si", mercado_pago: true }, { efectivo: true, mercado_pago: true, tarjeta: true }, null]) {
+    for (const body of [{ efectivo: true, mercado_pago: false }, { efectivo: true }, { mercado_pago: false }]) {
+      assert.equal(paymentMethodsBodySchema.safeParse(body).success, true, JSON.stringify(body));
+    }
+    for (const body of [{}, { efectivo: "si", mercado_pago: true }, { efectivo: true, mercado_pago: true, tarjeta: true }, { tarjeta: true }, null]) {
       assert.equal(paymentMethodsBodySchema.safeParse(body).success, false, JSON.stringify(body));
     }
   });

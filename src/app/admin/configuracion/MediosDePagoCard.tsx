@@ -32,13 +32,12 @@ export function MediosDePagoCard({ mpReady }: { mpReady: boolean | null }) {
   const toggle = async (key: keyof Methods, value: boolean) => {
     if (!methods) return;
     const previous = methods;
-    const next = { ...methods, [key]: value };
-    setMethods(next);
+    setMethods({ ...methods, [key]: value });
     setSaving(true);
     setError(null);
     setSaved(false);
     try {
-      setMethods(await send({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) }));
+      setMethods(await send({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [key]: value }) }));
       setSaved(true);
     } catch (e: unknown) {
       setMethods(previous);

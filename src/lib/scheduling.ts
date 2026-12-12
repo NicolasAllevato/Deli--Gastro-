@@ -245,7 +245,7 @@ export function checkClientSchedule(
   if (!checked.ok) return checked;
   const needed = mercadoPagoLeadMin(settings);
   if (paymentMethod === "Mercado Pago" && Date.parse(checked.scheduledFor) - now.getTime() < needed * MINUTE_MS) {
-    return reject("too_soon", `Para pagar con Mercado Pago un pedido programado necesitamos al menos ${needed} minutos de anticipación. Podés pagar en efectivo o elegir otra hora.`);
+    return reject("too_soon", `Para pagar con Mercado Pago un pedido programado necesitamos al menos ${needed} minutos de anticipación. Elegí otra hora u otra forma de pago.`);
   }
   return checked;
 }

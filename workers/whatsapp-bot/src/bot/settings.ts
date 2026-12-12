@@ -3,6 +3,7 @@ import { isOpenNow, OPEN_DAYS_KEY, parseOpenDays } from "../../../../src/lib/age
 import { localAddressFrom } from "../../../../src/lib/fulfillment.ts";
 import { scheduleSettingsFrom, type ScheduleSettings } from "../../../../src/lib/scheduling.ts";
 import { respuestasFromConfig, type Respuestas } from "../../../../src/lib/agent/bot-respuestas.ts";
+import { PAYMENT_METHODS_KEY, readPaymentMethodsSetting, type PaymentMethodsSetting } from "../../../../src/lib/payments/methods.ts";
 import { sessionIdleMs } from "./session.ts";
 import { portalIdleHours } from "./portal.ts";
 import { parsePromoSchedule, PROMO_SCHEDULE_KEY, type PromoSchedule } from "../../../../src/lib/promos-schedule.ts";
@@ -41,6 +42,8 @@ export interface BotSettings {
   promoSchedule: PromoSchedule;
   /** Pedidos programados: anticipación mínima, máximo de días y aviso previo (`programados_*`). */
   schedule: ScheduleSettings;
+  /** Interruptores de «Medios de pago» (`medios_pago`). No sabe si hay credenciales de Mercado Pago: eso lo informa el servidor al cotizar. */
+  paymentMethods: PaymentMethodsSetting;
   /** Textos fijos editables en /admin/agente (`bot_respuestas`); lo no cargado usa el de fábrica. */
   respuestas: Respuestas;
 }
@@ -82,6 +85,7 @@ export function settingsFromConfig(config: Record<string, unknown>): BotSettings
     localAddress: localAddressFrom(config),
     promoSchedule: parsePromoSchedule(config[PROMO_SCHEDULE_KEY]),
     schedule: scheduleSettingsFrom(config),
+    paymentMethods: readPaymentMethodsSetting(config[PAYMENT_METHODS_KEY]),
     respuestas: respuestasFromConfig(config),
   };
 }
