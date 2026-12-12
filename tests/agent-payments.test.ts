@@ -93,16 +93,16 @@ describe("asistente de WhatsApp · pago con Mercado Pago", () => {
     delete process.env.MP_ACCESS_TOKEN;
 
     const info = await tools(demo, "m2").call("get_business_info", {});
-    assert.deepEqual(info.payment_methods, ["Efectivo", "Tarjeta"]);
+    assert.deepEqual(info.payment_methods, ["Efectivo"]);
 
     const out = await tools(demo, "m2").call("confirm_order", { payment_method: "Mercado Pago" });
-    assert.match(String(out.error), /no está habilitado/);
+    assert.match(String(out.error), /no está disponible. Podés pagar con Efectivo/);
     assert.equal(demo.store.payment_intents.length, 0);
     const conversation = demo.store.wa_conversations[0]!;
     assert.ok((conversation.state as { draft?: unknown }).draft, "el borrador debe quedar para reintentar con otra forma de pago");
   });
 
-  it("efectivo y tarjeta siguen creando el pedido al instante", async () => {
+  it("efectivo sigue creando el pedido al instante", async () => {
     const demo = newDemo();
     await quote(demo);
     const before = demo.store.orders.length;

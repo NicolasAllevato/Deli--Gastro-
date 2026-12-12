@@ -7,6 +7,8 @@ import { minutesSince, pointsForLines, type PAYMENT_METHODS } from "@/lib/orders
 import { availableCredit } from "@/lib/credit-server";
 import { cancelOrderForClient, createDeliveryOrder, priceOrder } from "@/lib/orders-create";
 import { getGateway, type PaymentGateway } from "@/lib/payments/gateway";
+import { loadAvailableMethods } from "@/lib/payments/available-methods";
+import { methodRejection, type CheckoutMethod } from "@/lib/payments/methods";
 import { cancelPendingIntent, latestPendingIntent, startOnlinePayment } from "@/lib/payments/intents";
 import { SAMPLE_ADDRESSES } from "@/lib/restaurant";
 import { ensureClientForConversation } from "@/lib/whatsapp/clients";
@@ -78,6 +80,8 @@ export type ActionErrorCode =
 export interface ActionError {
   error: string;
   code?: ActionErrorCode;
+  /** Solo con `payment_not_supported`: los medios que sí se pueden usar ahora. */
+  payment_methods?: CheckoutMethod[];
 }
 
 export interface QuoteInput {
@@ -116,6 +120,8 @@ export interface QuoteResult {
   scheduled_text?: string;
   /** Puntos que suma el cliente con este pedido: misma cuenta que al crearlo (`pointsForLines`). */
   points: number;
+  /** Medios de pago que se pueden usar ahora; el Worker arma con esto la pregunta de la forma de pago. */
+  payment_methods: CheckoutMethod[];
   note: string;
 }
 
@@ -324,8 +330,21 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
     ...(draft.notes ? { notes: draft.notes } : {}),
     ...(schedule ? { scheduled_for: schedule.scheduledFor, scheduled_text: schedule.text } : {}),
     points: pointsForLines(lines),
+    payment_methods: await loadAvailableMethods(db, deps.gateway ?? getGateway),
     note: "Mostrale el resumen y preguntale si confirma. No crees el pedido hasta su respuesta.",
   };
+}
+
+/**
+ * Rechaza un medio apagado (o «Tarjeta») antes de reclamar el borrador, así queda para reintentar con otro.
+ * Con el saldo a favor cubriendo todo el pedido no se cobra nada y el Worker manda «Efectivo» sin que el cliente lo
+ * elija: se acepta mientras quede algún medio habilitado.
+ */
+async function paymentMethodError(deps: OrderActionDeps, draft: OrderDraft, method: OrderPaymentMethod): Promise<ActionError | null> {
+  const available = await loadAvailableMethods(deps.db, deps.gateway ?? getGateway);
+  const covered = draft.subtotal + draft.fee - (draft.creditApplied ?? 0) <= 0;
+  const message = covered && available.length > 0 ? null : methodRejection(method, available);
+  return message ? { error: message, code: "payment_not_supported", payment_methods: available } : null;
 }
 
 export async function confirmOrder(deps: OrderActionDeps, input: ConfirmInput): Promise<ConfirmResult> {
@@ -337,6 +356,9 @@ export async function confirmOrder(deps: OrderActionDeps, input: ConfirmInput): 
   if (closed) return { error: closed, code: "closed" };
   const check = mayConfirm(draftState, deps.messageId, clock(deps));
   if (!check.ok) return { error: check.reason, code: check.code };
+  // Antes del horario: si el medio no está disponible, el rechazo tiene que ser ese y no uno que sugiera otro medio.
+  const methodError = await paymentMethodError(deps, check.draft, input.payment_method);
+  if (methodError) return methodError;
   // El reloj siguió corriendo desde la cotización: la hora programada tiene que seguir siendo válida.
   if (check.draft.scheduledFor) {
     const settings = await loadAgentSettings(db);
@@ -345,7 +367,7 @@ export async function confirmOrder(deps: OrderActionDeps, input: ConfirmInput): 
     // El link de Mercado Pago dura 30 min: la hora tiene que seguir siendo válida (anticipación mínima) después de que venza.
     const needed = mercadoPagoLeadMin(settings.schedule);
     if (input.payment_method === "Mercado Pago" && Date.parse(check.draft.scheduledFor) - clock(deps).getTime() < needed * 60_000) {
-      return { error: `Para pagar con Mercado Pago un pedido programado necesitamos al menos ${needed} minutos de anticipación. Podés pagar en efectivo o elegir otra hora.`, code: "schedule_invalid" };
+      return { error: `Para pagar con Mercado Pago un pedido programado necesitamos al menos ${needed} minutos de anticipación. Elegí otra hora u otra forma de pago.`, code: "schedule_invalid" };
     }
   }
   // Sobre el borrador que se va a reclamar (recién releído), no sobre uno leído antes.
@@ -412,7 +434,7 @@ async function createFromDraft(
     const gateway = await (deps.gateway ?? getGateway)();
     const started = gateway
       ? await startOnlinePayment(db, gateway, order)
-      : ({ ok: false, message: "El pago con Mercado Pago todavía no está habilitado. Ofrecé efectivo o tarjeta." } as const);
+      : ({ ok: false, message: "El pago con Mercado Pago todavía no está habilitado." } as const);
     if (!started.ok) return failure(started);
     // El saldo a favor cubrió todo: no hay link de pago, el pedido ya está creado.
     if (started.value.order) {

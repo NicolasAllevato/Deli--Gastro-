@@ -50,6 +50,8 @@ export interface OrderFailure {
   /** Código estable del servidor (`out_of_zone`, `orders_disabled`...) o del cliente (`network`, `timeout`). */
   code: string;
   error: string;
+  /** Solo en `payment_not_supported`: los medios que el servidor sí acepta ahora. */
+  paymentMethods?: string[];
 }
 
 export type OrderResponse = { ok: true; status: number; data: Record<string, unknown> } | OrderFailure;
@@ -131,7 +133,8 @@ async function judge(response: Response): Promise<Verdict> {
   const code = typeof body?.code === "string" ? body.code : `http_${status}`;
   const error = typeof body?.error === "string" ? body.error : "Error de la app.";
   if (status === 503 && code === "not_configured") return { done: failure("not_configured", status, code, error) };
-  const fail = failure("api", status, code, error);
+  const methods = Array.isArray(body?.payment_methods) ? body.payment_methods.filter((m): m is string => typeof m === "string") : null;
+  const fail = { ...failure("api", status, code, error), ...(methods ? { paymentMethods: methods } : {}) };
   if (status === 409 && code === "claim_lost") return { retry: "claim_lost", last: fail };
   if (status === 429 || status >= 500) return { retry: "transient", last: fail };
   return { done: fail };

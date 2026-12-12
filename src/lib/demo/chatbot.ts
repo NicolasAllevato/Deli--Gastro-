@@ -75,7 +75,7 @@ export async function buildDemoReply(userId: string, message: string): Promise<s
   }
 
   if (has(text, ["pago", "pagar", "tarjeta", "efectivo", "mercado"])) {
-    return "Aceptamos efectivo, tarjeta y Mercado Pago. Elegís el medio al confirmar el pedido.";
+    return "Aceptamos efectivo y Mercado Pago. Elegís el medio al confirmar el pedido.";
   }
 
   if (has(text, ["hola", "buenas", "buen dia", "buenos"])) {

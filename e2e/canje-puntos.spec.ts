@@ -46,6 +46,7 @@ test.describe("canje de puntos de fidelidad", () => {
       await expect(cliente.page.getByText("Canje: 10% de descuento")).toBeVisible();
 
       await cliente.page.getByRole("button", { name: "Av. Corrientes 1234, CABA" }).click();
+      await cliente.page.locator("label", { hasText: /^Efectivo$/ }).click();
       const confirmar = cliente.page.getByRole("button", { name: /^Confirmar pedido/ });
       await expect(confirmar).toBeEnabled();
       await confirmar.click();

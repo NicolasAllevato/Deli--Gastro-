@@ -4,7 +4,7 @@ import { requireClientPage } from "@/lib/auth/clientPage";
 import { isDemoMode } from "@/lib/demo/mode";
 import { readConfig } from "@/lib/orders-server";
 import { availableCredit } from "@/lib/credit-server";
-import { isOnlinePaymentEnabled } from "@/lib/payments/gateway";
+import { loadAvailableMethods } from "@/lib/payments/available-methods";
 import { loadAgentSettings } from "@/lib/agent/settings";
 import { listScheduleSlots, mercadoPagoLeadMin } from "@/lib/scheduling";
 import { isOff, isPortalVisible } from "@/lib/catalog/visibility";
@@ -68,7 +68,7 @@ export default async function CarritoPage() {
       credit={credit}
       productCategories={productCategories}
       suggestions={suggestions}
-      onlinePayments={await isOnlinePaymentEnabled()}
+      methods={await loadAvailableMethods(db)}
       scheduleDays={scheduleDays}
       mercadoPagoLeadMin={mercadoPagoLeadMin(settings.schedule)}
     />

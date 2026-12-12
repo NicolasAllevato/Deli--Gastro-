@@ -7,11 +7,11 @@ import { respuestaText } from "../../../../src/lib/agent/bot-respuestas.ts";
 import { customerFirstName } from "./customer-name.ts";
 import { promosForModel, promosForToday } from "./greeting.ts";
 import { cartaCategoryForModel, cartaMenuForModel, categoryForModel, menuForModel, MENU_RESULT_CHARS, optionGroupsForModel } from "./menu.ts";
+import { availableMethods } from "../../../../src/lib/payments/methods.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { LEGACY_STATUS, MAX_LINE_QTY, money, runCancel, runConfirm, runQuote, runStatus, type OrderTurn } from "../orders/flow.ts";
 
 const EMPTY = { type: "object", properties: {} };
-const PAYMENT_METHODS = ["Efectivo", "Transferencia", "Mercado Pago"];
 
 /** Registro de errores de las herramientas (el turno pasa su `deps.log`). Nunca con datos del cliente. */
 export type ToolLog = (message: string, detail?: unknown) => void;
@@ -200,7 +200,7 @@ function allTools(
           open_now: openNow(settings, new Date(now())),
           estimated_minutes: settings.estimatedMinutes,
           zones: (await repo.zones()).map((z) => ({ name: z.name, delivery_fee: z.fee, delivery_fee_text: money(z.fee), min_order: z.minOrder, min_order_text: money(z.minOrder) })),
-          payment_methods: PAYMENT_METHODS,
+          payment_methods: availableMethods(settings.paymentMethods, true),
           // Pedidos para una hora puntual: las reglas que aplica el servidor, para que el modelo las pueda explicar.
           ...(order ? { scheduled_orders: { min_lead_minutes: settings.schedule.minLeadMin, max_days_ahead: settings.schedule.maxDays, note: "Se pueden programar pedidos para una hora dentro del horario de atención, aunque el local esté cerrado ahora." } } : {}),
           // Cobertura por distancia (si el local la cargó): el bot no puede prometer envíos más lejos ni otra tarifa por km.

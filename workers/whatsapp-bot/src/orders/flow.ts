@@ -5,6 +5,7 @@
  */
 import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
+import { NO_METHODS_MESSAGE } from "../../../../src/lib/payments/methods.ts";
 import { trustedPaymentUrl } from "../guardrails.ts";
 import type { BotConversation, BotRepo, MenuItem } from "../repo/types.ts";
 import type { OrderFailure, OrderResponse, OrdersClient } from "./client.ts";
@@ -465,6 +466,49 @@ export function switchPayment(finalSummary: string, method: BotPaymentMethod): s
   return base ? renderFinalSummary(base, method) : null;
 }
 
+const BOT_METHODS: readonly BotPaymentMethod[] = ["Efectivo", "Mercado Pago"];
+
+/** Medios que informa el servidor en `payment_methods`; null si el campo no viene (app vieja): se mantiene la pregunta de siempre. */
+export function paymentMethodsOf(value: unknown): BotPaymentMethod[] | null {
+  if (!Array.isArray(value)) return null;
+  return BOT_METHODS.filter((m) => value.includes(m));
+}
+
+/** Medio que nombró el cliente en el turno; null si no nombró ninguno o nombró los dos. */
+export function requestedPayment(text: string): BotPaymentMethod | null {
+  const n = normalizeAnswer(text);
+  const cash = /\b(efectivo|cash)\b/.test(n);
+  const mp = /\b(mercado ?pago|mp)\b/.test(n);
+  return cash === mp ? null : cash ? "Efectivo" : "Mercado Pago";
+}
+
+const NOTICE_PREFIX = "Aviso: ";
+export const unavailableNotice = (unavailable: BotPaymentMethod, instead: BotPaymentMethod): string =>
+  `${NOTICE_PREFIX}${unavailable} no está disponible por ahora. Podés pagar con ${instead}.`;
+
+/** Inserta el aviso justo antes de la línea «Pago: …» (reemplaza uno anterior); sin esa línea devuelve el resumen igual. */
+function withNotice(summary: string, notice: string): string {
+  const lines = summary.split("\n").filter((l) => !l.startsWith(NOTICE_PREFIX));
+  const at = lines.findIndex((l) => l.startsWith("Pago: "));
+  return at < 0 ? summary : [...lines.slice(0, at), notice, ...lines.slice(at)].join("\n");
+}
+
+/** Con un solo medio habilitado no se pregunta: el resumen sale ya con ese medio, avisando si el cliente pidió el otro. */
+export function summaryForOnlyMethod(summary: string, only: BotPaymentMethod, requested: BotPaymentMethod | null): string | null {
+  const final = renderFinalSummary(summary, only);
+  return final && requested && requested !== only ? withNotice(final, unavailableNotice(requested, only)) : final;
+}
+
+/** Tras un `payment_not_supported`: el mismo resumen con el otro medio (si el servidor dice que está) y el aviso del que falló. */
+export function switchedAfterRejection(lastBot: string | null, available: readonly string[] | undefined): string | null {
+  const chosen = chosenPayment(lastBot);
+  if (!lastBot || !chosen || coversAll(lastBot) || !available || available.includes(chosen)) return null;
+  const other = chosen === "Efectivo" ? "Mercado Pago" : "Efectivo";
+  if (!available.includes(other)) return null;
+  const switched = switchPayment(lastBot, other);
+  return switched ? withNotice(switched, unavailableNotice(chosen, other)) : null;
+}
+
 /** Total del resumen ("$19.500"), para el recordatorio. */
 export function summaryTotal(summary: string): string | null {
   return summary.match(/^\*?Total: (\$[\d.]+)\*?$/m)?.[1] ?? null;
@@ -554,7 +598,7 @@ export function errorReply(failure: OrderFailure, ctx: ErrorContext | string): s
   if (code === "limit_exceeded") return `${why} También podés hacer tu pedido desde la web: ${appUrl}/cliente`;
   if (code === "forbidden") return ORDER_REPLIES.retryLater;
   if (code === "human_takeover") return ORDER_REPLIES.humanHas;
-  if (code === "payment_not_supported") return ORDER_REPLIES.mpOnly;
+  if (code === "payment_not_supported") return why || ORDER_REPLIES.mpOnly;
   if (code === "closed") {
     return hours ? `Ahora estamos cerrados. Atendemos ${describeScheduleInline(hours)}.` : "Ahora estamos cerrados.";
   }
@@ -644,6 +688,13 @@ async function fail(t: OrderTurn, response: OrderFailure, op: "quote" | "confirm
     const method = op === "confirm" ? chosenPayment(t.lastBotMessage) : null;
     t.state.fixedReply = op === "confirm" ? `${RETRY_CONFIRM}${method ? ` (${method})` : ""} ${RETRY_SUFFIX}` : `${RETRY_CANCEL} ${RETRY_SUFFIX}`;
     return SENT;
+  }
+  if (op === "confirm" && response.code === "payment_not_supported") {
+    const switched = switchedAfterRejection(t.lastBotMessage, response.paymentMethods);
+    if (switched) {
+      t.state.fixedReply = switched;
+      return SENT;
+    }
   }
   const message = errorReply(response, { appUrl: t.appUrl, hours: t.hours, op });
   // Pedido por encima del tope: el mensaje promete una persona, así que se deriva de verdad.
@@ -861,7 +912,14 @@ export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown>
     : { ...common(t), items, address, ...(notes ? { notes } : {}), ...when };
   const response = await t.client.quote(body);
   if (!response.ok) return fail(t, response, "quote");
-  const summary = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null, localAddressOf(t));
+  const methods = paymentMethodsOf(response.data.payment_methods);
+  if (methods?.length === 0) {
+    t.state.fixedReply = NO_METHODS_MESSAGE;
+    return SENT;
+  }
+  const rendered = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null, localAddressOf(t));
+  const [only] = methods ?? [];
+  const summary = rendered && methods?.length === 1 && only && !coversAll(rendered) ? summaryForOnlyMethod(rendered, only, requestedPayment(t.inboundText)) : rendered;
   t.state.fixedReply = summary ?? ORDER_REPLIES.invalidQuote;
   const total = response.data.total;
   return summary
