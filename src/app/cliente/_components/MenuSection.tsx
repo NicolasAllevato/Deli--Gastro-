@@ -65,12 +65,12 @@ export function MenuSection({ categories, products, paused, groupOrder }: Props)
         </div>
         <div className="flex items-center gap-3">
           <a
-            href="/carta.pdf"
+            href="/carta"
             target="_blank"
             rel="noopener"
             className="gb-btn gb-btn--ghost"
           >
-            <FileText size={14} aria-hidden /> Ver carta (PDF)
+            <FileText size={14} aria-hidden /> Ver carta
           </a>
         </div>
       </div>

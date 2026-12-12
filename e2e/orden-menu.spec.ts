@@ -27,8 +27,9 @@ async function pestanasDelPortal(page: Page): Promise<string[]> {
   return (await tabs.allTextContents()).map((t) => t.trim()).filter((t) => t !== "Todo");
 }
 
+// Solo lo visible: mientras la página llega por streaming hay una copia oculta del menú en el DOM.
 async function titulosDelPortal(page: Page): Promise<string[]> {
-  return (await page.locator("section[aria-labelledby='menu-title'] h4").allTextContents()).map((t) => t.replace(/\d+$/, "").trim());
+  return (await page.locator("section[aria-labelledby='menu-title'] h4").filter({ visible: true }).allTextContents()).map((t) => t.replace(/\d+$/, "").trim());
 }
 
 async function portalMuestra(page: Page, orden: string[]): Promise<void> {
@@ -36,7 +37,7 @@ async function portalMuestra(page: Page, orden: string[]): Promise<void> {
     await page.reload();
     return pestanasDelPortal(page);
   }, { timeout: COLD_ROUTE_TIMEOUT_MS }).toEqual(orden);
-  expect(await titulosDelPortal(page)).toEqual(orden);
+  await expect.poll(() => titulosDelPortal(page)).toEqual(orden);
 }
 
 test.describe("orden del menú del portal", () => {

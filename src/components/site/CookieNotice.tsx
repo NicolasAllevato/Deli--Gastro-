@@ -7,6 +7,9 @@ import { acceptAll, essentialOnly } from "@/lib/consent/consentCore";
 import { useConsent } from "@/lib/consent/useConsent";
 import { isPortalPath } from "@/lib/theme/themeConfig";
 
+/** La carta del QR no inicia sesión ni usa cookies opcionales: ahí el aviso solo taparía el menú. */
+const CARTA_PATH = "/carta";
+
 /**
  * Banner de consentimiento. Aparece hasta que la persona elige; la elección queda en la
  * cookie `opsyn_consent` y se puede cambiar en /cookies.
@@ -14,8 +17,9 @@ import { isPortalPath } from "@/lib/theme/themeConfig";
 export function CookieNotice() {
   const { consent, ready, save } = useConsent();
   // Vive en el layout raíz, fuera del scope del portal: sin esto el aviso se vería Opsyn sobre las pantallas La Gambeta.
-  const inPortal = isPortalPath(usePathname());
-  if (!ready || consent) return null;
+  const pathname = usePathname();
+  const inPortal = isPortalPath(pathname);
+  if (!ready || consent || pathname === CARTA_PATH) return null;
 
   if (inPortal) {
     return (

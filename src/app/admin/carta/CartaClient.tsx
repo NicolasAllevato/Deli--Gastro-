@@ -8,6 +8,8 @@ import { formatMoney } from "@/lib/orders";
 import type { Category, Product } from "@/types/catalog";
 import { PhotosModal } from "./PhotosModal";
 import { CartaEstructurada } from "./CartaEstructurada";
+import { CartaIdiomas } from "./CartaIdiomas";
+import { CartaQr } from "./CartaQr";
 import { alertClass, blockClass } from "./carta-ui";
 
 interface Preview {
@@ -98,6 +100,9 @@ export default function CartaClient({ initialProducts, categories }: Props) {
       </div>
 
       <CartaEstructurada products={[...products].sort((a, b) => a.name.localeCompare(b.name, "es"))} />
+
+      <CartaIdiomas />
+      <CartaQr />
 
       <h2 className="font-headline font-black text-base text-gray-800 pt-2">Importar, exportar y fotos</h2>
       <div className="grid gap-4 md:grid-cols-3" role="group" aria-label="Herramientas de la carta">
