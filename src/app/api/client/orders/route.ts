@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse, after } from "next/server";
-import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireClient } from "@/lib/auth/requireClient";
 import { isAuthorizationError } from "@/lib/auth/requireRole";
-import { PAYMENT_METHODS } from "@/lib/orders";
 import { createDeliveryOrder } from "@/lib/orders-create";
 import { notifyOrderEvent } from "@/lib/whatsapp/notify";
 import { getGateway } from "@/lib/payments/gateway";
@@ -12,31 +10,10 @@ import { startOnlinePayment } from "@/lib/payments/intents";
 import { checkoutMethodRejection } from "@/lib/payments/available-methods";
 import { clientOrders } from "@/lib/client-reads";
 import { loadAgentSettings } from "@/lib/agent/settings";
-import { orderItemSchema, addressFormSchema } from "@/lib/client-order-schema";
-import { deliveryDetails, formatAddressText } from "@/lib/client-address";
-import { saveClientAddress } from "@/lib/client-address-server";
+import { createOrderSchema } from "@/lib/client-order-body";
+import { resolveOrderAddress } from "@/lib/client-order-address";
+import { clientAddressesApp } from "@/lib/data";
 import { checkClientSchedule, describeScheduled, isMissingScheduledColumn } from "@/lib/scheduling";
-
-const createSchema = z.object({
-  items: z
-    .array(orderItemSchema)
-    .min(1, "El carrito está vacío")
-    .max(30),
-  address: z.object({
-    address: z.string().trim().min(5, "Indicá la dirección de entrega").max(200),
-    lat: z.number().min(-90).max(90),
-    lng: z.number().min(-180).max(180),
-  }),
-  /** Dirección en campos: si viene, el servidor arma el texto de entrega con ella y las notas llevan entre calles y referencias. */
-  addressForm: addressFormSchema.optional(),
-  /** Guardarla como la dirección del cliente (con su coordenada) para los próximos pedidos. */
-  saveAddress: z.boolean().optional(),
-  paymentMethod: z.enum(PAYMENT_METHODS),
-  notes: z.string().trim().max(300).optional(),
-  rewardId: z.string().min(1).max(40).optional(),
-  /** Pedido programado: «YYYY-MM-DDTHH:mm» en hora de Argentina. El servidor lo valida. Ausente = lo antes posible. */
-  scheduledFor: z.string().trim().min(10).max(40).optional(),
-});
 
 /** Pedidos del cliente autenticado (más recientes primero). */
 export async function GET(req: NextRequest) {
@@ -68,17 +45,27 @@ export async function POST(req: NextRequest) {
   const auth = await requireClient(req);
   if (isAuthorizationError(auth)) return auth.error;
 
-  const parsed = createSchema.safeParse(await req.json().catch(() => null));
+  const parsed = createOrderSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Body inválido." }, { status: 400 });
   }
-  const { items, address: pointInput, addressForm, saveAddress, paymentMethod, notes: notesInput, rewardId, scheduledFor: scheduledInput } = parsed.data;
-  const address = addressForm ? { ...pointInput, address: formatAddressText(addressForm) } : pointInput;
-  const notes = addressForm
-    ? [deliveryDetails(addressForm), notesInput].filter(Boolean).join(" · ").slice(0, 300) || undefined
-    : notesInput;
+  const { items, addressId, saveAddress, addressLabel, paymentMethod, rewardId, scheduledFor: scheduledInput } = parsed.data;
+  const addresses = await clientAddressesApp(auth.user.id);
+
+  const resolved = await resolveOrderAddress((id) => addresses.get(id), parsed.data);
+  if (!resolved.ok) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
+  const { point: address, form: addressForm, notes } = resolved.value;
   const rememberAddress = () => {
-    if (addressForm && saveAddress) after(() => saveClientAddress(db, auth.client.id, addressForm, address));
+    after(async () => {
+      try {
+        if (addressId) return await addresses.markUsed(addressId);
+        if (!addressForm || !saveAddress) return;
+        const saved = await addresses.create({ label: addressLabel, form: addressForm, lat: address.lat, lng: address.lng });
+        if (saved.ok) await addresses.markUsed(saved.address.id);
+      } catch (err) {
+        console.error("[client] recordar dirección", err instanceof Error ? err.message : err);
+      }
+    });
   };
 
   const db = createAdminClient();

@@ -26,6 +26,8 @@ export interface Database {
           address_notes?: string | null
           address_lat?: number | null
           address_lng?: number | null
+          /** Forma de pago que el carrito trae elegida (migración 0043). */
+          preferred_payment?: 'Mercado Pago' | 'Efectivo' | null
           tier: ClientTier
           total_points: number
           /** Saldo a favor en pesos (migración 0024). Lo mueve el trigger de credit_ledger; no se escribe a mano. */
@@ -55,6 +57,8 @@ export interface Database {
           address_notes?: string | null
           address_lat?: number | null
           address_lng?: number | null
+          /** Forma de pago que el carrito trae elegida (migración 0043). */
+          preferred_payment?: 'Mercado Pago' | 'Efectivo' | null
           tier?: ClientTier
           total_points?: number
           wa_marketing_opt_in?: boolean
@@ -76,6 +80,8 @@ export interface Database {
           address_notes?: string | null
           address_lat?: number | null
           address_lng?: number | null
+          /** Forma de pago que el carrito trae elegida (migración 0043). */
+          preferred_payment?: 'Mercado Pago' | 'Efectivo' | null
           tier?: ClientTier
           total_points?: number
           wa_marketing_opt_in?: boolean

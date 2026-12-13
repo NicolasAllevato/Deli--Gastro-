@@ -35,7 +35,8 @@ export type TableName =
   | "fudo_payment_map"
   | "fudo_modifier_groups"
   | "fudo_modifier_options"
-  | "fudo_product_groups";
+  | "fudo_product_groups"
+  | "client_addresses";
 
 export type Tables = Record<TableName, Row[]>;
 
@@ -48,6 +49,21 @@ function demoCouriers(): Row[] {
     id: courier.id, user_id: courier.id, name: courier.name, pin_hash: hashPin(DEMO_COURIER_PIN, DEMO_PIN_SECRET),
     active: true, created_at: created, updated_at: created,
   }];
+}
+
+/** El cliente demo ya tiene su dirección principal guardada; su ficha lleva el espejo, como en producción. */
+function demoClientAddresses(client: Row): Row[] {
+  const sample = SAMPLE_ADDRESSES[0]!;
+  const row: Row = {
+    id: demoId(40, 1), client_id: client.id, label: "Casa", street: "Av. Corrientes", number: "1234", floor: "", between_streets: "",
+    locality: "CABA", notes: "", address: sample.address, lat: sample.lat, lng: sample.lng, is_default: true, last_used_at: null,
+    created_at: client.created_at, updated_at: client.created_at,
+  };
+  Object.assign(client, {
+    address: row.address, address_street: row.street, address_number: row.number, address_floor: null, address_between: null,
+    address_locality: row.locality, address_notes: null, address_lat: row.lat, address_lng: row.lng, preferred_payment: null,
+  });
+  return [row];
 }
 
 /**
@@ -540,6 +556,8 @@ export function buildSeed(): Tables {
     updated_at: ago(60 * 24),
   }));
 
+  const client_addresses = demoClientAddresses(clients[0]!);
+
   const orders: Row[] = ORDERS.map((o, i) => {
     const lines = o.items.map(([p, qty]) => ({ product: PRODUCTS[p]!, qty }));
     const subtotal = lines.reduce((s, l) => s + l.product[3] * l.qty, 0);
@@ -684,5 +702,6 @@ export function buildSeed(): Tables {
     couriers: demoCouriers(),
     fudo_product_map: fudoProductMap, fudo_payment_map: fudoPaymentMap,
     fudo_modifier_groups: [], fudo_modifier_options: [], fudo_product_groups: [],
+    client_addresses,
   };
 }

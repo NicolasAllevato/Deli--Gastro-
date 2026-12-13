@@ -158,6 +158,8 @@ const IS_CLIENT = `(SELECT role FROM "user" WHERE id = ?) = 'cliente'`;
 const UNSUBSCRIBE_WHERE = `unsubscribed_at IS NULL AND ${IS_CLIENT} AND ${OWN_FICHAS}`;
 /** Pedidos que todavía no se entregaron ni se cancelaron de las fichas de la cuenta (las atadas por user_id). */
 const IN_PROGRESS = `SELECT COUNT(*) AS n FROM orders WHERE status IN ('Recibidos', 'En Preparación', 'En Camino') AND client_id IN (SELECT id FROM clients WHERE ${OWN_FICHAS})`;
+const CLIENT_APP_FICHA = `${IS_CLIENT} AND source = 'app' AND ${OWN_FICHAS}`;
+const CLIENT_APP_ADDRESSES = `${IS_CLIENT} AND client_id IN (SELECT id FROM clients WHERE ${OWN_FICHAS})`;
 /** Todo lo que se elimina, y nada más. */
 export const DELETION_STEPS: readonly Step[] = [
   { key: "session", label: "Sesiones abiertas", count: "SELECT COUNT(*) AS n FROM session WHERE userId = ?", del: "DELETE FROM session WHERE userId = ?", binds: ids },
@@ -171,12 +173,25 @@ export const DELETION_STEPS: readonly Step[] = [
     count: "SELECT COUNT(*) AS n FROM courier_pin_attempts WHERE key = ?", del: "DELETE FROM courier_pin_attempts WHERE key = ?",
   },
   {
+    // Datos que el cliente cargó en la app: sus direcciones guardadas y, en la ficha (que se conserva), la dirección y la forma de pago.
+    // Solo fichas de la app atadas a la cuenta (nunca las de Fudo) y solo si la cuenta es de un cliente.
+    key: "direcciones", label: "Direcciones guardadas", binds: (u) => [u.id, u.id], count: `SELECT COUNT(*) AS n FROM client_addresses WHERE ${CLIENT_APP_ADDRESSES}`, del: `DELETE FROM client_addresses WHERE ${CLIENT_APP_ADDRESSES}`,
+  },
+  {
+    key: "ficha", label: "Dirección y forma de pago de la ficha (la ficha se conserva)", binds: (u) => [u.id, u.id],
+    count: `SELECT COUNT(*) AS n FROM clients WHERE ${CLIENT_APP_FICHA} AND (address IS NOT NULL OR address_street IS NOT NULL OR address_lat IS NOT NULL OR preferred_payment IS NOT NULL)`,
+    del: `UPDATE clients SET address = NULL, address_street = NULL, address_number = NULL, address_floor = NULL, address_between = NULL, address_locality = NULL, address_notes = NULL, address_lat = NULL, address_lng = NULL, preferred_payment = NULL WHERE ${CLIENT_APP_FICHA}`,
+  },
+  {
     // Antes de borrar el usuario: el trigger de la 0020 le saca el user_id a la ficha y después no se la reconocería.
     key: "comunicaciones", label: "Baja de promociones y encuestas (la ficha se conserva)", binds: (u, now) => [now, u.id, u.id], countBinds: (u) => [u.id, u.id],
     count: `SELECT COUNT(*) AS n FROM clients WHERE ${UNSUBSCRIBE_WHERE}`, del: `UPDATE clients SET unsubscribed_at = ?, wa_marketing_opt_in = 0 WHERE ${UNSUBSCRIBE_WHERE}`,
   },
   { key: "user", label: "Cuenta de usuario", count: `SELECT COUNT(*) AS n FROM "user" WHERE id = ?`, del: `DELETE FROM "user" WHERE id = ? AND role IN ('admin', 'cliente')`, binds: ids },
 ];
+
+/** Pasos que solo aplican a cuentas de clientes: la vista previa del personal no los muestra. */
+const CLIENT_ONLY_STEPS: readonly string[] = ["comunicaciones", "direcciones", "ficha"];
 
 async function countsFor(db: SqlDatabase, u: UserRow): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
@@ -246,7 +261,7 @@ export async function previewUserDeletion(db: SqlDatabase, actor: Actor, userId:
     ok: true,
     value: {
       user,
-      deletes: DELETION_STEPS.filter((s) => s.key !== "comunicaciones").map((s) => ({ key: s.key, label: s.label, count: counts[s.key] })),
+      deletes: DELETION_STEPS.filter((s) => !CLIENT_ONLY_STEPS.includes(s.key)).map((s) => ({ key: s.key, label: s.label, count: counts[s.key] })),
       keeps: KEPT,
       token: user.blockedReason ? null : issueToken(g.secret, g.performer, u.id, nowOf(opts).getTime()),
     },
