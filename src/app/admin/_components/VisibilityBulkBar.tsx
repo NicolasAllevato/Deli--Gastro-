@@ -23,6 +23,8 @@ interface Props {
   onSelectAll: () => void;
   onClear: () => void;
   onApply: (key: VisibilityKey, next: boolean) => void;
+  /** Menos alto, para dejarla pegada arriba junto al buscador. */
+  compact?: boolean;
 }
 
 const ACTIONS: Array<{ key: VisibilityKey; next: boolean; label: string }> = [
@@ -33,9 +35,9 @@ const ACTIONS: Array<{ key: VisibilityKey; next: boolean; label: string }> = [
 ];
 
 /** Barra de acciones masivas: «Ocultar/Mostrar seleccionados» en el sitio web y en el portal del cliente. */
-export function VisibilityBulkBar({ selectedCount, totalCount, busy, onSelectAll, onClear, onApply }: Props) {
+export function VisibilityBulkBar({ selectedCount, totalCount, busy, onSelectAll, onClear, onApply, compact = false }: Props) {
   return (
-    <div role="group" aria-label="Acciones masivas" className="neumorphic rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2 shrink-0">
+    <div role="group" aria-label="Acciones masivas" className={`neumorphic rounded-2xl px-4 ${compact ? "py-2 sm:basis-full" : "py-3"} flex flex-wrap items-center gap-2 shrink-0`}>
       <span className="text-xs font-bold text-gray-600 mr-2" aria-live="polite">
         {selectedCount} seleccionado{selectedCount === 1 ? "" : "s"}
       </span>

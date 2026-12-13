@@ -21,7 +21,7 @@ export const TEXTOS_UI: Record<Idioma, TextosUi> = {
     selector: "Idioma de la carta",
     preciosVigentes: (fecha) => `Precios vigentes al ${fecha}. Sujetos a cambios.`,
     moneda: null,
-    verPdf: "Ver PDF",
+    verPdf: "Descargar PDF",
     falla: "No pudimos cargar la carta en este momento. Probá de nuevo en un rato o mirala en PDF.",
   },
   en: {
@@ -31,7 +31,7 @@ export const TEXTOS_UI: Record<Idioma, TextosUi> = {
     selector: "Menu language",
     preciosVigentes: (fecha) => `Prices valid as of ${fecha}. Subject to change.`,
     moneda: "Prices in Argentine pesos (ARS)",
-    verPdf: "View PDF",
+    verPdf: "Download PDF",
     falla: "We couldn't load the menu right now. Please try again in a moment or open the PDF.",
   },
   pt: {
@@ -41,7 +41,7 @@ export const TEXTOS_UI: Record<Idioma, TextosUi> = {
     selector: "Idioma do cardápio",
     preciosVigentes: (fecha) => `Preços vigentes em ${fecha}. Sujeitos a alterações.`,
     moneda: "Preços em pesos argentinos (ARS)",
-    verPdf: "Ver PDF",
+    verPdf: "Baixar PDF",
     falla: "Não conseguimos carregar o cardápio agora. Tente de novo em instantes ou abra o PDF.",
   },
 };

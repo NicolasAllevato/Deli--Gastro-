@@ -224,12 +224,12 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
   };
 
   return (
-    <div className="flex flex-col h-full gap-4 relative overflow-hidden px-2 md:px-6 py-4">
+    <div className="flex flex-col gap-3 relative px-2 md:px-6 py-2">
 
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
-        <div>
-          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Catálogo</h2>
-          <p className="text-xs font-bold text-gray-500 mt-1 uppercase tracking-widest">Gestiona tu menú</p>
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-baseline gap-3">
+          <h2 className="font-headline font-black text-base md:text-lg text-gray-800 tracking-tight">Catálogo</h2>
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Gestiona tu menú</p>
         </div>
         {canEdit && (
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
@@ -253,58 +253,62 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
       </header>
 
       {error && (
-        <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100 shrink-0">
+        <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100 ">
           {error}
         </p>
       )}
 
       {notice && (
-        <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100 shrink-0">{notice}</p>
+        <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100">{notice}</p>
       )}
 
-      <div className="relative shrink-0 w-full sm:max-w-sm">
-        <Search size={16} aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar producto por nombre"
-          aria-label="Buscar producto por nombre"
-          className="w-full pl-10 pr-4 py-2.5 rounded-2xl neumorphic-inset text-sm text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 bg-transparent"
-        />
+      {/* Una sola barra de scroll (la del panel): buscador, filtros y acciones quedan pegados arriba. En celular solo el buscador. */}
+      <div className="sm:sticky sm:-top-2 md:-top-3 sm:z-20 max-sm:contents sm:flex sm:flex-wrap sm:items-center sm:gap-2 sm:pb-2 sm:pt-4 md:pt-5 sm:bg-[var(--app-inset)]">
+        <div className="relative w-full sm:w-72 max-sm:sticky max-sm:-top-2 max-sm:z-20 max-sm:bg-[var(--app-inset)] max-sm:pb-1 max-sm:pt-3">
+          <Search size={16} aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar producto por nombre"
+            aria-label="Buscar producto por nombre"
+            className="w-full pl-10 pr-4 py-2 rounded-2xl neumorphic-inset text-sm text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 bg-transparent"
+          />
+        </div>
+
+        <div role="group" aria-label="Filtrar productos" className="flex gap-1.5 flex-wrap">
+          {FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filter === f.id}
+              onClick={() => setFilter(f.id)}
+              className={`px-3 py-1.5 max-sm:py-2 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60 ${
+                filter === f.id ? "bg-brand-orange text-white" : "neumorphic text-gray-600 hover:text-gray-800"
+              }`}
+            >
+              {f.label} ({counts[f.id]})
+            </button>
+          ))}
+        </div>
+
+        {canEdit && (
+          <VisibilityBulkBar
+            compact
+            selectedCount={shown.filter((p) => selected.has(p.id)).length}
+            totalCount={shown.length}
+            busy={bulkBusy}
+            onSelectAll={() => setSelected(new Set(shown.map((p) => p.id)))}
+            onClear={() => setSelected(new Set())}
+            onApply={applyBulk}
+          />
+        )}
       </div>
 
-      <div role="group" aria-label="Filtrar productos" className="flex gap-2 flex-wrap shrink-0">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            aria-pressed={filter === f.id}
-            onClick={() => setFilter(f.id)}
-            className={`px-4 py-2 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60 ${
-              filter === f.id ? "bg-brand-orange text-white" : "neumorphic text-gray-600 hover:text-gray-800"
-            }`}
-          >
-            {f.label} ({counts[f.id]})
-          </button>
-        ))}
-      </div>
+      <div className="flex gap-8 relative">
 
-      {canEdit && (
-        <VisibilityBulkBar
-          selectedCount={shown.filter((p) => selected.has(p.id)).length}
-          totalCount={shown.length}
-          busy={bulkBusy}
-          onSelectAll={() => setSelected(new Set(shown.map((p) => p.id)))}
-          onClear={() => setSelected(new Set())}
-          onApply={applyBulk}
-        />
-      )}
-
-      <div className="flex h-full gap-8 relative overflow-hidden min-h-0">
-
-        <div className="flex-1 flex flex-col gap-6 w-full min-h-0">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4 overflow-y-auto pb-8 pr-1 content-start">
+        <div className="flex-1 flex flex-col gap-6 w-full min-w-0">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4 pb-8 pr-1 content-start">
             {shown.length === 0 && (
               <div className="col-span-full flex flex-col items-start gap-3 text-sm text-gray-500">
                 {query.trim() !== "" ? (
