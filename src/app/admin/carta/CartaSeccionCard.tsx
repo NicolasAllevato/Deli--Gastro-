@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
 import { ProductPicker, type PickerProduct } from "./ProductPicker";
@@ -29,6 +29,8 @@ interface Props {
   index: number;
   total: number;
   products: readonly PickerProduct[];
+  abierta: boolean;
+  onToggle: () => void;
   onChange: (patch: Partial<SeccionDraft>) => void;
   onMove: (to: number) => void;
   onRemove: () => void;
@@ -43,24 +45,38 @@ const move = <T,>(list: readonly T[], from: number, to: number): T[] => {
   return copy;
 };
 
-/** Una sección de la carta: cabecera con sus datos y, debajo, una fila con divisores por cada línea (producto). */
-export function CartaSeccionCard({ seccion: s, index, total, products, onChange, onMove, onRemove, onAddItem }: Props) {
+/** Una sección de la carta, plegable: plegada muestra título y líneas visibles; abierta, sus datos y una fila por cada línea. */
+export function CartaSeccionCard({ seccion: s, index, total, products, abierta, onToggle, onChange, onMove, onRemove, onAddItem }: Props) {
   const editItem = (ii: number, patch: Partial<ItemDraft>) =>
     onChange({ items: s.items.map((it, i) => (i === ii ? { ...it, ...patch } : it)) });
   const tituloVacio = s.titulo.trim() === "";
+  const visibles = s.items.filter((it) => it.activo).length;
+  const bodyId = `${s.id}-cuerpo`;
 
   return (
-    <article className={`${blockClass} overflow-hidden ${s.activo ? "" : "opacity-75"}`} aria-label={`Sección ${s.titulo}`}>
-      <header className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-[var(--app-border)] bg-[var(--app-inset)]">
-        <span className="text-[11px] font-black uppercase tracking-wider text-[var(--app-accent-text)]">Sección {index + 1}</span>
-        <span className="text-xs text-gray-500">· {s.items.length} línea(s)</span>
-        <span className="flex-1" />
+    <article className={`${blockClass} scroll-mt-40 overflow-hidden ${s.activo ? "" : "opacity-75"}`} aria-label={`Sección ${s.titulo}`}>
+      <header className="flex flex-wrap items-center gap-2 px-4 py-2 bg-[var(--app-inset)]">
+        <button
+          type="button"
+          aria-expanded={abierta}
+          aria-controls={bodyId}
+          onClick={onToggle}
+          className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent-text)]/40"
+        >
+          {abierta ? <ChevronDown size={16} aria-hidden className="shrink-0" /> : <ChevronRight size={16} aria-hidden className="shrink-0" />}
+          <span className="shrink-0 text-[11px] font-black uppercase tracking-wider text-[var(--app-accent-text)]">Sección {index + 1}</span>
+          <span className="min-w-0 truncate text-sm font-bold text-gray-800">{s.titulo.trim() || "Sin título"}</span>
+          <span className="shrink-0 text-xs text-gray-500">· {visibles} línea(s) visible(s)</span>
+        </button>
         <Switch checked={s.activo} onChange={(v) => onChange({ activo: v })} label="Activa" />
         <Button size="sm" variant="icon" aria-label={`Subir sección ${s.titulo}`} disabled={index === 0} onClick={() => onMove(index - 1)}><ArrowUp size={14} aria-hidden /></Button>
         <Button size="sm" variant="icon" aria-label={`Bajar sección ${s.titulo}`} disabled={index === total - 1} onClick={() => onMove(index + 1)}><ArrowDown size={14} aria-hidden /></Button>
         <Button size="sm" variant="icon" aria-label={`Borrar sección ${s.titulo}`} onClick={onRemove}><Trash2 size={14} aria-hidden /></Button>
       </header>
 
+      <div id={bodyId} hidden={!abierta} className="border-t border-[var(--app-border)]">
+        {abierta && (
+          <>
       <div className="p-4 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1fr]">
           <div className="space-y-1.5">
@@ -133,6 +149,9 @@ export function CartaSeccionCard({ seccion: s, index, total, products, onChange,
         <div className="px-4 py-3 border-t border-[var(--app-border)]">
           <Button size="sm" variant="secondary" leftIcon={<Plus size={14} aria-hidden />} onClick={onAddItem}>Agregar línea</Button>
         </div>
+      </div>
+          </>
+        )}
       </div>
     </article>
   );

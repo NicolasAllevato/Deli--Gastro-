@@ -28,6 +28,10 @@ export interface CartaPdfSection {
 export interface CartaPdfInput {
   secciones: CartaPdfSection[];
   footer?: string;
+  /** Sufijo del precio único de las secciones «gustos» (en español, «c/u»). */
+  sufijoUnico?: string;
+  /** Lema traducido; sin él queda el español, que viene dentro de la imagen del logo. */
+  lema?: string;
 }
 
 const W = 595.28;
@@ -85,6 +89,43 @@ function fit(text: string, font: FontKey, size: number, max: number): string {
   return `${t.trimEnd()}…`;
 }
 
+/** Parte una palabra más ancha que la línea en trozos que entran. */
+function splitWord(word: string, font: FontKey, size: number, max: number): string[] {
+  const parts: string[] = [];
+  let current = "";
+  for (const ch of word) {
+    if (current && width(FONTS[font], current + ch, size) > max) {
+      parts.push(current);
+      current = ch;
+    } else current += ch;
+  }
+  return [...parts, current];
+}
+
+/**
+ * Parte el texto en líneas que entran en `max`. Un texto que ya entra queda en una sola línea, igual que antes.
+ * Solo si pasa de `maxLines` se recorta la última con "…" (para no pisar el resto de la hoja).
+ */
+export function wrapText(text: string, font: FontKey, size: number, max: number, maxLines = 3): string[] {
+  if (width(FONTS[font], text, size) <= max) return [text];
+  const clean = text.replace(/\s+/g, " ").trim();
+  const lines: string[] = [];
+  let current = "";
+  for (const word of clean.split(" ").flatMap((w) => (width(FONTS[font], w, size) > max ? splitWord(w, font, size, max) : [w]))) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (!current || width(FONTS[font], candidate, size) <= max) current = candidate;
+    else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines);
+  kept[maxLines - 1] = fit(`${kept[maxLines - 1]} ${lines.slice(maxLines).join(" ")}`, font, size, max);
+  return kept;
+}
+
 // --- páginas ------------------------------------------------------------------------------------------------
 type ImageKey = "marco" | "logo" | "jugador" | "marcoSuperior" | "pie";
 const IMAGES: Record<ImageKey, CartaImageAsset> = {
@@ -100,11 +141,14 @@ const RAIL_TO = 246;
 /** Posición del jugador: arranca pasando la última columna de precios. */
 export const JUGADOR = { x: COL_RIGHT + 8, y: 262, w: 182, h: 182 * (assets.jugador.h / assets.jugador.w) };
 
+/** Franja del lema en español dentro de la imagen del logo: se tapa para escribir el traducido. */
+const LEMA = { x: 160, y: 686, w: 290, h: 21, baseline: 692, size: 11 };
+
 class Page {
   ops: string[] = [];
   y = TOP;
   readonly first: boolean;
-  constructor(first: boolean) {
+  constructor(first: boolean, lema?: string) {
     this.first = first;
     this.ops.push(`${CREAM} rg 0 0 ${W} ${H} re f`);
     // El jugador va siempre a la derecha de la columna de precios (COL_RIGHT): nunca queda debajo del texto.
@@ -122,6 +166,10 @@ class Page {
       this.ops.push("Q");
     }
     this.image("logo", 113, 606, 369, 246);
+    if (lema) {
+      this.ops.push(`${CREAM} rg ${LEMA.x} ${LEMA.y} ${LEMA.w} ${LEMA.h} re f`);
+      this.text("I", LEMA.size, INK, (W - width(FONTS.I, lema, LEMA.size)) / 2, LEMA.baseline, lema);
+    }
   }
   get bottom(): number {
     return this.first ? BOTTOM : BOTTOM_REST;
@@ -144,70 +192,105 @@ class Page {
 
 const colRight = (count: number, i: number): number => COL_RIGHT - (count - 1 - i) * COL_W;
 
-function sectionHeaderHeight(s: CartaPdfSection): number {
-  return 24 + (s.nota ? 11 : 0);
-}
 const ITEM = 15.5;
-const itemHeight = (it: CartaPdfItem): number => ITEM + (it.nota ? 9 : 0);
+const NAME_LINE = 13;
+const NOTE_LINE = 9;
+const TITLE_LINE = 16;
+const NOTE_W = COL_RIGHT - X0;
+
+/** Líneas ya partidas de una sección y de cada ítem: el alto y el dibujo salen de los mismos números. */
+interface ItemLines {
+  name: string[];
+  note: string[];
+}
+interface SectionLines {
+  title: string[];
+  note: string[];
+  items: ItemLines[];
+}
+
+/** Ancho que ocupan, contra el borde derecho, las etiquetas de columna o el precio único del título. */
+function titleRightEdge(s: CartaPdfSection, cols: number, unico: string | null): number {
+  if (s.estilo === "gustos") return unico ? COL_RIGHT - width(FONTS.B, unico, 13) : COL_RIGHT;
+  const first = s.columnas[0];
+  return first ? colRight(cols, 0) - width(FONTS.I, `(${first})`, 8.5) : COL_RIGHT;
+}
+
+function sectionLines(s: CartaPdfSection, unico: string | null): SectionLines {
+  const cols = Math.max(1, s.columnas.length);
+  const nameMax = (s.estilo === "gustos" ? COL_RIGHT : colRight(cols, 0) - COL_W + 10) - X0 - 6;
+  return {
+    title: wrapText(s.titulo.toUpperCase(), "B", 15, titleRightEdge(s, cols, unico) - X0 - 10, 2),
+    note: s.nota ? wrapText(s.nota, "I", 8.5, NOTE_W, 3) : [],
+    items: s.items.map((it) => ({
+      name: wrapText(it.nombre, "R", 12, nameMax, 3),
+      note: it.nota ? wrapText(`(${it.nota})`, "I", 8.5, NOTE_W - 2, 2) : [],
+    })),
+  };
+}
+
+const sectionHeaderHeight = (l: SectionLines): number => 24 + TITLE_LINE * (l.title.length - 1) + 11 * l.note.length;
+const itemHeight = (l: ItemLines): number => ITEM + NAME_LINE * (l.name.length - 1) + NOTE_LINE * l.note.length;
+
+/** Etiqueta de columna: se achica solo si no entra en su columna, para no pisar a la vecina. */
+function columnLabelSize(label: string): number {
+  const w = width(FONTS.I, label, 8.5);
+  return w <= COL_W - 4 ? 8.5 : Math.max(6.5, (8.5 * (COL_W - 4)) / w);
+}
 
 function layout(input: CartaPdfInput): Page[] {
-  const pages: Page[] = [new Page(true)];
+  const pages: Page[] = [new Page(true, input.lema)];
   let page = pages[0];
   const ensure = (h: number) => {
     if (page.y - h < page.bottom) {
-      page = new Page(false);
+      page = new Page(false, input.lema);
       pages.push(page);
     }
   };
+  const suffix = input.sufijoUnico ?? "c/u";
 
   for (const s of input.secciones) {
     if (s.items.length === 0) continue;
-    const firstItem = s.items[0] ? itemHeight(s.items[0]) : 0;
-    ensure(sectionHeaderHeight(s) + firstItem);
+    const unico = s.estilo === "gustos" ? precioUnicoGustos(s.items) : undefined;
+    const unicoText = unico !== undefined ? `${pesosCarta(unico)} ${suffix}` : null;
+    const lines = sectionLines(s, unicoText);
+    ensure(sectionHeaderHeight(lines) + itemHeight(lines.items[0]));
     if (page.y !== TOP) page.y -= 8;
     const cols = Math.max(1, s.columnas.length);
-    page.text("B", 15, RED, X0, page.y, s.titulo.toUpperCase());
-    if (s.estilo === "gustos") {
-      const unico = precioUnicoGustos(s.items);
-      if (unico !== undefined) page.right("B", 13, INK, COL_RIGHT, page.y, `${pesosCarta(unico)} c/u`);
-    } else {
-      s.columnas.forEach((label, i) => page.right("I", 8.5, RED, colRight(cols, i), page.y, `(${label})`));
+    lines.title.forEach((line, i) => page.text("B", 15, RED, X0, page.y - TITLE_LINE * i, line));
+    if (unicoText) page.right("B", 13, INK, COL_RIGHT, page.y, unicoText);
+    else if (s.estilo !== "gustos") {
+      s.columnas.forEach((label, i) => page.right("I", columnLabelSize(`(${label})`), RED, colRight(cols, i), page.y, `(${label})`));
     }
-    page.y -= 6;
+    page.y -= 6 + TITLE_LINE * (lines.title.length - 1);
     page.ops.push(`q ${RED} RG 0.6 w ${X0} ${page.y.toFixed(2)} m ${COL_RIGHT} ${page.y.toFixed(2)} l S Q`);
     page.y -= 14;
-    if (s.nota) {
-      page.text("I", 8.5, MUTED, X0, page.y + 3, s.nota);
-      page.y -= 11;
-    }
-    for (const it of s.items) {
-      ensure(itemHeight(it));
-      const priceStart = s.estilo === "gustos" ? COL_RIGHT : colRight(cols, 0) - COL_W + 10;
-      const name = fit(it.nombre, "R", 12, priceStart - X0 - 6);
-      page.text("R", 12, INK, X0, page.y, name);
+    lines.note.forEach((line, i) => page.text("I", 8.5, MUTED, X0, page.y + 3 - 11 * i, line));
+    page.y -= 11 * lines.note.length;
+    s.items.forEach((it, n) => {
+      const l = lines.items[n];
+      ensure(itemHeight(l));
+      l.name.forEach((line, i) => page.text("R", 12, INK, X0, page.y - NAME_LINE * i, line));
       if (s.estilo !== "gustos") {
         const prices = Array.from({ length: cols }, (_, i) => it.precios[i] ?? null);
-        const anyPrice = prices.some((p) => p !== null);
-        if (anyPrice) {
-          const firstWithPrice = prices.findIndex((p) => p !== null);
-          const priceText = pesosCarta(prices[firstWithPrice] as number);
-          const firstX = colRight(cols, firstWithPrice) - width(FONTS.B, priceText, 12);
-          page.leader(X0 + width(FONTS.R, name, 12) + 4, firstX - 4, page.y);
+        const firstWithPrice = prices.findIndex((p) => p !== null);
+        if (firstWithPrice >= 0) {
+          const firstX = colRight(cols, firstWithPrice) - width(FONTS.B, pesosCarta(prices[firstWithPrice] as number), 12);
+          page.leader(X0 + width(FONTS.R, l.name[0], 12) + 4, firstX - 4, page.y);
         }
         prices.forEach((p, i) => {
           if (p !== null) page.right("B", 12, INK, colRight(cols, i), page.y, pesosCarta(p));
         });
       }
-      if (it.nota) {
-        page.text("I", 8.5, MUTED, X0 + 2, page.y - 9.5, `(${it.nota})`);
-        page.y -= 9;
-      }
-      page.y -= ITEM;
-    }
+      page.y -= NAME_LINE * (l.name.length - 1);
+      l.note.forEach((line, i) => page.text("I", 8.5, MUTED, X0 + 2, page.y - 9.5 - NOTE_LINE * i, line));
+      page.y -= NOTE_LINE * l.note.length + ITEM;
+    });
   }
   if (input.footer) {
-    ensure(14);
-    page.text("I", 8, MUTED, X0, page.y - 4, input.footer);
+    const footer = wrapText(input.footer, "I", 8, NOTE_W, 3);
+    ensure(14 + 10 * (footer.length - 1));
+    footer.forEach((line, i) => page.text("I", 8, MUTED, X0, page.y - 4 - 10 * i, line));
   }
   return pages;
 }

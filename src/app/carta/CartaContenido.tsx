@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import Image from "next/image";
-import { FileText } from "lucide-react";
+import { Download } from "lucide-react";
 import { precioUnicoGustos } from "@/lib/carta-pdf/gustos";
 import type { CartaPdfSection } from "@/lib/carta-pdf/render";
 import { formatMoney } from "@/lib/orders";
@@ -8,6 +8,7 @@ import { TEXTOS_UI } from "@/lib/carta/textos-ui";
 import { IDIOMAS, type Idioma, type Traductor } from "@/lib/carta/traducciones";
 
 const PDF_HREF = "/api/public/carta.pdf";
+const pdfHref = (idioma: Idioma): string => `${PDF_HREF}?lang=${idioma}&descargar=1`;
 
 interface SeccionProps {
   seccion: CartaPdfSection;
@@ -69,23 +70,34 @@ export function CartaContenido({ secciones, traductor, fecha }: Props) {
         const ui = TEXTOS_UI[idioma];
         return (
           <main key={idioma} data-l={idioma} lang={idioma} className="carta-pagina">
-            <header className="carta-encabezado">
-              <Image src="/brand/la-gambeta.svg" alt="La Gambeta" width={248} height={72} priority className="carta-logo" />
-              <h1 className="carta-titulo">{ui.titulo}</h1>
-              <p className="carta-lema">{ui.lema}</p>
-            </header>
-            {secciones === null ? (
-              <p role="alert" className="carta-falla">{ui.falla}</p>
-            ) : (
-              secciones.map((s, i) => <Seccion key={`${s.titulo}-${i}`} seccion={s} titleId={`carta-${idioma}-${i}`} idioma={idioma} tr={traductor} />)
-            )}
-            <footer className="carta-pie">
-              {secciones !== null && ui.moneda && <p>{ui.moneda}</p>}
-              {secciones !== null && <p>{ui.preciosVigentes(fecha)}</p>}
-              <a href={PDF_HREF} target="_blank" rel="noopener" className="carta-pdf">
-                <FileText size={18} aria-hidden /> {ui.verPdf}
-              </a>
-            </footer>
+            <div className="carta-marco" aria-hidden="true">
+              <div className="carta-marco__arriba" />
+              <div className="carta-marco__lateral carta-marco__lateral--izq" />
+              <div className="carta-marco__lateral carta-marco__lateral--der" />
+              <div className="carta-marco__abajo" />
+              <div className="carta-marco__zona-jugador">
+                <div className="carta-jugador" />
+              </div>
+            </div>
+            <div className="carta-contenido">
+              <header className="carta-encabezado">
+                <Image src="/brand/carta/logo.webp" alt="La Gambeta" width={368} height={116} priority unoptimized className="carta-logo" />
+                <h1 className="carta-titulo">{ui.titulo}</h1>
+                <p className="carta-lema">{ui.lema}</p>
+              </header>
+              {secciones === null ? (
+                <p role="alert" className="carta-falla">{ui.falla}</p>
+              ) : (
+                secciones.map((s, i) => <Seccion key={`${s.titulo}-${i}`} seccion={s} titleId={`carta-${idioma}-${i}`} idioma={idioma} tr={traductor} />)
+              )}
+              <footer className="carta-pie">
+                {secciones !== null && ui.moneda && <p>{ui.moneda}</p>}
+                {secciones !== null && <p>{ui.preciosVigentes(fecha)}</p>}
+                <a href={pdfHref(idioma)} download className="carta-pdf">
+                  <Download size={18} aria-hidden /> {ui.verPdf}
+                </a>
+              </footer>
+            </div>
           </main>
         );
       })}

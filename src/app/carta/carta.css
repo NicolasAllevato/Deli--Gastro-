@@ -4,7 +4,10 @@
   --carta-rojo: #b31714;
   --carta-tinta: #291a12;
   --carta-suave: #735440;
-  --carta-ancho-precio: 4.75rem;
+  --carta-ancho-precio: 4.25rem;
+  /* Márgenes del texto dentro de la hoja, en % del ancho de la hoja: el marco queda libre. */
+  --carta-pad-izq: 8cqw;
+  --carta-pad-der: 8cqw;
 
   min-height: 100dvh;
   background: var(--carta-crema);
@@ -63,23 +66,100 @@ html:has(.carta-web) {
   color: var(--carta-crema);
 }
 
+/*
+ * La hoja es el contenedor de medidas (cqw = % de su ancho): el marco, los márgenes y la altura de las esquinas escalan
+ * juntos. Las piezas miden lo mismo que en la carta impresa (referencia de 853 px de ancho) y se alinean en %.
+ */
 .carta-pagina {
+  --carta-alto-arriba: calc(100cqw * 270 / 853);
+  --carta-alto-abajo: calc(100cqw * 340 / 853);
+  position: relative;
+  container-type: inline-size;
   max-width: 34rem;
   margin: 0 auto;
-  padding: 0 1rem 3rem;
+}
+.carta-marco {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.carta-marco__arriba,
+.carta-marco__abajo,
+.carta-marco__lateral,
+.carta-jugador {
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+.carta-marco__arriba {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  aspect-ratio: 853 / 270;
+  background-image: url("/brand/carta/marco-arriba.webp");
+}
+.carta-marco__abajo {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  aspect-ratio: 853 / 340;
+  background-image: url("/brand/carta/marco-abajo.webp");
+}
+/* Los laterales se estiran entre las dos esquinas; se solapan 1 px para que no quede costura. */
+.carta-marco__lateral {
+  position: absolute;
+  top: calc(var(--carta-alto-arriba) - 1px);
+  bottom: calc(var(--carta-alto-abajo) - 1px);
+}
+.carta-marco__lateral--izq {
+  left: calc(100% * 20 / 853);
+  width: calc(100% * 22 / 853);
+  background-image: url("/brand/carta/lateral-izq.webp");
+}
+.carta-marco__lateral--der {
+  left: calc(100% * 812 / 853);
+  width: calc(100% * 20 / 853);
+  background-image: url("/brand/carta/lateral-der.webp");
+}
+.carta-marco__zona-jugador {
+  position: absolute;
+  inset: var(--carta-alto-arriba) 0 var(--carta-alto-abajo);
+}
+.carta-jugador {
+  position: sticky;
+  top: 5rem;
+  width: 62cqw;
+  max-width: 100%;
+  aspect-ratio: 389 / 601;
+  margin: 0 5cqw 0 auto;
+  background-image: url("/brand/carta/jugador.webp");
+  background-size: contain;
+  background-position: center;
+  opacity: 0.17;
 }
 
+.carta-contenido {
+  position: relative;
+  z-index: 1;
+  min-height: 200cqw;
+  padding: 5.5cqw var(--carta-pad-der) 32cqw var(--carta-pad-izq);
+}
+
+/* Centrado en toda la hoja (no en la columna de texto) y con alto suficiente para librar las esquinas de arriba. */
 .carta-encabezado {
-  padding: 1.25rem 0 0.5rem;
+  min-height: 28.5cqw;
+  margin-inline-end: calc(var(--carta-pad-izq) - var(--carta-pad-der));
   text-align: center;
 }
 .carta-logo {
-  width: min(15.5rem, 80%);
+  width: 56cqw;
   height: auto;
   margin: 0 auto;
 }
 .carta-titulo {
-  margin-top: 0.75rem;
+  margin-top: 0.5rem;
   color: var(--carta-rojo);
   font-size: 1.5rem;
   font-weight: 700;
@@ -121,7 +201,7 @@ html:has(.carta-web) {
 }
 .carta-columna {
   color: var(--carta-rojo);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-style: italic;
   text-align: right;
   line-height: 1.15;
@@ -142,7 +222,7 @@ html:has(.carta-web) {
   display: flex;
   align-items: flex-end;
   gap: 0.35rem;
-  font-size: 1rem;
+  font-size: 0.95rem;
 }
 .carta-item__nombre--guia::after {
   content: "";
@@ -155,7 +235,7 @@ html:has(.carta-web) {
 .carta-precio {
   text-align: right;
   font-weight: 700;
-  font-size: 1rem;
+  font-size: 0.95rem;
   white-space: nowrap;
 }
 .carta-item__nota {
@@ -202,4 +282,23 @@ html:has(.carta-web) {
   border-radius: 0.75rem;
   color: var(--carta-tinta);
   text-align: center;
+}
+
+/* Escritorio: la hoja se ensancha y el texto deja libre la derecha para el jugador, como en la carta impresa. */
+@media (min-width: 48rem) {
+  .carta-selector {
+    max-width: 46rem;
+  }
+  .carta-pagina {
+    --carta-pad-der: 38cqw;
+    max-width: 46rem;
+  }
+  .carta-jugador {
+    width: 36cqw;
+    margin-right: 5cqw;
+    opacity: 0.3;
+  }
+  .carta-titulo {
+    font-size: 1.75rem;
+  }
 }
