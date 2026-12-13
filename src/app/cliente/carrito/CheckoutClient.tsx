@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Banknote, CalendarClock, CreditCard, Gift, ImageIcon, Loader2, MapPin, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
+import { ArrowLeft, Banknote, CalendarClock, CreditCard, Gift, ImageIcon, Loader2, MapPin, Minus, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
 import { formatMoney, REWARDS } from "@/lib/orders";
 import type { CheckoutMethod } from "@/lib/payments/methods";
 import { applyReward } from "@/lib/rewards";
@@ -73,6 +73,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
   const [submitting, setSubmitting] = useState(false);
   const [placed, setPlaced] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [searchRun, setSearchRun] = useState(0);
 
   // Programar: con Mercado Pago el horario necesita más anticipación (el link de pago tiene que seguir vigente).
   const daySlots = (scheduleDays.find((d) => d.date === dayKey)?.slots ?? []).filter(
@@ -127,6 +128,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
             : {
                 address: { address: address.label, lat: address.lat, lng: address.lng },
                 addressForm: sentForm ? normalizeAddressForm(sentForm) : undefined,
+                proof: newPlace?.proof,
                 saveAddress: saveAsMine && !limitReached && sentForm !== null,
                 addressLabel: addressLabel.trim() || undefined,
               }),
@@ -140,6 +142,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
       if (!res.ok) {
         // Los medios cambiaron desde que se abrió el carrito: se vuelven a pedir al servidor.
         if (json.code === "payment_not_supported") router.refresh();
+        if (json.code === "address_unverified") setNewPlace(null);
         throw new Error(json.error ?? "No se pudo crear el pedido.");
       }
 
@@ -352,7 +355,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
 
         {!savedPicked && (
           <>
-            <AddressSearchForm form={form} onFormChange={setForm} place={newPlace} onPlaceChange={setNewPlace} showSamples={showSamples} />
+            <AddressSearchForm key={searchRun} form={form} onFormChange={setForm} place={newPlace} onPlaceChange={setNewPlace} showSamples={showSamples} />
 
             <label className="flex items-center gap-2 text-xs font-bold text-gray-600 min-h-11">
               <input type="checkbox" checked={saveAsMine && !limitReached} disabled={limitReached} onChange={(e) => setSaveAsMine(e.target.checked)} className="w-4 h-4" />
@@ -546,7 +549,14 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
       </section>
 
       {error && (
-        <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>
+        <div role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100 flex items-center justify-between gap-2">
+          <p>{error}</p>
+          {!savedPicked && newPlace === null && isAddressSearchable(form) && (
+            <button type="button" onClick={() => { setError(null); setSearchRun((n) => n + 1); }} aria-label="Buscar la dirección de nuevo" className="text-brand-orange flex items-center gap-1 min-h-11 shrink-0">
+              <Search size={14} aria-hidden /> Buscar de nuevo
+            </button>
+          )}
+        </div>
       )}
 
       <button

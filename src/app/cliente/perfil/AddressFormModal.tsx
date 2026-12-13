@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { buttonClasses } from "@/lib/buttonClasses";
 import { cn } from "@/lib/cn";
@@ -32,6 +32,7 @@ export function AddressFormModal({ editing, initialForm, hasOthers, showSamples,
   const [makeDefault, setMakeDefault] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [searchRun, setSearchRun] = useState(0);
 
   const canSave = place !== null && isAddressSearchable(form) && !saving;
 
@@ -40,14 +41,15 @@ export function AddressFormModal({ editing, initialForm, hasOthers, showSamples,
     setSaving(true);
     setError(null);
     try {
-      const body = { label: label.trim() || undefined, form: normalizeAddressForm(form), lat: place.lat, lng: place.lng, ...(makeDefault ? { makeDefault: true } : {}) };
+      const body = { label: label.trim() || undefined, form: normalizeAddressForm(form), lat: place.lat, lng: place.lng, proof: place.proof, ...(makeDefault ? { makeDefault: true } : {}) };
       const res = await fetch(editing ? `/api/client/addresses/${editing.id}` : "/api/client/addresses", {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        const json = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+        if (json.code === "address_unverified") setPlace(null);
         throw new Error(json.error ?? "No pudimos guardar la dirección.");
       }
       onSaved();
@@ -99,7 +101,7 @@ export function AddressFormModal({ editing, initialForm, hasOthers, showSamples,
           </div>
         </div>
 
-        <AddressSearchForm form={form} onFormChange={setForm} place={place} onPlaceChange={setPlace} showSamples={showSamples} idPrefix="perfil-addr" />
+        <AddressSearchForm key={searchRun} form={form} onFormChange={setForm} place={place} onPlaceChange={setPlace} showSamples={showSamples} idPrefix="perfil-addr" />
         {place && <AddressCoverage lat={place.lat} lng={place.lng} />}
 
         {hasOthers && !editing?.isDefault && (
@@ -109,7 +111,16 @@ export function AddressFormModal({ editing, initialForm, hasOthers, showSamples,
           </label>
         )}
 
-        {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
+        {error && (
+          <div role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100 flex items-center justify-between gap-2">
+            <p>{error}</p>
+            {place === null && isAddressSearchable(form) && (
+              <button type="button" onClick={() => { setError(null); setSearchRun((n) => n + 1); }} aria-label="Buscar la dirección de nuevo" className="text-brand-orange flex items-center gap-1 min-h-11 shrink-0">
+                <Search size={14} aria-hidden /> Buscar de nuevo
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </Modal>
   );

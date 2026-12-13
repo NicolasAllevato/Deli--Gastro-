@@ -5,6 +5,7 @@ import { isAuthorizationError } from "@/lib/auth/requireRole";
 import { createAdminClient } from "@/utils/db/admin";
 import { readConfig } from "@/lib/orders-server";
 import { clientAddressesApp } from "@/lib/data";
+import { ADDRESS_UNVERIFIED, isPlaceVerified } from "@/lib/place-proof";
 import { createAddressSchema, MAX_SAVED_ADDRESSES } from "@/lib/client-addresses-schema";
 
 /** Direcciones guardadas del cliente de la sesión (la principal primero). */
@@ -38,8 +39,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Body inválido." }, { status: 400 });
   }
 
+  const { proof, ...input } = parsed.data;
+  if (!isPlaceVerified(input.form, input, proof)) return NextResponse.json(ADDRESS_UNVERIFIED, { status: 400 });
+
   try {
-    const result = await (await clientAddressesApp(auth.user.id)).create(parsed.data);
+    const result = await (await clientAddressesApp(auth.user.id)).create(input);
     if (!result.ok) {
       return result.reason === "limit"
         ? NextResponse.json({ error: `Podés guardar hasta ${MAX_SAVED_ADDRESSES} direcciones. Borrá una para agregar otra.`, code: "limit" }, { status: 409 })
