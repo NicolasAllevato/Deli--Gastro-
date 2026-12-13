@@ -193,6 +193,8 @@ class Page {
 const colRight = (count: number, i: number): number => COL_RIGHT - (count - 1 - i) * COL_W;
 
 const ITEM = 15.5;
+/** Interlineados más ajustados, por si alguno evita una hoja casi vacía al final. */
+const ITEM_AJUSTADO = [15, 14.5, 14, 13.5];
 const NAME_LINE = 13;
 const NOTE_LINE = 9;
 const TITLE_LINE = 16;
@@ -230,7 +232,7 @@ function sectionLines(s: CartaPdfSection, unico: string | null): SectionLines {
 }
 
 const sectionHeaderHeight = (l: SectionLines): number => 24 + TITLE_LINE * (l.title.length - 1) + 11 * l.note.length;
-const itemHeight = (l: ItemLines): number => ITEM + NAME_LINE * (l.name.length - 1) + NOTE_LINE * l.note.length;
+const itemHeight = (l: ItemLines, item: number): number => item + NAME_LINE * (l.name.length - 1) + NOTE_LINE * l.note.length;
 
 /** Etiqueta de columna: se achica solo si no entra en su columna, para no pisar a la vecina. */
 function columnLabelSize(label: string): number {
@@ -239,6 +241,15 @@ function columnLabelSize(label: string): number {
 }
 
 function layout(input: CartaPdfInput): Page[] {
+  const normal = layoutCon(input, ITEM);
+  for (const item of ITEM_AJUSTADO) {
+    const ajustada = layoutCon(input, item);
+    if (ajustada.length < normal.length) return ajustada;
+  }
+  return normal;
+}
+
+function layoutCon(input: CartaPdfInput, item: number): Page[] {
   const pages: Page[] = [new Page(true, input.lema)];
   let page = pages[0];
   const ensure = (h: number) => {
@@ -254,7 +265,7 @@ function layout(input: CartaPdfInput): Page[] {
     const unico = s.estilo === "gustos" ? precioUnicoGustos(s.items) : undefined;
     const unicoText = unico !== undefined ? `${pesosCarta(unico)} ${suffix}` : null;
     const lines = sectionLines(s, unicoText);
-    ensure(sectionHeaderHeight(lines) + itemHeight(lines.items[0]));
+    ensure(sectionHeaderHeight(lines) + itemHeight(lines.items[0], item));
     if (page.y !== TOP) page.y -= 8;
     const cols = Math.max(1, s.columnas.length);
     lines.title.forEach((line, i) => page.text("B", 15, RED, X0, page.y - TITLE_LINE * i, line));
@@ -269,7 +280,7 @@ function layout(input: CartaPdfInput): Page[] {
     page.y -= 11 * lines.note.length;
     s.items.forEach((it, n) => {
       const l = lines.items[n];
-      ensure(itemHeight(l));
+      ensure(itemHeight(l, item));
       l.name.forEach((line, i) => page.text("R", 12, INK, X0, page.y - NAME_LINE * i, line));
       if (s.estilo !== "gustos") {
         const prices = Array.from({ length: cols }, (_, i) => it.precios[i] ?? null);
@@ -284,7 +295,7 @@ function layout(input: CartaPdfInput): Page[] {
       }
       page.y -= NAME_LINE * (l.name.length - 1);
       l.note.forEach((line, i) => page.text("I", 8.5, MUTED, X0 + 2, page.y - 9.5 - NOTE_LINE * i, line));
-      page.y -= NOTE_LINE * l.note.length + ITEM;
+      page.y -= NOTE_LINE * l.note.length + item;
     });
   }
   if (input.footer) {

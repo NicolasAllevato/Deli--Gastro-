@@ -42,6 +42,18 @@ describe("wrapText", () => {
   });
 });
 
+describe("hojas del PDF", () => {
+  const hojas = (n: number) =>
+    text(renderCartaPdf({ secciones: [{ titulo: "Bebidas", columnas: [], estilo: "lista", items: Array.from({ length: n }, (_, i) => ({ nombre: `Item ${i}`, precios: [1000] })) }] })).match(/\/Type \/Page /g)?.length;
+  it("ajusta el interlineado si eso evita una última hoja con pocos productos", () => {
+    const enUna = Math.floor((670 - 236 - 20) / 15.5);
+    assert.equal(hojas(enUna + 1), 1);
+  });
+  it("una carta que necesita otra hoja la sigue teniendo", () => {
+    assert.equal(hojas(45), 2);
+  });
+});
+
 describe("PDF por idioma", () => {
   it("español: sin traducir, pie y «c/u» de siempre", () => {
     const entrada = entradaPdf([{ titulo: "Empanadas", columnas: [], estilo: "gustos", items: [{ nombre: "Pollo", precios: [3500] }] }], tr, "es", "1/1/2026");
