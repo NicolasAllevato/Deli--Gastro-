@@ -58,7 +58,8 @@ describe("el detalle del admin muestra todas las columnas de orders", () => {
   it("todas las columnas del tipo Row de Supabase", () => {
     const cols = supabaseOrderColumns();
     assert.ok(cols.length >= 30, `se leyó el tipo: ${cols.length}`);
-    assert.deepEqual(cols.filter((c) => !TRACE.has(c)), []);
+    // El tipo ya declara las columnas solo-D1 (courier_user_id): no se muestran en el rastreo.
+    assert.deepEqual(cols.filter((c) => !TRACE.has(c) && !D1_ONLY.has(c)), []);
   });
   it("sin duplicados ni campos inventados", () => {
     assert.equal(TRACE.size, ORDER_TRACE_KEYS.length);

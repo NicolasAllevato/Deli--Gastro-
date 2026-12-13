@@ -92,6 +92,9 @@ export default function LegalAdminPage() {
                     {data.documents.map((d) => (
                       <td key={d.id} className="px-4 py-3 text-gray-600">
                         {fmt(u.accepted[d.id]) ?? <span className="text-gray-400">Pendiente</span>}
+                        {u.versions[d.id] && (
+                          <span className="block text-[11px] text-gray-500">Versión {u.versions[d.id]}{u.versions[d.id] !== d.version ? " (anterior, sigue válida)" : ""}</span>
+                        )}
                       </td>
                     ))}
                     <td className="px-4 py-3">

@@ -17,6 +17,7 @@ export default async function RepartidorPage() {
 
   const db = createAdminClient();
   const courierName = user ? courierDisplayName(user) : "Repartidor";
+  const userId = user?.id ?? "";
   // Abrir la sesión pide la habilitación del día; el admin la acepta desde su panel.
   let shift: ShiftStatus = "pending";
   if (user) {
@@ -31,7 +32,7 @@ export default async function RepartidorPage() {
   const onTheWay = inRoute.filter((o) => o.fulfillment !== "pickup");
   const selfAssign = courierMaySelfAssign(mode);
   // Igual que GET /api/orders: lo sin asignar y lo ajeno solo en modo libre y con la habilitación de hoy.
-  const orders = ordersVisibleToCourier(onTheWay, courierName, await courierCanWorkPool(db, mode, courierName));
+  const orders = ordersVisibleToCourier(onTheWay, userId, await courierCanWorkPool(db, mode, userId));
 
-  return <CourierClient initialOrders={orders} courierName={courierName} shift={shift} selfAssign={selfAssign} />;
+  return <CourierClient initialOrders={orders} userId={userId} courierName={courierName} shift={shift} selfAssign={selfAssign} />;
 }

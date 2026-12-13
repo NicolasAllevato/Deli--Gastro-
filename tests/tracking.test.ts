@@ -3,39 +3,53 @@ import assert from "node:assert/strict";
 import { computeDurations, courierMayPatch, stagePatch } from "../src/lib/tracking.ts";
 
 describe("courierMayPatch", () => {
-  const free = { status: "En Camino", courier_name: null } as const;
-  const mine = { status: "En Camino", courier_name: "Diego" } as const;
-  const theirs = { status: "En Camino", courier_name: "Otro" } as const;
+  const diego = { userId: "u-diego", name: "Diego" };
+  const free = { status: "En Camino", courier_name: null, courier_user_id: null } as const;
+  const mine = { status: "En Camino", courier_name: "Diego", courier_user_id: "u-diego" } as const;
+  const theirs = { status: "En Camino", courier_name: "Otro", courier_user_id: "u-otro" } as const;
+  const sameNameOtherId = { status: "En Camino", courier_name: "Diego", courier_user_id: "u-otro-diego" } as const;
+  const orphan = { status: "En Camino", courier_name: "Diego", courier_user_id: null } as const;
 
   it("puede tomar un pedido libre que está en camino", () => {
-    assert.ok(courierMayPatch(free, "Diego", { courier_name: "Diego" }));
+    assert.ok(courierMayPatch(free, diego, { courier_name: "Diego" }));
   });
 
   it("no puede asignarle el pedido a otra persona", () => {
-    assert.equal(courierMayPatch(free, "Diego", { courier_name: "Otro" }), false);
+    assert.equal(courierMayPatch(free, diego, { courier_name: "Otro" }), false);
   });
 
   it("puede marcar la salida solo de un pedido propio", () => {
-    assert.ok(courierMayPatch(mine, "Diego", { picked_up: true }));
-    assert.equal(courierMayPatch(free, "Diego", { picked_up: true }), false);
-    assert.equal(courierMayPatch(theirs, "Diego", { picked_up: true }), false);
+    assert.ok(courierMayPatch(mine, diego, { picked_up: true }));
+    assert.equal(courierMayPatch(free, diego, { picked_up: true }), false);
+    assert.equal(courierMayPatch(theirs, diego, { picked_up: true }), false);
   });
 
   it("puede entregar un pedido propio o libre, no uno ajeno", () => {
-    assert.ok(courierMayPatch(mine, "Diego", { status: "Finalizados" }));
-    assert.ok(courierMayPatch(free, "Diego", { status: "Finalizados" }));
-    assert.equal(courierMayPatch(theirs, "Diego", { status: "Finalizados" }), false);
+    assert.ok(courierMayPatch(mine, diego, { status: "Finalizados" }));
+    assert.ok(courierMayPatch(free, diego, { status: "Finalizados" }));
+    assert.equal(courierMayPatch(theirs, diego, { status: "Finalizados" }), false);
   });
 
   it("no puede tocar pedidos que no están en camino", () => {
-    const cooking = { status: "En Preparación", courier_name: "Diego" } as const;
-    assert.equal(courierMayPatch(cooking, "Diego", { picked_up: true }), false);
-    assert.equal(courierMayPatch(cooking, "Diego", { status: "Finalizados" }), false);
+    const cooking = { status: "En Preparación", courier_name: "Diego", courier_user_id: "u-diego" } as const;
+    assert.equal(courierMayPatch(cooking, diego, { picked_up: true }), false);
+    assert.equal(courierMayPatch(cooking, diego, { status: "Finalizados" }), false);
+  });
+
+  it("un homónimo con otro usuario no puede marcar la salida ni entregar", () => {
+    assert.equal(courierMayPatch(sameNameOtherId, diego, { picked_up: true }), false);
+    assert.equal(courierMayPatch(sameNameOtherId, diego, { status: "Finalizados" }), false);
+  });
+
+  it("un pedido con nombre y sin usuario no es de nadie: no se toma, no se entrega, no se marca", () => {
+    assert.equal(courierMayPatch(orphan, diego, { courier_name: "Diego" }), false);
+    assert.equal(courierMayPatch(orphan, diego, { status: "Finalizados" }), false);
+    assert.equal(courierMayPatch(orphan, diego, { picked_up: true }), false);
   });
 
   it("no puede mezclar acciones ni cambiar otros estados", () => {
-    assert.equal(courierMayPatch(mine, "Diego", { status: "Cancelado" }), false);
-    assert.equal(courierMayPatch(mine, "Diego", { status: "Finalizados", picked_up: true }), false);
+    assert.equal(courierMayPatch(mine, diego, { status: "Cancelado" }), false);
+    assert.equal(courierMayPatch(mine, diego, { status: "Finalizados", picked_up: true }), false);
   });
 });
 

@@ -8,6 +8,7 @@ export default function PrivacidadPage() {
   return (
     <LegalPage
       title="Política de privacidad"
+      updated={BRAND.privacyUpdated}
       intro={
         <p>
           En {BRAND.company} cuidamos los datos personales conforme a la Ley 25.326 de Protección de los Datos
@@ -30,8 +31,8 @@ export default function PrivacidadPage() {
           body: (
             <ul className="list-disc pl-5 flex flex-col gap-1">
               <li>Datos de cuenta: nombre, email, teléfono y contraseña (guardada con hash).</li>
-              <li>Datos de entrega: direcciones y ubicación aproximada para calcular el envío.</li>
-              <li>Pedidos: productos, importes, forma de pago, estados y reseñas.</li>
+              <li>Datos de entrega: hasta cinco direcciones guardadas, con sus indicaciones, su ubicación en el mapa y si la confirmaste.</li>
+              <li>Pedidos: productos, importes, forma de pago, tu forma de pago preferida, estados y reseñas. No guardamos datos de tarjetas.</li>
               <li>WhatsApp: los mensajes y audios que envíes al número del comercio (los audios se transcriben).</li>
               <li>
                 Conexión de WhatsApp: cuando el comercio conecta su número con Facebook, guardamos el nombre y el email de
@@ -54,7 +55,7 @@ export default function PrivacidadPage() {
           body: (
             <p>
               Para tomar y entregar tus pedidos, avisarte su estado, gestionar tus puntos, enviarte una encuesta
-              de satisfacción y, solo si lo pediste escribiendo ALTA por WhatsApp, enviarte promociones. Podés
+              de satisfacción y, solo si lo aceptaste, escribiendo ALTA por WhatsApp o dándole tu permiso al comercio, enviarte promociones. Podés
               dejar de recibirlas escribiendo BAJA.
             </p>
           ),
@@ -72,10 +73,9 @@ export default function PrivacidadPage() {
                 <li>OpenAI: procesa el texto de los mensajes del asistente de WhatsApp para generar las respuestas.</li>
                 <li>Meta (WhatsApp Business): envío y recepción de mensajes.</li>
                 <li>Fudo: sistema de gestión del comercio, al que se informan los pedidos.</li>
-                <li>
-                  Cuando se activen: Mercado Pago (cobro de pedidos) y servicios de mapas (ubicar direcciones y calcular
-                  envíos).
-                </li>
+                <li>OpenStreetMap y Georef (Estado argentino): ubicar direcciones y calcular envíos.</li>
+                <li>Google: si elegís publicar tu reseña en Google, la publicás con tu cuenta y se rige por las políticas de Google.</li>
+                <li>Cuando se active: Mercado Pago (cobro de pedidos).</li>
               </ul>
             </>
           ),

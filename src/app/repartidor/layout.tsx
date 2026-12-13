@@ -11,6 +11,8 @@ import { PortalShell } from "@/components/portal/PortalShell";
 import { PortalHeader } from "@/components/portal/PortalHeader";
 import { CLIENTE_APP_VIEWPORT } from "@/lib/pwa-cliente";
 import { INSTALL_PROMPT_CAPTURE_SCRIPT } from "@/lib/pwa-install";
+import { LegalUpdateNotice } from "@/components/legal/LegalUpdateNotice";
+import { legalNoticeVersion } from "@/lib/legal/notice";
 
 export const metadata: Metadata = {
   // Manifest propio del portal: instalar desde acá abre /repartidor, no la app general.
@@ -30,6 +32,7 @@ export default async function RepartidorLayout({ children }: { children: React.R
   if (!user) redirect(`${STAFF_LOGIN}?redirectTo=${encodeURIComponent("/repartidor")}`);
   const role = getUserRole(user);
   if (role !== "repartidor") redirect(`${STAFF_LOGIN}?redirectTo=${encodeURIComponent("/repartidor")}`);
+  const noticeVersion = await legalNoticeVersion(user);
 
   return (
     <PortalShell className="text-on-surface font-body min-h-screen">
@@ -51,6 +54,7 @@ export default async function RepartidorLayout({ children }: { children: React.R
       </PortalHeader>
       <main className="max-w-2xl mx-auto px-4 py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"><h1 className="sr-only">Reparto</h1>
         <p className="sm:hidden mb-3 text-xs font-bold text-gray-500 truncate">Reparto · {courierDisplayName(user)}</p>
+        {noticeVersion && <LegalUpdateNotice version={noticeVersion} />}
         {children}
       </main>
     </PortalShell>

@@ -9,6 +9,7 @@
  */
 
 import { buildSaleLines, saleItemsDesc, type FudoCatalogIndex, type OrderLineInsert } from "./sale-lines.ts";
+import type { CourierRef } from "../../../src/lib/courier-assign.ts";
 
 export type BoardStatus = "Recibidos" | "En Preparación" | "En Camino" | "Finalizados" | "Cancelado";
 export type FudoSaleType = "DELIVERY" | "TAKEAWAY" | "EAT-IN";
@@ -296,8 +297,9 @@ export interface SaleOrderInsert {
   fudo_source: FudoSource;
   fudo_payment: string | null;
   fudo_payments: FudoPaymentLine[] | null;
-  /** Solo si Fudo ya la marca "Enviado" y hay un único repartidor habilitado hoy. */
+  /** Solo si Fudo ya la marca "Enviado" y hay un único repartidor habilitado hoy; siempre va junto con `courier_user_id`. */
   courier_name?: string;
+  courier_user_id?: string;
   lines: OrderLineInsert[];
 }
 
@@ -325,6 +327,7 @@ export interface ExistingOrder {
   total?: number | string | null;
   picked_up_at?: string | null;
   courier_name?: string | null;
+  courier_user_id?: string | null;
   customer_name?: string | null;
   delivery_address?: string | null;
 }
@@ -383,12 +386,12 @@ export interface SalesPlanInput {
   /** Hora de esta corrida (ISO), para fechar los cambios de estado detectados. */
   now?: string;
   /** Único repartidor habilitado hoy: recibe solo los deliveries que Fudo marca "Enviado". */
-  soleCourier?: string | null;
+  soleCourier?: CourierRef | null;
   /**
    * Modo automático (`courier_assign_mode`): elige repartidor para cada delivery recién "Enviado". Tiene
    * prioridad sobre `soleCourier` y se llama solo cuando de verdad hay que asignar.
    */
-  assignCourier?: () => string | null;
+  assignCourier?: () => CourierRef | null;
   /** Ventas que la app creó en Fudo (`orders.fudo_sale_id`): ya tienen su pedido y no se importan de nuevo. */
   ownSaleIds?: ReadonlySet<number>;
 }
@@ -403,7 +406,7 @@ export interface SalesPlan {
   /** Pedidos ya importados a los que les falta el detalle de pagos. */
   paymentFills: Array<{ id: string; fudo_payments: FudoPaymentLine[] }>;
   /** Deliveries recién "Enviado" sin repartidor: se asignan solo si siguen sin uno (PATCH condicional). */
-  autoAssign: Array<{ id: string; courier_name: string }>;
+  autoAssign: Array<{ id: string; courier_name: string; courier_user_id: string }>;
 }
 
 const NOTES_MAX = 300;
@@ -450,12 +453,12 @@ function stageStamps(sale: FudoSale, existing: ExistingOrder, status: BoardStatu
 }
 
 /** Repartidor para un delivery que sale: el del modo automático o, si no, el único habilitado. */
-function courierFor(input: SalesPlanInput): string | null {
+function courierFor(input: SalesPlanInput): CourierRef | null {
   return input.assignCourier ? input.assignCourier() : input.soleCourier ?? null;
 }
 
-function withCourier(courier: string | null): { courier_name?: string } {
-  return courier ? { courier_name: courier } : {};
+function withCourier(courier: CourierRef | null): { courier_name?: string; courier_user_id?: string } {
+  return courier ? { courier_name: courier.name, courier_user_id: courier.userId } : {};
 }
 
 const blank = (v: string | null | undefined): boolean => !v || !v.trim();
@@ -511,9 +514,9 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
       // DELIVERY-SENT se asigna al insertarla); no es retroactiva: si el
       // repartidor se habilita después de ese momento, el pedido ya enviado queda sin asignar (decisión de producto).
       const justSent = sale.saleType === "DELIVERY" && sale.saleState === "DELIVERY-SENT" && existing.fudo_sale_state !== "DELIVERY-SENT";
-      if (justSent && !existing.courier_name && status === "En Camino") {
+      if (justSent && !existing.courier_name && !existing.courier_user_id && status === "En Camino") {
         const courier = courierFor(input);
-        if (courier) plan.autoAssign.push({ id: existing.id, courier_name: courier });
+        if (courier) plan.autoAssign.push({ id: existing.id, courier_name: courier.name, courier_user_id: courier.userId });
       }
       // Solo se completa un cliente faltante; nunca se pisa uno ya asignado.
       const relinkTo = existing.client_id === null ? clientFor(sale, input) : null;

@@ -15,8 +15,8 @@ export function shiftDay(now: Date = new Date()): string {
 
 export type ShiftStatus = "pending" | "approved" | "rejected";
 
-/** El único repartidor habilitado, o `null` si hay ninguno o más de uno. */
-export function soleCourier(approvedNames: readonly string[]): string | null {
-  const unique = [...new Set(approvedNames)];
+/** El único repartidor habilitado, o `null` si hay ninguno o más de uno. Compara por usuario: dos con el mismo nombre son dos. */
+export function soleCourier<T extends { userId: string }>(approved: readonly T[]): T | null {
+  const unique = [...new Map(approved.map((c) => [c.userId, c])).values()];
   return unique.length === 1 ? unique[0] : null;
 }

@@ -115,6 +115,8 @@ export interface Database {
           payment_method: PaymentMethod | null
           notes: string | null
           courier_name: string | null
+          /** Dueño real del pedido: la autorización va por este id; `courier_name` es solo lo que se muestra. */
+          courier_user_id: string | null
           accepted_at: string | null
           ready_at: string | null
           picked_up_at: string | null
@@ -162,6 +164,7 @@ export interface Database {
           payment_method?: PaymentMethod | null
           notes?: string | null
           courier_name?: string | null
+          courier_user_id?: string | null
           channel?: OrderChannel
           points_earned?: number | null
           credit_applied?: number
@@ -189,6 +192,7 @@ export interface Database {
           payment_method?: PaymentMethod | null
           notes?: string | null
           courier_name?: string | null
+          courier_user_id?: string | null
           accepted_at?: string | null
           ready_at?: string | null
           picked_up_at?: string | null

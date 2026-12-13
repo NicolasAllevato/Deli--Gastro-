@@ -5,7 +5,7 @@ import { geocodeNewOrders } from "./geocode.ts";
 import { loadCatalogIndex } from "./catalog-index.ts";
 import { ordersNeedingLines, repairOrderLines } from "./line-repair.ts";
 import { shiftDay, soleCourier } from "../../../src/lib/courier-shift-day.ts";
-import { COURIER_ASSIGN_MODE_KEY, buildCandidates, courierPicker, parseAssignMode } from "../../../src/lib/courier-assign.ts";
+import { COURIER_ASSIGN_MODE_KEY, buildCandidates, courierPicker, parseAssignMode, type CourierRef } from "../../../src/lib/courier-assign.ts";
 import { QUICK_SALES_WINDOW_HOURS } from "./cron-schedule.ts";
 import { FudoError, listPublicResource, publicGet, type FudoEnv } from "./fudo";
 import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, phoneKey, planSalesImport, salePaymentLines, type AnonRelink, type ExistingOrder, type FudoItem, type SalesRange } from "./sales.ts";
@@ -68,16 +68,17 @@ const inList = (names: readonly string[]): string =>
   encodeURIComponent(`(${names.map((n) => `"${n.replace(/["\\]/g, "")}"`).join(",")})`);
 
 /** Selector del modo automático: carga en curso y última asignación de cada habilitado hoy. */
-async function automaticPicker(env: DbEnv, approvedNames: readonly string[]): Promise<() => string | null> {
-  const names = [...new Set(approvedNames)];
-  if (names.length === 0) return () => null;
+async function automaticPicker(env: DbEnv, approved: readonly CourierRef[]): Promise<() => CourierRef | null> {
+  if (approved.length === 0) return () => null;
+  const ids = approved.map((c) => c.userId);
+  const names = [...new Set(approved.map((c) => c.name))];
   const [active, events] = await Promise.all([
-    rest<Array<{ courier_name: string | null }>>(env, `orders?status=in.(${encodeURIComponent('"En Preparación","En Camino"')})&courier_name=in.${inList(names)}&select=courier_name`),
+    rest<Array<{ courier_user_id: string | null }>>(env, `orders?status=in.(${encodeURIComponent('"En Preparación","En Camino"')})&courier_user_id=in.${inList(ids)}&select=courier_user_id`),
     rest<Array<{ detail: string | null; created_at: string }>>(env, `order_events?event=eq.assigned&detail=in.${inList(names)}&select=detail,created_at&order=created_at.desc&limit=500`),
   ]);
   const lastAssigned = new Map<string, string>();
   for (const e of events) if (e.detail && !lastAssigned.has(e.detail)) lastAssigned.set(e.detail, e.created_at);
-  return courierPicker(buildCandidates(names, active.map((o) => o.courier_name), lastAssigned), new Date().toISOString());
+  return courierPicker(buildCandidates(approved, active.map((o) => o.courier_user_id), lastAssigned), new Date().toISOString());
 }
 
 /** Ítems de la venta: los del listado si vinieron; si no, la pide sola con `include=items`. */
@@ -201,7 +202,7 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
 
     const existing: ExistingOrder[] = [];
     for (const ids of chunk(sales.map((s) => s.id), ID_BATCH)) {
-      existing.push(...(await rest<ExistingOrder[]>(env, `orders?fudo_order_id=in.(${ids.join(",")})&select=id,fudo_order_id,channel,status,fudo_sale_state,client_id,fudo_source,fudo_payments,total,picked_up_at,courier_name,customer_name,delivery_address`)));
+      existing.push(...(await rest<ExistingOrder[]>(env, `orders?fudo_order_id=in.(${ids.join(",")})&select=id,fudo_order_id,channel,status,fudo_sale_state,client_id,fudo_source,fudo_payments,total,picked_up_at,courier_name,courier_user_id,customer_name,delivery_address`)));
     }
     const known = new Set(existing.map((o) => o.fudo_order_id));
 
@@ -252,25 +253,25 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
 
     // Deliveries que Fudo marca "Enviado": en modo libre los recibe el único habilitado hoy (si hay uno solo);
     // en automático, el habilitado con menos pedidos en curso. Se consulta solo si hay alguno.
-    let soleCourierName: string | null = null;
-    let assignCourier: (() => string | null) | undefined;
+    let soleCourierRef: CourierRef | null = null;
+    let assignCourier: (() => CourierRef | null) | undefined;
     let autoMode = false;
     if (sales.some((s) => s.saleType === "DELIVERY" && s.saleState === "DELIVERY-SENT")) {
       const [approved, modeRows] = await Promise.all([
-        rest<Array<{ courier_name: string }>>(env, `courier_shifts?shift_day=eq.${shiftDay()}&status=eq.approved&select=courier_name`),
+        rest<Array<{ user_id: string; courier_name: string }>>(env, `courier_shifts?shift_day=eq.${shiftDay()}&status=eq.approved&select=user_id,courier_name`),
         rest<Array<{ value: unknown }>>(env, `global_config?key=eq.${COURIER_ASSIGN_MODE_KEY}&select=value`),
       ]);
       const mode = parseAssignMode(modeRows[0]?.value);
-      const names = approved.map((r) => r.courier_name);
+      const couriers = approved.map((r) => ({ userId: r.user_id, name: r.courier_name }));
       if (mode === "automatico") {
         autoMode = true;
-        assignCourier = await automaticPicker(env, names);
+        assignCourier = await automaticPicker(env, couriers);
       } else if (mode === "libre") {
-        soleCourierName = soleCourier(names);
+        soleCourierRef = soleCourier(couriers);
       }
     }
     const plan = planSalesImport({
-      soleCourier: soleCourierName,
+      soleCourier: soleCourierRef,
       assignCourier,
       sales,
       ownSaleIds,
@@ -316,10 +317,10 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       // Con dos corridas pisadas, el PATCH con guarda solo pega en una: la bitácora toma solo los pedidos que de verdad se asignaron.
       const assignedNow: typeof plan.autoAssign = [];
       for (const a of plan.autoAssign) {
-        const patched = await rest<Array<{ id: string }>>(env, `orders?id=eq.${a.id}&channel=eq.fudo&courier_name=is.null&select=id`, {
+        const patched = await rest<Array<{ id: string }>>(env, `orders?id=eq.${a.id}&channel=eq.fudo&courier_name=is.null&courier_user_id=is.null&select=id`, {
           method: "PATCH",
           headers: { prefer: "return=representation" },
-          body: JSON.stringify({ courier_name: a.courier_name }),
+          body: JSON.stringify({ courier_name: a.courier_name, courier_user_id: a.courier_user_id }),
         });
         if (patched.length > 0) assignedNow.push(a);
       }

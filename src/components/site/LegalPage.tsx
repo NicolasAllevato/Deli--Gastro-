@@ -14,10 +14,12 @@ interface Props {
   title: string;
   intro: ReactNode;
   sections: readonly LegalSection[];
+  /** Fecha de la última actualización; por defecto la de todos los documentos legales. */
+  updated?: string;
 }
 
 /** Estructura común de Términos, Privacidad y Cookies. */
-export function LegalPage({ title, intro, sections }: Props) {
+export function LegalPage({ title, intro, sections, updated = BRAND.legalUpdated }: Props) {
   return (
     <PortalShell className="min-h-screen flex flex-col">
       <PortalHeader href="/">
@@ -25,7 +27,7 @@ export function LegalPage({ title, intro, sections }: Props) {
       </PortalHeader>
       <main className="flex-1 w-full max-w-3xl mx-auto px-5 py-10 page-fade">
         <h1 className="font-headline text-3xl sm:text-4xl font-bold uppercase text-gray-800">{title}</h1>
-        <p className="mt-2 text-xs text-gray-500">Última actualización: {BRAND.legalUpdated}</p>
+        <p className="mt-2 text-xs text-gray-500">Última actualización: {updated}</p>
         <div className="mt-6 text-sm text-gray-600 leading-relaxed">{intro}</div>
         <div className="mt-8 flex flex-col gap-4">
           {sections.map((s, i) => (

@@ -8,8 +8,9 @@ import { isDemoMode } from "@/lib/demo/mode";
 import { actorFromSession, dataFor, setLegalVersion, usesD1 } from "@/lib/data";
 import {
   DEMO_LEGAL_COOKIE,
-  LEGAL_BUNDLE_VERSION,
   LEGAL_DOCUMENTS,
+  isLegalMarkValid,
+  legalMarkFromStatus,
   legalStatus,
   type LegalStatus,
 } from "@/lib/legal/documents";
@@ -32,28 +33,30 @@ async function statusFor(db: Db, userId: string, role?: string | null): Promise<
 }
 
 /**
- * Deja la marca que lee el proxy para dejar pasar a los portales. En producción (D1) va en la columna
+ * Deja la marca que lee el proxy para dejar pasar a los portales, con las versiones que el usuario de verdad aceptó
+ * (la vigente, o una anterior todavía válida si es la que aceptó). En producción (D1) va en la columna
  * `legal_version` de `user` (solo la escribe el servidor); en demo, en una cookie httpOnly.
  */
-async function markComplete(res: NextResponse, db: Db, userId: string, appMetadata: Record<string, unknown>) {
+async function markComplete(res: NextResponse, db: Db, userId: string, appMetadata: Record<string, unknown>, mark: string) {
   if (isDemoMode()) {
-    res.cookies.set(DEMO_LEGAL_COOKIE, LEGAL_BUNDLE_VERSION, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
+    res.cookies.set(DEMO_LEGAL_COOKIE, mark, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
     return;
   }
   if (usesD1()) {
-    if (!(await setLegalVersion(userId, LEGAL_BUNDLE_VERSION))) throw new Error("No se pudo registrar la aceptación en la sesión");
+    if (!(await setLegalVersion(userId, mark))) throw new Error("No se pudo registrar la aceptación en la sesión");
     return;
   }
   const { error } = await db.auth.admin.updateUserById(userId, {
-    app_metadata: { ...appMetadata, legal_version: LEGAL_BUNDLE_VERSION },
+    app_metadata: { ...appMetadata, legal_version: mark },
   });
   if (error) throw new Error(`No se pudo registrar la aceptación en la sesión: ${error.message}`);
 }
 
-/** ¿Ya tiene la marca que lee el proxy? Sin ella, "Ingresar" vuelve a mandar a esta pantalla. */
+/** ¿Ya tiene una marca válida (la vigente o una anterior todavía válida)? Sin ella, "Ingresar" vuelve a mandar a esta pantalla. */
 function hasMark(req: NextRequest, appMetadata: Record<string, unknown> | undefined): boolean {
-  if (isDemoMode()) return req.cookies.get(DEMO_LEGAL_COOKIE)?.value === LEGAL_BUNDLE_VERSION;
-  return appMetadata?.legal_version === LEGAL_BUNDLE_VERSION;
+  if (isDemoMode()) return isLegalMarkValid(req.cookies.get(DEMO_LEGAL_COOKIE)?.value);
+  const mark = appMetadata?.legal_version;
+  return typeof mark === "string" && isLegalMarkValid(mark);
 }
 
 /**
@@ -67,8 +70,9 @@ export async function GET(req: NextRequest) {
     const db = createAdminClient();
     const status = await statusFor(db, auth.user.id, auth.role);
     const res = NextResponse.json(status);
-    if (status.complete && !hasMark(req, auth.user.app_metadata)) {
-      await markComplete(res, db, auth.user.id, auth.user.app_metadata ?? {});
+    const mark = legalMarkFromStatus(status);
+    if (mark && !hasMark(req, auth.user.app_metadata)) {
+      await markComplete(res, db, auth.user.id, auth.user.app_metadata ?? {}, mark);
     }
     return res;
   } catch (error: unknown) {
@@ -130,7 +134,8 @@ export async function POST(req: NextRequest) {
 
     const status = await statusFor(db, auth.user.id, auth.role);
     const res = NextResponse.json(status);
-    if (status.complete) await markComplete(res, db, auth.user.id, auth.user.app_metadata ?? {});
+    const mark = legalMarkFromStatus(status);
+    if (mark) await markComplete(res, db, auth.user.id, auth.user.app_metadata ?? {}, mark);
     return res;
   } catch (error: unknown) {
     console.error("[legal] aceptar", doc.id, error);

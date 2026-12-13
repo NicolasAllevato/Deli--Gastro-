@@ -133,8 +133,8 @@ describe("ver, resetear y editar repartidores", () => {
     const ana = await createCourier(db, fakeAuth(names), { name: "Ana" });
     assert.ok(ana.ok);
     const [ruta, entregado] = store.orders.slice(0, 2);
-    Object.assign(ruta, { courier_name: "Ana", status: "En Camino" });
-    Object.assign(entregado, { courier_name: "Ana", status: "Finalizados" });
+    Object.assign(ruta, { courier_name: "Ana", courier_user_id: ana.courier.userId, status: "En Camino" });
+    Object.assign(entregado, { courier_name: "Ana", courier_user_id: ana.courier.userId, status: "Finalizados" });
     const res = await renameCourier(db, fakeAuth(names), ana.courier.userId, "Anita");
     assert.ok(res.ok);
     assert.equal(names.get(ana.courier.userId), "Anita");
@@ -147,7 +147,7 @@ describe("ver, resetear y editar repartidores", () => {
     const { db, store } = createDemoDb();
     const ana = await createCourier(db, fakeAuth(), { name: "Ana" });
     assert.ok(ana.ok);
-    Object.assign(store.orders[0], { courier_name: "Ana", status: "En Camino" });
+    Object.assign(store.orders[0], { courier_name: "Ana", courier_user_id: ana.courier.userId, status: "En Camino" });
     const res = await renameCourier(db, fakeAuth(new Map(), true), ana.courier.userId, "Anita");
     assert.ok(!res.ok && res.status === 502);
     assert.equal(store.couriers.find((c) => c.user_id === ana.courier.userId)?.name, "Ana");

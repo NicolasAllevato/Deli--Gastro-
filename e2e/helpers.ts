@@ -10,6 +10,8 @@ const DEMO_PASSWORD = "demo1234";
 interface LoginOptions {
   /** Por defecto la cuenta ya aceptó Términos y Privacidad; false para probar el primer ingreso. */
   acceptLegal?: boolean;
+  /** Marca legal de la cookie demo; por defecto la vigente. Sirve para probar a quien sigue con una versión anterior todavía válida. */
+  legalMark?: string;
 }
 
 /**
@@ -19,7 +21,7 @@ interface LoginOptions {
 export async function loginAs(
   browser: Browser,
   role: DemoRole,
-  { acceptLegal = true }: LoginOptions = {},
+  { acceptLegal = true, legalMark = LEGAL_BUNDLE_VERSION }: LoginOptions = {},
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext();
   const res = await context.request.post("/api/demo/session", {
@@ -31,7 +33,7 @@ export async function loginAs(
   const consent = serializeConsentCookie(essentialOnly()).split(";")[0].split("=");
   await context.addCookies([
     { name: consent[0], value: consent.slice(1).join("="), domain: base.hostname, path: "/" },
-    ...(acceptLegal ? [{ name: DEMO_LEGAL_COOKIE, value: LEGAL_BUNDLE_VERSION, domain: base.hostname, path: "/" }] : []),
+    ...(acceptLegal ? [{ name: DEMO_LEGAL_COOKIE, value: legalMark, domain: base.hostname, path: "/" }] : []),
   ]);
   return { context, page: await context.newPage() };
 }

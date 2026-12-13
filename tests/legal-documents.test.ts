@@ -4,6 +4,9 @@ import {
   LEGAL_BUNDLE_VERSION,
   LEGAL_DOCUMENTS,
   isLegalDocumentId,
+  isLegalMarkValid,
+  legalMarkFromStatus,
+  legalMarkState,
   legalStatus,
   safeRedirect,
 } from "../src/lib/legal/documents.ts";
@@ -50,6 +53,28 @@ describe("documentos legales", () => {
     assert.deepEqual(s.pending, []);
   });
 
+  it("la privacidad anterior sigue valiendo: acepta la vigente o la declarada todavía válida", () => {
+    const privacidad = LEGAL_DOCUMENTS.find((d) => d.id === "privacidad")!;
+    assert.ok(privacidad.stillValid.includes("2026-10-14"));
+    const s = legalStatus([
+      { document: "terminos", version: v("terminos"), accepted_at: "2026-10-14T10:00:00Z" },
+      { document: "privacidad", version: "2026-10-14", accepted_at: "2026-10-14T10:01:00Z" },
+    ]);
+    assert.equal(s.complete, true);
+    assert.equal(s.acceptedVersions.privacidad, "2026-10-14");
+    assert.equal(s.acceptedVersions.terminos, v("terminos"));
+  });
+
+  it("si aceptó las dos versiones de la privacidad, cuenta la vigente", () => {
+    const s = legalStatus([
+      { document: "terminos", version: v("terminos"), accepted_at: "a" },
+      { document: "privacidad", version: "2026-10-14", accepted_at: "viejo" },
+      { document: "privacidad", version: v("privacidad"), accepted_at: "nuevo" },
+    ]);
+    assert.equal(s.acceptedVersions.privacidad, v("privacidad"));
+    assert.equal(s.accepted.privacidad, "nuevo");
+  });
+
   it("valida el id de documento", () => {
     assert.equal(isLegalDocumentId("terminos"), true);
     assert.equal(isLegalDocumentId("cookies"), false);
@@ -70,5 +95,52 @@ describe("documentos legales", () => {
     assert.equal(safeRedirect("/%0d%0aSet-Cookie:x"), "/");
     assert.equal(safeRedirect("/%E0%A4%A"), "/");
     assert.equal(safeRedirect(null), "/");
+  });
+});
+
+describe("marca legal de la sesión", () => {
+  const vieja = "terminos@2026-10-14|privacidad@2026-10-14";
+
+  it("la vigente es current y deja entrar", () => {
+    assert.equal(legalMarkState(LEGAL_BUNDLE_VERSION), "current");
+    assert.equal(isLegalMarkValid(LEGAL_BUNDLE_VERSION), true);
+  });
+
+  it("la marca anterior (privacidad todavía válida) deja entrar pero queda como outdated", () => {
+    assert.equal(legalMarkState(vieja), "outdated");
+    assert.equal(isLegalMarkValid(vieja), true);
+  });
+
+  it("ausente, desconocida, incompleta o con un documento vencido no deja entrar", () => {
+    for (const mark of [null, undefined, "", "trucha", "terminos@2026-10-14", "terminos@1999-01-01|privacidad@2026-12-13", "terminos@2026-10-14|privacidad@2026-01-01", "privacidad@2026-12-13|terminos@2026-10-14|x@1", "terminos@2026-10-14|terminos@2026-10-14", "terminos@2026-10-14|cookies@2026-12-13"]) {
+      assert.equal(legalMarkState(mark), "invalid", String(mark));
+      assert.equal(isLegalMarkValid(mark), false, String(mark));
+    }
+  });
+
+  it("solo la marca outdated dispara el aviso de cambios", () => {
+    const mostrar = (mark: string | null) => legalMarkState(mark) === "outdated";
+    assert.equal(mostrar(vieja), true);
+    assert.equal(mostrar(LEGAL_BUNDLE_VERSION), false);
+    assert.equal(mostrar(null), false);
+    assert.equal(mostrar("trucha"), false);
+  });
+
+  it("al reponer una marca perdida se escriben las versiones que de verdad aceptó, no la vigente", () => {
+    const soloVieja = legalStatus([
+      { document: "terminos", version: v("terminos"), accepted_at: "a" },
+      { document: "privacidad", version: "2026-10-14", accepted_at: "b" },
+    ]);
+    assert.equal(legalMarkFromStatus(soloVieja), vieja);
+    const vigente = legalStatus([
+      { document: "terminos", version: v("terminos"), accepted_at: "a" },
+      { document: "privacidad", version: v("privacidad"), accepted_at: "b" },
+    ]);
+    assert.equal(legalMarkFromStatus(vigente), LEGAL_BUNDLE_VERSION);
+  });
+
+  it("sin todo aceptado no hay marca para reponer", () => {
+    assert.equal(legalMarkFromStatus(legalStatus([])), null);
+    assert.equal(legalMarkFromStatus(legalStatus([{ document: "terminos", version: v("terminos"), accepted_at: "a" }])), null);
   });
 });
