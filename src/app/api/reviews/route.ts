@@ -6,7 +6,7 @@ import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { rejectCrossOrigin } from "@/lib/auth/requireRole";
 import { dataFor, usesD1 } from "@/lib/data";
 
-const MAX_FEEDBACK_LENGTH = 1000;
+import { REVIEW_ALREADY_CODE, REVIEW_MAX_FEEDBACK as MAX_FEEDBACK_LENGTH } from "@/lib/reviews/resena-flow";
 
 const reviewSchema = z.object({
   orderId: z.uuid("orderId inválido"),
@@ -58,7 +58,7 @@ export async function POST(req: Request) {
       if (verdict === "forbidden") return NextResponse.json({ error: "No autorizado para reseñar este pedido." }, { status: 403 });
       if (verdict === "not_delivered") return NextResponse.json({ error: "Sólo se pueden reseñar pedidos entregados." }, { status: 409 });
       if (verdict === "already_reviewed" || !(await data.reviews.createOwn({ id: crypto.randomUUID(), orderId, rating, feedback: feedback?.trim() || null }))) {
-        return NextResponse.json({ error: "Ya calificaste este pedido." }, { status: 409 });
+        return NextResponse.json({ error: "Ya calificaste este pedido.", code: REVIEW_ALREADY_CODE }, { status: 409 });
       }
     } else {
     const adminClient = createAdminClient();
@@ -93,7 +93,7 @@ export async function POST(req: Request) {
       .eq("order_id", orderId)
       .limit(1);
     if ((existingReview ?? []).length > 0) {
-      return NextResponse.json({ error: "Ya calificaste este pedido." }, { status: 409 });
+      return NextResponse.json({ error: "Ya calificaste este pedido.", code: REVIEW_ALREADY_CODE }, { status: 409 });
     }
 
     await adminClient.from("reviews").insert({
