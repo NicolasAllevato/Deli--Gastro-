@@ -18,10 +18,10 @@ const keysOf = (clients: Input[], invited: string[] = []) => selectInviteAudienc
 
 describe("celular argentino", () => {
   it("normaliza las formas habituales y rechaza lo que no cierra", () => {
-    for (const ok of ["+54 9 11 5555-0101", "54 11 5555-0101", "011 5555-0101", "11 5555-0101", "11 15 5555-0101", "011 15 5555-0101", "0054 9 11 5555 0101"]) {
+    for (const ok of ["+54 9 11 5555-0101", "54 11 5555-0101", "011 5555-0101", "11 5555-0101", "0054 9 11 5555 0101"]) {
       assert.equal(argentineMobile(ok), "5491155550101", ok);
     }
-    for (const bad of [null, "", "5555-0101", "+1 415 555 0101", "00 5555 0101", "+54 9 0 1155550101", "abc"]) assert.equal(argentineMobile(bad), null, String(bad));
+    for (const bad of [null, "", "5555-0101", "11 15 5555-0101", "011 15 5555-0101", "+1 415 555 0101", "00 5555 0101", "+54 9 0 1155550101", "abc"]) assert.equal(argentineMobile(bad), null, String(bad));
   });
   it("la clave son los últimos 10 dígitos", () => {
     assert.equal(phoneKey("+54 9 11 5555-0101"), "1155550101");
@@ -44,7 +44,7 @@ describe("audiencia de la invitación", () => {
   it("quien tiene cuenta, o comparte teléfono con alguien que la tiene, queda afuera", () => {
     const a = keysOf([
       base({ id: "con-cuenta", userId: "u1" }),
-      base({ id: "ficha-fudo", phone: "011 15 5555-0101" }), // mismo celular escrito distinto
+      base({ id: "ficha-fudo", phone: "011 5555-0101" }), // mismo celular escrito distinto
       base({ id: "otro", phone: "11 5555-0303" }),
     ]);
     assert.deepEqual(a.recipients.map((r) => r.clientId), ["otro"]);

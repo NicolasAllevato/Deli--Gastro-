@@ -126,7 +126,7 @@ function demoInviteClients(): Row[] {
   const specs: ReadonlyArray<readonly [string, string, boolean, boolean]> = [
     ["Marcos Díaz", "+54 9 11 5555-2001", true, false],
     ["Laura Sosa", "11 5555-2002", true, false],
-    ["Pablo Ríos", "011 15 5555-2003", true, false],
+    ["Pablo Ríos", "011 5555-2003", true, false],
     ["Julieta Vega", "+54 9 11 5555-0101", true, false],
     ["Hernán Paz", "11 5555-2005", false, false],
     ["Diego Luna", "11 5555-2006", false, true],

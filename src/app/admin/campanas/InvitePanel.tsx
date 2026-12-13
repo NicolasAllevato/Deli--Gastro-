@@ -190,7 +190,7 @@ export function ConsentPanel({ disabled }: { disabled: boolean }) {
       </div>
       <form onSubmit={search} className="flex items-end gap-3">
         <div className="flex-1">
-          <Field label="Nombre o teléfono" value={query} maxLength={60} onChange={(e) => setQuery(e.target.value)} hint="Al menos 3 caracteres." />
+          <Field label="Nombre o teléfono" value={query} maxLength={60} onChange={(e) => setQuery(e.target.value)} placeholder="Al menos 3 caracteres" />
         </div>
         <Button type="submit" size="sm" variant="secondary" className="min-h-11" leftIcon={<Search size={16} aria-hidden />} loading={busy} disabled={disabled || query.trim().length < 3}>Buscar</Button>
       </form>
@@ -211,7 +211,7 @@ export function ConsentPanel({ disabled }: { disabled: boolean }) {
                 <div className="w-full">
                   <Switch
                     label="Acepta recibir novedades por WhatsApp"
-                    hint={c.unsubscribed ? "Pidió no recibir más mensajes: solo vuelve si él escribe ALTA." : "Marcalo solo si el cliente te dijo que sí."}
+                    hint={c.unsubscribed ? "Pidió no recibir más mensajes: solo vuelve si escribe ALTA." : "Marcalo solo si el cliente te dijo que sí."}
                     checked={c.optedIn}
                     disabled={disabled || c.unsubscribed || savingId === c.id}
                     onChange={(value) => void toggle(c, value)}

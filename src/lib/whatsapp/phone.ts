@@ -32,17 +32,10 @@ export function toArgentineWhatsApp(phone: string): string {
 
 const LOCAL_MOBILE = /^[1-9]\d{9}$/;
 
-/** Quita el «15» de los celulares escritos a la antigua («11 15 5555-0101» → «1155550101»). Solo si sobran exactamente 2 dígitos. */
-function withoutMobile15(digits: string): string | null {
-  for (const area of [2, 3, 4]) {
-    if (digits.slice(area, area + 2) === "15" && digits.length === 12) return digits.slice(0, area) + digits.slice(area + 2);
-  }
-  return null;
-}
-
 /**
  * Celular argentino listo para WhatsApp (549 + 10 dígitos) o null si el número no alcanza para escribirle:
- * acepta «+54 9 11…», «54 11…», «011 15…», «11 5555-0101». No adivina: lo que no cierra a 10 dígitos locales queda afuera.
+ * acepta «+54 9 11…», «54 11…», «011…», «11 5555-0101». No adivina: lo que no cierra a 10 dígitos locales queda afuera.
+ * El «15» viejo («11 15…») tampoco se acepta: su `phone_digits` guardado es otro y una BAJA de ese celular no se cruzaría.
  */
 export function argentineMobile(phone: string | null | undefined): string | null {
   if (!phone) return null;
@@ -54,7 +47,7 @@ export function argentineMobile(phone: string | null | undefined): string | null
     local = rest.startsWith("9") && rest.length === 11 ? rest.slice(1) : rest.length === 10 ? rest : null;
   } else {
     if (d.startsWith("0")) d = d.slice(1);
-    local = d.length === 10 ? d : withoutMobile15(d);
+    local = d.length === 10 ? d : null;
   }
   return local && LOCAL_MOBILE.test(local) ? `549${local}` : null;
 }

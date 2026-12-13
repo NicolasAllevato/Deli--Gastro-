@@ -94,7 +94,7 @@ describe("audiencia leída de la base", () => {
     client(1);
     client(2, { optIn: false });
     client(3, { user: "u1" });
-    client(3, { phone: "011 15 5555-0003" });
+    client(3, { phone: "011 5555-0003" });
     client(4, { baja: true, optIn: false });
     client(5, { phone: "5555-1234" });
     const a = await audience.loadInviteAudience(db as never);
@@ -368,20 +368,25 @@ describe("borrado del titular", () => {
     const fudo = client(1);
     const created = (await invite.createInviteCampaign(db as never))!;
     await invite.runInviteBatch(db as never, created.id, meta().wa as never);
+    const before = (sqlite.raw.prepare(`SELECT COUNT(*) AS n FROM wa_campaign_recipients WHERE client_id = ?`).get(fudo) as { n: number }).n;
     sqlite.raw.prepare(`INSERT INTO clients (id, user_id, name, phone, phone_digits, wa_marketing_opt_in) VALUES ('own', 'ua', 'A', ?, '1155550001', 1)`).run(phone(1));
     // Otra persona invitada: no se toca.
     client(2);
     const second = (await invite.createInviteCampaign(db as never))!;
     await invite.runInviteBatch(db as never, second.id, meta().wa as never);
 
+    // Un renglón de la propia ficha de la cuenta: ese sí se borra.
+    sqlite.raw.prepare(`INSERT INTO wa_campaign_recipients (campaign_id, client_id, phone_digits) VALUES (?, 'own', '1155550009')`).run(created.id);
+
     const result = await deleteOwnAccount(sqlite, auth, { userId: "ua", password: "clave-segura-123" }, { superOwnerEmail: null, hashSecret: SECRET });
     assert.ok(result.ok, result.ok ? "" : result.error);
     const left = (sql: string) => (sqlite.raw.prepare(sql).get() as { n: number }).n;
-    assert.equal(left(`SELECT COUNT(*) AS n FROM wa_invites WHERE phone_digits = '1155550001'`), 0);
-    assert.equal(left(`SELECT COUNT(*) AS n FROM wa_campaign_recipients WHERE phone_digits = '1155550001' OR client_id = '${fudo}'`), 0);
+    assert.equal(left(`SELECT COUNT(*) AS n FROM wa_invites WHERE phone_digits = '1155550001'`), 1, "la reserva se conserva: impide volver a invitar ese número");
+    assert.equal(left(`SELECT COUNT(*) AS n FROM wa_campaign_recipients WHERE client_id = 'own'`), 0);
+    assert.equal(left(`SELECT COUNT(*) AS n FROM wa_campaign_recipients WHERE client_id = '${fudo}'`), before, "el teléfono del perfil no prueba que esa ficha sea suya");
     assert.equal(left(`SELECT COUNT(*) AS n FROM wa_invites WHERE phone_digits = '1155550002'`), 1, "los de otras personas quedan");
 
-    // La exclusión sobrevive: el teléfono ya no se vuelve a invitar aunque se haya borrado su reserva.
+    // La exclusión sobrevive: el teléfono ya no se vuelve a invitar aunque la ficha vieja tenga el permiso.
     sqlite.raw.prepare(`UPDATE clients SET wa_marketing_opt_in = 1 WHERE id = ?`).run(fudo);
     const again = await audience.loadInviteAudience(db as never);
     assert.equal(again.recipients.some((r) => r.key === "1155550001"), false);

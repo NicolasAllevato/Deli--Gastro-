@@ -9,6 +9,8 @@ async function capture(page: Page, info: TestInfo, name: string) {
   const original = page.viewportSize();
   for (const [width, height] of [[390, 800], [1366, 768]] as const) {
     await page.setViewportSize({ width, height });
+    // El menú lateral se cierra con una transición al pasar a celular.
+    await page.waitForTimeout(800);
     await info.attach(`${name}-${width}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
   }
   if (original) await page.setViewportSize(original);
