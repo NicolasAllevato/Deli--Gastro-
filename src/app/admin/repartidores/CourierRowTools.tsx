@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button, Field, Modal } from "@/components/ui";
 import type { Courier } from "@/lib/courier-pins";
+import { canRevealCourierPins } from "@/lib/auth/permissions";
+import { useAdminAccess } from "../_components/AdminAccess";
 
 const UNAVAILABLE = "No disponible — reseteá la clave para verla.";
 
@@ -16,6 +18,7 @@ export function PinReveal({ courier, revision }: { courier: Courier; revision: s
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const visible = shown !== null && shown.revision === revision;
+  const canReveal = canRevealCourierPins(useAdminAccess());
 
   const toggle = async () => {
     if (visible) {
@@ -35,6 +38,8 @@ export function PinReveal({ courier, revision }: { courier: Courier; revision: s
       setBusy(false);
     }
   };
+
+  if (!canReveal) return null;
 
   return (
     <div className="flex items-center gap-2 text-xs text-gray-500">

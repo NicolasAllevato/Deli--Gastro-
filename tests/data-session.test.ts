@@ -157,3 +157,36 @@ describe("sesiones Better Auth (etapa 3)", () => {
     assert.notEqual((await reset("9.9.9.4")).status, 200, "el link no sirve dos veces");
   });
 });
+
+describe("rol de personal en la sesión", () => {
+  const base = { id: "u1", email: "a@x.test", role: "admin" };
+
+  it("un admin sin staff_role o con uno desconocido no queda como dueño: es cajero", () => {
+    for (const staff_role of [null, undefined, "", "dueño", "root"]) {
+      assert.equal(toSessionUser({ ...base, staff_role })?.app_metadata.staff_role, "cajero", String(staff_role));
+    }
+  });
+
+  it("los roles válidos se respetan", () => {
+    for (const staff_role of ["admin", "gerente", "cajero"] as const) {
+      assert.equal(toSessionUser({ ...base, staff_role })?.app_metadata.staff_role, staff_role);
+    }
+  });
+
+  it("update-user está cerrado: un usuario no puede cambiarse el nombre (identidad del repartidor)", async () => {
+    const { db, auth } = setup({ allowSignUp: true });
+    const post = (path: string, body: unknown, cookie = "") =>
+      auth.handler(new Request(`${BASE}/api/auth${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: BASE, cookie },
+        body: JSON.stringify(body),
+      }));
+    await post("/sign-up/email", { email: "n@x.test", password: "clave-segura-123", name: "Nora" });
+    const login = await post("/sign-in/email", { email: "n@x.test", password: "clave-segura-123" });
+    const cookie = cookieHeader(login.headers.getSetCookie());
+    const res = await post("/update-user", { name: "Beto" }, cookie);
+    assert.equal(res.status, 404);
+    const row = db.raw.prepare(`SELECT name FROM "user" WHERE email = 'n@x.test'`).get() as { name: string };
+    assert.equal(row.name, "Nora");
+  });
+});

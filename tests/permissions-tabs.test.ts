@@ -11,7 +11,7 @@ import "./helpers/alias.ts";
 const P = await import("../src/lib/auth/permissions.ts");
 const { NAV_SECTIONS, visibleNavSections } = await import("../src/app/admin/_nav.ts");
 const F = await import("../src/app/admin/usuarios/permissions-form.ts");
-const { staffAccessDenial, configKeysDenial } = await import("../src/lib/auth/staff-guard.ts");
+const { staffAccessDenial, configKeysDenial, omitHiddenConfigRows } = await import("../src/lib/auth/staff-guard.ts");
 
 const owner = P.staffAccessOf({ staff_role: "admin" });
 const metaOf = (staff_role: string, permissions?: Record<string, unknown>) => ({ staff_role, ...(permissions ? { permissions: JSON.stringify(permissions) } : {}) });
@@ -437,5 +437,86 @@ describe("coherencia con _nav.ts", () => {
     const hrefs = visibleNavSections(a).flatMap((s) => s.tabs.map((t) => t.href));
     assert.equal(hrefs.includes("/admin/mapa"), false);
     assert.equal(hrefs.includes("/admin/pedidos"), true);
+  });
+});
+
+describe("permiso «Ver el PIN de los repartidores»", () => {
+
+  it("por defecto gerente y cajero lo traen (con editar Repartidores); el dueño siempre", () => {
+    assert.equal(P.DEFAULT_PERMISSIONS.gerente.ver_pin_repartidores, true);
+    assert.equal(P.DEFAULT_PERMISSIONS.cajero.ver_pin_repartidores, true);
+    assert.equal(P.canRevealCourierPins(access("gerente")), true);
+    assert.equal(P.canRevealCourierPins(access("cajero")), true);
+    assert.equal(P.canRevealCourierPins(owner), true);
+  });
+
+  it("sacado por usuario, deja de verlo aunque pueda editar Repartidores", () => {
+    const a = access("gerente", { ver_pin_repartidores: false });
+    assert.equal(a.permissions["pedidos.repartidores"], "edit");
+    assert.equal(P.canRevealCourierPins(a), false);
+  });
+
+  it("con «ver» o sin acceso a Repartidores no lo ve, aunque tenga el permiso", () => {
+    assert.equal(P.canRevealCourierPins(access("gerente", { "pedidos.repartidores": "view" })), false);
+    assert.equal(P.canRevealCourierPins(access("gerente", { "pedidos.repartidores": "none" })), false);
+  });
+
+  it("se guarda solo si se saca, y vuelve a leerse igual", () => {
+    assert.equal(P.serializePermissions("cajero", { ver_pin_repartidores: true }), null);
+    const json = P.serializePermissions("cajero", { ver_pin_repartidores: false });
+    assert.deepEqual(JSON.parse(json ?? "null"), { ver_pin_repartidores: false });
+    assert.equal(P.resolvePermissions("cajero", json).ver_pin_repartidores, false);
+  });
+
+  it("permisos guardados sin la clave toman el valor del rol", () => {
+    assert.equal(P.resolvePermissions("gerente", JSON.stringify({ pedidos: "edit" })).ver_pin_repartidores, true);
+  });
+
+  it("el guard y el dueño: mensaje de rechazo solo si no puede", async () => {
+    const { courierPinDenial, generatedPinDenial } = await import("../src/lib/auth/staff-guard.ts");
+    assert.equal(courierPinDenial(metaOf("admin")), null);
+    assert.equal(courierPinDenial(metaOf("gerente")), null);
+    assert.match(courierPinDenial(metaOf("gerente", { ver_pin_repartidores: false })) ?? "", /PIN/);
+    assert.match(courierPinDenial(metaOf("gerente", { "pedidos.repartidores": "view" })) ?? "", /PIN/);
+    // Generar un PIN lo devuelve en la respuesta: sin permiso hay que elegirlo.
+    assert.match(generatedPinDenial(metaOf("cajero", { ver_pin_repartidores: false }), undefined) ?? "", /escribí vos/);
+    assert.equal(generatedPinDenial(metaOf("cajero", { ver_pin_repartidores: false }), "123456"), null);
+    assert.equal(generatedPinDenial(metaOf("cajero"), undefined), null);
+  });
+});
+
+describe("ajustes guardados ilegibles", () => {
+  it("texto roto o que no es un objeto: todo en none, también las capacidades", () => {
+    for (const raw of ["{roto", "[]", "42", "null-no", "\"x\""]) {
+      const p = P.resolvePermissions("gerente", raw);
+      for (const key of [...P.SECTIONS, ...P.TAB_IDS]) assert.equal(p[key], "none", `${raw} ${key}`);
+      for (const cap of P.CAPABILITIES) assert.equal(p[cap], false, `${raw} ${cap}`);
+    }
+  });
+
+  it("vacío, en blanco o ausente: los valores del rol", () => {
+    for (const raw of [undefined, null, "", "   "]) {
+      assert.equal(P.resolvePermissions("gerente", raw).pedidos, "edit", String(raw));
+    }
+  });
+
+  it("el dueño no depende de los ajustes", () => {
+    assert.equal(P.resolvePermissions("admin", "{roto").pedidos, "edit");
+  });
+});
+
+describe("GET /api/config: claves de Notificaciones", () => {
+  const rows = [{ key: "negocio_nombre", value: "x" }, { key: "notif_webhook", value: "https://h" }, { key: "resumen_diario", value: {} }];
+  const keys = (meta: Record<string, unknown>) => omitHiddenConfigRows(rows, meta).map((r) => r.key);
+
+  it("el dueño y quien ve Notificaciones las reciben", async () => {
+    assert.deepEqual(keys(metaOf("admin")), ["negocio_nombre", "notif_webhook", "resumen_diario"]);
+    assert.deepEqual(keys(metaOf("gerente", { configuracion: "edit" })), ["negocio_nombre", "notif_webhook", "resumen_diario"]);
+  });
+
+  it("sin esa pestaña (aunque vea otras de Configuración) no salen", () => {
+    assert.deepEqual(keys(metaOf("gerente", { "configuracion.notificaciones": "none" })), ["negocio_nombre"]);
+    assert.deepEqual(keys(metaOf("cajero")), ["negocio_nombre"]);
+    assert.deepEqual(keys(metaOf("gerente", { configuracion: "none", "configuracion.general": "view" })), ["negocio_nombre"]);
   });
 });

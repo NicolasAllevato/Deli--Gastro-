@@ -4,6 +4,7 @@ import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireRole, isAuthorizationError, denyConfigKeys } from "@/lib/auth/requireRole";
 import type { Json } from "@/types/database";
+import { omitHiddenConfigRows } from "@/lib/auth/staff-guard";
 import { actorFromSession, dataFor, demoOrD1 } from "@/lib/data";
 import { promoListSchema } from "@/lib/promos";
 import { PORTAL_DESTACADOS_KEY, portalDestacadosSchema } from "@/lib/portal-destacados";
@@ -92,7 +93,7 @@ export async function GET(req: NextRequest) {
       },
       async () => (await dataFor(actor)).catalog.listConfig()
     );
-    return NextResponse.json(Object.fromEntries(rows.map((r) => [r.key, r.value])));
+    return NextResponse.json(Object.fromEntries(omitHiddenConfigRows(rows, auth.user.app_metadata).map((r) => [r.key, r.value])));
   } catch (err) {
     console.error("[config] lectura", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "Error interno." }, { status: 500 });

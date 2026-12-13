@@ -42,7 +42,7 @@ export { readAppSettings, writeAppSettings } from "./integration-settings-app.ts
 export type { SqlDatabase as IntegrationSettingsDb } from "./sql.ts";
 export { argentinaDay, argentinaDayRangeUtc, toUtcIso } from "./time.ts";
 export { toCents, fromCents } from "./money.ts";
-export { CLIENT_ORDER_FIELDS, CLIENT_ORDER_SELECT, type ClientOrderField } from "./client-order-fields.ts";
+export { CLIENT_ORDER_FIELDS, CLIENT_ORDER_SELECT, pickClientOrder, type ClientOrderField } from "./client-order-fields.ts";
 export { type ClientOrder, type ClientLedgerEntry } from "./client-views.ts";
 export { type ApiProduct, type ApiCategory, type UpdateResult, type DeleteResult } from "./catalog-admin.ts";
 
@@ -197,6 +197,10 @@ export async function setLegalVersion(userId: string, version: string): Promise<
 
 export async function createCourierUser(name: string): Promise<string> {
   return session.createCourierUserWith(await getDb(), name);
+}
+
+export async function renameCourierUser(userId: string, name: string): Promise<boolean> {
+  return session.renameCourierUserWith(await getDb(), userId, name);
 }
 
 export async function setCourierBlocked(userId: string, blocked: boolean): Promise<boolean> {

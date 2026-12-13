@@ -9,7 +9,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { createAuth, type Auth } from "./auth.ts";
-import { normalizeStaffRole, type StaffRole } from "../auth/permissions.ts";
+import { isStaffRole, type StaffRole } from "../auth/permissions.ts";
 import type { SqlDatabase } from "./sql.ts";
 import { backgroundHandler } from "../background-task.ts";
 
@@ -21,7 +21,7 @@ export interface SessionUser {
   email: string;
   /**
    * `staff_role` y `permissions` (JSON crudo) solo vienen en usuarios con rol "admin" (personal del local).
-   * Sin `staff_role` se trata como dueño: ver src/lib/auth/permissions.ts.
+   * Con D1, un admin sin `staff_role` (o con uno desconocido) queda como cajero: nunca como dueño por omisión.
    */
   app_metadata: { role: string; legal_version?: string; staff_role?: StaffRole; permissions?: string };
   user_metadata: { name?: string };
@@ -47,7 +47,7 @@ export function toSessionUser(u: AuthUserRow): SessionUser | null {
   if (u.banned === true || u.banned === 1) return null;
   const role = typeof u.role === "string" && AUTH_ROLES.has(u.role) ? u.role : "cliente";
   const staff = role === "admin"
-    ? { staff_role: normalizeStaffRole(u.staff_role), ...(u.permissions ? { permissions: u.permissions } : {}) }
+    ? { staff_role: isStaffRole(u.staff_role) ? u.staff_role : ("cajero" as const), ...(u.permissions ? { permissions: u.permissions } : {}) }
     : {};
   return {
     id: u.id,
@@ -87,6 +87,15 @@ export async function createCourierUserWith(db: SqlDatabase, name: string): Prom
     .bind(id, name.slice(0, 120), `repartidor-${id.slice(0, 8)}@${COURIER_EMAIL_DOMAIN}`, now, now)
     .run();
   return id;
+}
+
+/** Renombra a un repartidor: su sesión se identifica por `user.name`. Solo toca repartidores. */
+export async function renameCourierUserWith(db: SqlDatabase, userId: string, name: string): Promise<boolean> {
+  const r = await db
+    .prepare(`UPDATE "user" SET name = ?, updatedAt = ? WHERE id = ? AND role = 'repartidor'`)
+    .bind(name.slice(0, 120), new Date().toISOString(), userId)
+    .run();
+  return (r.meta?.changes ?? 0) === 1;
 }
 
 /** Bloquear corta además todas sus sesiones abiertas. Solo toca repartidores. */

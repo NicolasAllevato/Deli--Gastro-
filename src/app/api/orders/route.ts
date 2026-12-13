@@ -14,8 +14,8 @@ import type { OrderStatus } from "@/types/database";
 import { locationSchema } from "@/lib/courier-location";
 import { isCourierApproved } from "@/lib/courier-shifts";
 import { courierToVerify } from "@/lib/courier-gate";
-import { courierMayActOn, courierMaySelfAssign, needsAutoAssign } from "@/lib/courier-assign";
-import { autoPickCourier, getAssignMode } from "@/lib/courier-assign-server";
+import { courierMayActOn, needsAutoAssign, ordersVisibleToCourier } from "@/lib/courier-assign";
+import { autoPickCourier, courierCanWorkPool, getAssignMode } from "@/lib/courier-assign-server";
 import { syncFudoSaleAfterStatus } from "@/lib/fudo/sales-sync-server";
 import { sendDeliverySummaryEmail } from "@/lib/email/delivery-email-server";
 
@@ -47,6 +47,12 @@ const updateOrderSchema = z
     message: "Indicá status, courier_name o picked_up",
   });
 
+/** Error interno de la base: el detalle va al log y la respuesta es genérica. */
+function internalError(context: string, error: { message: string }): NextResponse {
+  console.error(`[orders] ${context}`, error.message.slice(0, 200));
+  return NextResponse.json({ error: "No se pudo completar la operación. Probá de nuevo en unos minutos." }, { status: 500 });
+}
+
 function zodErrorMessage(error: z.ZodError): string {
   return error.issues.map((issue) => issue.message).join("; ");
 }
@@ -64,12 +70,11 @@ export async function GET(req: NextRequest) {
   if (auth.role !== "repartidor") return NextResponse.json(await listOrders(supabase, { excludeCancelled: true }));
   // Los retiros en el local nunca salen en reparto.
   const onTheWay = (await listOrders(supabase, { statuses: ["En Camino"] })).filter((o) => o.fulfillment !== "pickup");
-  // Fuera del modo libre el repartidor solo ve lo suyo: no hay pedidos para tomar.
-  const mode = await getAssignMode(supabase);
+  // Solo ve lo suyo, salvo en modo libre y habilitado hoy: ahí ve también lo sin asignar y lo de otros.
   const own = courierDisplayName(auth.user);
-  const orders = courierMaySelfAssign(mode) ? onTheWay : onTheWay.filter((o) => o.courier_name === own);
+  const canSeePool = await courierCanWorkPool(supabase, await getAssignMode(supabase), own);
 
-  return NextResponse.json(orders);
+  return NextResponse.json(ordersVisibleToCourier(onTheWay, own, canSeePool));
 }
 
 export async function POST(req: NextRequest) {
@@ -104,7 +109,7 @@ export async function POST(req: NextRequest) {
     .select()
     .single();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return internalError("creando el pedido", error);
   return NextResponse.json(data, { status: 201 });
 }
 
@@ -136,7 +141,7 @@ export async function PATCH(req: NextRequest) {
     .eq("id", body.id)
     .maybeSingle();
 
-  if (readError) return NextResponse.json({ error: readError.message }, { status: 500 });
+  if (readError) return internalError("leyendo el pedido", readError);
   if (!current) return NextResponse.json({ error: "Pedido no encontrado." }, { status: 404 });
 
   const courierName = courierDisplayName(auth.user);
@@ -156,7 +161,7 @@ export async function PATCH(req: NextRequest) {
     if (current.courier_name !== courierName && !courierMayActOn(await getAssignMode(supabase), current.courier_name, courierName)) {
       return NextResponse.json({ error: "Los pedidos los asigna el local." }, { status: 403 });
     }
-    // Tomar un pedido nuevo requiere que el local lo haya habilitado hoy; entregar lo que ya lleva, no.
+    // Tomar o entregar un pedido sin asignar requiere que el local lo haya habilitado hoy; entregar lo que ya lleva, no.
     if (toVerify !== null && !(await isCourierApproved(supabase, toVerify))) {
       return NextResponse.json({ error: "El local todavía no te habilitó hoy." }, { status: 403 });
     }
@@ -233,7 +238,7 @@ export async function PATCH(req: NextRequest) {
   }
   const { data, error } = await update.select().maybeSingle();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return internalError("actualizando el pedido", error);
   if (!data) return NextResponse.json({ error: "El pedido cambió mientras lo editabas. Actualizá e intentá de nuevo." }, { status: 409 });
 
   // Bitácora: no debe tumbar el cambio de estado si falla.

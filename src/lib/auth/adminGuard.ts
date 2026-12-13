@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
 import { canManageUsers, staffAccessOf, type StaffAccess } from "@/lib/auth/permissions";
+import { courierPinDenial } from "@/lib/auth/staff-guard";
 import { isSuperOwnerEmail, superOwnerEmailFrom } from "@/lib/auth/owner-rules";
 
 /**
@@ -13,11 +14,27 @@ import { isSuperOwnerEmail, superOwnerEmailFrom } from "@/lib/auth/owner-rules";
  * según la URL y el método del pedido, así que las rutas no repiten esa verificación.
  */
 export async function guardAdmin(req: NextRequest, limitPerMinute: number): Promise<NextResponse | null> {
+  const guard = await guardAdminUser(req, limitPerMinute);
+  return "error" in guard ? guard.error : null;
+}
+
+export type AdminUserGuardResult = { error: NextResponse } | { user: User };
+
+/** Como `guardAdmin`, pero devuelve además el usuario para las rutas que deciden o auditan según quién llama. */
+export async function guardAdminUser(req: NextRequest, limitPerMinute: number): Promise<AdminUserGuardResult> {
   if (!(await rateLimit(getClientIp(req), limitPerMinute, 60_000))) {
-    return NextResponse.json({ error: "Demasiadas solicitudes." }, { status: 429 });
+    return { error: NextResponse.json({ error: "Demasiadas solicitudes." }, { status: 429 }) };
   }
   const auth = await requireRole("admin", req);
-  return isAuthorizationError(auth) ? auth.error : null;
+  return isAuthorizationError(auth) ? { error: auth.error } : { user: auth.user };
+}
+
+/** `guardAdminUser` + el permiso de ver el PIN de los repartidores (con poder editar Repartidores). */
+export async function guardCourierPinReveal(req: NextRequest, limitPerMinute: number): Promise<AdminUserGuardResult> {
+  const guard = await guardAdminUser(req, limitPerMinute);
+  if ("error" in guard) return guard;
+  const denied = courierPinDenial(guard.user.app_metadata);
+  return denied ? { error: NextResponse.json({ error: denied }, { status: 403 }) } : guard;
 }
 
 export type OwnerGuardResult = { error: NextResponse } | { user: User; access: StaffAccess };

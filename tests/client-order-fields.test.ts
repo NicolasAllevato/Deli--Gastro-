@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  CLIENT_ORDER_FIELDS, CLIENT_ORDER_EXCLUDED, CLIENT_ORDER_SELECT, CLIENT_ORDER_D1_COLUMNS,
+  CLIENT_ORDER_FIELDS, CLIENT_ORDER_EXCLUDED, CLIENT_ORDER_SELECT, CLIENT_ORDER_D1_COLUMNS, pickClientOrder,
 } from "../src/lib/data/client-order-fields.ts";
 import { createTestDb, seed, actors } from "./helpers/sqlite-d1.ts";
 import * as cv from "../src/lib/data/client-views.ts";
@@ -91,5 +91,28 @@ describe("los internos no se devuelven", () => {
       .map((c) => c.name.replace(/_cents$/, ""));
     const known = new Set<string>([...CLIENT_ORDER_FIELDS, ...CLIENT_ORDER_EXCLUDED]);
     assert.deepEqual(cols.filter((c) => !known.has(c)), [], "columna nueva sin clasificar: decidir si el cliente la ve");
+  });
+});
+
+describe("pickClientOrder (respuesta de POST y PATCH /api/client/orders)", () => {
+  it("deja solo los campos del cliente y ningún interno", () => {
+    const row: Record<string, unknown> = { ...Object.fromEntries(CLIENT_ORDER_FIELDS.map((f) => [f, `v-${f}`])) };
+    for (const internal of CLIENT_ORDER_EXCLUDED) row[internal] = "secreto";
+    row.fudo_payload_extra = "secreto";
+    const out = pickClientOrder(row) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(out).sort(), [...CLIENT_ORDER_FIELDS].sort());
+    for (const internal of CLIENT_ORDER_EXCLUDED) assert.equal(internal in out, false, internal);
+    assert.equal("fudo_payload_extra" in out, false);
+  });
+
+  it("no inventa campos que la fila no trae", () => {
+    assert.deepEqual(pickClientOrder({ id: "1", client_id: "c", status: "Recibidos" }), { id: "1", status: "Recibidos" });
+  });
+
+  it("las rutas lo usan en todas las respuestas con pedido", () => {
+    const post = read("src/app/api/client/orders/route.ts");
+    assert.equal(/\.\.\.(paid|result\.value),/.test(post), false, "no se devuelve la fila completa");
+    assert.equal((post.match(/pickClientOrder\(/g) ?? []).length, 2);
+    assert.match(read("src/app/api/client/orders/[id]/route.ts"), /pickClientOrder\(result\.value\)/);
   });
 });

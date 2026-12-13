@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
-import { guardAdmin } from "@/lib/auth/adminGuard";
+import { guardAdmin, guardAdminUser } from "@/lib/auth/adminGuard";
+import { canManageUsers, staffAccessOf } from "@/lib/auth/permissions";
 import { isDemoMode } from "@/lib/demo/mode";
 import { loadAgentSettings, loadOpenAIKey, saveOpenAIKey } from "@/lib/agent/settings";
 import { maskSecret } from "@/lib/whatsapp/mask";
@@ -41,8 +42,8 @@ export async function GET(req: NextRequest) {
 
 /** Guarda la clave de OpenAI (solo escritura: nunca se devuelve completa) y/o los textos de «Respuestas del bot». */
 export async function PUT(req: NextRequest) {
-  const denied = await guardAdmin(req, 20);
-  if (denied) return denied;
+  const guard = await guardAdminUser(req, 20);
+  if ("error" in guard) return guard.error;
 
   const parsed = putSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -50,6 +51,10 @@ export async function PUT(req: NextRequest) {
   }
 
   const { openaiKey, botRespuestas } = parsed.data;
+  // La clave de OpenAI es una credencial de la cuenta: la cambia solo el dueño, aunque otro pueda editar el Agente IA.
+  if (openaiKey !== undefined && !canManageUsers(staffAccessOf(guard.user.app_metadata))) {
+    return NextResponse.json({ error: "Solo el dueño puede cambiar la clave de OpenAI." }, { status: 403 });
+  }
   if (openaiKey !== undefined) {
     try {
       await saveOpenAIKey(createAdminClient(), openaiKey);

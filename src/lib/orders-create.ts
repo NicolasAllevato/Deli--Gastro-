@@ -13,7 +13,7 @@ import { fudoGatewayConfig, requestFudoSync } from "@/lib/fudo/gateway";
 import { packEmpanadas } from "@/lib/agent/empanadas";
 import { describeOptions, optionsKey, validateLineOptions, type LineOptionInput, type ResolvedOption } from "@/lib/order-options";
 import type { Fulfillment } from "@/lib/fulfillment";
-import { scheduleNote } from "@/lib/scheduling";
+import { isMissingScheduledColumn, scheduleNote } from "@/lib/scheduling";
 import { docenaConfigFrom, loadModifierCatalog, loadPackContext } from "@/lib/order-options-server";
 import { unconfirmedOrderColumns, type AddressConfidence } from "@/lib/address-confidence";
 
@@ -29,6 +29,14 @@ export type Outcome<T> = { ok: true; value: T } | { ok: false; status: number; m
 
 const fail = (status: number, message: string, code?: string): { ok: false; status: number; message: string; code?: string } =>
   code ? { ok: false, status, message, code } : { ok: false, status, message };
+
+export const SCHEDULED_UNAVAILABLE = "scheduled_unavailable";
+
+/** Error interno de la base: al cliente un mensaje genérico; el detalle (sin datos del pedido) va al log. */
+function internalFail(context: string, error: { message: string }, code?: string) {
+  console.error(`[orders-create] ${context}`, error.message.slice(0, 200));
+  return fail(500, "No pudimos procesar el pedido. Probá de nuevo en unos minutos.", code);
+}
 
 export interface OrderItemInput {
   productId: string;
@@ -92,7 +100,7 @@ export async function priceOrder(
   // Las empanadas sueltas se empaquetan en docenas antes de cotizar (ver `packEmpanadas`).
   const firstIds = [...new Set(items.map((i) => i.productId))];
   const { data: firstProducts, error: firstError } = await db.from("products").select("*").in("id", firstIds);
-  if (firstError) return fail(500, firstError.message);
+  if (firstError) return internalFail("leyendo productos", firstError);
   const pack = await loadPackContext(db, config, firstProducts ?? []);
   const packed = packEmpanadas(items.map((i) => ({ product_id: i.productId, qty: i.qty, options: i.options })), pack);
 
@@ -108,13 +116,13 @@ export async function priceOrder(
   const { data: products, error } = productIds.every((id) => firstIds.includes(id))
     ? { data: firstProducts, error: null }
     : await db.from("products").select("*").in("id", productIds);
-  if (error) return fail(500, error.message);
+  if (error) return internalFail("leyendo productos", error);
 
   const categoryIds = [...new Set((products ?? []).flatMap((p) => (p.category_id ? [p.category_id] : [])))];
   const { data: categoryRows, error: categoryError } = categoryIds.length
     ? await db.from("categories").select("id, points_per_100").in("id", categoryIds)
     : { data: [], error: null };
-  if (categoryError) return fail(500, categoryError.message);
+  if (categoryError) return internalFail("leyendo categorías", categoryError);
   const categoryRate = new Map((categoryRows ?? []).map((c) => [c.id, c.points_per_100 === null ? null : Number(c.points_per_100)]));
 
   const docena = docenaConfigFrom(config);
@@ -402,7 +410,7 @@ export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recib
     .single();
   if (error) {
     if (creditApplied > 0) await refundCreditForOrder(db, orderId, { linkOrder: false });
-    return fail(500, error.message);
+    return internalFail("creando el pedido", error, isMissingScheduledColumn(error) ? SCHEDULED_UNAVAILABLE : undefined);
   }
   if (creditApplied > 0) await linkCreditToOrder(db, order.id);
 
@@ -468,7 +476,7 @@ export async function cancelOrderForClient(db: Db, orderId: string, clientId: st
     .eq("status", "Recibidos")
     .select()
     .maybeSingle();
-  if (error) return fail(500, error.message);
+  if (error) return internalFail("cancelando el pedido", error);
   if (!data) return fail(409, "El pedido ya cambió de estado y no se puede cancelar.");
 
   await db.from("order_events").insert({ order_id: order.id, event: "Cancelado", actor });

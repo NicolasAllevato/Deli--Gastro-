@@ -7,6 +7,8 @@ import { createDemoDb } from "./helpers/demo-db.ts";
 const KEY = randomBytes(32).toString("base64");
 process.env.COURIER_PIN_SECRET = "test-secret";
 process.env.COURIER_PIN_KEY = KEY;
+// La base de prueba es la de la demo: no tiene la tabla de habilitaciones.
+process.env.NEXT_PUBLIC_DEMO_MODE = "true";
 
 const { encryptPin, decryptPin, pinKeyB64 } = await import("../src/lib/courier-pin-crypto.ts");
 const { createCourier, changeCourierPin, renameCourier, revealCourierPin, listCouriers, findCourierByPin, hashPin } =
@@ -15,9 +17,14 @@ import type { CourierAuth } from "../src/lib/courier-pins.ts";
 
 const USER = "00000000-0000-4000-8000-000000000001";
 
-function fakeAuth(): CourierAuth {
+function fakeAuth(names: Map<string, string> = new Map(), failRename = false): CourierAuth {
   let n = 0;
   return {
+    async rename(id, name) {
+      if (failRename) return "falló";
+      names.set(id, name);
+      return null;
+    },
     async createUser() { n += 1; return { id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}` }; },
     async setBlocked() { return null; },
   };
@@ -96,8 +103,55 @@ describe("ver, resetear y editar repartidores", () => {
     const { db } = createDemoDb();
     const res = await createCourier(db, fakeAuth(), { name: "Ana", pin: "3333" });
     assert.ok(res.ok);
-    const renamed = await renameCourier(db, res.courier.userId, "Ana María");
+    const renamed = await renameCourier(db, fakeAuth(), res.courier.userId, "Ana María");
     assert.ok(renamed.ok && renamed.courier.name === "Ana María");
+  });
+
+  it("no deja crear dos repartidores con el mismo nombre, sin importar mayúsculas, tildes ni espacios", async () => {
+    const { db } = createDemoDb();
+    assert.ok((await createCourier(db, fakeAuth(), { name: "Ana María" })).ok);
+    for (const dup of ["ana maria", "ANA MARÍA", "AnaMaría", " ana  maría "]) {
+      const res = await createCourier(db, fakeAuth(), { name: dup });
+      assert.ok(!res.ok && res.status === 409 && /nombre/.test(res.error), dup);
+    }
+  });
+
+  it("no deja renombrar a un nombre ya usado por otro, pero sí cambiar el suyo de mayúsculas", async () => {
+    const { db } = createDemoDb();
+    const auth = fakeAuth();
+    const ana = await createCourier(db, auth, { name: "Ana" });
+    const beto = await createCourier(db, auth, { name: "Beto" });
+    assert.ok(ana.ok && beto.ok);
+    const clash = await renameCourier(db, auth, beto.courier.userId, "ANA");
+    assert.ok(!clash.ok && clash.status === 409);
+    assert.ok((await renameCourier(db, fakeAuth(), ana.courier.userId, "ANA")).ok);
+  });
+
+  it("renombrar deja usuario y ficha iguales y mueve los pedidos en curso, no los entregados", async () => {
+    const { db, store } = createDemoDb();
+    const names = new Map<string, string>();
+    const ana = await createCourier(db, fakeAuth(names), { name: "Ana" });
+    assert.ok(ana.ok);
+    const [ruta, entregado] = store.orders.slice(0, 2);
+    Object.assign(ruta, { courier_name: "Ana", status: "En Camino" });
+    Object.assign(entregado, { courier_name: "Ana", status: "Finalizados" });
+    const res = await renameCourier(db, fakeAuth(names), ana.courier.userId, "Anita");
+    assert.ok(res.ok);
+    assert.equal(names.get(ana.courier.userId), "Anita");
+    assert.equal(store.couriers.find((c) => c.user_id === ana.courier.userId)?.name, "Anita");
+    assert.equal(ruta.courier_name, "Anita");
+    assert.equal(entregado.courier_name, "Ana");
+  });
+
+  it("si falla el cambio del usuario, la ficha y los pedidos quedan como estaban", async () => {
+    const { db, store } = createDemoDb();
+    const ana = await createCourier(db, fakeAuth(), { name: "Ana" });
+    assert.ok(ana.ok);
+    Object.assign(store.orders[0], { courier_name: "Ana", status: "En Camino" });
+    const res = await renameCourier(db, fakeAuth(new Map(), true), ana.courier.userId, "Anita");
+    assert.ok(!res.ok && res.status === 502);
+    assert.equal(store.couriers.find((c) => c.user_id === ana.courier.userId)?.name, "Ana");
+    assert.equal(store.orders[0].courier_name, "Ana");
   });
 });
 
@@ -106,16 +160,18 @@ describe("permiso de admin", () => {
 
   it("la ruta que muestra el PIN exige admin antes de descifrar y no se cachea", () => {
     const src = route("[id]/pin/route.ts");
-    const guard = src.indexOf("await guardAdmin(req");
-    assert.ok(guard > 0, "falta guardAdmin");
-    assert.ok(guard < src.indexOf("revealCourierPin(createAdminClient()"), "guardAdmin tiene que ir primero");
-    assert.match(src, /if \(denied\) return denied;/);
+    const guard = src.indexOf("await guardCourierPinReveal(req");
+    assert.ok(guard > 0, "falta guardCourierPinReveal");
+    assert.ok(guard < src.indexOf("revealCourierPin(createAdminClient()"), "la guarda tiene que ir primero");
+    assert.match(src, /if \("error" in guard\) return guard\.error;/);
+    assert.match(src, /courier\.pin_reveal/);
+    assert.doesNotMatch(src.slice(src.indexOf("detail:"), src.indexOf("detail:") + 80), /name|pin:/i);
     assert.match(src, /no-store/);
     assert.doesNotMatch(src, /export async function (POST|PATCH|PUT|DELETE)/);
   });
 
   it("editar y resetear también pasan por guardAdmin", () => {
     const src = route("[id]/route.ts");
-    assert.ok(src.indexOf("await guardAdmin(req") < src.indexOf("renameCourier(db"));
+    assert.ok(src.indexOf("await guardAdminUser(req") < src.indexOf("renameCourier(db"));
   });
 });

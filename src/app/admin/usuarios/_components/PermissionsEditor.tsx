@@ -2,7 +2,7 @@
 
 import { Switch } from "@/components/ui/Switch";
 import {
-  ACCESS_LEVELS, ACCESS_LEVEL_LABELS, CAPABILITIES, CAPABILITY_LABELS, SECTIONS, SECTION_LABELS, tabsOfSection,
+  ACCESS_LEVELS, ACCESS_LEVEL_LABELS, CAPABILITIES, CAPABILITY_HINTS, CAPABILITY_LABELS, SECTIONS, SECTION_LABELS, tabsOfSection,
   type AccessLevel, type Capability, type Permissions, type Section, type TabId,
 } from "@/lib/auth/permissions";
 import { isTabCustom } from "../permissions-form";
@@ -108,7 +108,7 @@ export function PermissionsEditor({ permissions, onSectionChange, onTabChange, o
               checked={permissions[capability]}
               onChange={(value) => onCapabilityChange(capability, value)}
               label={CAPABILITY_LABELS[capability]}
-              hint="Descargar la lista de clientes en CSV. Ver Informes no alcanza."
+              hint={CAPABILITY_HINTS[capability]}
               disabled={locked}
             />
           ))}

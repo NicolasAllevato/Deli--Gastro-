@@ -186,6 +186,8 @@ export function createAuth(env: AuthEnv) {
         ? [captchaGuardPlugin({ secret: env.turnstileSecret, hostnames: turnstileHostnames, fetchImpl: env.turnstileFetch })]
         : []),
     ],
+    // update-user permitiría a un repartidor cambiarse el nombre (su identidad) y hacerse pasar por otro; el personal lo cambia el servidor.
+    disabledPaths: ["/update-user"],
     telemetry: { enabled: false },
   });
 

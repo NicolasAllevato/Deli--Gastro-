@@ -82,3 +82,12 @@ export const CLIENT_ORDER_SELECT = CLIENT_ORDER_FIELDS.join(", ");
 /** Columnas de D1: los montos viven en centavos; el resto con el mismo nombre. */
 const D1_NAME: Partial<Record<ClientOrderField, string>> = { total: "total_cents", delivery_fee: "delivery_fee_cents" };
 export const CLIENT_ORDER_D1_COLUMNS = CLIENT_ORDER_FIELDS.map((f) => `o.${D1_NAME[f] ?? f}`).join(", ");
+
+/** Deja solo los campos de CLIENT_ORDER_FIELDS de una fila completa de `orders` (la respuesta al cliente no lleva internos). */
+export function pickClientOrder<T extends object>(row: T): Partial<Pick<T, Extract<ClientOrderField, keyof T>>> {
+  const out: Record<string, unknown> = {};
+  for (const field of CLIENT_ORDER_FIELDS) {
+    if (field in row) out[field] = (row as Record<string, unknown>)[field];
+  }
+  return out as Partial<Pick<T, Extract<ClientOrderField, keyof T>>>;
+}

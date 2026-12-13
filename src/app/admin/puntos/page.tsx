@@ -7,6 +7,7 @@ import PuntosCatalogo, { type CategoriaPuntos, type ProductoPuntos } from "./Pun
 import { EditableArea } from "../_components/AdminAccess";
 import type { ClientTier } from "@/types/database";
 import { formatDateAR } from "@/lib/time-ar";
+import { requireTabPage } from "@/lib/auth/require-tab-page";
 
 function formatDate(iso: string) {
   return formatDateAR(iso, {
@@ -17,6 +18,7 @@ function formatDate(iso: string) {
 }
 
 export default async function AdminPuntosPage({ searchParams }: { searchParams: Promise<{ cliente?: string | string[] }> }) {
+  await requireTabPage("/admin/puntos");
   const raw = (await searchParams).cliente;
   const clienteId = z.string().uuid().safeParse(Array.isArray(raw) ? raw[0] : raw);
   const supabase = createAdminClient();

@@ -46,9 +46,16 @@ describe("resolvePermissions", () => {
     assert.equal(P.resolvePermissions("cajero", JSON.stringify({ zonas: "view" })).zonas, "view");
   });
 
-  it("JSON roto o que no es un objeto: defaults", () => {
-    for (const bad of ["{no es json", "", "   ", "[]", "42", '"texto"', "null", null, undefined]) {
-      assert.deepEqual({ ...P.resolvePermissions("cajero", bad) }, { ...P.DEFAULT_PERMISSIONS.cajero }, `entrada ${String(bad)}`);
+  it("sin ajustes (vacío, en blanco o ausente): defaults del rol", () => {
+    for (const empty of ["", "   ", null, undefined]) {
+      assert.deepEqual({ ...P.resolvePermissions("cajero", empty) }, { ...P.DEFAULT_PERMISSIONS.cajero }, `entrada ${String(empty)}`);
+    }
+  });
+
+  it("texto que no se puede leer (JSON roto o que no es un objeto): todo en none, no los defaults", () => {
+    for (const bad of ["{no es json", "[]", "42", '"texto"', "null"]) {
+      const resolved = P.resolvePermissions("cajero", bad);
+      assert.equal(Object.entries(resolved).some(([, v]) => v !== "none" && v !== false), false, `entrada ${bad}`);
     }
   });
 

@@ -3,7 +3,7 @@ import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireClient } from "@/lib/auth/requireClient";
 import { isAuthorizationError } from "@/lib/auth/requireRole";
-import { createDeliveryOrder } from "@/lib/orders-create";
+import { createDeliveryOrder, SCHEDULED_UNAVAILABLE } from "@/lib/orders-create";
 import { notifyOrderEvent } from "@/lib/whatsapp/notify";
 import { getGateway } from "@/lib/payments/gateway";
 import { startOnlinePayment } from "@/lib/payments/intents";
@@ -12,9 +12,9 @@ import { clientOrders } from "@/lib/client-reads";
 import { loadAgentSettings } from "@/lib/agent/settings";
 import { createOrderSchema } from "@/lib/client-order-body";
 import { resolveOrderAddress } from "@/lib/client-order-address";
-import { clientAddressesApp } from "@/lib/data";
+import { clientAddressesApp, pickClientOrder } from "@/lib/data";
 import { ADDRESS_UNVERIFIED, resolvePlace } from "@/lib/place-proof";
-import { checkClientSchedule, describeScheduled, isMissingScheduledColumn } from "@/lib/scheduling";
+import { checkClientSchedule, describeScheduled } from "@/lib/scheduling";
 
 /** Pedidos del cliente autenticado (más recientes primero). */
 export async function GET(req: NextRequest) {
@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
     if (started.value.order) {
       const paid = started.value.order;
       after(() => notifyOrderEvent(db, paid.id, "created"));
-      return NextResponse.json({ ...paid, ...scheduledExtra }, { status: 201 });
+      return NextResponse.json({ ...pickClientOrder(paid), ...scheduledExtra }, { status: 201 });
     }
     return NextResponse.json(
       { paymentUrl: started.value.url, intentId: started.value.intentId, total: started.value.total, ...scheduledExtra },
@@ -128,12 +128,12 @@ export async function POST(req: NextRequest) {
   }
 
   const result = await createDeliveryOrder(db, order);
-  if (!result.ok && schedule && isMissingScheduledColumn(new Error(result.message))) {
+  if (!result.ok && schedule && result.code === SCHEDULED_UNAVAILABLE) {
     return NextResponse.json({ error: "Los pedidos programados todavía no están disponibles. Pedí para ahora o probá más tarde." }, { status: 503 });
   }
   if (!result.ok) return NextResponse.json({ error: result.message }, { status: result.status });
 
   rememberAddress();
   after(() => notifyOrderEvent(db, result.value.id, "created"));
-  return NextResponse.json({ ...result.value, ...scheduledExtra }, { status: 201 });
+  return NextResponse.json({ ...pickClientOrder(result.value), ...scheduledExtra }, { status: 201 });
 }

@@ -6,8 +6,8 @@ import { courierDisplayName } from "@/lib/auth/courier";
 import { requestShift } from "@/lib/courier-shifts";
 import type { ShiftStatus } from "@/lib/courier-shift-day";
 import { listOrders } from "@/lib/orders-server";
-import { courierMaySelfAssign } from "@/lib/courier-assign";
-import { getAssignMode } from "@/lib/courier-assign-server";
+import { courierMaySelfAssign, ordersVisibleToCourier } from "@/lib/courier-assign";
+import { courierCanWorkPool, getAssignMode } from "@/lib/courier-assign-server";
 import CourierClient from "./CourierClient";
 
 export default async function RepartidorPage() {
@@ -30,8 +30,8 @@ export default async function RepartidorPage() {
   // Los retiros en el local nunca salen en reparto.
   const onTheWay = inRoute.filter((o) => o.fulfillment !== "pickup");
   const selfAssign = courierMaySelfAssign(mode);
-  // Fuera del modo libre solo ve lo suyo (igual que GET /api/orders).
-  const orders = selfAssign ? onTheWay : onTheWay.filter((o) => o.courier_name === courierName);
+  // Igual que GET /api/orders: lo sin asignar y lo ajeno solo en modo libre y con la habilitación de hoy.
+  const orders = ordersVisibleToCourier(onTheWay, courierName, await courierCanWorkPool(db, mode, courierName));
 
   return <CourierClient initialOrders={orders} courierName={courierName} shift={shift} selfAssign={selfAssign} />;
 }

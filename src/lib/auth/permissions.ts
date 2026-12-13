@@ -81,11 +81,22 @@ const TAB_BY_ID: ReadonlyMap<string, TabDef> = new Map<string, TabDef>(TABS.map(
 /** Clave de permiso: una sección o una de sus pestañas. */
 export type PermissionKey = Section | TabId;
 
-/** Permisos sueltos (no atados a una pestaña). "Exportar clientes": descarga del CSV de clientes. */
-export const CAPABILITIES = ["exportar_clientes"] as const;
+/**
+ * Permisos sueltos (no atados a una pestaña). "Exportar clientes": descarga del CSV de clientes.
+ * "Ver el PIN de los repartidores": mostrar la clave de ingreso; además hace falta poder editar Repartidores.
+ */
+export const CAPABILITIES = ["exportar_clientes", "ver_pin_repartidores"] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
-export const CAPABILITY_LABELS: Readonly<Record<Capability, string>> = { exportar_clientes: "Exportar clientes (CSV)" };
+export const CAPABILITY_LABELS: Readonly<Record<Capability, string>> = {
+  exportar_clientes: "Exportar clientes (CSV)",
+  ver_pin_repartidores: "Ver el PIN de los repartidores",
+};
+
+export const CAPABILITY_HINTS: Readonly<Record<Capability, string>> = {
+  exportar_clientes: "Descargar la lista de clientes en CSV. Ver Informes no alcanza.",
+  ver_pin_repartidores: "Mostrar y generar el PIN de ingreso de los repartidores. Además hace falta poder editar Repartidores.",
+};
 
 /** Permisos efectivos: nivel de cada sección y de cada pestaña (ya con la herencia aplicada) más las capacidades sueltas. */
 export type Permissions = Readonly<Record<PermissionKey, AccessLevel>> & Readonly<Record<Capability, boolean>>;
@@ -162,9 +173,9 @@ export const DEFAULT_SECTION_LEVELS: Readonly<Record<StaffRole, SectionLevels>> 
 
 /** Capacidades sueltas que trae cada rol por defecto. */
 export const DEFAULT_CAPABILITIES: Readonly<Record<StaffRole, Readonly<Record<Capability, boolean>>>> = Object.freeze({
-  admin: Object.freeze({ exportar_clientes: true }),
-  gerente: Object.freeze({ exportar_clientes: false }),
-  cajero: Object.freeze({ exportar_clientes: false }),
+  admin: Object.freeze({ exportar_clientes: true, ver_pin_repartidores: true }),
+  gerente: Object.freeze({ exportar_clientes: false, ver_pin_repartidores: true }),
+  cajero: Object.freeze({ exportar_clientes: false, ver_pin_repartidores: true }),
 });
 
 /**
@@ -186,6 +197,12 @@ function buildPermissions(
 }
 
 const ALL_EDIT: Permissions = buildPermissions(ALL_EDIT_SECTIONS, {}, DEFAULT_CAPABILITIES.admin, true);
+
+const NONE_PERMISSIONS: Permissions = buildPermissions(
+  Object.fromEntries(SECTIONS.map((s) => [s, "none"])) as Record<Section, AccessLevel>,
+  {},
+  Object.fromEntries(CAPABILITIES.map((c) => [c, false])) as Record<Capability, boolean>,
+);
 
 /** Permisos por defecto de cada rol, ya expandidos a pestañas. */
 export const DEFAULT_PERMISSIONS: Readonly<Record<StaffRole, Permissions>> = Object.freeze({
@@ -280,7 +297,16 @@ function applyOverrides(role: StaffRole, overrides: PermissionOverrides): Permis
 export function resolvePermissions(staffRole: unknown, permissionsJson?: unknown): Permissions {
   const role = normalizeStaffRole(staffRole);
   if (role === "admin") return ALL_EDIT;
-  return applyOverrides(role, parsePermissionsJson(permissionsJson) ?? {});
+  const overrides = parsePermissionsJson(permissionsJson);
+  // Ajustes guardados que no se pueden leer: cerrado (nada, ni capacidades), no los valores del rol.
+  if (overrides === null && hasUnreadableContent(permissionsJson)) return NONE_PERMISSIONS;
+  return applyOverrides(role, overrides ?? {});
+}
+
+/** ¿Hay algo guardado (texto no vacío, o un valor que no sea texto ni nulo) que no se pudo interpretar? */
+function hasUnreadableContent(raw: unknown): boolean {
+  if (raw === null || raw === undefined) return false;
+  return typeof raw === "string" ? raw.trim() !== "" : true;
 }
 
 /**
@@ -325,11 +351,7 @@ export function staffAccessOf(meta: Readonly<Record<string, unknown>> | null | u
 /** Sin ninguna sección: para cuando no hay sesión que resolver. */
 export const NO_ACCESS: StaffAccess = Object.freeze({
   staffRole: "cajero" as StaffRole,
-  permissions: buildPermissions(
-    Object.fromEntries(SECTIONS.map((s) => [s, "none"])) as Record<Section, AccessLevel>,
-    {},
-    { exportar_clientes: false },
-  ),
+  permissions: NONE_PERMISSIONS,
 });
 
 export const canManageUsers = (access: Pick<StaffAccess, "staffRole">): boolean => access.staffRole === "admin";
@@ -339,6 +361,11 @@ export const levelFor = (access: StaffAccess, key: PermissionKey): AccessLevel =
 /** ¿Tiene esta capacidad suelta? (el dueño siempre) */
 export const hasCapability = (access: StaffAccess, capability: Capability): boolean =>
   canManageUsers(access) || access.permissions[capability] === true;
+
+/** ¿Puede ver el PIN de los repartidores? Hace falta el permiso suelto y poder editar Repartidores (el dueño siempre). */
+export const canRevealCourierPins = (access: StaffAccess): boolean =>
+  canManageUsers(access) ||
+  (hasCapability(access, "ver_pin_repartidores") && levelAtLeast(access.permissions["pedidos.repartidores"], "edit"));
 
 const canViewTab = (access: StaffAccess, tab: TabDef): boolean =>
   !isOwnerOnlyTab(tab) && levelAtLeast(access.permissions[tab.id as TabId], "view");
