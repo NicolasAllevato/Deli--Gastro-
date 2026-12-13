@@ -19,7 +19,7 @@ binding = "FUDO_KV"
 id = "a5d6ac94d9144d949badfd510690ae5e"
 
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["* * * * *"]
 
 # Base D1 deli-gastro (única fuente de datos).
 [[d1_databases]]
@@ -35,7 +35,7 @@ FUDO_PUBLIC_API_URL = "https://api.fu.do/v1alpha1"
 APP_URL = "https://opsyndely.la-gambeta.com"
 # Sync automático del catálogo cada 15 min: "0" apagado, "1" prendido. Antes de prender en otro entorno, revisar un simulacro con POST /catalog-sync?dry=1.
 CATALOG_CRON = "1"
-# Ventas de delivery y take away (cada 5 min) y clientes (cada hora): prendidos el 2026-11-04 tras revisar el simulacro.
+# Ventas de delivery y take away (cada minuto; reintentos y ventana de 48 h cada 5) y clientes (cada hora): prendidos el 2026-11-04 tras revisar el simulacro.
 SALES_CRON = "1"
 CUSTOMERS_CRON = "1"
 # Escrituras hacia el Fudo de producción (ventas, pagos, cierre/anulación). Ver GUIA_INTEGRACION_FUDO §9:

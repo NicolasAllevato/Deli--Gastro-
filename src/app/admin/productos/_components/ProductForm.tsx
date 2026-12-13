@@ -242,7 +242,7 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
             checked={showInPortal}
             onChange={setShowInPortal}
             label="Mostrar en el portal"
-            hint="Si está apagado, el cliente no lo ve en la carta ni lo puede pedir."
+            hint="Si está apagado, no se ve ni se pide en pedidos.la-gambeta.com. La carta del sitio no depende de esto."
             aria-label="Mostrar en el portal"
           />
         </div>

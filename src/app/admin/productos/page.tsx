@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { Suspense } from "react";
 import { createAdminClient } from "@/utils/db/admin";
 import type { Category, Product } from "@/types/catalog";
 import ProductosClient from "./ProductosClient";
@@ -33,5 +34,9 @@ export default async function AdminProductosPage() {
     points_per_100: c.points_per_100 === null ? null : Number(c.points_per_100),
   }));
 
-  return <ProductosClient initialCategories={initialCategories} initialProducts={initialProducts} />;
+  return (
+    <Suspense fallback={null}>
+      <ProductosClient initialCategories={initialCategories} initialProducts={initialProducts} />
+    </Suspense>
+  );
 }

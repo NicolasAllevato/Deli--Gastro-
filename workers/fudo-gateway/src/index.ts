@@ -3,6 +3,7 @@ import { syncCustomers, syncSales } from "./sales-sync.ts";
 import { parseSalesRange } from "./sales.ts";
 import { listRetryable, type DbEnv } from "./db";
 import { listFudoCategories, listFudoPaymentMethods, listFudoProducts, type FudoEnv } from "./fudo";
+import { cronSchedule } from "./cron-schedule.ts";
 import { cronOrderIds, syncOrder, type OrdersEnv } from "./orders-sync";
 import { parseFudoWebhook } from "./payload";
 import { handleWrite, isWriteRoute, type WriteEnv } from "./sales-write";
@@ -14,7 +15,7 @@ export interface Env extends FudoEnv, DbEnv, WriteEnv, OrdersEnv {
   FUDO_GATEWAY_SECRET: string;
   /** "1" activa el sync automático del catálogo en el cron (cada 15 min). El botón del admin funciona siempre. */
   CATALOG_CRON?: string;
-  /** "1" importa las ventas de delivery y take away de Fudo en cada corrida del cron (cada 5 min). */
+  /** "1" importa las ventas de delivery y take away de Fudo en cada corrida del cron (cada minuto; ventana corta salvo cada 5). */
   SALES_CRON?: string;
   /** "1" importa los clientes de Fudo una vez por hora. */
   CUSTOMERS_CRON?: string;
@@ -129,9 +130,6 @@ async function handleSignedSync(request: Request, env: Env, path: SignedJob, run
   }
 }
 
-/** El catálogo se sincroniza cada 15 min; el cron corre cada 5 para los reintentos de pedidos. */
-const CATALOG_SYNC_EVERY_MINUTES = 15;
-
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
@@ -152,29 +150,35 @@ export default {
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       (async () => {
-        for (const id of await cronOrderIds(env, () => listRetryable(env))) {
+        const when = cronSchedule(new Date(controller.scheduledTime).getUTCMinutes());
+        if (when.full) {
           try {
-            await syncOrder(env, id);
+            for (const id of await cronOrderIds(env, () => listRetryable(env))) {
+              try {
+                await syncOrder(env, id);
+              } catch (e) {
+                console.error("[fudo.cron]", id, errorMessage(e));
+              }
+            }
           } catch (e) {
-            console.error("[fudo.cron]", id, errorMessage(e));
+            console.error("[fudo.cron] reintentos", errorMessage(e));
           }
         }
-        const minute = new Date(controller.scheduledTime).getUTCMinutes();
         if (env.SALES_CRON === "1") {
           try {
-            await syncSales(env);
+            await syncSales(env, false, null, { quick: !when.full });
           } catch (e) {
             console.error("[fudo.sales]", errorMessage(e));
           }
         }
-        if (env.CUSTOMERS_CRON === "1" && minute === 0) {
+        if (env.CUSTOMERS_CRON === "1" && when.customers) {
           try {
             await syncCustomers(env);
           } catch (e) {
             console.error("[fudo.customers]", errorMessage(e));
           }
         }
-        if (env.CATALOG_CRON === "1" && minute % CATALOG_SYNC_EVERY_MINUTES === 0) {
+        if (env.CATALOG_CRON === "1" && when.catalog) {
           try {
             await syncCatalog(env);
           } catch (e) {

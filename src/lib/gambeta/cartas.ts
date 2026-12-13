@@ -8,7 +8,7 @@ import type { SiteCategory, SiteProduct, SitePromotion } from "./schemas.ts";
 export type CartaChannel = "salon" | "delivery" | "promos";
 export const CARTA_CHANNELS: readonly CartaChannel[] = ["salon", "delivery", "promos"];
 
-export type SyncState = "linked" | "different" | "unlinked" | "inactive";
+export type SyncState = "linked" | "different" | "unlinked" | "inactive" | "no_price";
 
 export interface CartaLink {
   appProductId: string;
@@ -24,8 +24,17 @@ export interface CartaAppProduct {
   isActive: boolean;
 }
 
+export interface CartaLinkedProduct {
+  id: string;
+  name: string;
+  price: number;
+  isActive: boolean;
+}
+
 export interface CartaRow {
   key: string;
+  /** Id de la variante del sitio (null = producto sin variantes o promo). */
+  variantId: string | null;
   /** Variante del sitio (Entera, Porción, unidad…); null si el producto no tiene variantes. */
   label: string | null;
   /** Precio del sitio para este canal; null si el sitio lo tiene sin monto o no hay precio cargado. */
@@ -34,6 +43,10 @@ export interface CartaRow {
   /** Producto de la app (= de Fudo) vinculado, si hay. */
   fudoName: string | null;
   fudoPrice: number | null;
+  /** Todos los productos de la app vinculados a este renglón; el que se compara va primero. */
+  linkedProducts: CartaLinkedProduct[];
+  /** Varios productos activos vinculados con precios distintos: la comparación es ambigua. */
+  conflict: boolean;
 }
 
 export interface CartaItem {
@@ -60,6 +73,8 @@ export interface CartaSummary {
   different: number;
   unlinked: number;
   inactive: number;
+  /** Vinculados y activos, pero el sitio no tiene precio en esta carta (no es una diferencia). */
+  no_price: number;
   /** Productos que el sitio tiene ocultos (no se ven en esta carta). */
   hidden: number;
 }
@@ -96,7 +111,7 @@ export function priceFor(product: SiteProduct, variantId: string | null, channel
   return found && found.amount !== null && found.amount !== undefined ? found.amount : null;
 }
 
-const STATE_RANK: Readonly<Record<SyncState, number>> = { different: 3, inactive: 2, unlinked: 1, linked: 0 };
+const STATE_RANK: Readonly<Record<SyncState, number>> = { different: 4, inactive: 3, unlinked: 2, no_price: 1, linked: 0 };
 const worst = (states: readonly SyncState[]): SyncState =>
   states.reduce<SyncState>((acc, s) => (STATE_RANK[s] > STATE_RANK[acc] ? s : acc), "linked");
 
@@ -112,11 +127,18 @@ export function judge(sitePrice: number | null, app: CartaAppProduct | null): Ju
   const fudoPrice = app.priceCents / 100;
   const base = { fudoName: app.name, fudoPrice };
   if (!app.isActive) return { state: "inactive", ...base };
-  const same = sitePrice !== null && Math.round(sitePrice * 100) === Math.round(app.priceCents);
+  if (sitePrice === null) return { state: "no_price", ...base };
+  const same = Math.round(sitePrice * 100) === Math.round(app.priceCents);
   return { state: same ? "linked" : "different", ...base };
 }
 
-type Finder = (kind: CartaLink["kind"], siteId: string, variantId: string | null) => CartaAppProduct | null;
+interface Found {
+  judged: Judged;
+  linkedProducts: CartaLinkedProduct[];
+  conflict: boolean;
+}
+
+type Finder = (kind: CartaLink["kind"], siteId: string, variantId: string | null) => (sitePrice: number | null) => Found;
 
 function linkLookup(links: readonly CartaLink[], apps: ReadonlyMap<string, CartaAppProduct>): Finder {
   const bySite = new Map<string, CartaLink[]>();
@@ -125,12 +147,23 @@ function linkLookup(links: readonly CartaLink[], apps: ReadonlyMap<string, Carta
     const key = `${l.kind}:${l.siteId}`;
     bySite.set(key, [...(bySite.get(key) ?? []), l]);
   }
-  // Varios productos pueden apuntar a la misma variante: gana uno activo.
-  return (kind, siteId, variantId) => {
+  return (kind, siteId, variantId) => (sitePrice) => {
     const list = (bySite.get(`${kind}:${siteId}`) ?? []).filter((l) => (l.siteVariantId ?? null) === variantId);
     const found = list.map((l) => apps.get(l.appProductId)!);
-    return found.find((a) => a.isActive) ?? found[0] ?? null;
+    // Varios productos pueden apuntar a la misma variante: se compara con uno activo, pero se avisa del conflicto.
+    const chosen = found.find((a) => a.isActive) ?? found[0] ?? null;
+    const ordered = chosen ? [chosen, ...found.filter((a) => a !== chosen)] : [];
+    const activePrices = new Set(found.filter((a) => a.isActive).map((a) => a.priceCents));
+    return {
+      judged: judge(sitePrice, chosen),
+      linkedProducts: ordered.map((a) => ({ id: a.id, name: a.name, price: a.priceCents / 100, isActive: a.isActive })),
+      conflict: activePrices.size > 1,
+    };
   };
+}
+
+function makeRow(key: string, label: string | null, variantId: string | null, sitePrice: number | null, found: Found): CartaRow {
+  return { key, label, variantId, sitePrice, ...found.judged, linkedProducts: found.linkedProducts, conflict: found.conflict };
 }
 
 function productRows(product: SiteProduct, channel: "salon" | "delivery", find: Finder): CartaRow[] {
@@ -141,12 +174,12 @@ function productRows(product: SiteProduct, channel: "salon" | "delivery", find: 
   if (variants.length > 0 && priceFor(product, null, channel) !== null) slots.push({ id: null, label: "Sin variante" });
   return slots.map((s) => {
     const sitePrice = priceFor(product, s.id, channel);
-    return { key: `${product.id}:${s.id ?? "-"}`, label: s.label, sitePrice, ...judge(sitePrice, find("product", product.id, s.id)) };
+    return makeRow(`${product.id}:${s.id ?? "-"}`, s.label, s.id, sitePrice, find("product", product.id, s.id)(sitePrice));
   });
 }
 
 function summarize(groups: readonly CartaGroup[], hidden: number): CartaSummary {
-  const s: CartaSummary = { products: 0, rows: 0, linked: 0, different: 0, unlinked: 0, inactive: 0, hidden };
+  const s: CartaSummary = { products: 0, rows: 0, linked: 0, different: 0, unlinked: 0, inactive: 0, no_price: 0, hidden };
   for (const g of groups) {
     for (const item of g.items) {
       s.products += 1;
@@ -194,7 +227,7 @@ function buildPromosCarta(input: CartasInput, find: Finder): Carta {
       continue;
     }
     const sitePrice = promo.price ?? null;
-    const row: CartaRow = { key: `${promo.id}:-`, label: null, sitePrice, ...judge(sitePrice, find("promotion", promo.id, null)) };
+    const row = makeRow(`${promo.id}:-`, null, null, sitePrice, find("promotion", promo.id, null)(sitePrice));
     const channelLabel = PROMO_CHANNEL_LABEL[promo.channel ?? "ambos"] ?? PROMO_CHANNEL_LABEL.ambos;
     items.push({ id: promo.id, name: promo.name, channelLabel, rows: [row], state: row.state });
   }
@@ -213,7 +246,7 @@ export function buildCartas(input: CartasInput): Record<CartaChannel, Carta> {
   };
 }
 
-export type StateFilter = SyncState | "all";
+export type StateFilter = SyncState | "conflict" | "all";
 
 /** Filtra por texto (producto, variante, categoría, nombre en Fudo) y por estado; descarta lo que queda vacío. */
 export function filterCarta(carta: Carta, query: string, state: StateFilter): CartaGroup[] {
@@ -222,7 +255,7 @@ export function filterCarta(carta: Carta, query: string, state: StateFilter): Ca
   for (const g of carta.groups) {
     const groupHit = q !== "" && g.name.toLowerCase().includes(q);
     const items = g.items.filter((item) => {
-      if (state !== "all" && !item.rows.some((r) => r.state === state)) return false;
+      if (state !== "all" && !item.rows.some((r) => (state === "conflict" ? r.conflict : r.state === state))) return false;
       if (q === "" || groupHit) return true;
       return item.name.toLowerCase().includes(q) || item.rows.some((r) => (r.label ?? "").toLowerCase().includes(q) || (r.fudoName ?? "").toLowerCase().includes(q));
     });
