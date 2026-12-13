@@ -205,6 +205,10 @@ html:has(.carta-web) {
   font-style: italic;
   text-align: right;
   line-height: 1.15;
+  /* «(8 porciones)» es apenas más ancho que la columna: se extiende hacia el título en vez de partirse. */
+  justify-self: end;
+  width: max-content;
+  max-width: calc(var(--carta-ancho-precio) + 0.75rem);
 }
 .carta-nota {
   margin-top: 0.35rem;
