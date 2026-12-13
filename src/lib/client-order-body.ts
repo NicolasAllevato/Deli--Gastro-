@@ -19,6 +19,8 @@ export const createOrderSchema = z
     addressId: z.string().uuid().optional(),
     /** Dirección en campos: si viene, el servidor arma el texto de entrega con ella y las notas llevan entre calles y referencias. */
     addressForm: addressFormSchema.optional(),
+    /** Firma que /api/geocode dio al punto de una dirección nueva: sin ella (y sin el formulario) el servidor la rechaza. */
+    proof: z.string().max(128).optional(),
     /** Guardar la dirección nueva en «Mis direcciones», con un alias opcional. */
     saveAddress: z.boolean().optional(),
     addressLabel: z.string().trim().max(ADDRESS_LABEL_MAX).optional(),

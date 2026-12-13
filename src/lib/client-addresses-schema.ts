@@ -19,6 +19,7 @@ export const createAddressSchema = z.object({
   form: addressFormSchema,
   lat,
   lng,
+  proof: z.string().max(128).optional(),
   /** Hacerla la principal (la primera lo es siempre). */
   makeDefault: z.boolean().optional(),
 });
@@ -30,6 +31,7 @@ export const updateAddressSchema = z
     form: addressFormSchema.optional(),
     lat: lat.optional(),
     lng: lng.optional(),
+    proof: z.string().max(128).optional(),
     makeDefault: z.literal(true).optional(),
   })
   .refine((v) => (v.form !== undefined) === (v.lat !== undefined) && (v.lat !== undefined) === (v.lng !== undefined), {

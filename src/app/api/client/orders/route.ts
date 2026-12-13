@@ -13,6 +13,7 @@ import { loadAgentSettings } from "@/lib/agent/settings";
 import { createOrderSchema } from "@/lib/client-order-body";
 import { resolveOrderAddress } from "@/lib/client-order-address";
 import { clientAddressesApp } from "@/lib/data";
+import { ADDRESS_UNVERIFIED, isPlaceVerified } from "@/lib/place-proof";
 import { checkClientSchedule, describeScheduled, isMissingScheduledColumn } from "@/lib/scheduling";
 
 /** Pedidos del cliente autenticado (más recientes primero). */
@@ -55,6 +56,10 @@ export async function POST(req: NextRequest) {
   const resolved = await resolveOrderAddress((id) => addresses.get(id), parsed.data);
   if (!resolved.ok) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
   const { point: address, form: addressForm, notes } = resolved.value;
+  // Una dirección nueva solo vale si su punto salió de /api/geocode para esa calle, altura y localidad.
+  if (!addressId && !isPlaceVerified(addressForm, address, parsed.data.proof)) {
+    return NextResponse.json(ADDRESS_UNVERIFIED, { status: 400 });
+  }
   const rememberAddress = () => {
     after(async () => {
       try {

@@ -16,6 +16,8 @@ export interface Place {
   label: string;
   lat: number;
   lng: number;
+  /** Firma del servidor sobre este punto y la búsqueda que lo ubicó; sin ella el servidor no acepta una dirección nueva. */
+  proof?: string;
 }
 
 async function readError(res: Response, fallback: string): Promise<string> {
