@@ -1,43 +1,32 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Banknote, CalendarClock, CreditCard, Gift, ImageIcon, Loader2, MapPin, Minus, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
+import { ArrowLeft, Banknote, CalendarClock, CreditCard, Gift, ImageIcon, Loader2, MapPin, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { formatMoney, REWARDS } from "@/lib/orders";
 import type { CheckoutMethod } from "@/lib/payments/methods";
 import { applyReward } from "@/lib/rewards";
-import { SAMPLE_ADDRESSES } from "@/lib/restaurant";
-import type { DeliveryQuote } from "@/lib/zones";
 import { describeScheduled, type ScheduleDay } from "@/lib/scheduling";
 import { buttonClasses } from "@/lib/buttonClasses";
 import { cn } from "@/lib/cn";
 import { pickSuggestions, type Suggestion } from "@/lib/catalog/category-order";
 import { AddToCartButton } from "../_components/AddToCartButton";
 import { apiOptions, describeCartOptions } from "@/lib/cart-line";
-import {
-  ADDRESS_LIMITS,
-  deliveryDetails,
-  EMPTY_ADDRESS_FORM,
-  formatAddressText,
-  geocodeQuery,
-  isAddressSearchable,
-  normalizeAddressForm,
-  type AddressForm,
-} from "@/lib/client-address";
+import { deliveryDetails, EMPTY_ADDRESS_FORM, isAddressSearchable, normalizeAddressForm, type AddressForm } from "@/lib/client-address";
+import { ADDRESS_LABEL_MAX, type SavedAddressView } from "@/lib/client-addresses-schema";
+import { AddressSearchForm, type Place } from "@/components/cliente/AddressSearchForm";
+import { useDeliveryQuote } from "@/components/cliente/useDeliveryQuote";
 import { useCart } from "../_components/CartProvider";
 
-/** Dirección guardada del cliente con su coordenada: se usa sin buscarla de nuevo. */
-export interface SavedAddress {
-  form: AddressForm;
-  text: string;
-  lat: number;
-  lng: number;
-}
-
 interface Props {
-  savedAddress: SavedAddress | null;
+  /** «Mis direcciones» del cliente (la principal primero), con sus coordenadas. */
+  addresses: SavedAddressView[];
+  /** Tope de direcciones guardadas. */
+  maxAddresses: number;
+  /** Forma de pago preferida del cliente: llega preseleccionada si el local la ofrece ahora. */
+  preferredPayment: CheckoutMethod | null;
   /** Localidad que se completa de antemano en el formulario (configurable). */
   defaultLocality: string;
   paused: boolean;
@@ -59,33 +48,22 @@ interface Props {
   mercadoPagoLeadMin: number;
 }
 
-interface Place {
-  label: string;
-  lat: number;
-  lng: number;
-}
-
-async function readError(res: Response, fallback: string): Promise<string> {
-  const json = (await res.json().catch(() => ({}))) as { error?: string };
-  return json.error ?? fallback;
-}
-
-export default function CheckoutClient({ savedAddress, defaultLocality, paused, showSamples, points, credit, productCategories, suggestions, methods, scheduleDays, mercadoPagoLeadMin }: Props) {
+export default function CheckoutClient({ addresses, maxAddresses, preferredPayment, defaultLocality, paused, showSamples, points, credit, productCategories, suggestions, methods, scheduleDays, mercadoPagoLeadMin }: Props) {
   const router = useRouter();
   const { lines, subtotal, setQty, clear, rewardId, setReward } = useCart();
   const picks = useMemo(() => pickSuggestions(suggestions, lines), [suggestions, lines]);
 
-  const [usingSaved, setUsingSaved] = useState(savedAddress !== null);
+  // null = «otra dirección» (formulario). Con direcciones guardadas arranca en la principal.
+  const [pickedAddressId, setPickedAddressId] = useState<string | null>((addresses.find((a) => a.isDefault) ?? addresses[0])?.id ?? null);
+  const savedPicked = addresses.find((a) => a.id === pickedAddressId) ?? null;
   const [form, setForm] = useState<AddressForm>({ ...EMPTY_ADDRESS_FORM, locality: defaultLocality });
+  const [newPlace, setNewPlace] = useState<Place | null>(null);
   const [saveAsMine, setSaveAsMine] = useState(true);
-  const [candidates, setCandidates] = useState<Place[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
-  const [address, setAddress] = useState<Place | null>(savedAddress ? { label: savedAddress.text, lat: savedAddress.lat, lng: savedAddress.lng } : null);
-  const [quote, setQuote] = useState<DeliveryQuote | null>(null);
-  const [quoting, setQuoting] = useState(false);
-  const [picked, setPayment] = useState<CheckoutMethod | null>(null);
+  const [addressLabel, setAddressLabel] = useState("");
+  const limitReached = addresses.length >= maxAddresses;
+  const address: Place | null = savedPicked ? { label: savedPicked.text, lat: savedPicked.lat, lng: savedPicked.lng } : newPlace;
+  const { quote, quoting } = useDeliveryQuote(address);
+  const [picked, setPayment] = useState<CheckoutMethod | null>(preferredPayment);
   const payment = picked !== null && methods.includes(picked) ? picked : (methods[0] ?? null);
   const [notes, setNotes] = useState("");
   const [when, setWhen] = useState<"asap" | "later">("asap");
@@ -95,82 +73,6 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
   const [submitting, setSubmitting] = useState(false);
   const [placed, setPlaced] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Cada vez que cambia la dirección, el servidor calcula cobertura y envío.
-  useEffect(() => {
-    if (!address) return;
-    let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setQuoting(true);
-    fetch("/api/client/quote", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ lat: address.lat, lng: address.lng }),
-    })
-      .then((res) => (res.ok ? (res.json() as Promise<DeliveryQuote>) : null))
-      .then((q) => { if (!cancelled) setQuote(q); })
-      .catch(() => { if (!cancelled) setQuote(null); })
-      .finally(() => { if (!cancelled) setQuoting(false); });
-    return () => { cancelled = true; };
-  }, [address]);
-
-  const pickAddress = (place: Place) => {
-    setQuote(null);
-    setAddress(place);
-  };
-
-  // Calle, altura y localidad definen el punto; el resto (piso, entre calles, referencias) no cambia la búsqueda.
-  const searchKey = !usingSaved && isAddressSearchable(form) ? geocodeQuery(form) : null;
-
-  // Se busca solo, un instante después de dejar de tipear: Nominatim pide no consultar en cada tecla.
-  useEffect(() => {
-    if (searchKey === null) return;
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      setSearching(true);
-      setSearchError(null);
-      try {
-        const res = await fetch(`/api/geocode?match=1&q=${encodeURIComponent(searchKey)}`, { cache: "no-store" });
-        if (!res.ok) throw new Error(await readError(res, "No pudimos buscar la dirección."));
-        const found = (await res.json()) as { match: Place | null; candidates: Place[] };
-        if (cancelled) return;
-        if (found.match) {
-          setCandidates([]);
-          pickAddress(found.match);
-        } else {
-          setCandidates(found.candidates);
-          if (found.candidates.length === 0) setSearchError("No encontramos esa dirección. Revisá la calle, la altura y la localidad.");
-        }
-      } catch (e: unknown) {
-        if (cancelled) return;
-        setCandidates([]);
-        setSearchError(e instanceof Error ? e.message : "No pudimos buscar la dirección.");
-      } finally {
-        if (!cancelled) setSearching(false);
-      }
-    }, 900);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      setSearching(false);
-    };
-  }, [searchKey, retry]);
-
-  const setField = (key: keyof AddressForm, value: string) => {
-    setForm((prev) => ({ ...prev, [key]: value }));
-    if (key === "street" || key === "number" || key === "locality") {
-      setAddress(null);
-      setQuote(null);
-      setCandidates([]);
-      setSearchError(null);
-    }
-  };
-
-  const useOtherAddress = () => {
-    setUsingSaved(false);
-    setAddress(null);
-    setQuote(null);
-  };
 
   // Programar: con Mercado Pago el horario necesita más anticipación (el link de pago tiene que seguir vigente).
   const daySlots = (scheduleDays.find((d) => d.date === dayKey)?.slots ?? []).filter(
@@ -210,7 +112,7 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
   const confirm = async () => {
     if (!address) return;
     // Una dirección de ejemplo (demo) se elige sin completar el formulario: va solo el punto, sin partes.
-    const sentForm = usingSaved && savedAddress ? savedAddress.form : isAddressSearchable(form) ? form : null;
+    const sentForm = isAddressSearchable(form) ? form : null;
     setError(null);
     setSubmitting(true);
     try {
@@ -219,9 +121,15 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           items: lines.map((l) => ({ productId: l.id, qty: l.qty, options: apiOptions(l.options) })),
-          address: { address: address.label, lat: address.lat, lng: address.lng },
-          addressForm: sentForm ? normalizeAddressForm(sentForm) : undefined,
-          saveAddress: !usingSaved && saveAsMine && sentForm !== null,
+          // Una guardada viaja solo por id: el servidor toma el texto y las coordenadas de la base.
+          ...(savedPicked
+            ? { addressId: savedPicked.id }
+            : {
+                address: { address: address.label, lat: address.lat, lng: address.lng },
+                addressForm: sentForm ? normalizeAddressForm(sentForm) : undefined,
+                saveAddress: saveAsMine && !limitReached && sentForm !== null,
+                addressLabel: addressLabel.trim() || undefined,
+              }),
           paymentMethod: payment,
           notes: notes.trim() || undefined,
           rewardId: reward?.id,
@@ -401,68 +309,75 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
           Dirección de entrega
         </h3>
 
-        {usingSaved && savedAddress ? (
-          <div className="flex items-start gap-3">
-            <MapPin size={18} className="shrink-0 mt-0.5 text-brand-orange" aria-hidden />
-            <div className="flex-1 min-w-0 text-sm text-gray-800">
-              <p className="font-bold">{savedAddress.text}</p>
-              {deliveryDetails(savedAddress.form) && <p className="text-xs text-gray-500 mt-0.5">{deliveryDetails(savedAddress.form)}</p>}
-            </div>
-            <button type="button" onClick={useOtherAddress} className="text-xs font-bold text-[var(--app-accent-text)] underline shrink-0 min-h-10">
-              Usar otra dirección
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-3 gap-2">
-              <AddressField id="addr-street" label="Calle" required className="col-span-2" value={form.street} maxLength={ADDRESS_LIMITS.street} autoComplete="address-line1" onChange={(v) => setField("street", v)} />
-              <AddressField id="addr-number" label="Altura" required inputMode="numeric" value={form.number} maxLength={ADDRESS_LIMITS.number} onChange={(v) => setField("number", v)} />
-              <AddressField id="addr-floor" label="Piso / Depto" value={form.floor} maxLength={ADDRESS_LIMITS.floor} autoComplete="address-line2" onChange={(v) => setField("floor", v)} />
-              <AddressField id="addr-locality" label="Localidad" required className="col-span-2" value={form.locality} maxLength={ADDRESS_LIMITS.locality} autoComplete="address-level2" onChange={(v) => setField("locality", v)} />
-              <AddressField id="addr-between" label="Entre calles" className="col-span-3" value={form.between} maxLength={ADDRESS_LIMITS.between} onChange={(v) => setField("between", v)} />
-              <AddressField id="addr-notes" label="Referencias" className="col-span-3" placeholder="Ej. Portón negro, timbre 3B" value={form.notes} maxLength={ADDRESS_LIMITS.notes} onChange={(v) => setField("notes", v)} />
-            </div>
-
-            {searching && (
-              <p role="status" className="text-xs text-gray-500 flex items-center gap-1.5">
-                <Loader2 size={14} className="animate-spin" aria-hidden /> Buscando la dirección...
-              </p>
-            )}
-            {searchError && (
-              <div className="flex items-center justify-between gap-2">
-                <p role="alert" className="text-xs font-bold text-red-600">{searchError}</p>
-                <button type="button" onClick={() => setRetry((n) => n + 1)} aria-label="Buscar la dirección de nuevo" className="text-xs font-bold text-brand-orange flex items-center gap-1 min-h-10">
-                  <Search size={14} aria-hidden /> Reintentar
+        {addresses.length > 0 && (
+          <ul className="space-y-2" aria-label="Mis direcciones">
+            {addresses.map((a) => (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  aria-pressed={pickedAddressId === a.id}
+                  onClick={() => setPickedAddressId(a.id)}
+                  className={cn(
+                    "w-full text-left flex items-start gap-3 px-3 py-3 min-h-11 rounded-xl transition-all",
+                    pickedAddressId === a.id ? "bg-brand-orange text-white" : "neumorphic-inset text-gray-700",
+                  )}
+                >
+                  <MapPin size={18} className="shrink-0 mt-0.5" aria-hidden />
+                  <span className="flex-1 min-w-0 text-sm">
+                    <span className="flex flex-wrap items-center gap-x-2">
+                      <span className="font-black">{a.label}</span>
+                      {a.isDefault && <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">Principal</span>}
+                    </span>
+                    <span className="block font-bold break-words">{a.text}</span>
+                    {deliveryDetails(a.form) && <span className="block text-xs opacity-80 break-words">{deliveryDetails(a.form)}</span>}
+                  </span>
                 </button>
-              </div>
-            )}
-            {address && !searching && (
-              <p role="status" className="text-xs font-bold text-green-700 flex items-center gap-1.5">
-                <MapPin size={14} aria-hidden /> Ubicamos tu dirección: {formatAddressText(form)}
-              </p>
-            )}
+              </li>
+            ))}
+            <li>
+              <button
+                type="button"
+                aria-pressed={pickedAddressId === null}
+                onClick={() => setPickedAddressId(null)}
+                className={cn(
+                  "w-full text-left flex items-center gap-3 px-3 py-3 min-h-11 rounded-xl text-sm font-bold transition-all",
+                  pickedAddressId === null ? "bg-brand-orange text-white" : "neumorphic-inset text-gray-600",
+                )}
+              >
+                <Plus size={18} className="shrink-0" aria-hidden /> Usar otra dirección
+              </button>
+            </li>
+          </ul>
+        )}
 
-            {(candidates.length > 0 || showSamples) && !address && (
-              <ul className="space-y-1.5" aria-label="Direcciones encontradas">
-                {candidates.length > 0 && <li className="text-xs text-gray-500">Encontramos varias. Elegí la tuya:</li>}
-                {[...candidates, ...(showSamples ? SAMPLE_ADDRESSES.map((a) => ({ label: a.address, lat: a.lat, lng: a.lng })) : [])].map((place) => (
-                  <li key={`${place.lat},${place.lng},${place.label}`}>
-                    <button
-                      type="button"
-                      onClick={() => pickAddress(place)}
-                      className="w-full text-left px-3 py-2 rounded-xl text-xs neumorphic-inset text-gray-600"
-                    >
-                      {place.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+        {!savedPicked && (
+          <>
+            <AddressSearchForm form={form} onFormChange={setForm} place={newPlace} onPlaceChange={setNewPlace} showSamples={showSamples} />
 
-            <label className="flex items-center gap-2 text-xs font-bold text-gray-600 min-h-10">
-              <input type="checkbox" checked={saveAsMine} onChange={(e) => setSaveAsMine(e.target.checked)} />
-              Guardar como mi dirección
+            <label className="flex items-center gap-2 text-xs font-bold text-gray-600 min-h-11">
+              <input type="checkbox" checked={saveAsMine && !limitReached} disabled={limitReached} onChange={(e) => setSaveAsMine(e.target.checked)} className="w-4 h-4" />
+              Guardar en mis direcciones
             </label>
+            {limitReached ? (
+              <p role="note" className="text-xs text-gray-500">
+                Ya tenés {maxAddresses} direcciones guardadas. Borrá una desde <Link href="/cliente/perfil" className="font-bold text-[var(--app-accent-text)] underline">tu perfil</Link> para guardar otra.
+              </p>
+            ) : (
+              saveAsMine && (
+                <div>
+                  <label htmlFor="addr-label" className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Nombre (opcional)</label>
+                  <input
+                    id="addr-label"
+                    type="text"
+                    value={addressLabel}
+                    maxLength={ADDRESS_LABEL_MAX}
+                    onChange={(e) => setAddressLabel(e.target.value)}
+                    placeholder="Ej. Casa, Trabajo"
+                    className="w-full px-3 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-500 outline-none focus:ring-2 focus:ring-brand-orange/40"
+                  />
+                </div>
+              )
+            )}
           </>
         )}
 
@@ -642,41 +557,6 @@ export default function CheckoutClient({ savedAddress, defaultLocality, paused, 
       >
         {submitting ? <><Loader2 size={16} className="animate-spin" aria-hidden /> {payOnline ? "Abriendo el pago..." : "Confirmando..."}</> : <>{payOnline ? "Pagar con Mercado Pago" : "Confirmar pedido"} — {formatMoney(total)}</>}
       </button>
-    </div>
-  );
-}
-
-interface AddressFieldProps {
-  id: string;
-  label: string;
-  value: string;
-  maxLength: number;
-  onChange: (value: string) => void;
-  required?: boolean;
-  className?: string;
-  placeholder?: string;
-  inputMode?: "numeric";
-  autoComplete?: string;
-}
-
-function AddressField({ id, label, value, maxLength, onChange, required, className, placeholder, inputMode, autoComplete }: AddressFieldProps) {
-  return (
-    <div className={className}>
-      <label htmlFor={id} className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
-        {label}{required && <span aria-hidden> *</span>}
-      </label>
-      <input
-        id={id}
-        type="text"
-        value={value}
-        required={required}
-        maxLength={maxLength}
-        inputMode={inputMode}
-        autoComplete={autoComplete}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full px-3 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-500 outline-none focus:ring-2 focus:ring-brand-orange/40"
-      />
     </div>
   );
 }

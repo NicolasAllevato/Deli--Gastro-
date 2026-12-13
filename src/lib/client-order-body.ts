@@ -1,0 +1,33 @@
+import { z } from "zod";
+import { PAYMENT_METHODS } from "@/lib/orders";
+import { orderItemSchema, addressFormSchema } from "@/lib/client-order-schema";
+import { ADDRESS_LABEL_MAX } from "@/lib/client-addresses-schema";
+
+/** Cuerpo de POST /api/client/orders. */
+export const createOrderSchema = z
+  .object({
+    items: z.array(orderItemSchema).min(1, "El carrito está vacío").max(30),
+    /** Dirección nueva (con su coordenada). Excluyente con `addressId`. */
+    address: z
+      .object({
+        address: z.string().trim().min(5, "Indicá la dirección de entrega").max(200),
+        lat: z.number().min(-90).max(90),
+        lng: z.number().min(-180).max(180),
+      })
+      .optional(),
+    /** Una dirección guardada: el servidor toma el texto y las coordenadas de la base, nunca del cuerpo. */
+    addressId: z.string().uuid().optional(),
+    /** Dirección en campos: si viene, el servidor arma el texto de entrega con ella y las notas llevan entre calles y referencias. */
+    addressForm: addressFormSchema.optional(),
+    /** Guardar la dirección nueva en «Mis direcciones», con un alias opcional. */
+    saveAddress: z.boolean().optional(),
+    addressLabel: z.string().trim().max(ADDRESS_LABEL_MAX).optional(),
+    paymentMethod: z.enum(PAYMENT_METHODS),
+    notes: z.string().trim().max(300).optional(),
+    rewardId: z.string().min(1).max(40).optional(),
+    /** Pedido programado: «YYYY-MM-DDTHH:mm» en hora de Argentina. El servidor lo valida. Ausente = lo antes posible. */
+    scheduledFor: z.string().trim().min(10).max(40).optional(),
+  })
+  .refine((v) => (v.address === undefined) !== (v.addressId === undefined), { message: "Indicá la dirección de entrega", path: ["address"] });
+
+export type CreateOrderBody = z.infer<typeof createOrderSchema>;

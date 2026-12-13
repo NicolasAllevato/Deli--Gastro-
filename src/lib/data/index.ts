@@ -13,6 +13,7 @@ import { getDb } from "./db.ts";
 import type { SqlDatabase } from "./sql.ts";
 import * as clients from "./clients.ts";
 import * as orders from "./orders.ts";
+import * as addresses from "./client-addresses.ts";
 import * as points from "./points.ts";
 import * as reviews from "./reviews.ts";
 import * as legal from "./legal.ts";
@@ -58,6 +59,15 @@ export function bindRepos(db: SqlDatabase, actor: Actor) {
       createOwn: bind(clients.createOwnClient, db, actor),
       update: bind(clients.updateClient, db, actor),
       ownProfile: bind(clients.getOwnProfile, db, actor),
+      setPreferredPayment: bind(clients.setOwnPreferredPayment, db, actor),
+    },
+    addresses: {
+      list: bind(addresses.listOwnAddresses, db, actor),
+      get: bind(addresses.getOwnAddress, db, actor),
+      create: bind(addresses.createOwnAddress, db, actor),
+      update: bind(addresses.updateOwnAddress, db, actor),
+      remove: bind(addresses.deleteOwnAddress, db, actor),
+      markUsed: bind(addresses.markOwnAddressUsed, db, actor),
     },
     orders: {
       list: bind(orders.listOrders, db, actor),
@@ -198,6 +208,7 @@ export async function courierSessionCookies(userId: string): Promise<string[] | 
 }
 
 export { staffUsersApp, type StaffUsersApp } from "./staff-users-app.ts";
+export { clientAddressesApp, type AddressesApp } from "./client-addresses-app.ts";
 export { clientSignupApp } from "./client-signup-app.ts";
 export type { StaffUser, CourierUser, CreateStaffInput, UpdateStaffInput, UserResult, UserFailure } from "./staff-users.ts";
 

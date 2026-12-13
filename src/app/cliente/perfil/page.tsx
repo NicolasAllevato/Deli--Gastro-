@@ -1,18 +1,25 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { User, Phone, MapPin, Star, ShoppingBag, LogOut, ChevronRight, Bell } from "lucide-react";
+import { User, Phone, Info, Star, ShoppingBag, LogOut, ChevronRight, Bell } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/db/client";
 import { DeleteAccountCard } from "@/components/account/DeleteAccountCard";
 import { formatDateAR } from "@/lib/time-ar";
+import { BRAND } from "@/lib/brand";
+import { isDemoMode } from "@/lib/demo/mode";
+import { PREFERRED_PAYMENTS, type PreferredPayment } from "@/lib/client-addresses-schema";
+import { MisDirecciones } from "./MisDirecciones";
+import { PagoPreferido } from "./PagoPreferido";
 
 interface PerfilData {
   nombre: string;
   email: string;
   telefono: string;
-  direccion: string;
+  /** Dirección que figura en la ficha sin estar guardada en «Mis direcciones» (la cargó el local). */
+  direccionLocal: string | null;
+  pagoPreferido: PreferredPayment | null;
   puntos: number;
   pedidosTotal: number;
   miembroDesde: string;
@@ -22,7 +29,8 @@ const PLACEHOLDER: PerfilData = {
   nombre: "—",
   email: "—",
   telefono: "—",
-  direccion: "—",
+  direccionLocal: null,
+  pagoPreferido: null,
   puntos: 0,
   pedidosTotal: 0,
   miembroDesde: "—",
@@ -44,7 +52,7 @@ export default function PerfilPage() {
       const json = res?.ok
         ? ((await res.json()) as {
             email: string | null;
-            client: { name: string | null; phone: string | null; address: string | null; total_points: number | null; created_at: string | null };
+            client: { name: string | null; phone: string | null; address: string | null; total_points: number | null; created_at: string | null; preferred_payment?: string | null };
             ordersTotal: number;
           })
         : null;
@@ -57,7 +65,8 @@ export default function PerfilPage() {
         nombre: client.name ?? json.email?.split("@")[0] ?? "—",
         email: json.email ?? "—",
         telefono: client.phone ?? "—",
-        direccion: client.address ?? "—",
+        direccionLocal: client.address?.trim() || null,
+        pagoPreferido: PREFERRED_PAYMENTS.find((m) => m === client.preferred_payment) ?? null,
         puntos: client.total_points ?? 0,
         pedidosTotal: json.ordersTotal,
         miembroDesde: client.created_at ? formatMes(client.created_at) : "—",
@@ -118,17 +127,22 @@ export default function PerfilPage() {
         <h3 className="font-headline font-black text-base text-gray-800">Datos de contacto</h3>
         <div className="flex items-center gap-3 text-sm text-gray-600">
           <div className="w-9 h-9 rounded-full neumorphic-inset flex items-center justify-center shrink-0">
-            <Phone size={15} className="text-gray-500" />
+            <Phone size={15} className="text-gray-500" aria-hidden />
           </div>
-          <span>{perfil.telefono}</span>
+          <span className="min-w-0 break-words">{perfil.telefono}</span>
         </div>
-        <div className="flex items-center gap-3 text-sm text-gray-600">
-          <div className="w-9 h-9 rounded-full neumorphic-inset flex items-center justify-center shrink-0">
-            <MapPin size={15} className="text-gray-500" />
-          </div>
-          <span>{perfil.direccion}</span>
-        </div>
+        <p className="flex items-start gap-2 text-xs text-gray-500">
+          <Info size={14} className="shrink-0 mt-0.5" aria-hidden />
+          <span>
+            Tu teléfono es el de tu registro. Si cambió, escribinos a{" "}
+            <a href={`mailto:${BRAND.contactEmail}`} className="font-bold text-[var(--app-accent-text)] underline break-all">{BRAND.contactEmail}</a>.
+            Tus direcciones de entrega se manejan abajo, en «Mis direcciones».
+          </span>
+        </p>
       </div>
+
+      {!loading && <MisDirecciones localAddress={perfil.direccionLocal} showSamples={isDemoMode()} />}
+      {!loading && <PagoPreferido initial={perfil.pagoPreferido} />}
 
       {/* Acciones */}
       <div className="neumorphic rounded-[2rem] p-2 divide-y divide-gray-200/50">

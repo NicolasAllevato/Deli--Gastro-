@@ -9,27 +9,15 @@ import { loadAgentSettings } from "@/lib/agent/settings";
 import { listScheduleSlots, mercadoPagoLeadMin } from "@/lib/scheduling";
 import { isOff, isPortalVisible } from "@/lib/catalog/visibility";
 import { suggestionKind, type Suggestion } from "@/lib/catalog/category-order";
-import { formatAddressText } from "@/lib/client-address";
-import CheckoutClient, { type SavedAddress } from "./CheckoutClient";
+import { clientAddressesApp } from "@/lib/data";
+import { MAX_SAVED_ADDRESSES } from "@/lib/client-addresses-schema";
+import { CHECKOUT_METHODS, type CheckoutMethod } from "@/lib/payments/methods";
+import CheckoutClient from "./CheckoutClient";
 
-/** La dirección guardada solo sirve si tiene coordenada: sin ella hay que ubicarla de nuevo. */
-function savedAddressOf(client: { address?: string | null; address_street?: string | null; address_number?: string | null; address_floor?: string | null; address_between?: string | null; address_locality?: string | null; address_notes?: string | null; address_lat?: number | null; address_lng?: number | null } | null): SavedAddress | null {
-  if (!client || client.address_lat == null || client.address_lng == null) return null;
-  const form = {
-    street: client.address_street ?? "",
-    number: client.address_number ?? "",
-    floor: client.address_floor ?? "",
-    between: client.address_between ?? "",
-    locality: client.address_locality ?? "",
-    notes: client.address_notes ?? "",
-  };
-  const text = client.address ?? formatAddressText(form);
-  if (!text) return null;
-  return { form, text, lat: Number(client.address_lat), lng: Number(client.address_lng) };
-}
+const preferredOf = (value: unknown): CheckoutMethod | null => CHECKOUT_METHODS.find((m) => m === value) ?? null;
 
 export default async function CarritoPage() {
-  const { client, db } = await requireClientPage();
+  const { user, client, db } = await requireClientPage();
   const config = await readConfig(db);
   // Saldo a favor que se puede usar ahora (sin lo reservado en pagos pendientes): el mismo que descuenta el servidor.
   const credit = client ? await availableCredit(db, client.id) : 0;
@@ -60,7 +48,9 @@ export default async function CarritoPage() {
 
   return (
     <CheckoutClient
-      savedAddress={savedAddressOf(client)}
+      addresses={await (await clientAddressesApp(user.id)).list()}
+      maxAddresses={MAX_SAVED_ADDRESSES}
+      preferredPayment={preferredOf((client as { preferred_payment?: unknown } | null)?.preferred_payment)}
       defaultLocality={typeof config.localidad_default === "string" ? config.localidad_default : ""}
       paused={config.modo_pausa === true || config.tienda_activa === false}
       showSamples={isDemoMode()}

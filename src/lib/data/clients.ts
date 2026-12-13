@@ -64,7 +64,7 @@ export async function createOwnClient(
 }
 
 export interface OwnProfile {
-  client: { id: string; name: string; phone: string | null; address: string | null; total_points: number; created_at: string };
+  client: { id: string; name: string; phone: string | null; address: string | null; total_points: number; created_at: string; preferred_payment: string | null };
   ordersTotal: number;
 }
 
@@ -72,12 +72,20 @@ export interface OwnProfile {
 export async function getOwnProfile(db: SqlDatabase, actor: Actor): Promise<OwnProfile | null> {
   if (actor.kind !== "cliente") throw new ForbiddenError();
   const client = await db
-    .prepare("SELECT id, name, phone, address, total_points, created_at FROM clients WHERE user_id = ?")
+    .prepare("SELECT id, name, phone, address, total_points, created_at, preferred_payment FROM clients WHERE user_id = ?")
     .bind(actor.userId)
     .first<OwnProfile["client"]>();
   if (!client) return null;
   const n = await db.prepare("SELECT COUNT(*) AS n FROM orders WHERE client_id = ?").bind(client.id).first<{ n: number }>();
   return { client: { ...client }, ordersTotal: Number(n?.n ?? 0) };
+}
+
+/** Forma de pago que el carrito trae elegida (null = sin preferencia). No guarda datos de tarjetas. */
+export async function setOwnPreferredPayment(db: SqlDatabase, actor: Actor, value: "Mercado Pago" | "Efectivo" | null): Promise<boolean> {
+  if (actor.kind !== "cliente") throw new ForbiddenError();
+  if (value !== null && value !== "Mercado Pago" && value !== "Efectivo") throw new Error("Valor inválido");
+  const res = await db.prepare("UPDATE clients SET preferred_payment = ? WHERE user_id = ?").bind(value, actor.userId).run();
+  return res.meta.changes === 1;
 }
 
 /** Columnas que un cliente puede editar de sí mismo (G3 / protect_client_columns). */
