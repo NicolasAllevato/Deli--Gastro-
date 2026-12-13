@@ -1,4 +1,19 @@
+import { PEDIDOS_ORIGIN } from "../auth/host-routing.ts";
+
 export type TemplateCategory = "UTILITY" | "MARKETING";
+
+/** Cabecera con imagen: `path` es el archivo público de la app; Meta la pide como ejemplo al crear y como link al enviar. */
+export interface TemplateHeader {
+  format: "IMAGE";
+  path: string;
+}
+
+/** Botón de link fijo (sin variables): no lleva parámetros al enviar. */
+export interface TemplateButton {
+  type: "URL";
+  text: string;
+  url: string;
+}
 
 export interface TemplateDef {
   name: string;
@@ -8,6 +23,8 @@ export interface TemplateDef {
   /** Texto con variables {{1}}, {{2}}... Meta no admite que empiece ni termine con una variable. */
   body: string;
   footer?: string;
+  header?: TemplateHeader;
+  buttons?: readonly TemplateButton[];
   /** Un valor de ejemplo por variable: Meta los pide para aprobar la plantilla. */
   example: string[];
   purpose: string;
@@ -142,7 +159,24 @@ export const TEMPLATES: readonly TemplateDef[] = [
     example: ["Juan", "Hoy 2x1 en pizzas hasta las 23 hs."],
     purpose: "Campañas para captar y recuperar clientes. Solo se envía a quienes aceptaron recibir promociones.",
   },
+  {
+    name: "invitacion_portal",
+    label: "Invitación a crear la cuenta",
+    category: "MARKETING",
+    language: "es_AR",
+    body: "Hola {{1}}, somos *La Gambeta Pizzería* 🍕\n\nYa podés hacer tus pedidos online: ves la carta con precios al día, guardás tus direcciones y sumás puntos con cada compra.\n\nRegistrate gratis y hacé tu próximo pedido desde acá.",
+    footer: "Si no querés recibir más mensajes, respondé BAJA.",
+    header: { format: "IMAGE", path: "/brand/whatsapp-invitacion.png" },
+    buttons: [{ type: "URL", text: "Crear mi cuenta", url: `${PEDIDOS_ORIGIN}/registro` }],
+    example: ["Juan"],
+    purpose: "Invita a crear su cuenta en el portal a clientes de la base que todavía no tienen una. Solo a quienes aceptaron recibir novedades, desde Campañas.",
+  },
 ];
+
+/** Link público (https) de la imagen de cabecera: Meta la descarga al enviar. */
+export function headerImageUrl(template: TemplateDef): string | null {
+  return template.header ? `${PEDIDOS_ORIGIN}${template.header.path}` : null;
+}
 
 export function templateByName(name: string): TemplateDef | undefined {
   return TEMPLATES.find((t) => t.name === name);
@@ -164,11 +198,11 @@ export function sanitizeParam(value: string): string {
   return value.replace(/[\r\n\t]+/g, " ").replace(/ {2,}/g, " ").trim().slice(0, MAX_PARAM);
 }
 
-interface MetaComponent {
-  type: "BODY" | "FOOTER";
-  text: string;
-  example?: { body_text: string[][] };
-}
+type MetaComponent =
+  | { type: "HEADER"; format: "IMAGE"; example: { header_handle: string[] } }
+  | { type: "BODY"; text: string; example?: { body_text: string[][] } }
+  | { type: "FOOTER"; text: string }
+  | { type: "BUTTONS"; buttons: Array<{ type: "URL"; text: string; url: string }> };
 
 export interface MetaTemplatePayload {
   name: string;
@@ -177,11 +211,20 @@ export interface MetaTemplatePayload {
   components: MetaComponent[];
 }
 
-/** Cuerpo del pedido a la API de Meta para crear la plantilla. */
-export function metaPayload(template: TemplateDef): MetaTemplatePayload {
-  const components: MetaComponent[] = [
-    { type: "BODY", text: template.body, example: { body_text: [template.example] } },
-  ];
+/**
+ * Cuerpo del pedido a la API de Meta para crear la plantilla. Si lleva cabecera con imagen, Meta exige el `header_handle` de la
+ * subida reanudable (`uploadHeaderImage` del cliente): sin él se lanza un error en vez de mandar un pedido que Meta rechazaría.
+ */
+export function metaPayload(template: TemplateDef, options: { headerHandle?: string } = {}): MetaTemplatePayload {
+  const components: MetaComponent[] = [];
+  if (template.header) {
+    if (!options.headerHandle) throw new Error(`La plantilla ${template.name} necesita la imagen subida a Meta (header_handle).`);
+    components.push({ type: "HEADER", format: template.header.format, example: { header_handle: [options.headerHandle] } });
+  }
+  components.push({ type: "BODY", text: template.body, example: { body_text: [template.example] } });
   if (template.footer) components.push({ type: "FOOTER", text: template.footer });
+  if (template.buttons?.length) {
+    components.push({ type: "BUTTONS", buttons: template.buttons.map((b) => ({ type: b.type, text: b.text, url: b.url })) });
+  }
   return { name: template.name, language: template.language, category: template.category, components };
 }

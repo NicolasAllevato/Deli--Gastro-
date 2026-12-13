@@ -2,9 +2,11 @@
 
 import { EditableArea } from "../_components/AdminAccess";
 import { useCallback, useEffect, useState } from "react";
-import { FileText } from "lucide-react";
+import Image from "next/image";
+import { ExternalLink, FileText } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { FormattedText } from "../conversaciones/_components/FormattedText";
 
 interface TemplateItem {
   name: string;
@@ -12,6 +14,8 @@ interface TemplateItem {
   category: "UTILITY" | "MARKETING";
   purpose: string;
   footer: string | null;
+  headerImage: string | null;
+  buttons: string[];
   preview: string;
   status: string;
 }
@@ -117,10 +121,18 @@ function PlantillasPageContent() {
                 <span className="ml-auto"><Badge tone={status.tone}>{status.label}</Badge></span>
               </div>
               <p className="text-xs text-gray-500">{t.purpose}</p>
-              <p className="text-sm text-gray-700 neumorphic-inset rounded-xl p-3 whitespace-pre-wrap">
-                {t.preview}
-                {t.footer && <span className="block text-[11px] text-gray-500 mt-1">{t.footer}</span>}
-              </p>
+              <div className="text-sm text-gray-700 neumorphic-inset rounded-xl p-3 space-y-2">
+                {t.headerImage && (
+                  <Image src={t.headerImage} alt="Imagen de cabecera de la plantilla" width={1146} height={600} unoptimized className="w-full h-auto rounded-lg" />
+                )}
+                <p className="whitespace-pre-wrap"><FormattedText text={t.preview} /></p>
+                {t.footer && <p className="text-[11px] text-gray-500">{t.footer}</p>}
+                {t.buttons.map((label) => (
+                  <p key={label} className="flex min-h-11 items-center justify-center gap-2 rounded-lg neumorphic text-xs font-bold text-brand-orange">
+                    <ExternalLink size={14} aria-hidden />{label}
+                  </p>
+                ))}
+              </div>
               {t.status === "NOT_CREATED" && (
                 <Button size="sm" variant="secondary" onClick={() => create(t.name)} loading={busy === t.name} disabled={!data.connected}>
                   Crear en Meta

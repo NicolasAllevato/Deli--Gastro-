@@ -12,6 +12,7 @@ import {
 import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
 import { WhatsAppApiError } from "@/lib/whatsapp/client";
 import { segmentSchema } from "@/lib/whatsapp/segment-schema";
+import { INVITE_TEMPLATE, createInviteCampaign, inviteResults } from "@/lib/whatsapp/invite-campaign";
 import type { Json } from "@/types/database";
 
 const HISTORY_LIMIT = 20;
@@ -24,17 +25,27 @@ const createSchema = z
   })
   .strict();
 
-/** Historial de campañas, la más reciente primero. */
+const inviteSchema = z.object({ kind: z.literal("invite") }).strict();
+
+/** Historial de campañas, la más reciente primero. Las invitaciones traen además el resultado por destinatario. */
 export async function GET(req: NextRequest) {
   const denied = await guardAdmin(req, 60);
   if (denied) return denied;
 
-  const { data } = await createAdminClient()
+  const db = createAdminClient();
+  const { data } = await db
     .from("wa_campaigns")
-    .select("id, name, message, status, recipients, sent, failed, created_at, finished_at")
+    .select("id, name, message, status, recipients, sent, failed, created_at, finished_at, kind, stopped_at, stop_reason")
     .order("created_at", { ascending: false })
     .limit(HISTORY_LIMIT);
-  return NextResponse.json(data ?? []);
+  const campaigns = data ?? [];
+  const invites = campaigns.filter((c) => c.kind === "invite").map((c) => c.id);
+  try {
+    const results = await inviteResults(db, invites);
+    return NextResponse.json(campaigns.map((c) => ({ ...c, result: results.get(c.id) ?? null })));
+  } catch {
+    return NextResponse.json({ error: "No se pudo leer el resultado de las invitaciones." }, { status: 500 });
+  }
 }
 
 /**
@@ -45,7 +56,10 @@ export async function POST(req: NextRequest) {
   const denied = await guardAdmin(req, 10);
   if (denied) return denied;
 
-  const parsed = createSchema.safeParse(await req.json().catch(() => null));
+  const body: unknown = await req.json().catch(() => null);
+  if (inviteSchema.safeParse(body).success) return launchInvite();
+
+  const parsed = createSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Body inválido." }, { status: 400 });
   }
@@ -89,4 +103,35 @@ export async function POST(req: NextRequest) {
 
   after(() => runCampaign(db, campaign.id, recipients, message));
   return NextResponse.json({ id: campaign.id, recipients: recipients.length }, { status: 202 });
+}
+
+/**
+ * Crea la campaña «Invitar a crear su cuenta» con la lista congelada. NO envía nada: la pantalla va pidiendo tandas a
+ * /api/whatsapp/campaigns/[id]/batch. Mismos topes que la promoción (plantilla aprobada, 200 por campaña, 2 por día).
+ */
+async function launchInvite(): Promise<NextResponse> {
+  const db = createAdminClient();
+  const wa = clientFor(await loadWhatsAppSettings(db));
+  if (!wa) return NextResponse.json({ error: "Conectá WhatsApp primero." }, { status: 400 });
+
+  try {
+    const template = (await wa.listTemplates()).find((t) => t.name === INVITE_TEMPLATE);
+    if (template?.status !== "APPROVED") {
+      return NextResponse.json({ error: "La plantilla de invitación todavía no está aprobada por Meta. Mandala a revisión desde Plantillas." }, { status: 409 });
+    }
+  } catch (error: unknown) {
+    return NextResponse.json({ error: error instanceof WhatsAppApiError ? error.message : "No se pudo consultar a Meta." }, { status: 502 });
+  }
+
+  if ((await campaignsToday(db)) >= MAX_CAMPAIGNS_PER_DAY) {
+    return NextResponse.json({ error: `Ya lanzaste ${MAX_CAMPAIGNS_PER_DAY} campañas hoy. Probá mañana.` }, { status: 429 });
+  }
+  try {
+    const created = await createInviteCampaign(db);
+    if (!created) return NextResponse.json({ error: "Nadie cumple las condiciones para recibir la invitación." }, { status: 400 });
+    return NextResponse.json({ id: created.id, recipients: created.recipients, eligible: created.eligible }, { status: 201 });
+  } catch (error: unknown) {
+    console.error("[campaña invitación] no se creó", error instanceof Error ? error.message : "error");
+    return NextResponse.json({ error: "No se pudo crear la campaña. No se envió nada." }, { status: 500 });
+  }
 }

@@ -32,10 +32,10 @@ describe("catálogo de plantillas", () => {
     for (const t of TEMPLATES) assert.equal(t.example.length, paramCount(t.body), t.name);
   });
 
-  it("solo la promoción es de marketing y trae el aviso para darse de baja", () => {
+  it("solo la promoción y la invitación son de marketing y las dos traen el aviso para darse de baja", () => {
     const marketing = TEMPLATES.filter((t) => t.category === "MARKETING");
-    assert.deepEqual(marketing.map((t) => t.name), ["promocion"]);
-    assert.match(marketing[0]!.footer ?? "", /BAJA/);
+    assert.deepEqual(marketing.map((t) => t.name), ["promocion", "invitacion_portal"]);
+    for (const t of marketing) assert.match(t.footer ?? "", /BAJA/, t.name);
   });
 
   it("incluye confirmación, seguimiento por etapa y encuesta", () => {

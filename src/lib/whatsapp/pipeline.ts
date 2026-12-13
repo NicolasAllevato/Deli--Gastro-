@@ -21,7 +21,14 @@ async function handleKeyword(ctx: InboundContext): Promise<boolean> {
   const ids = keyword === "opt_out"
     ? [...new Set([clientId, ...(await clientIdsWithPhone(db, conversation.client_phone))])]
     : [clientId];
-  await db.from("clients").update({ wa_marketing_opt_in: keyword === "opt_in" }).in("id", ids);
+  if (keyword === "opt_out") {
+    // La fecha de la baja no cambia si se repite (mismo criterio que el Worker): solo se escribe en quien todavía no la tenía.
+    await db.from("clients").update({ wa_marketing_opt_in: false }).in("id", ids);
+    await db.from("clients").update({ unsubscribed_at: new Date().toISOString() }).in("id", ids).is("unsubscribed_at", null);
+  } else {
+    // ALTA: consentimiento explícito del propio cliente, levanta la baja.
+    await db.from("clients").update({ wa_marketing_opt_in: true, unsubscribed_at: null }).in("id", ids);
+  }
 
   const wa = clientFor(await loadWhatsAppSettings(db));
   if (wa) {

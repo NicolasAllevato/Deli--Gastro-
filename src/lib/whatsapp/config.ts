@@ -130,6 +130,7 @@ function createDemoClient(): WhatsAppClient {
     sendText: async () => wamid(),
     sendDocument: async () => wamid(),
     sendTemplate: async () => wamid(),
+    uploadHeaderImage: async () => "demo-header-handle",
     listTemplates: async () => [...demoTemplates.values()],
     createTemplate: async (payload) => {
       demoTemplates.set(payload.name, {
@@ -161,5 +162,6 @@ export function clientFor(s: WhatsAppSettings): WhatsAppClient | null {
     accessToken: s.accessToken,
     phoneNumberId: s.phoneNumberId,
     wabaId: s.wabaId ?? undefined,
+    appId: s.appId ?? undefined,
   });
 }

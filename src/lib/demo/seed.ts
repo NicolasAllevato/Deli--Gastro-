@@ -26,6 +26,8 @@ export type TableName =
   | "wa_conversations"
   | "wa_messages"
   | "wa_campaigns"
+  | "wa_campaign_recipients"
+  | "wa_invites"
   | "legal_acceptances"
   | "payment_intents"
   | "order_items"
@@ -115,6 +117,27 @@ const CLIENTS: ReadonlyArray<readonly [string, string, number, string, number]> 
   ["Ana Gómez",       "+54 9 11 7777-8888", 2, "Plata",   210],
   ["Lucas Fernández", "+54 9 11 4444-3210", 4, "Bronce",  35],
 ];
+
+/**
+ * Clientes de la base (como los que trae Fudo) para probar la invitación a crear la cuenta: tres pueden recibirla y cada uno de los
+ * otros muestra un motivo distinto de exclusión. Teléfonos inventados.
+ */
+function demoInviteClients(): Row[] {
+  const specs: ReadonlyArray<readonly [string, string, boolean, boolean]> = [
+    ["Marcos Díaz", "+54 9 11 5555-2001", true, false],
+    ["Laura Sosa", "11 5555-2002", true, false],
+    ["Pablo Ríos", "011 15 5555-2003", true, false],
+    ["Julieta Vega", "+54 9 11 5555-0101", true, false],
+    ["Hernán Paz", "11 5555-2005", false, false],
+    ["Diego Luna", "11 5555-2006", false, true],
+    ["Rocío Mena", "5555-20", true, false],
+  ];
+  return specs.map(([name, phone, optIn, baja], i) => ({
+    id: demoId(G.client, 100 + i), user_id: null, name, phone, address: null, tier: "Bronce", total_points: 0, credit: 0,
+    wa_marketing_opt_in: optIn, phone_digits: phone.replace(/\D/g, "").slice(-10), is_anonymous: false, source: "fudo",
+    unsubscribed_at: baja ? ago(60 * 24 * 3) : null, created_at: ago(60 * 24 * 90), updated_at: ago(60 * 24 * 90),
+  }));
+}
 
 interface OrderSpec {
   client: number;
@@ -552,6 +575,9 @@ export function buildSeed(): Tables {
     total_points: points,
     credit: 0,
     wa_marketing_opt_in: i < 4,
+    phone_digits: phone.replace(/\D/g, "").slice(-10),
+    is_anonymous: false,
+    unsubscribed_at: null,
     created_at: ago(60 * 24 * (120 - i * 15)),
     updated_at: ago(60 * 24),
   }));
@@ -694,12 +720,12 @@ export function buildSeed(): Tables {
   }));
 
   return {
-    clients,
+    clients: [...clients, ...demoInviteClients()],
     orders: [...orders, ...extra.orders, ...buildFudoOrders(Date.now(), ORDERS.length + EXTRA_ORDER_COUNT + 1), ...buildDeliveredHistory(Date.now(), ORDERS.length + EXTRA_ORDER_COUNT + 11)],
     points_ledger, credit_ledger: [], global_config, categories, products,
     reviews: [...reviews, ...extraReviews],
     order_events: [], delivery_zones: [...delivery_zones, ...demoZones],
-    integration_secrets: [], wa_conversations: [], wa_messages: [], wa_campaigns: [], legal_acceptances: [], payment_intents: [], order_items: [], courier_locations: [],
+    integration_secrets: [], wa_conversations: [], wa_messages: [], wa_campaigns: [], wa_campaign_recipients: [], wa_invites: [], legal_acceptances: [], payment_intents: [], order_items: [], courier_locations: [],
     couriers: demoCouriers(),
     fudo_product_map: fudoProductMap, fudo_payment_map: fudoPaymentMap,
     fudo_modifier_groups: [], fudo_modifier_options: [], fudo_product_groups: [],

@@ -65,6 +65,15 @@ y la baja sigue siendo válida (`notified: sent | failed | skipped`).
 | Resumen diario (`lib/daily-summary/send.ts`) y aviso de reclamos (`lib/reclamos/notify.ts`) | Email y WhatsApp al personal | Los destinatarios que el local cargó en Configuración | **No aplica**: no leen la tabla de clientes (una prueba lo verifica). |
 | Emails | Recuperación de contraseña, aviso de baja, resumen y reclamos | — | **No existe ningún email promocional a clientes** hoy. Si se agrega, tiene que respetar `unsubscribed_at` (hay un helper por ficha en `campaigns.ts`). |
 
+## Invitación a crear la cuenta (migración 0045)
+
+La campaña «Invitar a crear su cuenta» (Campañas) guarda teléfonos en dos tablas: `wa_campaign_recipients` (la lista congelada de cada campaña, con el `client_id` y los últimos 10 dígitos) y `wa_invites` (una fila por teléfono ya invitado: la base impide invitar dos veces).
+
+- **Al dar de baja la cuenta de un CLIENTE** se borran sus filas en ambas tablas: las de sus fichas atadas por `user_id` y las que coinciden con el teléfono (`phone_digits`) de esas fichas (pasos `invitaciones` e `invitaciones_reserva`). Las de otras personas no se tocan.
+- **No se pierde la exclusión de quien pidió no recibir más**: no hace falta guardar ni un hash del teléfono, porque (a) la baja de la cuenta deja la ficha con `unsubscribed_at` (paso `comunicaciones`), (b) la BAJA por WhatsApp ya la marca el Worker en `unsubscribed_at` y (c) la audiencia deja afuera todo teléfono con CUALQUIER ficha con `unsubscribed_at`, aunque otra ficha con ese teléfono tenga el permiso. Es decir, borrar la reserva no permite volver a invitarlo.
+- **BAJA = `clients.unsubscribed_at`**: ya distinguía a quien nunca aceptó (`wa_marketing_opt_in = 0` y `unsubscribed_at` nulo) de quien pidió BAJA o dio de baja la cuenta, por eso no se agregó otra marca. El interruptor «Acepta recibir novedades por WhatsApp» del admin no puede reactivar a nadie con `unsubscribed_at`; solo un ALTA del propio cliente (Worker o `pipeline.ts`) lo limpia.
+- `clients.wa_opt_in_at` y `wa_opt_in_by` (id del usuario admin que marcó el permiso) quedan en la ficha; no hay nombre ni teléfono en logs.
+
 ## Seguridad de la confirmación (herramienta del dueño principal)
 
 1. **Vista previa → código.** Devuelve un código de un solo uso: `<vencimiento>.<nonce>.<HMAC-SHA256>`, vence a los 5 minutos y está atado al dueño y al usuario elegido. Un usuario protegido no recibe código.

@@ -209,7 +209,7 @@ describe("herramienta del dueño principal", () => {
     world.db.raw.prepare(`INSERT INTO courier_pin_attempts (key, failures, window_start) VALUES ('delete-account:gerente1', 2, '2026-11-10T00:00:00.000Z')`).run();
     const notified: string[] = [];
     const result = expectOk(await ownerDelete(world, "gerente1", {}, { ...world.opts, notify: async ({ email }) => void notified.push(email) }));
-    assert.deepEqual(result.counts, { session: 1, account: 1, verification: 2, intentos: 1, comunicaciones: 0, direcciones: 0, ficha: 0, user: 1 });
+    assert.deepEqual(result.counts, { session: 1, account: 1, verification: 2, intentos: 1, comunicaciones: 0, direcciones: 0, ficha: 0, invitaciones: 0, invitaciones_reserva: 0, user: 1 });
     assert.equal(result.total, 6, "el personal no recibe baja de comunicaciones: sus filas de cliente no se tocan");
     assert.equal(result.notified, "sent");
     assert.deepEqual(notified, ["gerente@local.test"]);
@@ -442,7 +442,7 @@ describe("baja de un cliente (autoservicio)", () => {
     const before = dumpAll(world.db.raw, HISTORY_OMIT);
     const notified: Array<{ email: string; role: string }> = [];
     const result = expectOk(await ownCli(world, { password: PASSWORD }, { notify: async (t) => void notified.push(t) }));
-    assert.deepEqual(result.counts, { session: 1, account: 1, verification: 1, intentos: 0, comunicaciones: 1, direcciones: 0, ficha: 1, user: 1 });
+    assert.deepEqual(result.counts, { session: 1, account: 1, verification: 1, intentos: 0, comunicaciones: 1, direcciones: 0, ficha: 1, invitaciones: 0, invitaciones_reserva: 0, user: 1 });
     assert.deepEqual(notified, [{ email: "cliente@example.test", role: "cliente" }]);
     assert.equal(count(world, "user", "id = 'u-cli'") + count(world, "session", "userId = 'u-cli'") + count(world, "account", "userId = 'u-cli'") + count(world, "verification", "id = 'v-cli'"), 0);
     const after = fichas(world);
