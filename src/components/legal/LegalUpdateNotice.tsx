@@ -2,7 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Info } from "lucide-react";
+import { cn } from "@/lib/cn";
 
 const DISMISS_EVENT = "legal-notice-dismissed";
 const dismissedInMemory = new Set<string>();
@@ -32,9 +34,11 @@ function subscribe(onChange: () => void): () => void {
  * nada ni pide aceptar de nuevo. «Entendido» lo oculta en este dispositivo para esa versión. El servidor lo renderiza
  * oculto y recién al hidratar, si no fue descartado, aparece: así no parpadea.
  */
-export function LegalUpdateNotice({ version }: { version: string }) {
+export function LegalUpdateNotice({ version, className }: { version: string; className?: string }) {
+  const pathname = usePathname();
   const dismissed = useSyncExternalStore(subscribe, () => readDismissed(version), () => true);
-  if (dismissed) return null;
+  // El chat ocupa todo el alto de la pantalla: un aviso arriba dejaría el campo de texto tapado por la barra.
+  if (dismissed || pathname.startsWith("/cliente/chat")) return null;
 
   const dismiss = () => {
     dismissedInMemory.add(version);
@@ -50,7 +54,7 @@ export function LegalUpdateNotice({ version }: { version: string }) {
     <aside
       aria-label="Aviso de cambios en la Política de privacidad"
       data-testid="legal-update-notice"
-      className="neumorphic rounded-2xl p-4 mb-4 flex items-start gap-3"
+      className={cn("neumorphic rounded-2xl p-4 mb-4 flex items-start gap-3", className)}
     >
       <Info size={20} className="text-brand-orange shrink-0 mt-0.5" aria-hidden />
       <div className="flex-1 min-w-0 text-sm text-gray-600 leading-relaxed">

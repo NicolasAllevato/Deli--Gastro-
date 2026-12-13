@@ -46,7 +46,7 @@ export default async function ClienteLayout({ children }: { children: React.Reac
 
       {/* Contenido: reserva el alto de la barra inferior y, si hay carrito, el de su barra */}
       <ClienteMain>
-        {noticeVersion && <LegalUpdateNotice version={noticeVersion} />}
+        {noticeVersion && <LegalUpdateNotice version={noticeVersion} className="mx-4 mt-4" />}
         <ClienteInstallBanner />
         {children}
       </ClienteMain>
