@@ -9,6 +9,8 @@ import type { EnrichedOrder } from "@/lib/orders-server";
 import { completedAt } from "@/lib/reports/completion";
 import type { OrderStatus } from "@/types/database";
 import { DEFAULT_SCHEDULE_SETTINGS, describeScheduledBadge, elapsedForLate, isWaitingToStart, orderClockStart, scheduleState } from "@/lib/scheduling";
+import { showUnconfirmedNotice } from "@/lib/address-confidence";
+import { UnconfirmedLocationNotice } from "@/components/admin/UnconfirmedLocationNotice";
 import { OrderTimer } from "./OrderTimer";
 
 export interface ColumnConfig {
@@ -213,6 +215,8 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
               {isPickupOrder(order) && (
                 <span className="badge-green self-start px-2 py-0.5 rounded-full text-[10px] font-bold">{PICKUP_LABEL}</span>
               )}
+
+              {showUnconfirmedNotice(order) && <UnconfirmedLocationNotice variant="compact" mapLabel={order.address_map_label} />}
 
               <p className="text-xs text-gray-600 line-clamp-2" title={order.items_desc}>{order.items_desc}</p>
 

@@ -17,6 +17,9 @@ const D1_ONLY = new Set([
   "fulfillment",
   // Pedido programado (migración D1 0036).
   "scheduled_for",
+  // Confianza de la ubicación (migración D1 0044).
+  "address_verified",
+  "address_map_label",
   // Mail de resumen al entregar (migración D1 0038).
   "delivery_email_sent_at",
   // Saldo a favor (migración D1 0024).

@@ -13,6 +13,8 @@ import { describeScheduled } from "@/lib/scheduling";
 import { computeDurations, type TrackingDurations } from "@/lib/tracking";
 import { formatMoney, formatOrderId, parseItems } from "@/lib/orders";
 import { Badge } from "@/components/ui/Badge";
+import { hasUnconfirmedAddress } from "@/lib/address-confidence";
+import { UnconfirmedLocationNotice } from "@/components/admin/UnconfirmedLocationNotice";
 import { buttonClasses } from "@/lib/buttonClasses";
 import OrderTrace from "./OrderTrace";
 import { detailLines } from "./detail-lines";
@@ -142,6 +144,12 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
               <MapPin className="w-3.5 h-3.5 text-gray-500 flex-shrink-0 mt-0.5" />
               <span>{address}</span>
             </div>
+            {!pickup && hasUnconfirmedAddress(pedido) && (
+              <UnconfirmedLocationNotice
+                mapLabel={pedido.address_map_label}
+                point={pedido.delivery_lat !== null && pedido.delivery_lng !== null ? { lat: pedido.delivery_lat, lng: pedido.delivery_lng } : null}
+              />
+            )}
             {pedido.payment_method && (
               <div className="flex items-center gap-2">
                 <CreditCard className="w-3.5 h-3.5 text-gray-500 flex-shrink-0" />
