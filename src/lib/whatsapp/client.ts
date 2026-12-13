@@ -9,15 +9,20 @@ export interface WhatsAppCredentials {
   phoneNumberId: string;
   /** Cuenta de WhatsApp Business: necesaria para administrar plantillas. */
   wabaId?: string;
+  /** App de Meta: la necesita la subida de la imagen de cabecera de una plantilla (Resumable Upload API). */
+  appId?: string;
 }
 
 export class WhatsAppApiError extends Error {
   readonly status: number;
+  /** Código de error de Meta (`error.code`), si lo informó: distingue un número inválido de un límite de tasa o un token vencido. */
+  readonly code?: number;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: number) {
     super(message);
     this.name = "WhatsAppApiError";
     this.status = status;
+    if (code !== undefined) this.code = code;
   }
 }
 
@@ -74,8 +79,10 @@ export async function retryTransient<T>(fn: () => Promise<T>, delays: readonly n
 }
 
 interface GraphError {
-  error?: { message?: string };
+  error?: { message?: string; code?: number };
 }
+
+const codeOf = (json: GraphError): number | undefined => (typeof json.error?.code === "number" ? json.error.code : undefined);
 
 /** Meta: "Recipient phone number not in allowed list" (lista de destinatarios del número de prueba). */
 const NOT_ALLOWED_CODE = "131030";
@@ -108,7 +115,7 @@ export function createWhatsAppClient(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     const json = (await res.json().catch(() => ({}))) as T & GraphError;
-    if (!res.ok) throw new WhatsAppApiError(res.status, json.error?.message ?? `Error ${res.status} de WhatsApp`);
+    if (!res.ok) throw new WhatsAppApiError(res.status, json.error?.message ?? `Error ${res.status} de WhatsApp`, codeOf(json));
     return json;
   }
 
@@ -149,19 +156,39 @@ export function createWhatsAppClient(
     sendDocument: (to: string, link: string, filename: string, caption?: string) =>
       send(to, { type: "document", document: { link, filename, ...(caption ? { caption } : {}) } }),
 
-    /** Plantilla aprobada; `bodyParams` completan {{1}}, {{2}}... del cuerpo. */
-    sendTemplate: (to: string, name: string, language: string, bodyParams: readonly string[] = []) =>
+    /** Plantilla aprobada; `bodyParams` completan {{1}}, {{2}}... del cuerpo y `headerImageUrl` (https público) la cabecera con imagen. */
+    sendTemplate: (to: string, name: string, language: string, bodyParams: readonly string[] = [], headerImageUrl?: string) =>
       send(to, {
         type: "template",
         template: {
           name,
           language: { code: language },
-          components:
-            bodyParams.length > 0
-              ? [{ type: "body", parameters: bodyParams.map((text) => ({ type: "text", text })) }]
-              : [],
+          components: [
+            ...(headerImageUrl ? [{ type: "header", parameters: [{ type: "image", image: { link: headerImageUrl } }] }] : []),
+            ...(bodyParams.length > 0 ? [{ type: "body", parameters: bodyParams.map((text) => ({ type: "text", text })) }] : []),
+          ],
         },
       }),
+
+    /**
+     * Sube una imagen con la Resumable Upload API y devuelve el handle que Meta pide como ejemplo de la cabecera al crear una
+     * plantilla. Necesita el App ID de la app de Meta (Conexión de WhatsApp).
+     */
+    async uploadHeaderImage(data: ArrayBuffer, mimeType: string, fileName: string): Promise<string> {
+      if (!creds.appId) throw new WhatsAppApiError(400, "Falta el App ID de Meta: cargalo en Comunicación → Conexión para poder subir la imagen de la plantilla.");
+      const session = await call<{ id?: string }>(
+        `${GRAPH_URL}/${creds.appId}/uploads?${new URLSearchParams({ file_name: fileName, file_length: String(data.byteLength), file_type: mimeType })}`,
+        { method: "POST" },
+      );
+      if (!session.id) throw new WhatsAppApiError(502, "Meta no abrió la subida de la imagen.");
+      const done = await call<{ h?: string }>(`${GRAPH_URL}/${session.id}`, {
+        method: "POST",
+        headers: { Authorization: `OAuth ${creds.accessToken}`, file_offset: "0", "Content-Type": mimeType },
+        body: data,
+      });
+      if (!done.h) throw new WhatsAppApiError(502, "Meta no devolvió el identificador de la imagen.");
+      return done.h;
+    },
 
     /** Plantillas de la cuenta con su estado de aprobación (APPROVED, PENDING, REJECTED...). */
     async listTemplates(): Promise<TemplateInfo[]> {

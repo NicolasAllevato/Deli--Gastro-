@@ -16,6 +16,8 @@ export interface Database {
           user_id: string | null
           name: string
           phone: string | null
+          /** Últimos 10 dígitos del teléfono (la mantiene el código): clave para cruzar fichas. */
+          phone_digits?: string | null
           address: string | null
           /** Partes de la dirección y su coordenada (migración 0042); `address` es el texto armado con ellas. */
           address_street?: string | null
@@ -35,6 +37,9 @@ export interface Database {
           wa_marketing_opt_in: boolean
           /** Baja de comunicaciones (migración 0021): con fecha, no recibe promociones ni encuestas. Solo la escribe el servidor. */
           unsubscribed_at?: string | null
+          /** Cuándo y quién (id del usuario admin) marcó que acepta novedades por WhatsApp (migración 0045). */
+          wa_opt_in_at?: string | null
+          wa_opt_in_by?: string | null
           channel: string | null
           is_anonymous: boolean
           fudo_customer_id: number | null
@@ -85,6 +90,9 @@ export interface Database {
           tier?: ClientTier
           total_points?: number
           wa_marketing_opt_in?: boolean
+          unsubscribed_at?: string | null
+          wa_opt_in_at?: string | null
+          wa_opt_in_by?: string | null
           channel?: string | null
           is_anonymous?: boolean
           fudo_customer_id?: number | null
@@ -360,6 +368,10 @@ export interface Database {
           failed: number
           created_at: string
           finished_at: string | null
+          /** Migración 0045: null o 'promo' = promoción; 'invite' = invitación a crear la cuenta. */
+          kind?: 'promo' | 'invite' | null
+          stopped_at?: string | null
+          stop_reason?: string | null
         }
         Insert: {
           id?: string
@@ -370,13 +382,43 @@ export interface Database {
           recipients?: number
           sent?: number
           failed?: number
+          kind?: 'promo' | 'invite' | null
         }
         Update: {
           status?: 'sending' | 'done' | 'failed'
           sent?: number
           failed?: number
           finished_at?: string | null
+          stopped_at?: string | null
+          stop_reason?: string | null
         }
+        Relationships: []
+      }
+      wa_campaign_recipients: {
+        Row: {
+          campaign_id: string
+          client_id: string | null
+          phone_digits: string
+          status: 'pending' | 'sending' | 'sent' | 'failed' | 'skipped'
+          wamid: string | null
+          error_code: string | null
+          claimed_at: string | null
+          sent_at: string | null
+        }
+        Insert: { campaign_id: string; client_id?: string | null; phone_digits: string; status?: 'pending' | 'sending' | 'sent' | 'failed' | 'skipped' }
+        Update: {
+          status?: 'pending' | 'sending' | 'sent' | 'failed' | 'skipped'
+          wamid?: string | null
+          error_code?: string | null
+          claimed_at?: string | null
+          sent_at?: string | null
+        }
+        Relationships: []
+      }
+      wa_invites: {
+        Row: { phone_digits: string; campaign_id: string; created_at: string }
+        Insert: { phone_digits: string; campaign_id: string }
+        Update: { campaign_id?: string }
         Relationships: []
       }
       integration_secrets: {

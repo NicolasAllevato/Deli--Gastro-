@@ -47,7 +47,7 @@ export interface QueryResult {
 
 const KNOWN_TABLES: readonly TableName[] = [
   "clients", "orders", "points_ledger", "credit_ledger", "global_config", "categories", "products", "reviews", "order_events",
-  "delivery_zones", "integration_secrets", "wa_conversations", "wa_messages", "wa_campaigns", "legal_acceptances",
+  "delivery_zones", "integration_secrets", "wa_conversations", "wa_messages", "wa_campaigns", "wa_campaign_recipients", "wa_invites", "legal_acceptances",
   "payment_intents", "order_items", "courier_locations", "couriers",
   "fudo_product_map", "fudo_payment_map", "fudo_modifier_groups", "fudo_modifier_options", "fudo_product_groups",
   "client_addresses",
@@ -69,7 +69,7 @@ const DEFAULTS: Record<TableName, () => Row> = {
     status: "pending", mp_preference_id: null, checkout_url: null, mp_payment_id: null, order_id: null, refund_error: null,
   }),
   clients: () => ({
-    user_id: null, phone: null, address: null, tier: "Bronce", total_points: 0, credit: 0, wa_marketing_opt_in: false,
+    user_id: null, phone: null, address: null, tier: "Bronce", total_points: 0, credit: 0, wa_marketing_opt_in: false, is_anonymous: false, unsubscribed_at: null,
   }),
   orders: () => ({
     client_id: null, status: "Recibidos", delivery_fee: 0, delivery_address: null,
@@ -101,7 +101,9 @@ const DEFAULTS: Record<TableName, () => Row> = {
     client_id: null, contact_name: null, state: {}, human_takeover: false, last_inbound_at: null,
   }),
   wa_messages: () => ({ wamid: null, body: null, status: null, tokens: null }),
-  wa_campaigns: () => ({ status: "sending", recipients: 0, sent: 0, failed: 0, finished_at: null }),
+  wa_campaigns: () => ({ status: "sending", recipients: 0, sent: 0, failed: 0, finished_at: null, kind: null, stopped_at: null, stop_reason: null }),
+  wa_campaign_recipients: () => ({ client_id: null, status: "pending", wamid: null, error_code: null, claimed_at: null, sent_at: null }),
+  wa_invites: () => ({}),
 };
 
 function compare(a: unknown, b: unknown): number {

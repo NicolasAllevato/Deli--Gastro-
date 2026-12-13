@@ -2,13 +2,16 @@
 
 import { EditableArea } from "../_components/AdminAccess";
 import { useCallback, useEffect, useState } from "react";
-import { Megaphone } from "lucide-react";
+import { Megaphone, Pause, Play } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { TOPIC_WA_CAMPAIGNS } from "@/lib/live-refresh";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
 import { formatDateTimeAR } from "@/lib/time-ar";
+import { ConsentPanel, InvitePanel } from "./InvitePanel";
+import type { InviteResult } from "./invite-shared";
+import { useInviteRunner } from "./useInviteRunner";
 
 type Kind = "all" | "inactive" | "frequent" | "tier";
 
@@ -28,7 +31,12 @@ interface Campaign {
   sent: number;
   failed: number;
   created_at: string;
+  kind?: "promo" | "invite" | null;
+  stopped_at?: string | null;
+  result?: InviteResult | null;
 }
+
+type Mode = "promo" | "invite";
 
 const KINDS: ReadonlyArray<{ value: Kind; label: string }> = [
   { value: "all", label: "Todos los que aceptaron promociones" },
@@ -58,7 +66,53 @@ const post = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+/** Resultado de una invitación: enviados, fallidos, sin confirmar, pendientes y cuántos se registraron. */
+function InviteHistoryItem({ c, running, onStart, onStop }: { c: Campaign; running: boolean; onStart: (resume: boolean) => void; onStop: () => void }) {
+  const r = c.result;
+  const active = c.status === "sending";
+  const paused = active && !running;
+  const label = c.status === "done" ? "Terminada" : c.status === "failed" ? "Falló" : running ? "Enviando" : c.stopped_at ? "Frenada" : "En pausa";
+  const tone = c.status === "done" ? "green" : c.status === "failed" ? "red" : running ? "yellow" : "orange";
+  const done = r ? r.sent + r.failed + r.skipped + r.unconfirmed : 0;
+  const percent = r && r.total > 0 ? Math.round((done / r.total) * 100) : 0;
+  return (
+    <div className="neumorphic rounded-xl p-3.5 space-y-2">
+      <div className="flex items-center gap-2">
+        <p className="font-bold text-sm text-gray-800 truncate flex-1">{c.name}</p>
+        <Badge tone={tone}>{label}</Badge>
+      </div>
+      <p className="text-[11px] text-gray-500">{formatDateTimeAR(c.created_at, { dateStyle: "short", timeStyle: "short" })} · {c.recipients} clientes</p>
+      {r && (
+        <>
+          <div className="h-2 rounded-full neumorphic-inset overflow-hidden" role="progressbar" aria-label="Avance del envío" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+            <div className="h-full bg-brand-orange transition-all" style={{ width: `${percent}%` }} />
+          </div>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-600 sm:grid-cols-3">
+            <div className="flex justify-between"><dt>Enviados</dt><dd className="font-bold tabular-nums">{r.sent}</dd></div>
+            <div className="flex justify-between"><dt>Fallidos</dt><dd className="font-bold tabular-nums">{r.failed}</dd></div>
+            <div className="flex justify-between"><dt>Sin confirmar</dt><dd className="font-bold tabular-nums">{r.unconfirmed}</dd></div>
+            <div className="flex justify-between"><dt>Pendientes</dt><dd className="font-bold tabular-nums">{r.pending}</dd></div>
+            {r.skipped > 0 && <div className="flex justify-between"><dt>Salteados</dt><dd className="font-bold tabular-nums">{r.skipped}</dd></div>}
+            <div className="flex justify-between"><dt>Se registraron</dt><dd className="font-bold tabular-nums">{r.registered}</dd></div>
+          </dl>
+        </>
+      )}
+      {active && (
+        <div className="pt-1">
+          {running ? (
+            <Button size="sm" variant="secondary" className="min-h-11" leftIcon={<Pause size={16} aria-hidden />} onClick={onStop}>Frenar</Button>
+          ) : (
+            <Button size="sm" className="min-h-11" leftIcon={<Play size={16} aria-hidden />} onClick={() => onStart(Boolean(c.stopped_at))}>Continuar</Button>
+          )}
+          {paused && !c.stopped_at && <p className="text-[11px] text-gray-500 mt-1.5">El envío está en pausa: solo avanza con esta pantalla abierta.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CampanasPageContent() {
+  const [mode, setMode] = useState<Mode>("promo");
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [kind, setKind] = useState<Kind>("all");
@@ -95,6 +149,8 @@ function CampanasPageContent() {
 
   // Avance de envío en vivo; en demo se consulta cada 5 s.
   useLiveRefresh({ topic: TOPIC_WA_CAMPAIGNS, refresh: loadHistory, demoPollMs: 5000 });
+
+  const runner = useInviteRunner(loadHistory);
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -135,15 +191,39 @@ function CampanasPageContent() {
           <Megaphone size={20} aria-hidden />
         </div>
         <div>
-          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Campañas de promoción</h2>
-          <p className="text-gray-500 text-xs mt-0.5 font-medium">Mensajes por WhatsApp para recuperar y fidelizar clientes.</p>
+          <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Campañas</h2>
+          <p className="text-gray-500 text-xs mt-0.5 font-medium">Mensajes por WhatsApp para recuperar, fidelizar e invitar clientes.</p>
         </div>
+      </div>
+
+      <div role="tablist" aria-label="Tipo de campaña" className="grid grid-cols-2 gap-1.5 p-1.5 neumorphic rounded-2xl">
+        {([["promo", "Promoción"], ["invite", "Invitar a crear su cuenta"]] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={mode === value}
+            onClick={() => setMode(value)}
+            className={`min-h-11 rounded-xl px-3 text-xs font-bold transition-colors ${mode === value ? "neumorphic-inset text-brand-orange" : "text-gray-600"}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
       {notice && <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100">{notice}</p>}
+      {runner.error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{runner.error}</p>}
+      {runner.notice && <p role="status" className="text-xs font-bold text-yellow-800 px-3 py-2 rounded-lg bg-yellow-50 border border-yellow-200">{runner.notice}</p>}
 
-      <section className="neumorphic rounded-2xl p-5 space-y-4" aria-label="Nueva campaña">
+      {mode === "invite" && (
+        <>
+          <InvitePanel disabled={runner.activeId !== null} onLaunched={(id) => { void loadHistory().then(() => runner.start(id, false)); }} />
+          <ConsentPanel disabled={false} />
+        </>
+      )}
+
+      {mode === "promo" && <section className="neumorphic rounded-2xl p-5 space-y-4" aria-label="Nueva campaña">
         <Field label="Nombre (solo para vos)" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
         <Field
           as="textarea"
@@ -201,14 +281,16 @@ function CampanasPageContent() {
             {preview.count > preview.maxRecipients && <p className="text-xs font-bold text-red-600">Son demasiados: afiná el segmento.</p>}
           </div>
         )}
-      </section>
+      </section>}
 
       <section aria-label="Historial" className="space-y-2">
         <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest px-1">Historial</p>
         {history.length === 0 ? (
           <div className="neumorphic-inset rounded-xl p-6 text-center text-sm text-gray-500">Todavía no enviaste campañas.</div>
         ) : (
-          history.map((c) => (
+          history.map((c) => c.kind === "invite" ? (
+            <InviteHistoryItem key={c.id} c={c} running={runner.activeId === c.id} onStart={(resume) => void runner.start(c.id, resume)} onStop={() => void runner.stop(c.id)} />
+          ) : (
             <div key={c.id} className="neumorphic rounded-xl p-3.5 space-y-1">
               <div className="flex items-center gap-2">
                 <p className="font-bold text-sm text-gray-800 truncate flex-1">{c.name}</p>

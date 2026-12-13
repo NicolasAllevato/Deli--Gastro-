@@ -58,12 +58,12 @@ export const APP_TABLES = new Set([
   "payment_intents", "delivery_zones", "reports_daily", "couriers", "courier_locations", "courier_shifts",
   "global_config", "legal_acceptances", "fudo_product_map", "fudo_payment_map", "fudo_sync_runs",
   "fudo_modifier_groups", "fudo_modifier_options", "fudo_product_groups",
-  "wa_conversations", "wa_messages", "wa_campaigns",
+  "wa_conversations", "wa_messages", "wa_campaigns", "wa_campaign_recipients", "wa_invites",
 ]);
 
 const PK: Record<string, string> = {
   global_config: "key", fudo_payment_map: "payment_method", fudo_product_map: "product_id",
-  couriers: "user_id", courier_locations: "user_id",
+  couriers: "user_id", courier_locations: "user_id", wa_invites: "phone_digits",
 };
 
 /** Pesos (nombre de la app) → centavos (nombre en D1), por tabla. */

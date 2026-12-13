@@ -160,6 +160,7 @@ const UNSUBSCRIBE_WHERE = `unsubscribed_at IS NULL AND ${IS_CLIENT} AND ${OWN_FI
 const IN_PROGRESS = `SELECT COUNT(*) AS n FROM orders WHERE status IN ('Recibidos', 'En Preparación', 'En Camino') AND client_id IN (SELECT id FROM clients WHERE ${OWN_FICHAS})`;
 const CLIENT_APP_FICHA = `${IS_CLIENT} AND source = 'app' AND ${OWN_FICHAS}`;
 const CLIENT_APP_ADDRESSES = `${IS_CLIENT} AND client_id IN (SELECT id FROM clients WHERE ${OWN_FICHAS})`;
+const INVITE_ROWS_OF_ACCOUNT = `${IS_CLIENT} AND client_id IN (SELECT id FROM clients WHERE ${OWN_FICHAS})`;
 /** Todo lo que se elimina, y nada más. */
 export const DELETION_STEPS: readonly Step[] = [
   { key: "session", label: "Sesiones abiertas", count: "SELECT COUNT(*) AS n FROM session WHERE userId = ?", del: "DELETE FROM session WHERE userId = ?", binds: ids },
@@ -183,6 +184,12 @@ export const DELETION_STEPS: readonly Step[] = [
     del: `UPDATE clients SET address = NULL, address_street = NULL, address_number = NULL, address_floor = NULL, address_between = NULL, address_locality = NULL, address_notes = NULL, address_lat = NULL, address_lng = NULL, preferred_payment = NULL WHERE ${CLIENT_APP_FICHA}`,
   },
   {
+    // Solo por ficha, nunca por teléfono: el del perfil no está verificado y podría ser de otra persona. La reserva de wa_invites se conserva
+    // porque es la que impide volver a invitar a ese número.
+    key: "invitaciones", label: "Renglones de campañas de invitación", binds: (u) => [u.id, u.id], countBinds: (u) => [u.id, u.id],
+    count: `SELECT COUNT(*) AS n FROM wa_campaign_recipients WHERE ${INVITE_ROWS_OF_ACCOUNT}`, del: `DELETE FROM wa_campaign_recipients WHERE ${INVITE_ROWS_OF_ACCOUNT}`,
+  },
+  {
     // Antes de borrar el usuario: el trigger de la 0020 le saca el user_id a la ficha y después no se la reconocería.
     key: "comunicaciones", label: "Baja de promociones y encuestas (la ficha se conserva)", binds: (u, now) => [now, u.id, u.id], countBinds: (u) => [u.id, u.id],
     count: `SELECT COUNT(*) AS n FROM clients WHERE ${UNSUBSCRIBE_WHERE}`, del: `UPDATE clients SET unsubscribed_at = ?, wa_marketing_opt_in = 0 WHERE ${UNSUBSCRIBE_WHERE}`,
@@ -191,7 +198,7 @@ export const DELETION_STEPS: readonly Step[] = [
 ];
 
 /** Pasos que solo aplican a cuentas de clientes: la vista previa del personal no los muestra. */
-const CLIENT_ONLY_STEPS: readonly string[] = ["comunicaciones", "direcciones", "ficha"];
+const CLIENT_ONLY_STEPS: readonly string[] = ["comunicaciones", "direcciones", "ficha", "invitaciones"];
 
 async function countsFor(db: SqlDatabase, u: UserRow): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
