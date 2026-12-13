@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, MapPin, Search } from "lucide-react";
 import { SAMPLE_ADDRESSES } from "@/lib/restaurant";
+import { readableMapLabel } from "@/lib/address-confidence";
 import {
   ADDRESS_LIMITS,
   formatAddressText,
@@ -18,6 +19,8 @@ export interface Place {
   lng: number;
   /** Firma del servidor sobre este punto y la búsqueda que lo ubicó; sin ella el servidor no acepta una dirección nueva. */
   proof?: string;
+  /** Coincidencia única y confiable del mapa; false = el cliente la eligió entre candidatos. Solo vale con `proof`. */
+  verified?: boolean;
 }
 
 async function readError(res: Response, fallback: string): Promise<string> {
@@ -126,14 +129,15 @@ export function AddressSearchForm({ form, onFormChange, place, onPlaceChange, sh
       )}
       {place && !searching && (
         <p role="status" className="text-xs font-bold text-green-700 flex items-center gap-1.5">
-          <MapPin size={14} aria-hidden /> Ubicamos tu dirección: {formatAddressText(form)}
+          <MapPin size={14} aria-hidden />
+          {place.verified === false ? `Elegiste este lugar del mapa: ${readableMapLabel(place.label) || formatAddressText(form)}` : `Ubicamos tu dirección: ${formatAddressText(form)}`}
         </p>
       )}
 
       {(candidates.length > 0 || showSamples) && !place && (
         <ul className="space-y-1.5" aria-label="Direcciones encontradas">
           {candidates.length > 0 && <li className="text-xs text-gray-500">Encontramos varias. Elegí la tuya:</li>}
-          {[...candidates, ...(showSamples ? SAMPLE_ADDRESSES.map((a) => ({ label: a.address, lat: a.lat, lng: a.lng })) : [])].map((p) => (
+          {[...candidates, ...(showSamples ? SAMPLE_ADDRESSES.map((a): Place => ({ label: a.address, lat: a.lat, lng: a.lng, verified: a.unverified !== true })) : [])].map((p) => (
             <li key={`${p.lat},${p.lng},${p.label}`}>
               <button
                 type="button"

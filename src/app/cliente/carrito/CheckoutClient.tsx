@@ -14,9 +14,10 @@ import { cn } from "@/lib/cn";
 import { pickSuggestions, type Suggestion } from "@/lib/catalog/category-order";
 import { AddToCartButton } from "../_components/AddToCartButton";
 import { apiOptions, describeCartOptions } from "@/lib/cart-line";
-import { deliveryDetails, EMPTY_ADDRESS_FORM, isAddressSearchable, normalizeAddressForm, type AddressForm } from "@/lib/client-address";
+import { deliveryDetails, EMPTY_ADDRESS_FORM, geocodeQuery, isAddressSearchable, normalizeAddressForm, type AddressForm } from "@/lib/client-address";
 import { ADDRESS_LABEL_MAX, type SavedAddressView } from "@/lib/client-addresses-schema";
 import { AddressSearchForm, type Place } from "@/components/cliente/AddressSearchForm";
+import { AddressConfirmSummary } from "@/components/cliente/AddressConfirmSummary";
 import { useDeliveryQuote } from "@/components/cliente/useDeliveryQuote";
 import { useCart } from "../_components/CartProvider";
 
@@ -58,9 +59,20 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
   const savedPicked = addresses.find((a) => a.id === pickedAddressId) ?? null;
   const [form, setForm] = useState<AddressForm>({ ...EMPTY_ADDRESS_FORM, locality: defaultLocality });
   const [newPlace, setNewPlace] = useState<Place | null>(null);
+  // La dirección nueva se confirma con una casilla; cambiar calle, altura, localidad o el punto la desmarca.
+  const [addressConfirmed, setAddressConfirmed] = useState(false);
   const [saveAsMine, setSaveAsMine] = useState(true);
   const [addressLabel, setAddressLabel] = useState("");
   const limitReached = addresses.length >= maxAddresses;
+  const changePlace = (next: Place | null) => {
+    setNewPlace(next);
+    setAddressConfirmed(false);
+  };
+  const changeForm = (next: AddressForm) => {
+    if (geocodeQuery(next) !== geocodeQuery(form)) setAddressConfirmed(false);
+    setForm(next);
+  };
+  const addressReady = savedPicked !== null || (newPlace !== null && addressConfirmed);
   const address: Place | null = savedPicked ? { label: savedPicked.text, lat: savedPicked.lat, lng: savedPicked.lng } : newPlace;
   const { quote, quoting } = useDeliveryQuote(address);
   const [picked, setPayment] = useState<CheckoutMethod | null>(preferredPayment);
@@ -108,7 +120,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
   const total = payable - creditApplied;
   // Con el saldo cubriendo todo no hay nada que pagar: no se abre Mercado Pago.
   const payOnline = payment === "Mercado Pago" && total > 0;
-  const canOrder = payment !== null && address !== null && covered !== null && !belowMin && !quoting && !rewardBlocked && !scheduleMissing;
+  const canOrder = payment !== null && address !== null && addressReady && covered !== null && !belowMin && !quoting && !rewardBlocked && !scheduleMissing;
 
   const confirm = async () => {
     if (!address) return;
@@ -129,6 +141,8 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
                 address: { address: address.label, lat: address.lat, lng: address.lng },
                 addressForm: sentForm ? normalizeAddressForm(sentForm) : undefined,
                 proof: newPlace?.proof,
+                verified: newPlace?.verified,
+                mapLabel: newPlace?.label,
                 saveAddress: saveAsMine && !limitReached && sentForm !== null,
                 addressLabel: addressLabel.trim() || undefined,
               }),
@@ -142,7 +156,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
       if (!res.ok) {
         // Los medios cambiaron desde que se abrió el carrito: se vuelven a pedir al servidor.
         if (json.code === "payment_not_supported") router.refresh();
-        if (json.code === "address_unverified") setNewPlace(null);
+        if (json.code === "address_unverified") changePlace(null);
         throw new Error(json.error ?? "No se pudo crear el pedido.");
       }
 
@@ -319,7 +333,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
                 <button
                   type="button"
                   aria-pressed={pickedAddressId === a.id}
-                  onClick={() => setPickedAddressId(a.id)}
+                  onClick={() => { setPickedAddressId(a.id); setAddressConfirmed(false); }}
                   className={cn(
                     "w-full text-left flex items-start gap-3 px-3 py-3 min-h-11 rounded-xl transition-all",
                     pickedAddressId === a.id ? "bg-brand-orange text-white" : "neumorphic-inset text-gray-700",
@@ -341,7 +355,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
               <button
                 type="button"
                 aria-pressed={pickedAddressId === null}
-                onClick={() => setPickedAddressId(null)}
+                onClick={() => { setPickedAddressId(null); setAddressConfirmed(false); }}
                 className={cn(
                   "w-full text-left flex items-center gap-3 px-3 py-3 min-h-11 rounded-xl text-sm font-bold transition-all",
                   pickedAddressId === null ? "bg-brand-orange text-white" : "neumorphic-inset text-gray-600",
@@ -355,7 +369,33 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
 
         {!savedPicked && (
           <>
-            <AddressSearchForm key={searchRun} form={form} onFormChange={setForm} place={newPlace} onPlaceChange={setNewPlace} showSamples={showSamples} />
+            <AddressSearchForm key={searchRun} form={form} onFormChange={changeForm} place={newPlace} onPlaceChange={changePlace} showSamples={showSamples} />
+
+            {newPlace && (
+              <div className="space-y-3">
+                <h4 id="confirm-address-title" className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">Confirmá tus datos</h4>
+                <AddressConfirmSummary
+                  form={form}
+                  place={newPlace}
+                  coverage={
+                    <p role="status" className={cn("text-xs font-bold", quoting ? "text-gray-500" : outOfZone ? "text-red-600" : "text-green-700")}>
+                      {quoting ? "Revisando si llegamos..." : quote === null ? "No pudimos revisar la zona." : outOfZone ? "Todavía no llegamos a esta dirección." : "Llegamos a esta dirección."}
+                    </p>
+                  }
+                />
+                <label className="flex items-start gap-2 text-xs font-bold text-gray-700 min-h-11">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={addressConfirmed}
+                    onChange={(e) => setAddressConfirmed(e.target.checked)}
+                    aria-describedby="confirm-address-title"
+                    className="w-4 h-4 mt-0.5 shrink-0"
+                  />
+                  Confirmo que la dirección y el lugar del mapa son correctos
+                </label>
+              </div>
+            )}
 
             <label className="flex items-center gap-2 text-xs font-bold text-gray-600 min-h-11">
               <input type="checkbox" checked={saveAsMine && !limitReached} disabled={limitReached} onChange={(e) => setSaveAsMine(e.target.checked)} className="w-4 h-4" />

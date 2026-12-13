@@ -15,6 +15,7 @@ import { describeOptions, optionsKey, validateLineOptions, type LineOptionInput,
 import type { Fulfillment } from "@/lib/fulfillment";
 import { scheduleNote } from "@/lib/scheduling";
 import { docenaConfigFrom, loadModifierCatalog, loadPackContext } from "@/lib/order-options-server";
+import { unconfirmedOrderColumns, type AddressConfidence } from "@/lib/address-confidence";
 
 /** Tope de `orders.notes` en la base. */
 const NOTES_MAX = 300;
@@ -163,6 +164,8 @@ export interface NewDeliveryOrder {
   items: readonly OrderItemInput[];
   /** Dónde se entrega. `null` = retiro en el local. */
   address: DeliveryPoint | null;
+  /** Confianza del punto de entrega (ya resuelta por el servidor). Ausente = no se sabe: sin aviso para el local. */
+  addressConfidence?: AddressConfidence;
   /** Por defecto envío. Con `pickup` no se usa la dirección ni se cobra envío. */
   fulfillment?: Fulfillment;
   paymentMethod: PaymentMethod;
@@ -254,6 +257,8 @@ export interface OrderSnapshot {
   pointsEarned?: number;
   /** `null` = retiro en el local. */
   address: DeliveryPoint | null;
+  /** Solo si la ubicación quedó sin confirmar (migración 0044). Ausente = verificada o no se sabe: no se escribe nada. */
+  addressConfidence?: AddressConfidence;
   /** Ausente en las intenciones de pago viejas: es envío. */
   fulfillment?: Fulfillment;
   /** `null` cuando el saldo a favor cubre todo el pedido: no hay nada que cobrar. */
@@ -313,6 +318,7 @@ export async function prepareDeliveryOrder(db: Db, input: NewDeliveryOrder): Pro
       ...(creditApplied > 0 ? { creditApplied } : {}),
       pointsEarned: pointsForLines(lines),
       address: pickup ? null : input.address,
+      ...(!pickup && input.addressConfidence?.verified === false ? { addressConfidence: input.addressConfidence } : {}),
       ...(pickup ? { fulfillment: "pickup" as const } : {}),
       paymentMethod: total === 0 && creditApplied > 0 ? null : input.paymentMethod,
       notes: notes || null,
@@ -379,6 +385,8 @@ export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recib
       delivery_address: snapshot.address?.address ?? null,
       delivery_lat: snapshot.address?.lat ?? null,
       delivery_lng: snapshot.address?.lng ?? null,
+      // Solo si quedó sin confirmar: un pedido normal no depende de que la migración 0044 esté aplicada.
+      ...unconfirmedOrderColumns(snapshot.addressConfidence),
       // Solo se escribe en retiro: así un envío no depende de que la migración 0028 esté aplicada.
       ...(snapshot.fulfillment === "pickup" ? { fulfillment: "pickup" as const } : {}),
       payment_method: snapshot.paymentMethod,

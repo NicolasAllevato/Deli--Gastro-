@@ -15,6 +15,8 @@ import type { EnrichedOrder } from "@/lib/orders-server";
 import type { CourierLocation } from "@/lib/courier-location";
 import { CHANNEL_MARKER, channelLabel, clusterPoints, deliveredChannel, type DeliveredChannel, type DeliveredItem, type MarkerGroup } from "@/lib/delivered-map";
 import { deliveredPoint, deliveryTimes, distanceMeters } from "@/lib/delivery-metrics";
+import { showUnconfirmedNotice } from "@/lib/address-confidence";
+import { UnconfirmedLocationNotice } from "@/components/admin/UnconfirmedLocationNotice";
 
 // Marcadores como divIcon: no cargan imágenes externas (la CSP limita los orígenes permitidos en img-src).
 function dot(color: string, label?: string) {
@@ -131,6 +133,7 @@ export default function MapComponent({ orders, zones = [], local = RESTAURANT_LO
                     <p className="font-bold text-gray-800">{order.client_name} · {formatOrderId(order.id)}</p>
                     <p className="text-gray-600">{order.status}</p>
                     {order.delivery_address && <p className="text-gray-500">{order.delivery_address}</p>}
+                    {showUnconfirmedNotice(order) && <UnconfirmedLocationNotice mapLabel={order.address_map_label} className="mt-1" />}
                     {order.courier_name && <p className="text-gray-500">Repartidor: {order.courier_name}</p>}
                   </div>
                 </Popup>

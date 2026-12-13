@@ -21,6 +21,8 @@ import {
   type GeoFailure,
 } from "@/lib/delivery-point";
 import { InstallAppBanner } from "@/components/repartidor/InstallAppBanner";
+import { showUnconfirmedNotice } from "@/lib/address-confidence";
+import { UnconfirmedLocationNotice } from "@/components/admin/UnconfirmedLocationNotice";
 
 interface Props {
   initialOrders: EnrichedOrder[];
@@ -236,6 +238,7 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
             {order.delivery_address}
           </a>
         )}
+        {showUnconfirmedNotice(order) && <UnconfirmedLocationNotice mapLabel={order.address_map_label} />}
         {order.client_phone && (
           <a href={`tel:${order.client_phone.replace(/\s/g, "")}`} className="flex items-center gap-2 min-h-11 py-2 text-sm text-gray-600 hover:text-brand-orange">
             <Phone size={14} aria-hidden /> {order.client_phone}

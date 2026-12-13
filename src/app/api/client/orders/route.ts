@@ -13,7 +13,7 @@ import { loadAgentSettings } from "@/lib/agent/settings";
 import { createOrderSchema } from "@/lib/client-order-body";
 import { resolveOrderAddress } from "@/lib/client-order-address";
 import { clientAddressesApp } from "@/lib/data";
-import { ADDRESS_UNVERIFIED, isPlaceVerified } from "@/lib/place-proof";
+import { ADDRESS_UNVERIFIED, resolvePlace } from "@/lib/place-proof";
 import { checkClientSchedule, describeScheduled, isMissingScheduledColumn } from "@/lib/scheduling";
 
 /** Pedidos del cliente autenticado (más recientes primero). */
@@ -56,16 +56,20 @@ export async function POST(req: NextRequest) {
   const resolved = await resolveOrderAddress((id) => addresses.get(id), parsed.data);
   if (!resolved.ok) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
   const { point: address, form: addressForm, notes } = resolved.value;
-  // Una dirección nueva solo vale si su punto salió de /api/geocode para esa calle, altura y localidad.
-  if (!addressId && !isPlaceVerified(addressForm, address, parsed.data.proof)) {
-    return NextResponse.json(ADDRESS_UNVERIFIED, { status: 400 });
+  // Una dirección guardada trae su confianza de la base; una nueva solo vale si su punto salió de /api/geocode para esa calle,
+  // altura y localidad, y su confianza sale de esa firma.
+  let confidence = resolved.value.confidence;
+  if (!addressId) {
+    const place = resolvePlace(addressForm, address, parsed.data.proof, { verified: parsed.data.verified, mapLabel: parsed.data.mapLabel });
+    if (!place.ok) return NextResponse.json(ADDRESS_UNVERIFIED, { status: 400 });
+    confidence = place.confidence;
   }
   const rememberAddress = () => {
     after(async () => {
       try {
         if (addressId) return await addresses.markUsed(addressId);
         if (!addressForm || !saveAddress) return;
-        const saved = await addresses.create({ label: addressLabel, form: addressForm, lat: address.lat, lng: address.lng });
+        const saved = await addresses.create({ label: addressLabel, form: addressForm, lat: address.lat, lng: address.lng, ...(confidence ? { confidence } : {}) });
         if (saved.ok) await addresses.markUsed(saved.address.id);
       } catch (err) {
         console.error("[client] recordar dirección", err instanceof Error ? err.message : err);
@@ -93,6 +97,7 @@ export async function POST(req: NextRequest) {
     clientId: auth.client.id,
     items,
     address,
+    ...(confidence ? { addressConfidence: confidence } : {}),
     paymentMethod,
     notes,
     rewardId,

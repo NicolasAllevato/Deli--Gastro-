@@ -3,6 +3,7 @@ import type { OrderChannel, OrderStatus } from "@/types/database";
 import { pointsForTotal, tierForPoints, type TierRule } from "@/lib/orders";
 import { REFUND_PREFIX } from "@/lib/rewards";
 import { parseFulfillment, type Fulfillment } from "@/lib/fulfillment";
+import { cleanMapLabel } from "@/lib/address-confidence";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -19,6 +20,10 @@ export interface EnrichedOrder {
   delivery_address: string | null;
   delivery_lat: number | null;
   delivery_lng: number | null;
+  /** Ubicación confirmada por el mapa (migración 0044). `false` = la eligió el cliente entre candidatos; null = no se sabe, sin aviso. */
+  address_verified: boolean | null;
+  /** Lugar que encontró el mapa cuando `address_verified` es false (texto plano, hasta 200 caracteres). */
+  address_map_label: string | null;
   /** Envío o retiro en el local (migración 0028). Un retiro no va a repartidores ni al mapa. */
   fulfillment: Fulfillment;
   /** Pedido programado (migración 0036): hora pedida, ISO UTC. null/ausente = lo antes posible. */
@@ -54,6 +59,8 @@ interface RawOrder {
   delivery_address?: string | null;
   delivery_lat?: number | null;
   delivery_lng?: number | null;
+  address_verified?: boolean | number | null;
+  address_map_label?: string | null;
   fulfillment?: string | null;
   scheduled_for?: string | null;
   payment_method?: string | null;
@@ -108,6 +115,8 @@ export async function enrichOrders(db: Db, orders: RawOrder[]): Promise<Enriched
       delivery_address: o.delivery_address ?? null,
       delivery_lat: o.delivery_lat ?? null,
       delivery_lng: o.delivery_lng ?? null,
+      address_verified: o.address_verified == null ? null : Boolean(o.address_verified),
+      address_map_label: o.address_map_label ? cleanMapLabel(o.address_map_label) || null : null,
       fulfillment: parseFulfillment(o.fulfillment),
       scheduled_for: o.scheduled_for ?? null,
       payment_method: o.payment_method ?? null,

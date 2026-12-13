@@ -26,7 +26,25 @@ test.describe("mis direcciones y forma de pago preferida", () => {
       await modal.getByRole("button", { name: "Trabajo", exact: true }).click();
       await modal.getByLabel("Hacerla mi dirección principal").check();
       await expect(modal.getByText("Llegamos a esta dirección.")).toBeVisible();
-      await modal.getByRole("button", { name: "Guardar dirección" }).click();
+
+      // Antes de guardar se confirman los datos; en la demo esta dirección no es una coincidencia única, así que avisa.
+      await modal.getByRole("button", { name: "Continuar" }).click();
+      await expect(modal.getByRole("heading", { name: "Confirmá tus datos" })).toBeFocused();
+      const resumen = modal.getByRole("definition");
+      await expect(resumen.filter({ hasText: "Trabajo" })).toBeVisible();
+      await expect(resumen.filter({ hasText: "Defensa 800, San Telmo" }).first()).toBeVisible();
+      await expect(modal.getByText("El mapa no encontró tu dirección exacta: fijate que este sea el lugar correcto.")).toBeVisible();
+
+      // «Corregir» vuelve al formulario con todo lo cargado y el foco en el primer campo.
+      await modal.getByRole("button", { name: "Corregir" }).click();
+      await expect(modal.getByLabel(/^Calle/)).toBeFocused();
+      await expect(modal.getByLabel(/^Calle/)).toHaveValue("Defensa");
+      await expect(modal.getByLabel(/^Altura/)).toHaveValue("800");
+      await expect(modal.getByRole("button", { name: "Trabajo", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(modal.getByLabel("Hacerla mi dirección principal")).toBeChecked();
+      await modal.getByRole("button", { name: "Continuar" }).click();
+
+      await modal.getByRole("button", { name: "Está bien, guardar" }).click();
       await expect(modal).toHaveCount(0, { timeout: COLD_ROUTE_TIMEOUT_MS });
       const trabajo = page.getByRole("listitem").filter({ hasText: "Defensa 800, San Telmo" });
       await expect(trabajo.getByText("Principal", { exact: true })).toBeVisible();

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { addressFormSchema } from "./client-order-schema.ts";
 import { normalizeAddressForm, type AddressForm } from "./client-address.ts";
+import { MAP_LABEL_MAX } from "./address-confidence.ts";
 
 export const MAX_SAVED_ADDRESSES = 5;
 export const ADDRESS_LABEL_MAX = 30;
@@ -13,6 +14,9 @@ export type PreferredPayment = (typeof PREFERRED_PAYMENTS)[number];
 const label = z.string().trim().max(ADDRESS_LABEL_MAX, `El nombre admite hasta ${ADDRESS_LABEL_MAX} caracteres`);
 const lat = z.number().min(-90).max(90);
 const lng = z.number().min(-180).max(180);
+/** Confianza y etiqueta del punto, tal como salieron de /api/geocode: el servidor solo las cree si la firma las cubre. */
+const verified = z.boolean().optional();
+const mapLabel = z.string().max(MAP_LABEL_MAX).optional();
 
 export const createAddressSchema = z.object({
   label: label.optional(),
@@ -20,6 +24,8 @@ export const createAddressSchema = z.object({
   lat,
   lng,
   proof: z.string().max(128).optional(),
+  verified,
+  mapLabel,
   /** Hacerla la principal (la primera lo es siempre). */
   makeDefault: z.boolean().optional(),
 });
@@ -32,6 +38,8 @@ export const updateAddressSchema = z
     lat: lat.optional(),
     lng: lng.optional(),
     proof: z.string().max(128).optional(),
+    verified,
+    mapLabel,
     makeDefault: z.literal(true).optional(),
   })
   .refine((v) => (v.form !== undefined) === (v.lat !== undefined) && (v.lat !== undefined) === (v.lng !== undefined), {
@@ -64,6 +72,10 @@ export interface SavedAddressView {
   lat: number;
   lng: number;
   isDefault: boolean;
+  /** Ubicación confirmada por el mapa: `false` = la eligió entre candidatos; `null`/ausente = no se sabe (migración 0044). */
+  verified?: boolean | null;
+  /** Lugar que encontró el mapa (solo cuando `verified` es false). */
+  mapLabel?: string | null;
 }
 
 /**

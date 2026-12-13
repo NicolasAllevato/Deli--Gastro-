@@ -1,5 +1,6 @@
 import { addressKey, labelOrDefault, MAX_SAVED_ADDRESSES, type SavedAddressView } from "@/lib/client-addresses-schema";
 import { formatAddressText, normalizeAddressForm, type AddressForm } from "@/lib/client-address";
+import { cleanMapLabel } from "@/lib/address-confidence";
 import type { Row } from "@/lib/demo/seed";
 import { getStore } from "@/lib/demo/store";
 import type { AddressesApp } from "@/lib/data";
@@ -17,6 +18,7 @@ const formOf = (r: Row): AddressForm => ({
 });
 const viewOf = (r: Row): SavedAddressView => ({
   id: String(r.id), label: String(r.label), form: formOf(r), text: String(r.address), lat: Number(r.lat), lng: Number(r.lng), isDefault: r.is_default === true,
+  verified: typeof r.verified === "boolean" ? r.verified : null, mapLabel: r.map_label ? cleanMapLabel(r.map_label) : null,
 });
 const sorted = (rows: Row[]): Row[] => [...rows].sort((a, b) => Number(b.is_default === true) - Number(a.is_default === true) || String(a.created_at).localeCompare(String(b.created_at)));
 
@@ -56,6 +58,7 @@ export function demoAddresses(userId: string): AddressesApp {
         id: crypto.randomUUID(), client_id: client.id, label: labelOrDefault(input.label), street: form.street, number: form.number, floor: form.floor,
         between_streets: form.between, locality: form.locality, notes: form.notes, address: formatAddressText(form), lat: input.lat, lng: input.lng,
         is_default: rows.length === 0 || input.makeDefault === true, last_used_at: null, created_at: now, updated_at: now,
+        ...(input.confidence?.verified === false ? { verified: false, map_label: cleanMapLabel(input.confidence.mapLabel) || null } : {}),
       };
       getStore().client_addresses.push(row);
       settle(client);
@@ -73,6 +76,9 @@ export function demoAddresses(userId: string): AddressesApp {
           street: form.street, number: form.number, floor: form.floor, between_streets: form.between, locality: form.locality, notes: form.notes,
           address: formatAddressText(form), lat: patch.lat, lng: patch.lng,
         });
+        if (patch.confidence) {
+          Object.assign(row, { verified: patch.confidence.verified ? null : false, map_label: patch.confidence.verified ? null : cleanMapLabel(patch.confidence.mapLabel) || null });
+        }
       }
       if (patch.label !== undefined) row.label = labelOrDefault(patch.label);
       if (patch.makeDefault) rows.forEach((r) => { r.is_default = r === row; });

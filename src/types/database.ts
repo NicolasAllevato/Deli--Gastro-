@@ -122,6 +122,10 @@ export interface Database {
           scheduled_for?: string | null
           /** Mail de resumen enviado al cliente al entregar (migración 0038); evita duplicarlo. */
           delivery_email_sent_at?: string | null
+          /** Ubicación sin confirmar (migración 0044): false = la eligió entre candidatos del mapa; null/ausente = no se sabe. */
+          address_verified?: boolean | null
+          /** Lugar que encontró el mapa cuando `address_verified` es false (migración 0044). */
+          address_map_label?: string | null
           fudo_order_id: number | null
           fudo_sync_status: FudoSyncStatus | null
           fudo_sale_type: 'DELIVERY' | 'TAKEAWAY' | 'EAT-IN' | null
@@ -158,6 +162,10 @@ export interface Database {
           scheduled_for?: string | null
           /** Mail de resumen enviado al cliente al entregar (migración 0038); evita duplicarlo. */
           delivery_email_sent_at?: string | null
+          /** Ubicación sin confirmar (migración 0044): false = la eligió entre candidatos del mapa; null/ausente = no se sabe. */
+          address_verified?: boolean | null
+          /** Lugar que encontró el mapa cuando `address_verified` es false (migración 0044). */
+          address_map_label?: string | null
           fudo_sync_status?: FudoSyncStatus | null
           fudo_sale_type?: 'DELIVERY' | 'TAKEAWAY' | 'EAT-IN' | null
           fudo_sale_state?: string | null

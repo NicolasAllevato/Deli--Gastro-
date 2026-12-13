@@ -62,6 +62,8 @@ export const ORDER_TRACE_SECTIONS: readonly TraceSection[] = [
       { key: "delivery_address", label: "Dirección", kind: "text" },
       { key: "delivery_lat", label: "Latitud pedida", kind: "coord" },
       { key: "delivery_lng", label: "Longitud pedida", kind: "coord" },
+      { key: "address_verified", label: "Ubicación confirmada por el mapa (no = la eligió el cliente entre candidatos)", kind: "bool" },
+      { key: "address_map_label", label: "Lugar que encontró el mapa", kind: "text" },
       { key: "geocode_attempts", label: "Intentos de geocodificación", kind: "number" },
       { key: "courier_name", label: "Repartidor", kind: "text" },
       { key: "delivered_lat", label: "Latitud de entrega", kind: "coord" },

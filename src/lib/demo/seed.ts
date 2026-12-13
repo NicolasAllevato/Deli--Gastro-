@@ -572,6 +572,7 @@ export function buildSeed(): Tables {
       delivery_address: addr.address,
       delivery_lat: addr.lat,
       delivery_lng: addr.lng,
+      ...(addr.unverified ? { address_verified: false, address_map_label: `${addr.address}, Buenos Aires, Argentina` } : {}),
       payment_method: o.pay,
       notes: o.notes ?? null,
       courier_name: o.courier ?? null,

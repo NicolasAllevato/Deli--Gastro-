@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PAYMENT_METHODS } from "@/lib/orders";
 import { orderItemSchema, addressFormSchema } from "@/lib/client-order-schema";
 import { ADDRESS_LABEL_MAX } from "@/lib/client-addresses-schema";
+import { MAP_LABEL_MAX } from "@/lib/address-confidence";
 
 /** Cuerpo de POST /api/client/orders. */
 export const createOrderSchema = z
@@ -21,6 +22,9 @@ export const createOrderSchema = z
     addressForm: addressFormSchema.optional(),
     /** Firma que /api/geocode dio al punto de una dirección nueva: sin ella (y sin el formulario) el servidor la rechaza. */
     proof: z.string().max(128).optional(),
+    /** Confianza y etiqueta del punto, tal como salieron de /api/geocode: el servidor solo las cree si la firma las cubre. */
+    verified: z.boolean().optional(),
+    mapLabel: z.string().max(MAP_LABEL_MAX).optional(),
     /** Guardar la dirección nueva en «Mis direcciones», con un alias opcional. */
     saveAddress: z.boolean().optional(),
     addressLabel: z.string().trim().max(ADDRESS_LABEL_MAX).optional(),

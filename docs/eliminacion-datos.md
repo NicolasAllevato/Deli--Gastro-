@@ -13,7 +13,7 @@ las migraciones se aplican con OK explícito del dueño (la 0019 ya está aplica
 - **Única escritura extra, solo para un CLIENTE**: su ficha (la atada por `clients.user_id`) queda dada de baja de comunicaciones: `clients.unsubscribed_at = ahora` y
   `wa_marketing_opt_in = 0`. La ficha NO se borra. El vínculo `user_id` pasa a NULL (trigger de la 0020). Nunca se expande por teléfono ni por email (ver "Seguridad").
 - **Direcciones y forma de pago (migración 0043)**: solo para un CLIENTE y solo fichas `source = 'app'` atadas a la cuenta (nunca las de Fudo), la baja borra sus filas de
-  `client_addresses` y deja en NULL `address`, `address_*` y `preferred_payment` de la ficha, que se conserva. Los pedidos ya hechos mantienen su dirección de entrega.
+  `client_addresses` y deja en NULL `address`, `address_*` y `preferred_payment` de la ficha, que se conserva. Los pedidos ya hechos mantienen su dirección de entrega. La etiqueta del mapa de una dirección (`client_addresses.map_label`, migración 0044) se borra con su fila; la de un pedido (`orders.address_map_label`) se conserva con él.
 
 ## Hecho / falta
 
