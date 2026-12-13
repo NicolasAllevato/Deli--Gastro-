@@ -124,8 +124,11 @@ describe("cartas del sitio: estados", () => {
     assert.equal(rowOf(delivery, "Combo").state, "linked");
   });
 
-  it("precio del sitio sin monto con vínculo = distinto", () => {
-    assert.equal(C.judge(null, apps[0]).state, "different");
+  it("sin precio en el sitio con vínculo activo = «no_price» (no es una diferencia)", () => {
+    assert.equal(C.judge(null, apps[0]).state, "no_price");
+    assert.equal(C.judge(null, { ...apps[0], isActive: false }).state, "inactive");
+    assert.equal(C.judge(null, null).state, "unlinked");
+    assert.equal(C.judge(5, apps[0]).state, "different");
     assert.equal(C.judge(10000, null).state, "unlinked");
     assert.equal(C.judge(10000, { ...apps[0], priceCents: 1000000, isActive: false }).state, "inactive");
   });
@@ -141,9 +144,56 @@ describe("cartas del sitio: estados", () => {
     assert.equal(out.salon.groups[0].items[1].rows[0].fudoName, "Combo Fudo");
   });
 
+  it("peor estado del producto: different > inactive > unlinked > no_price > linked", () => {
+    const loose = [{ ...catalog[0], products: [{ ...catalog[0].products[0], prices: [price("v-ent", "ambos", 10000)] }] }] as unknown as Cat[];
+    const out = C.buildCartas({ catalog: loose, promotions: [], links: [...links], appProducts: apps });
+    const muzza = out.salon.groups[0].items[0];
+    assert.deepEqual(muzza.rows.map((r) => r.state), ["linked", "no_price"], "la Porción sin precio en la carta");
+    assert.equal(muzza.state, "no_price");
+    assert.equal(out.salon.summary.no_price, 1);
+    assert.equal(out.salon.summary.different, 0);
+  });
+
+  it("varios activos con precios distintos en la misma variante = conflicto con todos los vinculados", () => {
+    const out = C.buildCartas({
+      catalog, promotions: [], appProducts: [...apps, { id: "a-otro", name: "Otro", priceCents: 500000, isActive: true }],
+      links: [
+        { appProductId: "a-combo", kind: "product", siteId: "fuga", siteVariantId: null },
+        { appProductId: "a-otro", kind: "product", siteId: "fuga", siteVariantId: null },
+        { appProductId: "a-fuga", kind: "product", siteId: "fuga", siteVariantId: null },
+      ],
+    });
+    const row = out.salon.groups[0].items[1].rows[0];
+    assert.equal(row.conflict, true);
+    assert.deepEqual(row.linkedProducts.map((l) => l.id), ["a-combo", "a-otro", "a-fuga"], "el elegido primero");
+    assert.deepEqual(C.filterCarta(out.salon, "", "conflict").flatMap((g) => g.items.map((i) => i.name)), ["Fugazzeta"]);
+  });
+
+  it("sin conflicto si los activos tienen el mismo precio o solo uno está activo", () => {
+    const mk = (extra: { id: string; priceCents: number; isActive: boolean }) =>
+      C.buildCartas({
+        catalog, promotions: [], appProducts: [...apps, { name: "X", ...extra }],
+        links: [
+          { appProductId: "a-combo", kind: "product", siteId: "fuga", siteVariantId: null },
+          { appProductId: extra.id, kind: "product", siteId: "fuga", siteVariantId: null },
+        ],
+      }).salon.groups[0].items[1].rows[0];
+    assert.equal(mk({ id: "x1", priceCents: 1500000, isActive: true }).conflict, false);
+    assert.equal(mk({ id: "x2", priceCents: 1, isActive: false }).conflict, false);
+  });
+
+  it("cada renglón trae la variante y los vinculados para armar los enlaces", () => {
+    const { salon } = build();
+    const ent = salon.groups[0].items[0].rows[0];
+    assert.equal(ent.variantId, "v-ent");
+    assert.deepEqual(ent.linkedProducts, [{ id: "a-muzza-e", name: "Muzza entera", price: 10000, isActive: true }]);
+    assert.equal(ent.conflict, false);
+    assert.deepEqual(salon.groups[1].items[0].rows[0].linkedProducts, []);
+  });
+
   it("resumen: cuenta productos y renglones por estado", () => {
     const { salon } = build();
-    assert.deepEqual({ ...salon.summary }, { products: 3, rows: 4, linked: 2, different: 0, unlinked: 1, inactive: 1, hidden: 1 });
+    assert.deepEqual({ ...salon.summary }, { products: 3, rows: 4, linked: 2, different: 0, unlinked: 1, inactive: 1, no_price: 0, hidden: 1 });
   });
 });
 
@@ -160,6 +210,7 @@ describe("cartas del sitio: búsqueda y filtro", () => {
     assert.deepEqual(C.filterCarta(salon, "", "unlinked").flatMap((g) => g.items.map((i) => i.name)), ["Flan"]);
     assert.deepEqual(C.filterCarta(salon, "", "inactive").flatMap((g) => g.items.map((i) => i.name)), ["Fugazzeta"]);
     assert.equal(C.filterCarta(salon, "zzz", "all").length, 0);
+    assert.equal(C.filterCarta(salon, "", "no_price").length, 0);
   });
 });
 

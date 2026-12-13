@@ -389,6 +389,8 @@ export interface SalesPlanInput {
    * prioridad sobre `soleCourier` y se llama solo cuando de verdad hay que asignar.
    */
   assignCourier?: () => string | null;
+  /** Ventas que la app creó en Fudo (`orders.fudo_sale_id`): ya tienen su pedido y no se importan de nuevo. */
+  ownSaleIds?: ReadonlySet<number>;
 }
 
 export interface SalesPlan {
@@ -498,7 +500,8 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
     if (existing) {
       // Un pedido que la app envió a Fudo vuelve en el listado: su estado lo maneja la app, no se toca.
       if (existing.channel !== "fudo") continue;
-      const status = nextStatus(existing.status as BoardStatus, target);
+      // La anulación en Fudo gana aunque el pedido ya estuviera «Finalizados»: una venta anulada no cuenta como venta.
+      const status = target === "Cancelado" ? "Cancelado" : nextStatus(existing.status as BoardStatus, target);
       // Una venta anulada conserva el último total conocido. Sin dato previo no se compara.
       const totalChanged = sale.saleState !== "CANCELED" && existing.total != null && Math.abs(Number(existing.total) - sale.total) >= 0.01;
       if (status !== existing.status || sale.saleState !== existing.fudo_sale_state || totalChanged) {
@@ -523,6 +526,7 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
       continue;
     }
 
+    if (input.ownSaleIds?.has(sale.id)) continue;
     const lines = buildSaleLines(input.itemsBySale.get(sale.id) ?? [], input.productsByFudoId, input.catalog);
     const clientId = clientFor(sale, input);
     const notes = [saleCustomerName(sale), sale.anon?.phone ?? sale.customer?.phone, sale.comment].filter(Boolean).join(" · ");

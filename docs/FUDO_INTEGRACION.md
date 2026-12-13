@@ -230,3 +230,10 @@ el Worker pagina de a 100 hasta una página corta y rechaza un listado que llegu
 Su especificación (`https://api.fu.do/v1alpha1/openapi.yml`, revisada el 2026-12-11) no incluye `POST /sales`: solo lectura y `PATCH`.
 Probado ese día con un usuario Admin y una mesa de la zona «Delivery app»: 403 `forbidden`. Sí permite `POST /items`, `/subitems` y
 `/payments` sobre una venta ya abierta. `src/sales-write.ts` depende de `POST /sales`: no sirve mientras Fudo no lo habilite.
+
+## Importación de ventas por la API pública (delivery y take away)
+- La API pública solo tiene `EAT-IN`, `TAKEAWAY` y `DELIVERY` (filtrar `COUNTER` da 400): el mostrador llega como `TAKEAWAY`.
+- El cron del Worker corre **cada minuto**. En los minutos múltiplos de 5 hace el ciclo completo: reintentos de pedidos (`listRetryable`), ventas de las últimas 48 h y relectura por id de hasta 10 pedidos abiertos más viejos que esa ventana. En los demás minutos solo lee ventas de las últimas 6 h (un take away dura ~1 min y no debe quedar «en preparación» hasta 5 min después de cerrado). Catálogo cada 15 min y clientes en el minuto 0.
+- Una venta anulada en Fudo (`CANCELED`) pasa el pedido a «Cancelado» aunque ya estuviera «Finalizados».
+- Las ventas que la app creó en Fudo (`orders.fudo_sale_id`) no se vuelven a importar.
+- Sin cambios no se escribe nada en `orders` (los triggers de `live_versions` avisan en vivo ante cualquier UPDATE).

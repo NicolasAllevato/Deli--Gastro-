@@ -1,10 +1,12 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Loader2, PlusCircle, Save, Send, Sparkles, WifiOff, Wifi } from "lucide-react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { AlertTriangle, Link2, Loader2, PlusCircle, Save, Search, Send, Sparkles, WifiOff, Wifi } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatMoney } from "@/lib/orders";
+import { idsWithSimilarName, readSitioParam, readVincularParam, selectValueOf, vincularRowId } from "@/lib/gambeta/producto-enlace";
 import { MAX_DEACTIVATION_RATIO } from "@/lib/shared/deactivation-guard";
 import { formatDateTimeAR } from "@/lib/time-ar";
 import { EditableArea } from "../_components/AdminAccess";
@@ -128,6 +130,14 @@ function SiteOptions({ site }: { site: SiteSummary }) {
 }
 
 export default function SitioPage() {
+  return (
+    <Suspense fallback={null}>
+      <SitioContent />
+    </Suspense>
+  );
+}
+
+function SitioContent() {
   const [state, setState] = useState<SitioState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -137,6 +147,12 @@ export default function SitioPage() {
   const [preview, setPreview] = useState<PublishPreview | null>(null);
   const [createCat, setCreateCat] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [listQuery, setListQuery] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const params = useSearchParams();
+  const vincularId = readVincularParam(params);
+  const sitioTarget = readSitioParam(params);
+  const handled = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -174,7 +190,40 @@ export default function SitioPage() {
   const changes = (state?.products ?? []).filter((p) => p.id in drafts && drafts[p.id] !== encode(linkByProduct.get(p.id)));
   const goodSuggestions = (state?.suggestions ?? []).filter((s) => s.confidence === "alta" && !(s.appProductId in drafts));
 
-  const rows = (state?.products ?? []).filter((p) => !onlyUnlinked || valueOf(p.id) === "");
+  const sitioLabel = (() => {
+    if (!sitioTarget || !state?.site) return null;
+    if (sitioTarget.kind === "promotion") {
+      const name = state.site.promotions.find((m) => m.id === sitioTarget.siteId)?.name;
+      return name ? { name, full: name } : null;
+    }
+    const product = state.site.categories.flatMap((c) => c.products).find((p) => p.id === sitioTarget.siteId);
+    if (!product) return null;
+    const variant = product.variants.find((v) => v.id === sitioTarget.variantId);
+    return { name: product.name, full: variant ? `${product.name} · ${variant.label}` : product.name };
+  })();
+  const sitioName = sitioLabel?.name ?? "";
+  const sitioFull = sitioLabel?.full ?? null;
+  const suggested = listQuery === null ? idsWithSimilarName(state?.products ?? [], sitioName) : null;
+  const typed = (listQuery ?? "").trim().toLowerCase();
+  const rows = (state?.products ?? []).filter(
+    (p) => p.id === vincularId || ((!onlyUnlinked || valueOf(p.id) === "") && (suggested ? suggested.has(p.id) : !typed || p.name.toLowerCase().includes(typed))),
+  );
+
+  // Enlaces profundos desde Catálogo → Cartas del sitio: una sola vez por destino (StrictMode monta dos veces).
+  const deepKey = vincularId ? `v:${vincularId}` : sitioTarget && sitioFull ? `s:${sitioTarget.siteId}:${sitioTarget.variantId}` : null;
+  const ready = state?.site != null;
+  useEffect(() => {
+    if (!deepKey || !ready || handled.current === deepKey) return;
+    handled.current = deepKey;
+    const targetId = vincularId ? vincularRowId(vincularId) : "vinculacion";
+    setHighlight(targetId);
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(targetId);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.querySelector<HTMLSelectElement>("select[data-vinculo]")?.focus({ preventScroll: true });
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [deepKey, ready, vincularId]);
 
   function acceptHigh() {
     setDrafts((d) => ({ ...d, ...Object.fromEntries(goodSuggestions.map((s) => [s.appProductId, encode(s)])) }));
@@ -359,7 +408,18 @@ export default function SitioPage() {
                 <CategoriesSection onChanged={() => void loadPreview()} />
                 <Suspense fallback={null}><ProductsSection onChanged={() => void loadPreview()} /></Suspense>
 
+                <section id="vinculacion" aria-label="Vincular productos" className={`scroll-mt-24 flex flex-col gap-4 rounded-2xl ${highlight === "vinculacion" ? "ring-2 ring-brand-orange p-2" : ""}`}>
+                {sitioFull && (
+                  <p role="status" className="badge-yellow text-xs font-bold px-3 py-2 rounded-lg">
+                    Elegí qué producto de Fudo corresponde a “{sitioFull}”
+                  </p>
+                )}
                 <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex min-w-48 flex-1 items-center gap-2 rounded-xl neumorphic-inset px-3 py-2">
+                    <Search size={14} aria-hidden className="text-gray-500" />
+                    <input value={listQuery ?? (suggested ? sitioName : "")} onChange={(e) => setListQuery(e.target.value)} placeholder="Buscar producto de la app"
+                      aria-label="Buscar producto de la app para vincular" className="flex-1 bg-transparent text-sm outline-none text-gray-800" />
+                  </label>
                   <label className="flex items-center gap-2 text-sm text-gray-700">
                     <input type="checkbox" checked={onlyUnlinked} onChange={(e) => setOnlyUnlinked(e.target.checked)} />
                     Solo los que faltan vincular
@@ -382,7 +442,8 @@ export default function SitioPage() {
                     const value = valueOf(p.id);
                     const showSuggestion = suggestion && !linkByProduct.has(p.id) && value !== encode(suggestion);
                     return (
-                      <li key={p.id} className="flex flex-wrap items-center gap-3">
+                      <li key={p.id} id={vincularRowId(p.id)}
+                        className={`scroll-mt-24 flex flex-wrap items-center gap-3 ${highlight === vincularRowId(p.id) ? "rounded-xl ring-2 ring-brand-orange p-2" : ""}`}>
                         <div className="flex-1 min-w-48">
                           <p className="font-bold text-gray-800 truncate">{p.name}</p>
                           <p className="text-xs text-gray-500">
@@ -415,7 +476,13 @@ export default function SitioPage() {
                             </Button>
                           </span>
                         )}
-                        <select value={value} onChange={(e) => setDrafts((d) => ({ ...d, [p.id]: e.target.value }))}
+                        {sitioTarget && value === "" && (
+                          <Button variant="secondary" size="sm" leftIcon={<Link2 size={14} aria-hidden />}
+                            onClick={() => setDrafts((d) => ({ ...d, [p.id]: selectValueOf(sitioTarget) }))}>
+                            Usar para “{sitioFull ?? "este producto"}”
+                          </Button>
+                        )}
+                        <select value={value} data-vinculo="" onChange={(e) => setDrafts((d) => ({ ...d, [p.id]: e.target.value }))}
                           aria-label={`Producto del sitio para ${p.name}`} className={selectClass}>
                           <SiteOptions site={state.site!} />
                         </select>
@@ -423,6 +490,7 @@ export default function SitioPage() {
                     );
                   })}
                 </ul>
+                </section>
               </>
             )}
           </>

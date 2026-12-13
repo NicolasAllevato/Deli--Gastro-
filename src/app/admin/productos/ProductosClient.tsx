@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { readProductoParam } from "@/lib/gambeta/producto-enlace";
 import NextImage from "next/image";
 import { Plus, Edit2, Trash2, Settings2, Image as ImageIcon, Tag, Search } from "lucide-react";
 import type { Category, Product } from "@/types/catalog";
@@ -134,8 +136,11 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
     }
   };
 
-  const [isProductFormOpen,  setIsProductFormOpen]  = useState(false);
-  const [editingProduct,     setEditingProduct]      = useState<Product | null>(null);
+  // `?producto=<id>` (desde Cartas del sitio): el formulario nace abierto en ese producto, solo al montar.
+  const requested = readProductoParam(useSearchParams());
+  const [linkedProduct] = useState(() => initialProducts.find((p) => p.id === requested) ?? null);
+  const [isProductFormOpen,  setIsProductFormOpen]  = useState(linkedProduct !== null);
+  const [editingProduct,     setEditingProduct]      = useState<Product | null>(linkedProduct);
   const [isCategoryFormOpen, setIsCategoryFormOpen]  = useState(false);
   const [editingCategory,    setEditingCategory]     = useState<Category | null>(null);
   const [isManagingCats,     setIsManagingCats]      = useState(false);

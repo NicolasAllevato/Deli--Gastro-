@@ -6,6 +6,7 @@ import { loadCatalogIndex } from "./catalog-index.ts";
 import { ordersNeedingLines, repairOrderLines } from "./line-repair.ts";
 import { shiftDay, soleCourier } from "../../../src/lib/courier-shift-day.ts";
 import { COURIER_ASSIGN_MODE_KEY, buildCandidates, courierPicker, parseAssignMode } from "../../../src/lib/courier-assign.ts";
+import { QUICK_SALES_WINDOW_HOURS } from "./cron-schedule.ts";
 import { FudoError, listPublicResource, publicGet, type FudoEnv } from "./fudo";
 import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, phoneKey, planSalesImport, salePaymentLines, type AnonRelink, type ExistingOrder, type FudoItem, type SalesRange } from "./sales.ts";
 
@@ -34,6 +35,8 @@ export interface CustomersSyncSummary {
 
 /** Ventana de ventas que se revisa en cada corrida (las anteriores ya se importaron y no cambian más). */
 export const DEFAULT_SALES_WINDOW_HOURS = 48;
+/** Pedidos abiertos más viejos que la ventana que se releen por id en cada corrida completa. */
+const MAX_STALE_OPEN_PER_RUN = 10;
 /** Tope de actualizaciones de clientes por corrida: cada una es un PATCH (límite de subrequests del Worker). */
 const MAX_CLIENT_UPDATES_PER_RUN = 300;
 /** Tope de pedidos viejos a los que se les completa el detalle de pagos por corrida: cada uno es un PATCH. */
@@ -99,6 +102,34 @@ async function saleItemsFor(
   return { items: (fresh?.itemIds ?? []).map((id) => byId.get(id)).filter((i): i is FudoItem => i !== undefined), fetched: true };
 }
 
+const FINAL_STATUSES = encodeURIComponent('"Finalizados","Cancelado"');
+
+/** Pedidos de Fudo todavía abiertos cuya venta quedó fuera de la ventana: se releen por id (más viejos primero). */
+async function staleOpenSaleIds(env: DbEnv, windowStart: Date, alreadyRead: ReadonlySet<number>): Promise<number[]> {
+  const rows = await rest<Array<{ fudo_order_id: number }>>(
+    env,
+    `orders?channel=eq.fudo&fudo_order_id=not.is.null&status=not.in.(${FINAL_STATUSES})&created_at=lt.${fudoDate(windowStart)}Z&select=fudo_order_id&order=created_at.asc&limit=${MAX_STALE_OPEN_PER_RUN}`,
+  );
+  return rows.map((r) => r.fudo_order_id).filter((id) => !alreadyRead.has(id));
+}
+
+/** Una venta por id con sus pagos; null si Fudo no la devuelve (no frena a las demás). */
+async function readSaleById(env: FudoEnv, id: number): Promise<{ sale: ReturnType<typeof parseFudoSales>[number]; included: unknown[] } | null> {
+  try {
+    const res = await publicGet(env, `sales/${id}?include=items,payments`);
+    if (!res.ok) {
+      console.error("[sales-sync] venta abierta vieja", id, res.status);
+      return null;
+    }
+    const body = (await res.json()) as { data?: unknown; included?: unknown };
+    const [sale] = parseFudoSales({ data: [body.data] });
+    return sale ? { sale, included: Array.isArray(body.included) ? body.included : [] } : null;
+  } catch (e) {
+    console.error("[sales-sync] venta abierta vieja", id, e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 /** Pasa pedidos del cliente anónimo «Sin nombre» al cliente real o al anónimo con su nombre; no toca clientes existentes. */
 async function relinkAnonymous(env: DbEnv, relinks: readonly AnonRelink[]): Promise<void> {
   const unresolved = relinks.filter((r) => r.to_client_id === null);
@@ -118,10 +149,15 @@ async function relinkAnonymous(env: DbEnv, relinks: readonly AnonRelink[]): Prom
   }
 }
 
-export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: SalesRange | null = null): Promise<SalesSyncSummary> {
+/**
+ * `quick`: corrida de los minutos sin ciclo completo (ventana corta, sin releer pedidos viejos).
+ * Sin rango explícito, la corrida completa también relee los pedidos abiertos que quedaron fuera de la ventana.
+ */
+export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: SalesRange | null = null, opts: { quick?: boolean } = {}): Promise<SalesSyncSummary> {
   try {
     const to = window?.to ?? new Date();
-    const from = window?.from ?? new Date(to.getTime() - DEFAULT_SALES_WINDOW_HOURS * 3_600_000);
+    const hours = opts.quick ? QUICK_SALES_WINDOW_HOURS : DEFAULT_SALES_WINDOW_HOURS;
+    const from = window?.from ?? new Date(to.getTime() - hours * 3_600_000);
     const range = `filter[createdAt]=and(gte.${fudoDate(from)},lte.${fudoDate(to)})&sort=-createdAt`;
     // Fudo solo acepta `filter[saleType]=eq.<TIPO>` (rechaza `in.(...)` con 400): una consulta por tipo.
     // `include=items` trae los ítems en la misma respuesta: leerlos uno por uno agota los subrequests del Worker.
@@ -146,6 +182,21 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       for (const [payment, method] of paymentMethodIds(page.included)) methodByPayment.set(payment, method);
       for (const [payment, row] of parsePaymentRows(page.included)) paymentRows.set(payment, row);
     }
+    if (!window && !opts.quick) {
+      const read = new Set(sales.map((s) => s.id));
+      for (const id of await staleOpenSaleIds(env, from, read)) {
+        const found = await readSaleById(env, id);
+        if (!found) continue;
+        sales.push(found.sale);
+        for (const raw of found.included) {
+          if ((raw as { type?: unknown }).type !== "Item") continue;
+          const item = parseFudoItem(raw);
+          if (item) itemsById.set(item.id, item);
+        }
+        for (const [payment, method] of paymentMethodIds(found.included)) methodByPayment.set(payment, method);
+        for (const [payment, row] of parsePaymentRows(found.included)) paymentRows.set(payment, row);
+      }
+    }
     if (sales.length === 0) return { salesSeen: 0, ordersCreated: 0, ordersUpdated: 0, dryRun };
 
     const existing: ExistingOrder[] = [];
@@ -154,9 +205,16 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
     }
     const known = new Set(existing.map((o) => o.fudo_order_id));
 
+    // Ventas que la app creó en Fudo: su pedido ya existe (cruza por fudo_sale_id, no por fudo_order_id).
+    const ownSaleIds = new Set<number>();
+    for (const ids of chunk(sales.filter((s) => !known.has(s.id)).map((s) => s.id), ID_BATCH)) {
+      const rows = await rest<Array<{ fudo_sale_id: number }>>(env, `orders?fudo_sale_id=in.(${ids.join(",")})&select=fudo_sale_id`);
+      for (const r of rows) ownSaleIds.add(Number(r.fudo_sale_id));
+    }
+
     const itemsBySale = new Map<number, FudoItem[]>();
     for (const sale of sales) {
-      if (!known.has(sale.id)) itemsBySale.set(sale.id, sale.itemIds.map((id) => itemsById.get(id)).filter((i): i is FudoItem => i !== undefined));
+      if (!known.has(sale.id) && !ownSaleIds.has(sale.id)) itemsBySale.set(sale.id, sale.itemIds.map((id) => itemsById.get(id)).filter((i): i is FudoItem => i !== undefined));
     }
 
     const methodNames = parsePaymentMethods((await listPublicResource(env, "payment-methods")).data);
@@ -215,6 +273,7 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       soleCourier: soleCourierName,
       assignCourier,
       sales,
+      ownSaleIds,
       itemsBySale,
       productsByFudoId: new Map(productMap.map((m) => [m.fudo_product_id, { id: m.product_id, name: m.products?.name ?? `Producto Fudo #${m.fudo_product_id}` }])),
       catalog,
@@ -254,19 +313,22 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
           await rest(env, "order_items", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify(items) });
         }
       }
-      for (const { id, courier_name } of plan.autoAssign) {
-        await rest(env, `orders?id=eq.${id}&channel=eq.fudo&courier_name=is.null`, {
+      // Con dos corridas pisadas, el PATCH con guarda solo pega en una: la bitácora toma solo los pedidos que de verdad se asignaron.
+      const assignedNow: typeof plan.autoAssign = [];
+      for (const a of plan.autoAssign) {
+        const patched = await rest<Array<{ id: string }>>(env, `orders?id=eq.${a.id}&channel=eq.fudo&courier_name=is.null&select=id`, {
           method: "PATCH",
-          headers: { prefer: "return=minimal" },
-          body: JSON.stringify({ courier_name }),
+          headers: { prefer: "return=representation" },
+          body: JSON.stringify({ courier_name: a.courier_name }),
         });
+        if (patched.length > 0) assignedNow.push(a);
       }
       // En automático la asignación queda en la bitácora: el desempate usa la última que recibió cada uno.
-      if (autoMode && plan.autoAssign.length) {
+      if (autoMode && assignedNow.length) {
         await rest(env, "order_events", {
           method: "POST",
           headers: { prefer: "return=minimal" },
-          body: JSON.stringify(plan.autoAssign.map((a) => ({ order_id: a.id, event: "assigned", actor: "fudo", detail: a.courier_name }))),
+          body: JSON.stringify(assignedNow.map((a) => ({ order_id: a.id, event: "assigned", actor: "fudo", detail: a.courier_name }))),
         });
       }
       for (const { id, ...patch } of plan.updates) {

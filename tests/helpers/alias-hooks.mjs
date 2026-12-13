@@ -22,6 +22,11 @@ export async function resolve(specifier, context, nextResolve) {
     }
     return nextResolve(specifier, context);
   }
+  // Los Workers importan hermanos sin extensión (`./db`); Node puro exige `./db.ts`.
+  if (/^\.\.?\//.test(specifier) && !/\.\w+$/.test(specifier) && context.parentURL?.startsWith(WORKERS.href)) {
+    const url = new URL(`${specifier}.ts`, context.parentURL);
+    if (existsSync(fileURLToPath(url))) return { url: url.href, shortCircuit: true };
+  }
   // Next publica `next/server` sin extensión; el ESM puro de Node necesita `.js` (lo usa el test del proxy).
   if (/^next\/(server|headers)$/.test(specifier)) return nextResolve(`${specifier}.js`, context);
   if (!specifier.startsWith("@/")) return nextResolve(specifier, context);

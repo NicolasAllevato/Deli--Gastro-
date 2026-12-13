@@ -156,13 +156,31 @@ describe("planSalesImport", () => {
     assert.deepEqual(planSalesImport(input).updates, []);
   });
 
-  it("una anulación en Fudo cancela el pedido salvo que ya esté finalizado", () => {
+  it("una anulación en Fudo cancela el pedido, también si ya estaba finalizado (no suma como venta)", () => {
     const input = base();
     input.sales = parseFudoSales({ data: [rawSale({ saleState: "CANCELED" })] });
     input.existing = [{ id: "o1", fudo_order_id: 500, channel: "fudo", status: "En Preparación", fudo_sale_state: "IN-COURSE" }];
     assert.deepEqual(planSalesImport(input).updates, [{ id: "o1", status: "Cancelado", fudo_sale_state: "CANCELED" }]);
     input.existing[0].status = "Finalizados";
-    assert.deepEqual(planSalesImport(input).updates, [{ id: "o1", status: "Finalizados", fudo_sale_state: "CANCELED" }]);
+    input.existing[0].fudo_sale_state = "CLOSED";
+    assert.deepEqual(planSalesImport(input).updates, [{ id: "o1", status: "Cancelado", fudo_sale_state: "CANCELED" }]);
+    input.existing[0].status = "Cancelado";
+    input.existing[0].fudo_sale_state = "CANCELED";
+    assert.deepEqual(planSalesImport(input).updates, [], "ya anulado: sin cambios");
+  });
+
+  it("una venta cerrada sigue sin retroceder si Fudo no la anuló", () => {
+    const input = base();
+    input.sales = parseFudoSales({ data: [rawSale({ saleState: "IN-COURSE" })] });
+    input.existing = [{ id: "o1", fudo_order_id: 500, channel: "fudo", status: "Finalizados", fudo_sale_state: "CLOSED" }];
+    assert.deepEqual(planSalesImport(input).updates, [{ id: "o1", status: "Finalizados", fudo_sale_state: "IN-COURSE" }]);
+  });
+
+  it("no inserta ventas que la app creó en Fudo (orders.fudo_sale_id) pero sí actualiza el resto", () => {
+    const input = base();
+    input.sales = parseFudoSales({ data: [rawSale(), { ...rawSale(), id: "501" }] });
+    const plan = planSalesImport({ ...input, ownSaleIds: new Set([500]) });
+    assert.deepEqual(plan.inserts.map((i) => i.fudo_order_id), [501]);
   });
 
   it("no toca los pedidos que la app misma envió a Fudo (su estado lo maneja la app)", () => {
@@ -221,5 +239,30 @@ describe("canal de venta de Fudo (medio de pago)", async () => {
     assert.equal(plan.inserts[0].fudo_payment, "Online Rappi");
     assert.equal(plan.enrich.length, 1);
     assert.equal(plan.enrich[0].fudo_source, "local");
+  });
+});
+
+describe("cron de la pasarela: qué corre cada minuto", async () => {
+  const { cronSchedule, QUICK_SALES_WINDOW_HOURS } = await import("../workers/fudo-gateway/src/cron-schedule.ts");
+
+  it("minuto múltiplo de 5: ciclo completo (reintentos y ventana de 48 h)", () => {
+    for (const m of [0, 5, 30, 55]) assert.equal(cronSchedule(m).full, true, `minuto ${m}`);
+  });
+
+  it("los demás minutos: solo ventas con ventana corta", () => {
+    for (const m of [1, 2, 4, 7, 59]) {
+      const c = cronSchedule(m);
+      assert.equal(c.full, false);
+      assert.equal(c.customers, false);
+      assert.equal(c.catalog, false);
+    }
+    assert.ok(QUICK_SALES_WINDOW_HOURS > 0 && QUICK_SALES_WINDOW_HOURS < 48);
+  });
+
+  it("catálogo cada 15 y clientes en el minuto 0", () => {
+    assert.deepEqual([0, 15, 30, 45].map((m) => cronSchedule(m).catalog), [true, true, true, true]);
+    assert.equal(cronSchedule(5).catalog, false);
+    assert.equal(cronSchedule(0).customers, true);
+    assert.equal(cronSchedule(15).customers, false);
   });
 });

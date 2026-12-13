@@ -1,6 +1,7 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createTestDb } from "./helpers/sqlite-d1.ts";
+import "./helpers/alias.ts";
 
 const sales = await import("../src/lib/data/fudo-sales.ts");
 type GatewayCall = { method: string; path: string; body: unknown };
@@ -278,5 +279,140 @@ describe("ventas en Fudo al confirmar un pedido", () => {
     const { gw, calls } = gateway(okSale);
     await sales.pushOrderSale(db, admin, gw, ORDER);
     assert.equal((calls[0].body as { delivery: unknown }).delivery, null);
+  });
+});
+
+describe("syncSales (importador de ventas) contra D1 de prueba", async () => {
+  const { syncSales } = await import("../workers/fudo-gateway/src/sales-sync.ts");
+
+  const sale = (id: number, state: string, createdAt: string, extra: Record<string, unknown> = {}) => ({
+    type: "Sale",
+    id: String(id),
+    attributes: { createdAt, total: 1000, saleType: "TAKEAWAY", saleState: state, comment: null, ...extra },
+    relationships: { customer: { data: null }, items: { data: [] }, payments: { data: [] } },
+  });
+
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString().slice(0, 19) + "Z";
+
+  /** Fudo falso: listado por `createdAt` (se mira solo el límite inferior) y venta por id. */
+  function fakeFudo(all: Array<ReturnType<typeof sale>>) {
+    const urls: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      urls.push(url);
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+      const byId = /\/sales\/(\d+)\?/.exec(url);
+      if (byId) {
+        const found = all.find((s) => s.id === byId[1]);
+        return found ? json({ data: found, included: [] }) : new Response("{}", { status: 404 });
+      }
+      if (url.includes("/sales?")) {
+        const from = /gte\.([0-9T:-]+)/.exec(url)?.[1] ?? "";
+        const type = /saleType\]=eq\.(\S+?)&/.exec(url)?.[1];
+        return json({ data: all.filter((s) => s.attributes.createdAt.slice(0, 19) >= from && s.attributes.saleType === type), included: [] });
+      }
+      return json({ data: [] });
+    }) as typeof fetch;
+    return { urls, restore: () => { globalThis.fetch = original; } };
+  }
+
+  const kv = { get: async () => "token", put: async () => undefined } as never;
+  const envOf = (db: ReturnType<typeof createTestDb>) =>
+    ({
+      DB: db, FUDO_KV: kv, FUDO_API_URL: "http://x", FUDO_AUTH_URL: "http://x/auth", FUDO_PUBLIC_API_URL: "http://fudo.test",
+      FUDO_API_KEY: "k", FUDO_API_SECRET: "s", FUDO_CLIENT_ID: "c", FUDO_CLIENT_SECRET: "s",
+    }) as Parameters<typeof syncSales>[0];
+
+  const seedOrder = (db: ReturnType<typeof createTestDb>, id: string, fudoId: number, status: string, createdAt: string, state: string) =>
+    db.raw
+      .prepare("INSERT INTO orders (id, status, items_desc, total_cents, channel, fudo_order_id, fudo_sale_type, fudo_sale_state, fudo_source, created_at) VALUES (?, ?, 'x', 100000, 'fudo', ?, 'TAKEAWAY', ?, 'local', ?)")
+      .run(id, status, fudoId, state, createdAt);
+  const status = (db: ReturnType<typeof createTestDb>, id: string) => ({ ...(db.raw.prepare("SELECT status, fudo_sale_state FROM orders WHERE id = ?").get(id) as Record<string, string>) });
+  const liveVersion = (db: ReturnType<typeof createTestDb>) => (db.raw.prepare("SELECT COALESCE(SUM(version),0) AS v FROM live_versions").get() as { v: number }).v;
+
+  it("corrida rápida: ventana de 6 h, sin releer pedidos abiertos viejos", async () => {
+    const db = createTestDb();
+    seedOrder(db, "old", 900, "En Preparación", hoursAgo(72), "IN-COURSE");
+    const fudo = fakeFudo([sale(900, "CLOSED", hoursAgo(72)), sale(901, "CLOSED", hoursAgo(1)), sale(902, "CLOSED", hoursAgo(10))]);
+    try {
+      const r = await syncSales(envOf(db), false, null, { quick: true });
+      assert.equal(r.salesSeen, 1, "solo la de hace 1 h entra en 6 h");
+      assert.ok(!fudo.urls.some((u) => /\/sales\/900\?/.test(u)));
+      assert.equal(status(db, "old").status, "En Preparación");
+    } finally {
+      fudo.restore();
+    }
+  });
+
+  it("corrida completa: relee por id los abiertos fuera de las 48 h y los cierra", async () => {
+    const db = createTestDb();
+    seedOrder(db, "old", 900, "En Preparación", hoursAgo(72), "IN-COURSE");
+    seedOrder(db, "done", 903, "Finalizados", hoursAgo(80), "CLOSED");
+    const fudo = fakeFudo([sale(900, "CLOSED", hoursAgo(72)), sale(903, "CLOSED", hoursAgo(80))]);
+    try {
+      await syncSales(envOf(db));
+      assert.deepEqual(status(db, "old"), { status: "Finalizados", fudo_sale_state: "CLOSED" });
+      assert.ok(!fudo.urls.some((u) => /\/sales\/903\?/.test(u)), "los pedidos finales no se releen");
+    } finally {
+      fudo.restore();
+    }
+  });
+
+  it("una venta vieja que Fudo no devuelve no frena a las demás", async () => {
+    const db = createTestDb();
+    seedOrder(db, "gone", 910, "Recibidos", hoursAgo(90), "IN-COURSE");
+    seedOrder(db, "old", 900, "En Preparación", hoursAgo(72), "IN-COURSE");
+    const fudo = fakeFudo([sale(900, "CLOSED", hoursAgo(72))]);
+    try {
+      await syncSales(envOf(db));
+      assert.equal(status(db, "old").status, "Finalizados");
+      assert.equal(status(db, "gone").status, "Recibidos");
+    } finally {
+      fudo.restore();
+    }
+  });
+
+  it("venta cerrada y anulada después: el pedido pasa a Cancelado", async () => {
+    const db = createTestDb();
+    seedOrder(db, "o1", 920, "Finalizados", hoursAgo(2), "CLOSED");
+    const fudo = fakeFudo([sale(920, "CANCELED", hoursAgo(2))]);
+    try {
+      await syncSales(envOf(db), false, null, { quick: true });
+      assert.deepEqual(status(db, "o1"), { status: "Cancelado", fudo_sale_state: "CANCELED" });
+    } finally {
+      fudo.restore();
+    }
+  });
+
+  it("no inserta de nuevo la venta que la app creó en Fudo (orders.fudo_sale_id)", async () => {
+    const db = createTestDb();
+    db.raw.prepare("INSERT INTO orders (id, status, items_desc, total_cents, channel, fudo_sale_id) VALUES ('app1', 'En Preparación', 'x', 1000, 'web', 930)").run();
+    const fudo = fakeFudo([sale(930, "IN-COURSE", hoursAgo(1)), sale(931, "IN-COURSE", hoursAgo(1))]);
+    try {
+      const r = await syncSales(envOf(db), false, null, { quick: true });
+      assert.equal(r.ordersCreated, 1);
+      assert.equal((db.raw.prepare("SELECT COUNT(*) AS n FROM orders WHERE fudo_order_id = 930").get() as { n: number }).n, 0);
+      assert.equal((db.raw.prepare("SELECT COUNT(*) AS n FROM orders WHERE fudo_order_id = 931").get() as { n: number }).n, 1);
+    } finally {
+      fudo.restore();
+    }
+  });
+
+  it("dos corridas seguidas sin cambios no duplican ni escriben (no dispara el aviso en vivo)", async () => {
+    const db = createTestDb();
+    const fudo = fakeFudo([sale(940, "CLOSED", hoursAgo(1))]);
+    try {
+      await syncSales(envOf(db), false, null, { quick: true });
+      const after = liveVersion(db);
+      const orders = (db.raw.prepare("SELECT COUNT(*) AS n FROM orders").get() as { n: number }).n;
+      await syncSales(envOf(db), false, null, { quick: true });
+      await syncSales(envOf(db));
+      assert.equal((db.raw.prepare("SELECT COUNT(*) AS n FROM orders").get() as { n: number }).n, orders);
+      assert.equal(orders, 1);
+      assert.equal(liveVersion(db), after, "sin cambios no hubo INSERT ni UPDATE sobre orders");
+    } finally {
+      fudo.restore();
+    }
   });
 });

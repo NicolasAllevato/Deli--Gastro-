@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Link2Off, Loader2, MinusCircle, RefreshCw, Search } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
+import { AlertTriangle, Loader2, RefreshCw, Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/orders";
 import { canAccessPath } from "@/lib/auth/permissions";
 import { filterCarta, type Carta, type CartaChannel, type CartaRow, type StateFilter } from "@/lib/gambeta/cartas";
-import { sitioProductoHref } from "@/lib/gambeta/producto-enlace";
+import { vincularSitioHref } from "@/lib/gambeta/producto-enlace";
 import { useAdminAccess } from "../_components/AdminAccess";
+import { CartaRowModal, StateBadge, type RowSelection } from "./CartaRowModal";
 
 type Cartas = Record<CartaChannel, Carta>;
 type Loaded = { ok: true; cartas: Cartas } | { ok: false; error: string };
@@ -26,22 +26,11 @@ const FILTERS: ReadonlyArray<{ id: StateFilter; label: string }> = [
   { id: "different", label: "Precio distinto a Fudo" },
   { id: "unlinked", label: "Sin vincular" },
   { id: "inactive", label: "Inactivos en Fudo" },
+  { id: "no_price", label: "Sin precio en esta carta" },
+  { id: "conflict", label: "Vínculo duplicado" },
 ];
 
 const th = "px-4 py-3 text-[11px] font-bold uppercase tracking-widest";
-
-function StateBadge({ row }: { row: CartaRow }) {
-  switch (row.state) {
-    case "linked":
-      return <Badge tone="green" icon={<CheckCircle2 size={12} aria-hidden="true" />}>Vinculado a Fudo</Badge>;
-    case "different":
-      return <Badge tone="yellow" icon={<AlertTriangle size={12} aria-hidden="true" />}>Precio distinto a Fudo</Badge>;
-    case "inactive":
-      return <Badge tone="red" icon={<MinusCircle size={12} aria-hidden="true" />}>Inactivo en Fudo</Badge>;
-    default:
-      return <Badge tone="blue" icon={<Link2Off size={12} aria-hidden="true" />}>Sin vincular</Badge>;
-  }
-}
 
 function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
   return (
@@ -52,10 +41,10 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: str
   );
 }
 
-function Detail({ row, canLink, siteProductId }: { row: CartaRow; canLink: boolean; siteProductId: string | null }) {
+function Detail({ row, canLink, siteId, promo }: { row: CartaRow; canLink: boolean; siteId: string; promo: boolean }) {
   if (row.state === "unlinked") {
     return canLink ? (
-      <Link href={sitioProductoHref(siteProductId)} className="text-xs font-bold text-brand-orange underline">Vincular en Configuración → Sitio web</Link>
+      <Link href={vincularSitioHref({ kind: promo ? "promotion" : "product", siteId, variantId: row.variantId })} className="text-xs font-bold text-brand-orange underline">Vincular en Configuración → Sitio web</Link>
     ) : (
       <span className="text-xs text-gray-500">Sin producto de Fudo asociado</span>
     );
@@ -73,7 +62,10 @@ export default function CartasSitioClient() {
   const [tab, setTab] = useState<CartaChannel>("salon");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<StateFilter>("all");
-  const canLink = canAccessPath(useAdminAccess(), "/admin/sitio");
+  const access = useAdminAccess();
+  const canLink = canAccessPath(access, "/admin/sitio");
+  const canProductos = canAccessPath(access, "/admin/productos");
+  const [selection, setSelection] = useState<RowSelection | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -104,6 +96,7 @@ export default function CartasSitioClient() {
           <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Cartas del sitio</h2>
           <p className="text-sm text-gray-500 max-w-2xl">
             Lo que se ve hoy en la-gambeta.com. Los precios y si un producto está activo salen siempre de Fudo: esta pantalla solo los compara, no edita nada.
+            {" "}En qué carta aparece cada producto lo decide su categoría del sitio (salón, delivery o ambos). Mostrar en el portal es aparte: solo afecta a pedidos.la-gambeta.com.
             {canLink && (
               <> La sincronización se maneja en <Link href="/admin/sitio" className="font-bold underline">Configuración → Sitio web</Link>.</>
             )}
@@ -153,11 +146,12 @@ export default function CartasSitioClient() {
 
       {carta && (
         <>
-          <section aria-label={`Resumen de la carta ${TABS.find((t) => t.id === tab)?.label ?? ""}`} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <section aria-label={`Resumen de la carta ${TABS.find((t) => t.id === tab)?.label ?? ""}`} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Stat label="Productos" value={carta.summary.products} />
             <Stat label="Vinculados al día" value={carta.summary.linked} />
             <Stat label="Con diferencias" value={carta.summary.different + carta.summary.inactive} />
             <Stat label="Sin vincular" value={carta.summary.unlinked} />
+            <Stat label="Sin precio acá" value={carta.summary.no_price} />
             <Stat label="Ocultos en el sitio" value={carta.summary.hidden} />
           </section>
 
@@ -211,24 +205,36 @@ export default function CartasSitioClient() {
                     </thead>
                     <tbody className="text-gray-700">
                       {g.items.flatMap((item) =>
-                        item.rows.map((row, i) => (
-                          <tr key={row.key} className="border-b border-gray-100">
-                            <td className="px-4 py-3 text-sm font-bold text-gray-800">
-                              {i === 0 ? (
-                                <>
-                                  {item.name}
-                                  {item.channelLabel && <span className="ml-2 text-[11px] font-medium text-gray-500">{item.channelLabel}</span>}
-                                </>
-                              ) : null}
-                            </td>
-                            <td className="px-4 py-3 text-sm text-gray-600">{row.label ?? "—"}</td>
-                            <td className="px-4 py-3 text-right text-sm font-bold tabular-nums">
-                              {row.sitePrice === null ? <span className="font-medium text-gray-400">Sin precio</span> : formatMoney(row.sitePrice)}
-                            </td>
-                            <td className="px-4 py-3"><StateBadge row={row} /></td>
-                            <td className="px-4 py-3"><Detail row={row} canLink={canLink} siteProductId={tab === "promos" ? null : item.id} /></td>
-                          </tr>
-                        )),
+                        item.rows.map((row, i) => {
+                          const open = () => setSelection({ channel: tab, item, row });
+                          const describe = `Ver detalle de ${item.name}${row.label ? `, ${row.label}` : ""}`;
+                          return (
+                            <tr
+                              key={row.key}
+                              className="cursor-pointer border-b border-gray-100 hover:bg-black/5"
+                              onClick={(e) => { if (!(e.target as HTMLElement).closest("a, button")) open(); }}
+                            >
+                              <td className="px-4 py-3 text-sm font-bold text-gray-800">
+                                {i === 0 ? (
+                                  <>
+                                    <button type="button" onClick={open} aria-label={describe} className="text-left font-bold underline-offset-2 hover:underline">{item.name}</button>
+                                    {item.channelLabel && <span className="ml-2 text-[11px] font-medium text-gray-500">{item.channelLabel}</span>}
+                                  </>
+                                ) : null}
+                              </td>
+                              <td className="px-4 py-3 text-sm text-gray-600">
+                                {row.label ? (
+                                  <button type="button" onClick={open} aria-label={describe} className="text-left underline-offset-2 hover:underline">{row.label}</button>
+                                ) : "—"}
+                              </td>
+                              <td className="px-4 py-3 text-right text-sm font-bold tabular-nums">
+                                {row.sitePrice === null ? <span className="font-medium text-gray-400">Sin precio</span> : formatMoney(row.sitePrice)}
+                              </td>
+                              <td className="px-4 py-3"><StateBadge row={row} /></td>
+                              <td className="px-4 py-3"><Detail row={row} canLink={canLink} siteId={item.id} promo={tab === "promos"} /></td>
+                            </tr>
+                          );
+                        }),
                       )}
                     </tbody>
                   </table>
@@ -238,6 +244,8 @@ export default function CartasSitioClient() {
           )}
         </>
       )}
+
+      <CartaRowModal selection={selection} onClose={() => setSelection(null)} canSitio={canLink} canProductos={canProductos} />
     </div>
   );
 }
