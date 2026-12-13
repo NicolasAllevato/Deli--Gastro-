@@ -10,6 +10,8 @@ export interface LegalUserRow {
   role: string | null;
   complete: boolean;
   accepted: Partial<Record<LegalDocumentId, string>>;
+  /** Versión que aceptó, por documento (puede ser una anterior todavía válida). */
+  versions: Partial<Record<LegalDocumentId, string>>;
   lastIp: string | null;
 }
 
@@ -40,6 +42,7 @@ export function groupLegalUsers(rows: readonly LegalAcceptanceListRow[]): LegalU
       role: userRows[0]?.role ?? null,
       complete: status.complete,
       accepted: status.accepted,
+      versions: status.acceptedVersions,
       lastIp: userRows[0]?.ip ?? null,
     };
   });

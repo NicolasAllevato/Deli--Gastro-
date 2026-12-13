@@ -1,4 +1,5 @@
 import type { OrderStatus } from "@/types/database";
+import { courierOwnership, type OrderCourierFields } from "./courier-assign.ts";
 
 /** Hora en que el pedido llegó a cada etapa (null = todavía no ocurrió). */
 export interface StageTimestamps {
@@ -36,18 +37,19 @@ export interface CourierPatchBody {
  * tomarlo (libre), marcar que salió (propio) o entregarlo (propio o libre).
  */
 export function courierMayPatch(
-  current: { status: OrderStatus; courier_name: string | null },
-  courierName: string,
+  current: { status: OrderStatus } & OrderCourierFields,
+  courier: { userId: string; name: string },
   body: CourierPatchBody,
 ): boolean {
   if (current.status !== "En Camino") return false;
-  const free = current.courier_name === null;
-  const mine = current.courier_name === courierName;
+  const ownership = courierOwnership(current, courier.userId);
+  const free = ownership === "free";
+  const mine = ownership === "mine";
   const noStatus = body.status === undefined;
   const noAssign = body.courier_name === undefined;
   const noPickup = body.picked_up === undefined;
 
-  const takes = noStatus && noPickup && body.courier_name === courierName && free;
+  const takes = noStatus && noPickup && body.courier_name === courier.name && free;
   const pickedUp = noStatus && noAssign && body.picked_up === true && mine;
   const delivers = body.status === "Finalizados" && noAssign && noPickup && (free || mine);
   return takes || pickedUp || delivers;

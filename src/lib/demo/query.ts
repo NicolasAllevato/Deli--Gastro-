@@ -73,7 +73,7 @@ const DEFAULTS: Record<TableName, () => Row> = {
   }),
   orders: () => ({
     client_id: null, status: "Recibidos", delivery_fee: 0, delivery_address: null,
-    delivery_lat: null, delivery_lng: null, payment_method: null, notes: null, courier_name: null,
+    delivery_lat: null, delivery_lng: null, payment_method: null, notes: null, courier_name: null, courier_user_id: null,
     channel: "web", accepted_at: null, ready_at: null, picked_up_at: null, delivered_at: null,
     survey_sent_at: null, fudo_order_id: null, fudo_sync_status: null, fudo_error: null,
     fudo_attempts: 0, fudo_synced_at: null, delivered_lat: null, delivered_lng: null, delivered_accuracy_m: null,

@@ -257,7 +257,7 @@ const IN_FLIGHT_STATUSES: OrderStatus[] = ["Recibidos", "En Preparación", "En C
 type RenameResult = { ok: true; courier: Courier } | { ok: false; status: number; error: string };
 
 /**
- * Renombra al repartidor. La identidad de sus pedidos y de su habilitación del día es el nombre, así que cambia
+ * Renombra al repartidor. Sus pedidos y su habilitación del día se ubican por usuario; el nombre que muestran cambia
  * a la vez en el usuario, en la ficha, en los pedidos en curso y en el turno de hoy. Si un paso falla, deshace los anteriores.
  */
 export async function renameCourier(db: Db, auth: CourierAuth, userId: string, name: string): Promise<RenameResult> {
@@ -272,18 +272,18 @@ export async function renameCourier(db: Db, auth: CourierAuth, userId: string, n
     for (const step of undo.reverse()) await Promise.resolve(step()).catch(() => undefined);
     return { ok: false, status: 500, error: "No se pudo actualizar el repartidor." };
   };
-  const moveOrders = async (from: string, to: string) =>
-    (await db.from("orders").update({ courier_name: to }).eq("courier_name", from).in("status", IN_FLIGHT_STATUSES)).error;
-  const moveShifts = async (from: string, to: string) =>
-    (await db.from("courier_shifts").update({ courier_name: to }).eq("courier_name", from).eq("shift_day", shiftDay())).error;
+  const moveOrders = async (to: string) =>
+    (await db.from("orders").update({ courier_name: to }).eq("courier_user_id", userId).in("status", IN_FLIGHT_STATUSES)).error;
+  const moveShifts = async (to: string) =>
+    (await db.from("courier_shifts").update({ courier_name: to }).eq("user_id", userId).eq("shift_day", shiftDay())).error;
 
   if (oldName !== name) {
-    if (await moveOrders(oldName, name)) return fail();
-    undo.push(() => moveOrders(name, oldName));
+    if (await moveOrders(name)) return fail();
+    undo.push(() => moveOrders(oldName));
     // La demo no guarda habilitaciones.
     if (!demoModeFor(process.env)) {
-      if (await moveShifts(oldName, name)) return fail();
-      undo.push(() => moveShifts(name, oldName));
+      if (await moveShifts(name)) return fail();
+      undo.push(() => moveShifts(oldName));
     }
   }
   const renamedUser = await auth.rename(userId, name);

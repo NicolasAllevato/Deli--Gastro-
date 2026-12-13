@@ -200,6 +200,12 @@ const EXTRA_REVIEW_COUNT = 120;
 const CHANNEL_MIX: ReadonlyArray<readonly [string, number]> = [["web", 135], ["whatsapp", 105], ["mostrador", 60]];
 const PAYMENTS = ["Efectivo", "Tarjeta", "Mercado Pago"] as const;
 const COURIERS = ["Diego Rojas", "Lucía Vera", "Marcos Solé"] as const;
+
+/** Id de la cuenta demo del repartidor para los pedidos que llevan su nombre; los demás nombres no tienen cuenta. */
+function demoCourierUserId(name: string | null | undefined): string | null {
+  const account = DEMO_ACCOUNTS.find((a) => a.role === "repartidor");
+  return account && name === account.name ? account.id : null;
+}
 const LOW_FEEDBACK = [
   "Llegó frío y tardó más de lo prometido.",
   "La hamburguesa llegó aplastada.",
@@ -333,6 +339,7 @@ function buildExtraOrders(
       payment_method: payment,
       notes: null,
       courier_name: courier,
+      courier_user_id: demoCourierUserId(courier),
       channel,
       created_at: ago(createdAgo),
     };
@@ -472,6 +479,7 @@ function buildDeliveredHistory(base: number, firstIndex: number): Row[] {
       payment_method: spec.source ? null : "Efectivo",
       notes: null,
       courier_name: spec.courier ?? null,
+      courier_user_id: demoCourierUserId(spec.courier),
       channel: spec.source ? "fudo" : "web",
       status: "Finalizados",
       fudo_order_id: spec.source ? 91_000 + i : null,
@@ -602,6 +610,7 @@ export function buildSeed(): Tables {
       payment_method: o.pay,
       notes: o.notes ?? null,
       courier_name: o.courier ?? null,
+      courier_user_id: demoCourierUserId(o.courier),
       channel: "web",
       ...stageSeed(o.status, o.minutesAgo),
       created_at: ago(o.minutesAgo),

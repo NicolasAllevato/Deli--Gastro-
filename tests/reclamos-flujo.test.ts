@@ -300,7 +300,7 @@ describe("API admin de reclamos", () => {
     assert.equal(r.status, 200);
     assert.equal(r.body.puntosAcreditados, 100);
     assert.equal(w.messages[0], mensajeResolucion(1, "Te reenviamos la pizza", { tipo: "puntos", valor: 100 }, false, "Tata"));
-    assert.match(w.messages[0], /^Hola Tata, sobre tu reclamo #1: Te reenviamos la pizza\. Te sumamos 100 puntos a tu cuenta\. Gracias por avisarnos.*Damos el reclamo por cerrado/);
+    assert.match(w.messages[0], /^Hola Tata, sobre tu reclamo #1: Te reenviamos la pizza\. Te sumamos 100 puntos a tu cuenta\. Damos el reclamo por cerrado/);
     assert.equal((await accionReclamo(admin, w.id, { accion: "resolver", resolucion: "otra" }, w.deps)).status, 409);
   });
 

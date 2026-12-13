@@ -6,6 +6,8 @@ import { getUserRole } from "@/lib/auth/roles";
 import { STAFF_DEFAULT_REDIRECT, STAFF_LOGIN } from "@/lib/auth/login-paths";
 import { isSuperOwnerEmail, superOwnerEmailFrom } from "@/lib/auth/owner-rules";
 import { AdminShell } from "./_components/AdminShell";
+import { LegalUpdateNotice } from "@/components/legal/LegalUpdateNotice";
+import { legalNoticeVersion } from "@/lib/legal/notice";
 
 /**
  * Layout del panel (servidor): resuelve quién es el usuario y qué secciones puede abrir, y se lo pasa
@@ -26,5 +28,11 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const metaName = user.user_metadata?.name;
   const userName =
     typeof metaName === "string" && metaName.trim() ? metaName.trim() : (user.email?.split("@")[0] ?? "Usuario");
-  return <AdminShell access={access} superOwner={superOwner} userName={userName}>{children}</AdminShell>;
+  const noticeVersion = await legalNoticeVersion(user);
+  return (
+    <AdminShell access={access} superOwner={superOwner} userName={userName}>
+      {noticeVersion && <LegalUpdateNotice version={noticeVersion} />}
+      {children}
+    </AdminShell>
+  );
 }

@@ -16,12 +16,16 @@ describe("día de trabajo del repartidor", () => {
 });
 
 describe("único repartidor habilitado", () => {
-  it("con uno solo, es ese", () => assert.equal(soleCourier(["Nora"]), "Nora"));
+  const nora = { userId: "u1", name: "Nora" };
+  it("con uno solo, es ese", () => assert.deepEqual(soleCourier([nora]), nora));
   it("con ninguno o con varios, no se asigna", () => {
     assert.equal(soleCourier([]), null);
-    assert.equal(soleCourier(["Nora", "Beto"]), null);
+    assert.equal(soleCourier([nora, { userId: "u2", name: "Beto" }]), null);
   });
-  it("un mismo nombre repetido cuenta como uno", () => assert.equal(soleCourier(["Nora", "Nora"]), "Nora"));
+  it("el mismo usuario repetido cuenta como uno; dos usuarios con el mismo nombre, como dos", () => {
+    assert.deepEqual(soleCourier([nora, nora]), nora);
+    assert.equal(soleCourier([nora, { userId: "u2", name: "Nora" }]), null);
+  });
 });
 
 describe("asignación automática al marcar «Enviado» en Fudo", () => {
@@ -30,18 +34,21 @@ describe("asignación automática al marcar «Enviado» en Fudo", () => {
   const plan = (saleType: string, saleState: string, over: Record<string, unknown> = {}, sole: string | null = "Nora") =>
     planSalesImport({
       sales: sales(saleType, saleState), itemsBySale: new Map(), productsByFudoId: new Map(), clientsByFudoId: new Map(), clientsByPhone: new Map(),
-      now: "2026-11-10T00:30:00Z", soleCourier: sole,
-      existing: [{ id: "o1", fudo_order_id: 700, channel: "fudo", status: "Recibidos", fudo_sale_state: "IN-COURSE", client_id: "c", fudo_source: "local", courier_name: null, ...over }],
+      now: "2026-11-10T00:30:00Z", soleCourier: sole ? { userId: "u-" + sole, name: sole } : null,
+      existing: [{ id: "o1", fudo_order_id: 700, channel: "fudo", status: "Recibidos", fudo_sale_state: "IN-COURSE", client_id: "c", fudo_source: "local", courier_name: null, courier_user_id: null, ...over }],
     });
 
   it("un delivery recién enviado se le asigna al único repartidor habilitado", () => {
-    assert.deepEqual(plan("DELIVERY", "DELIVERY-SENT").autoAssign, [{ id: "o1", courier_name: "Nora" }]);
+    assert.deepEqual(plan("DELIVERY", "DELIVERY-SENT").autoAssign, [{ id: "o1", courier_name: "Nora", courier_user_id: "u-Nora" }]);
   });
   it("sin repartidor único no se asigna", () => {
     assert.deepEqual(plan("DELIVERY", "DELIVERY-SENT", {}, null).autoAssign, []);
   });
   it("no pisa un repartidor ya asignado", () => {
-    assert.deepEqual(plan("DELIVERY", "DELIVERY-SENT", { courier_name: "Beto" }).autoAssign, []);
+    assert.deepEqual(plan("DELIVERY", "DELIVERY-SENT", { courier_name: "Beto", courier_user_id: "u-beto" }).autoAssign, []);
+  });
+  it("un pedido con nombre y sin usuario (repartidor borrado) tampoco se reasigna solo", () => {
+    assert.deepEqual(plan("DELIVERY", "DELIVERY-SENT", { courier_name: "Beto", courier_user_id: null }).autoAssign, []);
   });
   it("un take away enviado no se asigna", () => {
     assert.deepEqual(plan("TAKEAWAY", "DELIVERY-SENT").autoAssign, []);
@@ -52,8 +59,9 @@ describe("asignación automática al marcar «Enviado» en Fudo", () => {
   it("una venta nueva que ya llega enviada nace con el repartidor", () => {
     const fresh = planSalesImport({
       sales: sales("DELIVERY", "DELIVERY-SENT"), itemsBySale: new Map(), productsByFudoId: new Map(), clientsByFudoId: new Map(), clientsByPhone: new Map(),
-      now: "2026-11-10T00:30:00Z", soleCourier: "Nora", existing: [],
+      now: "2026-11-10T00:30:00Z", soleCourier: { userId: "u-nora", name: "Nora" }, existing: [],
     });
     assert.equal(fresh.inserts[0]?.courier_name, "Nora");
+    assert.equal(fresh.inserts[0]?.courier_user_id, "u-nora");
   });
 });

@@ -45,7 +45,7 @@ export const RESPUESTAS = [
     variables: ["nombre", "numero", "solucion", "puntos"],
     editable: false,
     note: "Lo envía la app al cerrar un reclamo.",
-    defaultText: "Hola {nombre}, sobre tu reclamo #{numero}: {solucion}. Te sumamos {puntos} puntos a tu cuenta. Gracias por avisarnos y disculpá las molestias. Damos el reclamo por cerrado, no hace falta que respondas. Si necesitás algo más, escribinos.",
+    defaultText: "Hola {nombre}, sobre tu reclamo #{numero}: {solucion}. Te sumamos {puntos} puntos a tu cuenta. Damos el reclamo por cerrado, no hace falta que respondas. Si necesitás algo más, escribinos.",
   },
   {
     key: "reclamo_resuelto_saldo",
@@ -54,7 +54,7 @@ export const RESPUESTAS = [
     variables: ["nombre", "numero", "solucion", "monto"],
     editable: false,
     note: "Lo envía la app al cerrar un reclamo.",
-    defaultText: "Hola {nombre}, sobre tu reclamo #{numero}: {solucion}. Te acreditamos ${monto} de saldo a favor para tu próxima compra; se descuenta solo al pedir. Gracias por avisarnos y disculpá las molestias. Damos el reclamo por cerrado, no hace falta que respondas. Si necesitás algo más, escribinos.",
+    defaultText: "Hola {nombre}, sobre tu reclamo #{numero}: {solucion}. Te acreditamos ${monto} de saldo a favor para tu próxima compra; se descuenta solo al pedir. Damos el reclamo por cerrado, no hace falta que respondas. Si necesitás algo más, escribinos.",
   },
   {
     key: "pedido_confirmado",

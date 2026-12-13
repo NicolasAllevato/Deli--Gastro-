@@ -12,10 +12,8 @@ import { awardPointsForOrder, listOrders } from "@/lib/orders-server";
 import { settleCancellation } from "@/lib/orders-create";
 import type { OrderStatus } from "@/types/database";
 import { locationSchema } from "@/lib/courier-location";
-import { isCourierApproved } from "@/lib/courier-shifts";
-import { courierToVerify } from "@/lib/courier-gate";
-import { courierMayActOn, needsAutoAssign, ordersVisibleToCourier } from "@/lib/courier-assign";
-import { autoPickCourier, courierCanWorkPool, getAssignMode } from "@/lib/courier-assign-server";
+import { courierMayActOn, courierOwnership, needsAutoAssign, ordersVisibleToCourier, type CourierRef } from "@/lib/courier-assign";
+import { autoPickCourier, courierCanWorkPool, getAssignMode, resolveCourierChange } from "@/lib/courier-assign-server";
 import { syncFudoSaleAfterStatus } from "@/lib/fudo/sales-sync-server";
 import { sendDeliverySummaryEmail } from "@/lib/email/delivery-email-server";
 
@@ -71,10 +69,9 @@ export async function GET(req: NextRequest) {
   // Los retiros en el local nunca salen en reparto.
   const onTheWay = (await listOrders(supabase, { statuses: ["En Camino"] })).filter((o) => o.fulfillment !== "pickup");
   // Solo ve lo suyo, salvo en modo libre y habilitado hoy: ahí ve también lo sin asignar y lo de otros.
-  const own = courierDisplayName(auth.user);
-  const canSeePool = await courierCanWorkPool(supabase, await getAssignMode(supabase), own);
+  const canSeePool = await courierCanWorkPool(supabase, await getAssignMode(supabase), auth.user.id);
 
-  return NextResponse.json(ordersVisibleToCourier(onTheWay, own, canSeePool));
+  return NextResponse.json(ordersVisibleToCourier(onTheWay, auth.user.id, canSeePool));
 }
 
 export async function POST(req: NextRequest) {
@@ -144,26 +141,15 @@ export async function PATCH(req: NextRequest) {
   if (readError) return internalError("leyendo el pedido", readError);
   if (!current) return NextResponse.json({ error: "Pedido no encontrado." }, { status: 404 });
 
-  const courierName = courierDisplayName(auth.user);
-  // A quién hay que comprobar contra la habilitación del día (null: a nadie).
-  const toVerify = courierToVerify({
-    role: auth.role,
-    ownName: courierName,
-    requested: body.courier_name,
-    current: current.courier_name,
-  });
+  const self: CourierRef = { userId: auth.user.id, name: courierDisplayName(auth.user) };
 
   if (auth.role === "repartidor") {
-    if (!courierMayPatch(current, courierName, body)) {
+    if (!courierMayPatch(current, self, body)) {
       return NextResponse.json({ error: "Acceso denegado." }, { status: 403 });
     }
     // En modo manual o automático asigna el local: el repartidor no toma ni entrega pedidos ajenos.
-    if (current.courier_name !== courierName && !courierMayActOn(await getAssignMode(supabase), current.courier_name, courierName)) {
+    if (courierOwnership(current, self.userId) !== "mine" && !courierMayActOn(await getAssignMode(supabase), current, self.userId)) {
       return NextResponse.json({ error: "Los pedidos los asigna el local." }, { status: 403 });
-    }
-    // Tomar o entregar un pedido sin asignar requiere que el local lo haya habilitado hoy; entregar lo que ya lleva, no.
-    if (toVerify !== null && !(await isCourierApproved(supabase, toVerify))) {
-      return NextResponse.json({ error: "El local todavía no te habilitó hoy." }, { status: 403 });
     }
   } else {
     if (body.status !== undefined && !canTransition(current.status, body.status)) {
@@ -178,10 +164,9 @@ export async function PATCH(req: NextRequest) {
         { status: 409 },
       );
     }
-    if (toVerify !== null && !(await isCourierApproved(supabase, toVerify))) {
-      return NextResponse.json({ error: `${toVerify} no está habilitado hoy.` }, { status: 409 });
-    }
   }
+  const courierChange = await resolveCourierChange(supabase, { role: auth.role, self, requested: body.courier_name, current });
+  if (!courierChange.ok) return NextResponse.json({ error: courierChange.error }, { status: courierChange.status });
   if (body.picked_up && current.status !== "En Camino") {
     return NextResponse.json({ error: "El pedido todavía no está en camino." }, { status: 409 });
   }
@@ -189,6 +174,7 @@ export async function PATCH(req: NextRequest) {
   const patch: {
     status?: OrderStatus;
     courier_name?: string | null;
+    courier_user_id?: string | null;
     picked_up_at?: string;
     delivered_lat?: number;
     delivered_lng?: number;
@@ -200,7 +186,7 @@ export async function PATCH(req: NextRequest) {
     patch.status = body.status;
     Object.assign(patch, stagePatch(body.status));
   }
-  if (body.courier_name !== undefined) patch.courier_name = body.courier_name;
+  Object.assign(patch, courierChange.fields);
   // Un delivery de Fudo con repartidor entra a su circuito: desde «En Camino» lo ve en la app y marca la entrega.
   if (body.courier_name && body.status === undefined && isFudoDelivery(current) && current.status !== "En Camino") {
     patch.status = "En Camino";
@@ -213,7 +199,10 @@ export async function PATCH(req: NextRequest) {
     if (needsAutoAssign(mode, current)) {
       try {
         const picked = await autoPickCourier(supabase);
-        if (picked) patch.courier_name = picked;
+        if (picked) {
+          patch.courier_name = picked.name;
+          patch.courier_user_id = picked.userId;
+        }
       } catch (error: unknown) {
         console.error("[orders] asignación automática", error);
       }
@@ -226,8 +215,9 @@ export async function PATCH(req: NextRequest) {
     patch.delivered_accuracy_m = body.delivered_point.accuracy ?? null;
   }
   // Si entrega un repartidor que no se había asignado, queda registrado.
-  if (auth.role === "repartidor" && body.status === "Finalizados" && current.courier_name === null) {
-    patch.courier_name = courierName;
+  if (auth.role === "repartidor" && body.status === "Finalizados" && courierOwnership(current, self.userId) === "free") {
+    patch.courier_name = self.name;
+    patch.courier_user_id = self.userId;
   }
 
   // Update condicional: solo aplica si el pedido sigue como lo leímos. Así un doble clic o dos
@@ -235,6 +225,7 @@ export async function PATCH(req: NextRequest) {
   let update = supabase.from("orders").update(patch).eq("id", body.id).eq("status", current.status);
   if (patch.courier_name !== undefined) {
     update = current.courier_name === null ? update.is("courier_name", null) : update.eq("courier_name", current.courier_name);
+    update = current.courier_user_id === null ? update.is("courier_user_id", null) : update.eq("courier_user_id", current.courier_user_id);
   }
   const { data, error } = await update.select().maybeSingle();
 
@@ -245,7 +236,7 @@ export async function PATCH(req: NextRequest) {
   const events: Array<{ event: string; detail?: string }> = [];
   if (patch.status) events.push({ event: patch.status });
   if (patch.picked_up_at) events.push({ event: "picked_up" });
-  if (patch.courier_name && patch.courier_name !== current.courier_name) {
+  if (patch.courier_name && patch.courier_user_id !== current.courier_user_id) {
     events.push({ event: "assigned", detail: patch.courier_name });
   }
   if (events.length > 0) {

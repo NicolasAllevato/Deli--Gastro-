@@ -3,7 +3,7 @@ import { getUserRole } from "@/lib/auth/roles";
 import { adminPageDecision } from "@/lib/auth/staff-guard";
 import { DEMO_COOKIE, isDemoMode } from "@/lib/demo/mode";
 import { accountByRole } from "@/lib/demo/users";
-import { DEMO_LEGAL_COOKIE, LEGAL_BUNDLE_VERSION } from "@/lib/legal/documents";
+import { DEMO_LEGAL_COOKIE, isLegalMarkValid } from "@/lib/legal/documents";
 import { sessionUser, type SessionUser } from "@/lib/data";
 import { STAFF_LOGIN, legacyConfirmedRedirect, loginPathFor } from "@/lib/auth/login-paths";
 import { portalOf } from "@/lib/auth/portals";
@@ -33,7 +33,7 @@ function demoProxy(req: NextRequest, res: NextResponse): NextResponse {
   // Otro portal: a su login, para poder cambiar de cuenta (no al home de la sesión abierta).
   const denied = portalDenialLogin(account.role, req.nextUrl.pathname, true);
   if (denied) return toLogin(req, denied);
-  if (req.cookies.get(DEMO_LEGAL_COOKIE)?.value !== LEGAL_BUNDLE_VERSION) return toLegal(req);
+  if (!isLegalMarkValid(req.cookies.get(DEMO_LEGAL_COOKIE)?.value)) return toLegal(req);
   return res;
 }
 
@@ -56,7 +56,7 @@ function guardPortal(req: NextRequest, user: Pick<SessionUser, "app_metadata"> |
   const denied = portalDenialLogin(role, req.nextUrl.pathname, false);
   if (denied) return toLogin(req, denied);
   const portal = portalOf(req.nextUrl.pathname);
-  if (user.app_metadata?.legal_version !== LEGAL_BUNDLE_VERSION) return toLegal(req);
+  if (!isLegalMarkValid(user.app_metadata?.legal_version)) return toLegal(req);
   if (portal === "/admin") return guardStaffSection(req, user, res);
   return res;
 }

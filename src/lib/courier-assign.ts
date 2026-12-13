@@ -21,28 +21,49 @@ export function courierMaySelfAssign(mode: CourierAssignMode): boolean {
   return mode === "libre";
 }
 
+/** Repartidor identificado por su usuario: el nombre solo se muestra, nunca autoriza. */
+export interface CourierRef {
+  userId: string;
+  name: string;
+}
+
+export interface OrderCourierFields {
+  courier_user_id: string | null;
+  courier_name: string | null;
+}
+
+/**
+ * De quién es un pedido para un usuario: suyo, libre (sin id ni nombre), de otro repartidor, o huérfano
+ * (con nombre pero sin id: el repartidor se borró; solo el admin lo reasigna).
+ */
+export type CourierOwnership = "mine" | "free" | "other" | "orphan";
+
+export function courierOwnership(order: OrderCourierFields, userId: string): CourierOwnership {
+  if (order.courier_user_id !== null) return order.courier_user_id === userId ? "mine" : "other";
+  return order.courier_name === null ? "free" : "orphan";
+}
+
 /**
  * Compuerta del PATCH del repartidor: si puede tocar el pedido según el modo. Lo suyo siempre;
- * uno sin asignar (o ajeno) solo en modo libre. Si es `false`, la API responde 403.
+ * lo demás solo en modo libre. Si es `false`, la API responde 403.
  */
-export function courierMayActOn(mode: CourierAssignMode, currentCourier: string | null, ownName: string): boolean {
-  return currentCourier === ownName || courierMaySelfAssign(mode);
+export function courierMayActOn(mode: CourierAssignMode, order: OrderCourierFields, userId: string): boolean {
+  return courierOwnership(order, userId) === "mine" || courierMaySelfAssign(mode);
 }
 
 /**
  * Pedidos que ve un repartidor: los suyos siempre; los sin asignar y los de otros solo si puede
  * trabajar el pozo (modo libre y habilitado hoy).
  */
-export function ordersVisibleToCourier<T extends { courier_name: string | null }>(
+export function ordersVisibleToCourier<T extends OrderCourierFields>(
   orders: readonly T[],
-  ownName: string,
+  userId: string,
   canSeePool: boolean,
 ): T[] {
-  return canSeePool ? [...orders] : orders.filter((o) => o.courier_name === ownName);
+  return canSeePool ? [...orders] : orders.filter((o) => o.courier_user_id === userId);
 }
 
-export interface CourierCandidate {
-  name: string;
+export interface CourierCandidate extends CourierRef {
   /** Pedidos en curso (asignados y sin entregar). */
   active: number;
   /** Última vez que recibió un pedido (ISO), o null si nunca. */
@@ -51,19 +72,22 @@ export interface CourierCandidate {
 
 /**
  * Repartidor que recibe el próximo delivery: el de menos pedidos en curso; empate, el que hace más tiempo
- * que no recibe uno (nunca = el primero); último desempate por nombre, para ser determinista.
+ * que no recibe uno (nunca = el primero); último desempate por nombre y id, para ser determinista.
  */
-export function pickCourier(candidates: readonly CourierCandidate[]): string | null {
+export function pickCourier(candidates: readonly CourierCandidate[]): CourierRef | null {
   const sorted = [...candidates].sort(
     (a, b) =>
       a.active - b.active ||
       (a.lastAssignedAt ?? "").localeCompare(b.lastAssignedAt ?? "") ||
-      a.name.localeCompare(b.name),
+      a.name.localeCompare(b.name) ||
+      a.userId.localeCompare(b.userId),
   );
-  return sorted[0]?.name ?? null;
+  const first = sorted[0];
+  return first ? { userId: first.userId, name: first.name } : null;
 }
 
 export interface AssignableOrder {
+  courier_user_id: string | null;
   courier_name: string | null;
   channel: string | null | undefined;
   fudo_sale_type?: string | null;
@@ -79,21 +103,23 @@ export function isDeliveryOrder(order: AssignableOrder): boolean {
   return Boolean(order.delivery_address?.trim());
 }
 
-/** Si el modo automático debe asignarle repartidor: delivery sin repartidor (nunca pisa uno asignado). */
+/** Si el modo automático debe asignarle repartidor: delivery libre (nunca pisa uno asignado ni uno huérfano). */
 export function needsAutoAssign(mode: CourierAssignMode, order: AssignableOrder): boolean {
-  return mode === "automatico" && order.courier_name === null && isDeliveryOrder(order);
+  return mode === "automatico" && order.courier_user_id === null && order.courier_name === null && isDeliveryOrder(order);
 }
 
-/** Arma los candidatos a partir de los habilitados, los pedidos en curso y las últimas asignaciones. */
+/** Arma los candidatos a partir de los habilitados, los pedidos en curso (por id de repartidor) y las últimas asignaciones (por nombre: es bitácora). */
 export function buildCandidates(
-  approvedNames: readonly string[],
-  activeCourierNames: readonly (string | null)[],
+  approved: readonly CourierRef[],
+  activeCourierUserIds: readonly (string | null)[],
   lastAssigned: ReadonlyMap<string, string>,
 ): CourierCandidate[] {
-  return [...new Set(approvedNames)].map((name) => ({
-    name,
-    active: activeCourierNames.filter((n) => n === name).length,
-    lastAssignedAt: lastAssigned.get(name) ?? null,
+  const byId = new Map(approved.map((c) => [c.userId, c]));
+  return [...byId.values()].map((c) => ({
+    userId: c.userId,
+    name: c.name,
+    active: activeCourierUserIds.filter((id) => id === c.userId).length,
+    lastAssignedAt: lastAssigned.get(c.name) ?? null,
   }));
 }
 
@@ -101,13 +127,13 @@ export function buildCandidates(
  * Selector con estado para asignar varios pedidos en una misma corrida: cada asignación suma carga y
  * actualiza la última hora, así no van todos al mismo repartidor.
  */
-export function courierPicker(candidates: readonly CourierCandidate[], now: string): () => string | null {
+export function courierPicker(candidates: readonly CourierCandidate[], now: string): () => CourierRef | null {
   const pool = candidates.map((c) => ({ ...c }));
   return () => {
-    const name = pickCourier(pool);
-    if (name === null) return null;
-    const index = pool.findIndex((c) => c.name === name);
+    const picked = pickCourier(pool);
+    if (picked === null) return null;
+    const index = pool.findIndex((c) => c.userId === picked.userId);
     pool[index] = { ...pool[index], active: pool[index].active + 1, lastAssignedAt: now };
-    return name;
+    return picked;
   };
 }

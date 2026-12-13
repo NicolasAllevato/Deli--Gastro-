@@ -26,6 +26,8 @@ import { UnconfirmedLocationNotice } from "@/components/admin/UnconfirmedLocatio
 
 interface Props {
   initialOrders: EnrichedOrder[];
+  /** Quién es «yo» para los pedidos: el nombre solo se muestra y se manda al tomar. */
+  userId: string;
   courierName: string;
   /** Habilitación del día. Sin "approved" no puede tomar pedidos. */
   shift: ShiftStatus;
@@ -99,7 +101,7 @@ function TrackingBadge({ state }: { state: Exclude<TrackingState, "off"> }) {
   );
 }
 
-export default function CourierClient({ initialOrders, courierName, shift, selfAssign }: Props) {
+export default function CourierClient({ initialOrders, userId, courierName, shift, selfAssign }: Props) {
   const router = useRouter();
   const approved = shift === "approved";
   const [orders, setOrders] = useState<EnrichedOrder[]>(initialOrders);
@@ -149,7 +151,7 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
   const refreshShift = useCallback(() => router.refresh(), [router]);
   useLiveRefresh({ topic: TOPIC_COURIER_SHIFTS, refresh: refreshShift, demoPollMs: DEMO_POLL_MS, enabled: !approved });
 
-  const mine = orders.filter((o) => o.courier_name === courierName);
+  const mine = orders.filter((o) => o.courier_user_id === userId);
   const { state: tracking, native, deliveredPoint: lastPoint } = useCourierTracking(mine.length > 0);
 
   const showGeoHintOnce = (failure: GeoFailure) => {
@@ -200,12 +202,12 @@ export default function CourierClient({ initialOrders, courierName, shift, selfA
     }
   };
 
-  const available = selfAssign ? orders.filter((o) => o.courier_name === null) : [];
-  const others = selfAssign ? orders.filter((o) => o.courier_name !== null && o.courier_name !== courierName) : [];
+  const available = selfAssign ? orders.filter((o) => o.courier_user_id === null && o.courier_name === null) : [];
+  const others = selfAssign ? orders.filter((o) => (o.courier_user_id !== null || o.courier_name !== null) && o.courier_user_id !== userId) : [];
 
   const renderCard = (order: EnrichedOrder) => {
-    const isMine = order.courier_name === courierName;
-    const isFree = order.courier_name === null;
+    const isMine = order.courier_user_id === userId;
+    const isFree = order.courier_user_id === null && order.courier_name === null;
     const busy = busyId === order.id;
     const cash = order.payment_method === "Efectivo";
 

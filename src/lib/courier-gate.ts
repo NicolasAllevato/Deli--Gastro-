@@ -1,34 +1,37 @@
 import type { UserRole } from "@/lib/auth/roles";
+import { courierOwnership, type OrderCourierFields } from "./courier-assign.ts";
 
 /**
  * Compuerta de habilitación diaria en `PATCH /api/orders`, sin acceso a la base:
- * decide a QUIÉN hay que comprobar contra `isCourierApproved`. La ruta hace la consulta y responde.
+ * decide a QUIÉN hay que comprobar contra la habilitación del día. La ruta hace la consulta y responde.
  */
 
 export interface CourierGateInput {
   role: UserRole;
-  /** Nombre del repartidor que hace la llamada. Solo cuenta cuando `role` es "repartidor". */
-  ownName: string;
+  /** Usuario que hace la llamada. Solo cuenta cuando `role` es "repartidor". */
+  ownUserId: string;
   /** `courier_name` del cuerpo: `undefined` no lo toca, `null` desasigna. */
   requested: string | null | undefined;
-  /** `courier_name` actual del pedido. */
-  current: string | null;
+  /** Repartidor actual del pedido. */
+  current: OrderCourierFields;
 }
 
+/** A quién comprobar: un usuario ya conocido (el repartidor) o un nombre que el admin pidió y hay que resolver a un usuario. */
+export type CourierToVerify = { userId: string } | { name: string } | null;
+
 /**
- * Nombre del repartidor que tiene que estar habilitado hoy para que el cambio proceda, o `null`
- * si no hace falta comprobar a nadie.
- * - Repartidor: tomar un pedido nuevo, o entregar uno que nadie tiene asignado, lo exige de sí mismo;
- *   entregar lo que ya lleva, no.
- * - Admin: asignar a otro lo exige del nombre pedido; desasignar, o dejar el que ya tiene, no.
+ * - Repartidor: tomar un pedido, o entregar uno que no es suyo, lo exige de sí mismo; entregar lo que ya lleva, no.
+ * - Admin: asignar a otro lo exige del nombre pedido; desasignar, o reenviar el nombre de un pedido que ya tiene
+ *   repartidor con usuario, no. Un pedido huérfano (nombre sin usuario) siempre se verifica: se vuelve a atar a un usuario.
  */
-export function courierToVerify(input: CourierGateInput): string | null {
+export function courierToVerify(input: CourierGateInput): CourierToVerify {
   if (input.role === "repartidor") {
-    if (input.requested === undefined) return input.current === null ? input.ownName : null;
-    return input.ownName;
+    if (input.requested === undefined) {
+      return courierOwnership(input.current, input.ownUserId) === "mine" ? null : { userId: input.ownUserId };
+    }
+    return { userId: input.ownUserId };
   }
-  if (input.requested === undefined) return null;
-  // Desasignar, o reenviar el mismo nombre que ya tiene el pedido, no entrega nada nuevo.
-  if (input.requested === null || input.requested === input.current) return null;
-  return input.requested;
+  if (input.requested === undefined || input.requested === null) return null;
+  if (input.current.courier_user_id !== null && input.requested === input.current.courier_name) return null;
+  return { name: input.requested };
 }

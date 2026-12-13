@@ -55,10 +55,10 @@ describe("habilitaciones diarias (courier_shifts) en D1", () => {
   it("aceptar habilita solo ese día", async () => {
     await shifts.requestShift(client, "u-rep2", "Rep Dos", NOW);
     const { id } = sqlite.raw.prepare("SELECT id FROM courier_shifts WHERE user_id = 'u-rep2'").get() as { id: string };
-    assert.equal(await shifts.isCourierApproved(client, "Rep Dos", NOW), false);
+    assert.equal(await shifts.isCourierApproved(client, "u-rep2", NOW), false);
     await shifts.decideShift(client, id, "approved", NOW);
-    assert.equal(await shifts.isCourierApproved(client, "Rep Dos", NOW), true);
-    assert.equal(await shifts.isCourierApproved(client, "Rep Dos", new Date("2026-11-12T12:00:00Z")), false);
+    assert.equal(await shifts.isCourierApproved(client, "u-rep2", NOW), true);
+    assert.equal(await shifts.isCourierApproved(client, "u-rep2", new Date("2026-11-12T12:00:00Z")), false);
     // Una solicitud de otro día no se decide con la fecha de hoy.
     assert.equal(await shifts.decideShift(client, id, "rejected", new Date("2026-11-12T12:00:00Z")), null);
   });

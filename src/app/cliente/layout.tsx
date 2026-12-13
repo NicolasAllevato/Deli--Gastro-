@@ -15,6 +15,8 @@ import { headers } from "next/headers";
 import { INSTALL_PROMPT_CAPTURE_SCRIPT } from "@/lib/pwa-install";
 import { CLIENTE_APP_METADATA, CLIENTE_APP_VIEWPORT } from "@/lib/pwa-cliente";
 import { ClienteInstallBanner } from "./_components/ClienteInstallBanner";
+import { LegalUpdateNotice } from "@/components/legal/LegalUpdateNotice";
+import { legalNoticeVersion } from "@/lib/legal/notice";
 
 export const metadata = CLIENTE_APP_METADATA;
 export const viewport = CLIENTE_APP_VIEWPORT;
@@ -26,6 +28,7 @@ export default async function ClienteLayout({ children }: { children: React.Reac
   const role = getUserRole(user);
   if (role !== "cliente") redirect(`${CLIENT_LOGIN}?redirectTo=${encodeURIComponent(CLIENT_DEFAULT_REDIRECT)}`);
   const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const noticeVersion = await legalNoticeVersion(user);
   return (
     <CartProvider>
     <PortalShell className="text-on-surface font-body min-h-screen">
@@ -43,6 +46,7 @@ export default async function ClienteLayout({ children }: { children: React.Reac
 
       {/* Contenido: reserva el alto de la barra inferior y, si hay carrito, el de su barra */}
       <ClienteMain>
+        {noticeVersion && <LegalUpdateNotice version={noticeVersion} className="mx-4 mt-4" />}
         <ClienteInstallBanner />
         {children}
       </ClienteMain>

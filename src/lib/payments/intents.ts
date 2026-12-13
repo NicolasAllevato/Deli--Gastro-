@@ -57,7 +57,10 @@ export async function startOnlinePayment(
     })
     .select()
     .single();
-  if (error) return fail(500, error.message);
+  if (error) {
+    console.error("[payments] no se pudo abrir la intención de pago", error.message.slice(0, 200));
+    return fail(500, "No pudimos iniciar el pago. Probá de nuevo en unos minutos.");
+  }
 
   try {
     const checkout = await gateway.createCheckout({

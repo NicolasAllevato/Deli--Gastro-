@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 import { createFakeShiftsDb } from "./helpers/shifts-db.ts";
 
-const { requestShift, listShifts, approvedCourierNames, isCourierApproved, decideShift } = await import(
+const { requestShift, listShifts, approvedCourierNames, approvedCouriers, isCourierApproved, resolveApprovedCourierByName, decideShift } = await import(
   "../src/lib/courier-shifts.ts"
 );
 
@@ -137,24 +137,29 @@ describe("isCourierApproved: compuerta para tomar o recibir pedidos", () => {
       shift({ id: "c", user_id: "u3", courier_name: "Cata", status: "rejected" }),
       shift({ id: "d", user_id: "u4", courier_name: "Dani", status: "approved", shift_day: YESTERDAY }),
     ]);
-    assert.equal(await isCourierApproved(db, "Nora", NOW), true);
-    assert.equal(await isCourierApproved(db, "Beto", NOW), false);
-    assert.equal(await isCourierApproved(db, "Cata", NOW), false);
-    assert.equal(await isCourierApproved(db, "Dani", NOW), false);
-    assert.equal(await isCourierApproved(db, "Desconocido", NOW), false);
+    assert.equal(await isCourierApproved(db, "u1", NOW), true);
+    assert.equal(await isCourierApproved(db, "u2", NOW), false);
+    assert.equal(await isCourierApproved(db, "u3", NOW), false);
+    assert.equal(await isCourierApproved(db, "u4", NOW), false);
+    assert.equal(await isCourierApproved(db, "desconocido", NOW), false);
   });
 
   it("deshabilitar a alguien le quita el acceso en el momento", async () => {
     const { db } = createFakeShiftsDb([shift({ status: "approved" })]);
-    assert.equal(await isCourierApproved(db, "Nora", NOW), true);
+    assert.equal(await isCourierApproved(db, "u1", NOW), true);
     await decideShift(db, "s1", "rejected", NOW);
-    assert.equal(await isCourierApproved(db, "Nora", NOW), false);
+    assert.equal(await isCourierApproved(db, "u1", NOW), false);
   });
 
   it("en modo demo es true siempre, aunque no haya nadie habilitado", async () => {
     setDemo(true);
     const { db } = createFakeShiftsDb();
-    assert.equal(await isCourierApproved(db, "Cualquiera", NOW), true);
+    assert.equal(await isCourierApproved(db, "cualquiera", NOW), true);
+  });
+
+  it("un nombre igual al de un habilitado no habilita a otro usuario", async () => {
+    const { db } = createFakeShiftsDb([shift({ id: "a", user_id: "u1", courier_name: "Nora", status: "approved" })]);
+    assert.equal(await isCourierApproved(db, "Nora", NOW), false);
   });
 });
 
@@ -207,5 +212,35 @@ describe("listShifts: lista del día", () => {
     setDemo(true);
     const { db } = createFakeShiftsDb([shift({})]);
     assert.deepEqual(await listShifts(db, NOW), []);
+  });
+});
+
+describe("resolveApprovedCourierByName: del nombre que pide el admin al usuario habilitado", () => {
+  it("devuelve el usuario habilitado hoy con ese nombre", async () => {
+    const { db } = createFakeShiftsDb([shift({ id: "a", user_id: "u1", courier_name: "Nora" })]);
+    assert.deepEqual(await resolveApprovedCourierByName(db, "Nora", NOW), { ok: true, courier: { userId: "u1", name: "Nora" } });
+  });
+
+  it("no resuelve a un deshabilitado ni a un nombre desconocido", async () => {
+    const { db } = createFakeShiftsDb([shift({ id: "a", user_id: "u1", courier_name: "Nora", status: "rejected" })]);
+    assert.deepEqual(await resolveApprovedCourierByName(db, "Nora", NOW), { ok: false, reason: "not_approved" });
+    assert.deepEqual(await resolveApprovedCourierByName(db, "Beto", NOW), { ok: false, reason: "not_approved" });
+  });
+
+  it("dos habilitados distintos con el mismo nombre son ambiguos", async () => {
+    const { db } = createFakeShiftsDb([
+      shift({ id: "a", user_id: "u1", courier_name: "Nora" }),
+      shift({ id: "b", user_id: "u2", courier_name: "Nora" }),
+    ]);
+    assert.deepEqual(await resolveApprovedCourierByName(db, "Nora", NOW), { ok: false, reason: "ambiguous" });
+    assert.deepEqual((await approvedCouriers(db, NOW))?.map((c) => c.userId).sort(), ["u1", "u2"]);
+  });
+
+  it("en modo demo se resuelve con las cuentas demo", async () => {
+    setDemo(true);
+    const { db } = createFakeShiftsDb();
+    const found = await resolveApprovedCourierByName(db, "Diego Rojas", NOW);
+    assert.equal(found.ok, true);
+    assert.equal((await resolveApprovedCourierByName(db, "Nora", NOW)).ok, false);
   });
 });

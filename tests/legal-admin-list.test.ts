@@ -74,6 +74,15 @@ describe("groupLegalUsers", () => {
     assert.equal(byId["u-ana"].role, "cliente");
   });
 
+  it("quien aceptó la privacidad anterior sigue «Confirmado» y se muestra la versión que aceptó", () => {
+    const row = (document: string, version: string, accepted_at: string) =>
+      ({ user_id: "u-vieja-ok", email: "v@x.test", role: "cliente", document, version, accepted_at, ip: null });
+    const [user] = groupLegalUsers([row("privacidad", "2026-10-14", "2026-10-14T10:01:00Z"), row("terminos", TERMINOS.version, "2026-10-14T10:00:00Z")]);
+    assert.equal(user.complete, true);
+    assert.deepEqual(user.versions, { terminos: TERMINOS.version, privacidad: "2026-10-14" });
+    assert.equal(user.accepted.privacidad, "2026-10-14T10:01:00Z");
+  });
+
   it("sin filas, lista vacía; los documentos que se muestran son los vigentes", () => {
     assert.deepEqual(groupLegalUsers([]), []);
     assert.deepEqual(legalDocumentsView().map((d) => d.id), LEGAL_DOCUMENTS.map((d) => d.id));

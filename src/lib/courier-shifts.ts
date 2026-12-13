@@ -1,6 +1,8 @@
 import type { createAdminClient } from "@/utils/db/admin";
 import { isDemoMode } from "@/lib/demo/mode";
 import { shiftDay, type ShiftStatus } from "@/lib/courier-shift-day";
+import type { CourierRef } from "@/lib/courier-assign";
+import { DEMO_ACCOUNTS } from "@/lib/demo/users";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -74,22 +76,46 @@ export async function listShifts(db: Db, now = new Date()): Promise<CourierShift
   return (data as ShiftRow[]).map(toShift).sort((a, b) => order[a.status] - order[b.status]);
 }
 
-/** Nombres de los repartidores habilitados hoy. `null` en modo demo: ahí no se filtra. */
-export async function approvedCourierNames(db: Db, now = new Date()): Promise<string[] | null> {
+/** Repartidores habilitados hoy (id y nombre). `null` en modo demo: ahí no se filtra. */
+export async function approvedCouriers(db: Db, now = new Date()): Promise<CourierRef[] | null> {
   if (isDemoMode()) return null;
   const { data, error } = await db
     .from("courier_shifts")
-    .select("courier_name")
+    .select("user_id, courier_name")
     .eq("shift_day", shiftDay(now))
     .eq("status", "approved");
   if (error) throw new Error(error.message);
-  return [...new Set((data ?? []).map((r) => r.courier_name))];
+  const byId = new Map<string, CourierRef>();
+  for (const r of data ?? []) byId.set(r.user_id, { userId: r.user_id, name: r.courier_name });
+  return [...byId.values()];
+}
+
+/** Nombres de los repartidores habilitados hoy (sin repetir). `null` en modo demo. */
+export async function approvedCourierNames(db: Db, now = new Date()): Promise<string[] | null> {
+  const couriers = await approvedCouriers(db, now);
+  return couriers === null ? null : [...new Set(couriers.map((c) => c.name))];
 }
 
 /** Si un repartidor puede tomar o recibir pedidos hoy. */
-export async function isCourierApproved(db: Db, courierName: string, now = new Date()): Promise<boolean> {
-  const names = await approvedCourierNames(db, now);
-  return names === null || names.includes(courierName);
+export async function isCourierApproved(db: Db, userId: string, now = new Date()): Promise<boolean> {
+  const couriers = await approvedCouriers(db, now);
+  return couriers === null || couriers.some((c) => c.userId === userId);
+}
+
+export type CourierByName = { ok: true; courier: CourierRef } | { ok: false; reason: "not_approved" | "ambiguous" };
+
+/**
+ * Resuelve el nombre que pide el admin a un usuario entre los habilitados hoy. En demo se busca en las
+ * cuentas demo (no hay turnos). Dos habilitados distintos con el mismo nombre no se adivinan: `ambiguous`.
+ */
+export async function resolveApprovedCourierByName(db: Db, name: string, now = new Date()): Promise<CourierByName> {
+  const approved = await approvedCouriers(db, now);
+  const pool: CourierRef[] =
+    approved ?? DEMO_ACCOUNTS.filter((a) => a.role === "repartidor").map((a) => ({ userId: a.id, name: a.name }));
+  const matches = pool.filter((c) => c.name === name);
+  if (matches.length === 0) return { ok: false, reason: "not_approved" };
+  if (matches.length > 1) return { ok: false, reason: "ambiguous" };
+  return { ok: true, courier: matches[0] };
 }
 
 /** Acepta o rechaza una solicitud del día actual. También sirve para deshabilitar a alguien ya aceptado. */

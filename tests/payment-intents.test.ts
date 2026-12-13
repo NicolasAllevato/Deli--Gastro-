@@ -106,6 +106,30 @@ describe("startOnlinePayment", () => {
     assert.equal(demo.store.payment_intents[0]!.status, "cancelled");
   });
 
+  it("si la base falla al guardar la intención, el cliente recibe un mensaje genérico y el detalle va al log", async () => {
+    const demo = createDemoDb();
+    const rotoDb = {
+      from(table: string) {
+        const builder = demo.db.from(table as never) as unknown as Record<string, unknown>;
+        if (table !== "payment_intents") return builder;
+        return { ...builder, update: (...a: unknown[]) => (builder.update as (...x: unknown[]) => unknown)(...a), insert: () => ({ select: () => ({ single: async () => ({ data: null, error: { message: "duplicate key value violates constraint payment_intents_pkey" } }) }) }) };
+      },
+    } as unknown as typeof demo.db;
+    const logs: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => { logs.push(args); };
+    try {
+      const result = await startOnlinePayment(rotoDb, fakeGateway(), input(demo));
+      assert.ok(!result.ok);
+      assert.equal(result.status, 500);
+      assert.doesNotMatch(result.message, /duplicate|constraint|payment_intents/);
+      assert.match(result.message, /Probá de nuevo/);
+      assert.match(String(logs[0]?.[1]), /duplicate key/);
+    } finally {
+      console.error = original;
+    }
+  });
+
   it("no abre el cobro si la cotización falla (producto inexistente)", async () => {
     const demo = createDemoDb();
     const result = await startOnlinePayment(demo.db, fakeGateway(), input(demo, { items: [{ productId: crypto.randomUUID(), qty: 1 }] }));

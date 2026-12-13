@@ -114,7 +114,7 @@ describe("retiro en el local: validación del endpoint del bot", () => {
 
 describe("retiro en el local: nunca va a repartidores", () => {
   it("no es delivery, no recibe asignación automática ni manual", () => {
-    const pickup = { courier_name: null, channel: "whatsapp", delivery_address: null, fulfillment: "pickup", status: "En Preparación" };
+    const pickup = { courier_user_id: null, courier_name: null, channel: "whatsapp", delivery_address: null, fulfillment: "pickup", status: "En Preparación" };
     assert.equal(isDeliveryOrder(pickup), false);
     assert.equal(needsAutoAssign("automatico", pickup), false);
     assert.equal(canAssignCourier(pickup), false);
