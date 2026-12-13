@@ -84,7 +84,7 @@ describe("PIN de repartidores en D1", () => {
     sqlite.raw.prepare("INSERT INTO couriers (user_id, name, pin_hash) VALUES ('u-rep2', 'Rep Dos', 'otro')").run();
     const taken = await pins.changeCourierPin(client, "u-rep2", "246810");
     assert.deepEqual([taken.ok, !taken.ok && taken.status], [false, 409]);
-    const off = await pins.setCourierActive(client, { createUser: async () => ({ id: "x" }), setBlocked: async () => null }, "u-rep1", false);
+    const off = await pins.setCourierActive(client, { createUser: async () => ({ id: "x" }), setBlocked: async () => null, rename: async () => null }, "u-rep1", false);
     assert.equal(off.ok, true);
     assert.equal(await pins.findCourierByPin(client, "246810"), null);
   });

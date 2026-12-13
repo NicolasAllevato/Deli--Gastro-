@@ -12,6 +12,7 @@ import { cn } from "@/lib/cn";
 import type { OrderStatus } from "@/types/database";
 import { formatDateTimeAR } from "@/lib/time-ar";
 import { describeScheduledBadge } from "@/lib/scheduling";
+import { requireTabPage } from "@/lib/auth/require-tab-page";
 
 const STATUS_TONE: Record<string, "green" | "red" | "yellow" | "blue" | "orange"> = {
   Finalizados:      "green",
@@ -92,6 +93,7 @@ function pageHref(filter: string, page: number): string {
 }
 
 export default async function PedidosPage({ searchParams }: { searchParams: Promise<{ estado?: string; pagina?: string }> }) {
+  await requireTabPage("/admin/pedidos");
   const { estado, pagina } = await searchParams;
   const filter = FILTERS.find((f) => f.value === estado)?.value ?? "todos";
   const page = Math.max(1, Number.parseInt(pagina ?? "1", 10) || 1);

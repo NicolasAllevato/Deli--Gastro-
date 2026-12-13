@@ -19,6 +19,7 @@ import { buttonClasses } from "@/lib/buttonClasses";
 import OrderTrace from "./OrderTrace";
 import { detailLines } from "./detail-lines";
 import { formatDateTimeAR, formatTimeAR } from "@/lib/time-ar";
+import { requireTabPage } from "@/lib/auth/require-tab-page";
 
 const ESTADO_TONE: Record<string, "green" | "red" | "yellow" | "blue" | "orange"> = {
   Finalizados:      "green",
@@ -44,6 +45,7 @@ const EVENT_LABELS: Record<string, string> = {
 const TICKET_MAX_RATING = 3;
 
 export default async function PedidoDetallePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireTabPage("/admin/pedidos");
   const id = z.string().uuid().safeParse((await params).id);
   if (!id.success) notFound();
 

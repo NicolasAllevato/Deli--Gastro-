@@ -14,9 +14,11 @@ describe("compuerta de habilitación en PATCH /api/orders: a quién hay que veri
     it("al tomar un pedido se verifica a sí mismo", () => {
       assert.equal(courierToVerify({ role: "repartidor", ownName: "Nora", requested: "Nora", current: null }), "Nora");
     });
-    it("al entregar o marcar la salida (sin tocar courier_name) no se verifica a nadie", () => {
+    it("al entregar o marcar la salida de lo que ya lleva no se verifica a nadie", () => {
       assert.equal(courierToVerify({ role: "repartidor", ownName: "Nora", requested: undefined, current: "Nora" }), null);
-      assert.equal(courierToVerify({ role: "repartidor", ownName: "Nora", requested: undefined, current: null }), null);
+    });
+    it("al entregar un pedido sin repartidor se verifica a sí mismo", () => {
+      assert.equal(courierToVerify({ role: "repartidor", ownName: "Nora", requested: undefined, current: null }), "Nora");
     });
   });
 
@@ -63,5 +65,41 @@ describe("compuerta completa: reasignar con un repartidor deshabilitado hoy", ()
   });
   it("desasignar: se permite", async () => {
     assert.equal(await blocked(null, "Beto"), false);
+  });
+});
+
+describe("pedidos que ve y puede tomar un repartidor", async () => {
+  const { ordersVisibleToCourier } = await import("../src/lib/courier-assign.ts");
+  const { courierCanWorkPool } = await import("../src/lib/courier-assign-server.ts");
+  const NOW = new Date();
+  const day = (await import("../src/lib/courier-shift-day.ts")).shiftDay(NOW);
+  const orders = [
+    { id: "a", courier_name: "Nora" },
+    { id: "b", courier_name: null },
+    { id: "c", courier_name: "Beto" },
+  ];
+
+  it("sin acceso al pozo ve solo lo suyo", () => {
+    assert.deepEqual(ordersVisibleToCourier(orders, "Nora", false).map((o) => o.id), ["a"]);
+  });
+  it("con acceso al pozo ve todo, como antes", () => {
+    assert.deepEqual(ordersVisibleToCourier(orders, "Nora", true).map((o) => o.id), ["a", "b", "c"]);
+  });
+  it("habilitado hoy en modo libre trabaja el pozo", async () => {
+    const { db } = createFakeShiftsDb([{ id: "s1", user_id: "u1", courier_name: "Nora", shift_day: day, status: "approved" }]);
+    assert.equal(await courierCanWorkPool(db, "libre", "Nora"), true);
+  });
+  it("rechazado o sin solicitud no trabaja el pozo", async () => {
+    const { db } = createFakeShiftsDb([{ id: "s2", user_id: "u2", courier_name: "Beto", shift_day: day, status: "rejected" }]);
+    assert.equal(await courierCanWorkPool(db, "libre", "Beto"), false);
+    assert.equal(await courierCanWorkPool(db, "libre", "Cata"), false);
+  });
+  it("fuera del modo libre nadie trabaja el pozo, ni habilitado", async () => {
+    const { db } = createFakeShiftsDb([{ id: "s1", user_id: "u1", courier_name: "Nora", shift_day: day, status: "approved" }]);
+    assert.equal(await courierCanWorkPool(db, "manual", "Nora"), false);
+  });
+  it("si la habilitación no se puede leer, falla cerrado", async () => {
+    const broken = { from() { throw new Error("D1 caída"); } } as never;
+    assert.equal(await courierCanWorkPool(broken, "libre", "Nora"), false);
   });
 });

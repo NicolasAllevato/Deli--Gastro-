@@ -4,8 +4,10 @@ import { Suspense } from "react";
 import { createAdminClient } from "@/utils/db/admin";
 import type { Category, Product } from "@/types/catalog";
 import ProductosClient from "./ProductosClient";
+import { requireTabPage } from "@/lib/auth/require-tab-page";
 
 export default async function AdminProductosPage() {
+  await requireTabPage("/admin/productos");
   const db = createAdminClient();
   const [products, categories] = await Promise.all([
     db.from("products").select("*").order("created_at", { ascending: false }),

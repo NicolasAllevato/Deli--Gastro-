@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
-import { guardAdmin } from "@/lib/auth/adminGuard";
+import { guardAdminUser } from "@/lib/auth/adminGuard";
+import { generatedPinDenial } from "@/lib/auth/staff-guard";
 import { courierAuth } from "@/lib/courier-auth";
 import { changeCourierPin, courierNameSchema, pinSchema, renameCourier, setCourierActive } from "@/lib/courier-pins";
 
@@ -14,8 +15,8 @@ const patchSchema = z.union([
 ]);
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await guardAdmin(req, 20);
-  if (denied) return denied;
+  const guard = await guardAdminUser(req, 20);
+  if ("error" in guard) return guard.error;
 
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) return NextResponse.json({ error: "Repartidor inválido." }, { status: 400 });
@@ -24,16 +25,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Datos inválidos." }, { status: 400 });
   }
+  const body = parsed.data;
+  if (body.action === "pin") {
+    const forbidden = generatedPinDenial(guard.user.app_metadata, body.pin);
+    if (forbidden) return NextResponse.json({ error: forbidden }, { status: 403 });
+  }
   try {
     const db = createAdminClient();
-    const body = parsed.data;
     if (body.action === "pin") {
       const result = await changeCourierPin(db, id, body.pin);
       if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
       return NextResponse.json({ courier: result.courier, pin: result.pin });
     }
     if (body.action === "name") {
-      const renamed = await renameCourier(db, id, body.name);
+      const renamed = await renameCourier(db, courierAuth(), id, body.name);
       if (!renamed.ok) return NextResponse.json({ error: renamed.error }, { status: renamed.status });
       return NextResponse.json({ courier: renamed.courier });
     }

@@ -317,8 +317,8 @@ describe("protecciones", () => {
 });
 
 describe("toSessionUser con staff_role", () => {
-  it("solo los usuarios con rol admin llevan staff_role; sin dato = dueño", () => {
-    assert.equal(toSessionUser({ id: "a", email: "a@x", role: "admin" })?.app_metadata.staff_role, "admin");
+  it("solo los usuarios con rol admin llevan staff_role; sin dato = cajero (nunca dueño por omisión)", () => {
+    assert.equal(toSessionUser({ id: "a", email: "a@x", role: "admin" })?.app_metadata.staff_role, "cajero");
     assert.equal(toSessionUser({ id: "a", email: "a@x", role: "admin", staff_role: "cajero", permissions: '{"zonas":"view"}' })?.app_metadata.permissions, '{"zonas":"view"}');
     assert.equal(toSessionUser({ id: "a", email: "a@x", role: "cliente", staff_role: "admin" })?.app_metadata.staff_role, undefined, "un cliente no hereda staff_role");
     assert.equal(toSessionUser({ id: "a", email: "a@x", role: "admin", staff_role: "superusuario" })?.app_metadata.staff_role, "cajero", "valor desconocido: el más restringido");

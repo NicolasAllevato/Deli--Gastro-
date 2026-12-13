@@ -3,7 +3,7 @@
  * `requireRole` / `requireAnyRole` la llaman después de autenticar a un usuario con rol de panel y la
  * convierten en 403. Devuelven el mensaje de rechazo, o null si puede seguir.
  */
-import { canManageUsers, canWriteConfigKeys, evaluateAccess, firstAllowedHome, staffAccessOf } from "@/lib/auth/permissions";
+import { canManageUsers, canRevealCourierPins, canWriteConfigKeys, evaluateAccess, firstAllowedHome, levelAtLeast, staffAccessOf } from "@/lib/auth/permissions";
 
 type AppMetadata = Readonly<Record<string, unknown>> | null | undefined;
 
@@ -46,4 +46,29 @@ export function adminPageDecision(meta: AppMetadata, pathname: string): AdminPag
   if (evaluateAccess(access, pathname, "GET").allowed) return { kind: "allow" };
   const home = firstAllowedHome(access);
   return home ? { kind: "redirect", to: home } : { kind: "login" };
+}
+
+export const PIN_REVEAL_FORBIDDEN_MESSAGE = "No tenés permiso para ver el PIN de los repartidores.";
+
+/** Ver o recibir el PIN de un repartidor: pide el permiso «Ver el PIN de los repartidores» y editar Repartidores. */
+export function courierPinDenial(meta: AppMetadata): string | null {
+  return canRevealCourierPins(staffAccessOf(meta)) ? null : PIN_REVEAL_FORBIDDEN_MESSAGE;
+}
+
+export const PIN_GENERATE_FORBIDDEN_MESSAGE =
+  "No tenés permiso para ver el PIN de los repartidores: escribí vos un PIN de 6 números en lugar de generarlo.";
+
+/** Un PIN generado por el servidor llega solo en la respuesta: quien no puede verlo tiene que elegirlo. Uno elegido ya lo conoce. */
+export function generatedPinDenial(meta: AppMetadata, requestedPin: string | undefined): string | null {
+  if (requestedPin) return null;
+  return courierPinDenial(meta) ? PIN_GENERATE_FORBIDDEN_MESSAGE : null;
+}
+
+/** Claves de /api/config que solo lee quien puede ver Configuración › Notificaciones (webhook y destinatarios del resumen). */
+export const NOTIFICATION_CONFIG_KEYS: ReadonlySet<string> = new Set(["notif_webhook", "resumen_diario"]);
+
+/** Filas de `global_config` que puede leer este usuario: sin la pestaña Notificaciones, no salen sus claves. */
+export function omitHiddenConfigRows<T extends { key: string }>(rows: readonly T[], meta: AppMetadata): T[] {
+  const canSee = levelAtLeast(staffAccessOf(meta).permissions["configuracion.notificaciones"], "view");
+  return canSee ? [...rows] : rows.filter((r) => !NOTIFICATION_CONFIG_KEYS.has(r.key));
 }

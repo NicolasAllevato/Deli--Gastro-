@@ -1,6 +1,14 @@
 import type { createAdminClient } from "@/utils/db/admin";
 import { shiftDay } from "@/lib/courier-shift-day";
-import { COURIER_ASSIGN_MODE_KEY, buildCandidates, parseAssignMode, pickCourier, type CourierAssignMode } from "@/lib/courier-assign";
+import {
+  COURIER_ASSIGN_MODE_KEY,
+  buildCandidates,
+  courierMaySelfAssign,
+  parseAssignMode,
+  pickCourier,
+  type CourierAssignMode,
+} from "@/lib/courier-assign";
+import { isCourierApproved } from "@/lib/courier-shifts";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -12,6 +20,20 @@ export async function getAssignMode(db: Db): Promise<CourierAssignMode> {
     return parseAssignMode(null);
   }
   return parseAssignMode(data?.value);
+}
+
+/**
+ * Si el repartidor puede ver y tomar pedidos sin asignar: modo libre y habilitado hoy. Si la habilitación
+ * no se puede leer, falla cerrado (solo ve lo suyo).
+ */
+export async function courierCanWorkPool(db: Db, mode: CourierAssignMode, courierName: string): Promise<boolean> {
+  if (!courierMaySelfAssign(mode)) return false;
+  try {
+    return await isCourierApproved(db, courierName);
+  } catch (error: unknown) {
+    console.error("[courier-assign] leyendo la habilitación", error instanceof Error ? error.message : "error");
+    return false;
+  }
 }
 
 /** Repartidor habilitado hoy con menos pedidos en curso (empate: el que hace más que no recibe uno). */

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Mail, Pencil, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { ACCESS_LEVEL_LABELS, CAPABILITIES, CAPABILITY_LABELS, SECTION_LABELS, STAFF_ROLE_LABELS, type StaffRole } from "@/lib/auth/permissions";
+import { ACCESS_LEVEL_LABELS, CAPABILITIES, CAPABILITY_LABELS, DEFAULT_CAPABILITIES, SECTION_LABELS, STAFF_ROLE_LABELS, type StaffRole } from "@/lib/auth/permissions";
 import { sectionsSummary } from "./permissions-form";
 import type { StaffUserPublic, StaffUsersListing } from "@/lib/staff-users/types";
 import { formatDateTimeAR } from "@/lib/time-ar";
@@ -34,7 +34,8 @@ async function loadUsers(): Promise<StaffUsersListing> {
 function AccessSummary({ user }: { user: StaffUserPublic }) {
   if (user.staff_role === "admin") return <span className="text-gray-600">Acceso total</span>;
   const granted = sectionsSummary(user.permissions);
-  const capabilities = CAPABILITIES.filter((cap) => user.permissions[cap]);
+  // Solo los permisos sueltos que suman al rol: los que ya trae por defecto no se muestran.
+  const capabilities = CAPABILITIES.filter((cap) => user.permissions[cap] && !DEFAULT_CAPABILITIES[user.staff_role][cap]);
   return (
     <ul className="flex flex-wrap gap-1.5" aria-label={`Acceso de ${user.name || user.email}`}>
       {granted.map(({ section, level, custom }) => (

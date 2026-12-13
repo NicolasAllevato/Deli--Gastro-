@@ -1,6 +1,7 @@
 "use client";
 
-import { EditableArea } from "../_components/AdminAccess";
+import { EditableArea, useAdminAccess } from "../_components/AdminAccess";
+import { canManageUsers } from "@/lib/auth/permissions";
 import { useCallback, useEffect, useState } from "react";
 import { Bot, Send } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -50,6 +51,8 @@ const send = (method: string, body: unknown): RequestInit => ({
 function AgentePageContent() {
   const [state, setState] = useState<State | null>(null);
   const [form, setForm] = useState<AgentSettings | null>(null);
+  // La clave de OpenAI la cambia solo el dueño (el servidor lo exige igual).
+  const canEditKey = canManageUsers(useAdminAccess());
   const [openaiKey, setOpenaiKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -230,25 +233,26 @@ function AgentePageContent() {
       <details className="neumorphic rounded-2xl p-5">
         <summary className="cursor-pointer font-headline font-bold text-sm uppercase tracking-widest text-gray-700">Avanzado / Probar en la app</summary>
         <div className="mt-4">
-      <div className="space-y-3" aria-label="Clave de OpenAI">
-        <h3 className="font-headline font-bold text-xs uppercase tracking-widest text-gray-700">Clave de OpenAI</h3>
-        <p className="text-xs text-gray-500">Esta clave solo la usa la prueba rápida de esta pantalla. El bot de WhatsApp usa su propia configuración.</p>
-        <div className="flex items-end gap-3">
-          <div className="flex-1">
-            <Field
-              label="API key"
-              type="password"
-              autoComplete="off"
-              value={openaiKey}
-              onChange={(e) => setOpenaiKey(e.target.value)}
-              placeholder={state.keyHint || "sk-..."}
-              hint={state.keyHint ? "Guardada. Pegá otra para reemplazarla." : undefined}
-            />
+      {canEditKey && (
+        <div className="space-y-3" aria-label="Clave de OpenAI">
+          <h3 className="font-headline font-bold text-xs uppercase tracking-widest text-gray-700">Clave de OpenAI</h3>
+          <p className="text-xs text-gray-500">Esta clave solo la usa la prueba rápida de esta pantalla. El bot de WhatsApp usa su propia configuración.</p>
+          <div className="flex items-end gap-3">
+            <div className="flex-1">
+              <Field
+                label="API key"
+                type="password"
+                autoComplete="off"
+                value={openaiKey}
+                onChange={(e) => setOpenaiKey(e.target.value)}
+                placeholder={state.keyHint || "sk-..."}
+                hint={state.keyHint ? "Guardada. Pegá otra para reemplazarla." : undefined}
+              />
+            </div>
+            <Button size="sm" variant="secondary" onClick={saveKey} loading={busy} disabled={openaiKey.trim().length < 10}>Guardar</Button>
           </div>
-          <Button size="sm" variant="secondary" onClick={saveKey} loading={busy} disabled={openaiKey.trim().length < 10}>Guardar</Button>
         </div>
-      </div>
-
+      )}
         </div>
       </details>
     </div>

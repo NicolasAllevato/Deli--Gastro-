@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
-import { guardAdmin } from "@/lib/auth/adminGuard";
+import { guardAdmin, guardAdminUser } from "@/lib/auth/adminGuard";
+import { generatedPinDenial } from "@/lib/auth/staff-guard";
 import { courierAuth } from "@/lib/courier-auth";
 import { courierNameSchema, createCourier, listCouriers, pinSchema } from "@/lib/courier-pins";
 
@@ -22,13 +23,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const denied = await guardAdmin(req, 10);
-  if (denied) return denied;
+  const guard = await guardAdminUser(req, 10);
+  if ("error" in guard) return guard.error;
 
   const parsed = createSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Datos inválidos." }, { status: 400 });
   }
+  const forbidden = generatedPinDenial(guard.user.app_metadata, parsed.data.pin);
+  if (forbidden) return NextResponse.json({ error: forbidden }, { status: 403 });
   try {
     const result = await createCourier(createAdminClient(), courierAuth(), parsed.data);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });

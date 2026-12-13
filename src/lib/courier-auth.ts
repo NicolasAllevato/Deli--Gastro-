@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { DEMO_COOKIE, isDemoMode } from "@/lib/demo/mode";
 import type { CourierAuth } from "@/lib/courier-pins";
-import { courierSessionCookies, createCourierUser, setCourierBlocked } from "@/lib/data";
+import { courierSessionCookies, createCourierUser, renameCourierUser, setCourierBlocked } from "@/lib/data";
 import { parseSetCookieHeader } from "better-auth/cookies";
 
 /** Alta y bloqueo de repartidores (en demo no hay usuarios reales: ids al azar). */
@@ -12,6 +12,7 @@ export function courierAuth(): CourierAuth {
     return {
       async createUser() { return { id: randomUUID() }; },
       async setBlocked() { return null; },
+      async rename() { return null; },
     };
   }
 
@@ -32,6 +33,10 @@ function d1CourierAuth(): CourierAuth {
     async setBlocked(userId, blocked) {
       const ok = await setCourierBlocked(userId, blocked).catch(() => false);
       return ok ? null : "No se pudo actualizar el acceso del repartidor.";
+    },
+    async rename(userId, name) {
+      const ok = await renameCourierUser(userId, name).catch(() => false);
+      return ok ? null : "No se pudo actualizar el nombre del repartidor.";
     },
   };
 }

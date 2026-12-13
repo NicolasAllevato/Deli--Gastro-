@@ -6,6 +6,7 @@ import { requireClient } from "@/lib/auth/requireClient";
 import { isAuthorizationError } from "@/lib/auth/requireRole";
 import { minutesSince } from "@/lib/orders";
 import { numberConfig, readConfig } from "@/lib/orders-server";
+import { pickClientOrder } from "@/lib/data";
 import { cancelOrderForClient } from "@/lib/orders-create";
 import { clientOrder, clientReviewedOrderIds } from "@/lib/client-reads";
 
@@ -70,5 +71,5 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
   const result = await cancelOrderForClient(createAdminClient(), id.data, auth.client.id, "cliente");
   if (!result.ok) return NextResponse.json({ error: result.message }, { status: result.status });
-  return NextResponse.json(result.value);
+  return NextResponse.json(pickClientOrder(result.value));
 }

@@ -29,6 +29,18 @@ export function courierMayActOn(mode: CourierAssignMode, currentCourier: string 
   return currentCourier === ownName || courierMaySelfAssign(mode);
 }
 
+/**
+ * Pedidos que ve un repartidor: los suyos siempre; los sin asignar y los de otros solo si puede
+ * trabajar el pozo (modo libre y habilitado hoy).
+ */
+export function ordersVisibleToCourier<T extends { courier_name: string | null }>(
+  orders: readonly T[],
+  ownName: string,
+  canSeePool: boolean,
+): T[] {
+  return canSeePool ? [...orders] : orders.filter((o) => o.courier_name === ownName);
+}
+
 export interface CourierCandidate {
   name: string;
   /** Pedidos en curso (asignados y sin entregar). */
