@@ -1,12 +1,22 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { loginAs } from "./helpers";
 
 const BASE = String(process.env.E2E_BASE_URL ?? `http://localhost:${process.env.E2E_PORT ?? 5290}`);
 const SAME_ORIGIN = { origin: new URL(BASE).origin };
 
+/** Adjunta la pantalla al informe de Playwright, en celular y escritorio. */
+async function capture(page: Page, info: TestInfo, name: string) {
+  const original = page.viewportSize();
+  for (const [width, height] of [[390, 800], [1366, 768]] as const) {
+    await page.setViewportSize({ width, height });
+    await info.attach(`${name}-${width}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+  }
+  if (original) await page.setViewportSize(original);
+}
+
 // Modo demo: el envío es simulado, nunca sale nada a Meta. Los clientes de ejemplo traen 6 que pueden recibir la invitación.
 test.describe("campaña «Invitar a crear su cuenta»", () => {
-  test("permiso en la ficha, vista previa, plantilla, confirmación y envío en tandas", async ({ browser }) => {
+  test("permiso en la ficha, vista previa, plantilla, confirmación y envío en tandas", async ({ browser }, testInfo) => {
     test.setTimeout(120_000);
     const { context, page } = await loginAs(browser, "admin");
     try {
@@ -26,6 +36,8 @@ test.describe("campaña «Invitar a crear su cuenta»", () => {
         await crear.click();
         await expect(page.getByRole("status").filter({ hasText: "Plantilla enviada a Meta" })).toBeVisible();
       }
+
+      await capture(page, testInfo, "plantillas");
 
       await page.goto("/admin/campanas");
       await page.getByRole("tab", { name: "Invitar a crear su cuenta" }).click();
@@ -48,11 +60,14 @@ test.describe("campaña «Invitar a crear su cuenta»", () => {
 
       await page.getByRole("button", { name: "Enviar invitación" }).click();
       await expect(page.getByText(/Vas a enviar la invitación a \d+ clientes\./)).toBeVisible();
+      await capture(page, testInfo, "confirmar");
       await page.getByRole("button", { name: "Sí, enviar" }).click();
 
       const historial = page.getByRole("region", { name: "Historial" });
       await expect(historial.getByText("Terminada")).toBeVisible({ timeout: 30_000 });
       await expect(historial.getByText("Se registraron")).toBeVisible();
+
+      await capture(page, testInfo, "terminada");
 
       // Ya invitados no vuelven a entrar.
       await page.getByRole("button", { name: "Ver a cuántos llega" }).click();
