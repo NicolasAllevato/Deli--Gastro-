@@ -77,7 +77,7 @@ export function ClientesLista({ consent }: ClientesListaProps) {
           value={lista.input}
           maxLength={60}
           onChange={(e) => lista.setInput(e.target.value)}
-          placeholder={canSearchPhone ? "Buscá por nombre o teléfono" : "Buscá por nombre"}
+          placeholder={canSearchPhone ? "Buscá por nombre, teléfono o N.º de cliente" : "Buscá por nombre o N.º de cliente"}
         />
         <div>
           <label htmlFor="clientes-filtro" className="block text-xs font-bold text-gray-600 ml-1 mb-1.5 uppercase tracking-widest">Mostrar</label>

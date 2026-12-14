@@ -281,3 +281,25 @@ describe("clientsByUnownedPhone", () => {
     assert.equal(soloCuenta.size, 0);
   });
 });
+
+describe("cuenta única: ventas nuevas de Fudo con teléfono verificado", () => {
+  it("van a la cuenta verificada aunque traigan el cliente de una ficha de Fudo; sin cuenta verificada todo sigue igual", async () => {
+    const { clientsByVerifiedPhone } = await import("../workers/fudo-gateway/src/sales.ts");
+    const input = base();
+    input.sales = parseFudoSales({ data: [rawSale({}, { customer: { data: { id: "77" } } })] });
+    input.clientsByFudoId.set(77, "ficha-fudo");
+    assert.equal(planSalesImport(input).inserts[0].client_id, "ficha-fudo");
+
+    const verified = clientsByVerifiedPhone([{ id: "cuenta", phone: "+5491168329555", phone_digits: "1168329555" }]);
+    assert.equal(planSalesImport({ ...input, clientsByVerifiedPhone: verified }).inserts[0].client_id, "cuenta");
+  });
+
+  it("las ventas ya guardadas con cliente no se reasignan", async () => {
+    const { clientsByVerifiedPhone } = await import("../workers/fudo-gateway/src/sales.ts");
+    const input = base();
+    input.sales = parseFudoSales({ data: [rawSale({ saleState: "DELIVERY-SENT" })] });
+    input.existing = [{ id: "o1", fudo_order_id: 500, channel: "fudo", status: "Recibidos", fudo_sale_state: "IN-COURSE", client_id: "ficha-fudo" }];
+    const plan = planSalesImport({ ...input, now: "2026-11-06T20:00:00Z", clientsByVerifiedPhone: clientsByVerifiedPhone([{ id: "cuenta", phone: null, phone_digits: "1168329555" }]) });
+    assert.ok(!plan.updates.some((u) => "client_id" in u));
+  });
+});

@@ -32,6 +32,10 @@ export interface AdminClient {
   source: string;
   channel: string | null;
   createdAt: string;
+  /** Número de cliente (migración 0046); null si la columna todavía no existe o es una ficha anónima. */
+  clientNumber: number | null;
+  /** El WhatsApp está vinculado a la cuenta (teléfono verificado). */
+  phoneVerified: boolean;
   hasAccount: boolean;
   optedIn: boolean;
   unsubscribed: boolean;
@@ -63,11 +67,16 @@ interface ClientRow {
   user_id: string | null;
   wa_marketing_opt_in: boolean | null;
   unsubscribed_at: string | null;
+  client_number?: number | null;
+  phone_verified_at?: string | null;
 }
 
-interface Header { id: string; name: string; phone_digits: string | null; created_at: string }
+interface Header { id: string; name: string; phone_digits: string | null; created_at: string; client_number?: number | null }
 
-const COLUMNS = "id, name, phone, email, tier, total_points, source, channel, created_at, user_id, wa_marketing_opt_in, unsubscribed_at";
+const BASE_COLUMNS = "id, name, phone, email, tier, total_points, source, channel, created_at, user_id, wa_marketing_opt_in, unsubscribed_at";
+const BASE_HEADERS = "id, name, phone_digits, created_at";
+/** Las columnas de la migración 0046 se piden solo si existen (sin ella la lista sigue como antes). */
+const NUMBERED = ", client_number, phone_verified_at";
 const READ_ERROR = "No se pudieron leer los clientes.";
 
 interface OrderRow { id: string; created_at: string; client_id: string; total: number | string }
@@ -90,9 +99,9 @@ function filtered(db: Db, columns: string, filter: ClientFilter, opts?: { count?
 const PHONE_LIKE = /^[\d\s+()-]+$/;
 
 /** Todos los encabezados del filtro: SQLite ordena por bytes (minúsculas y acentos al final), así que el orden alfabético se arma acá. */
-function allHeaders(db: Db, filter: ClientFilter): Promise<Header[]> {
+function allHeaders(db: Db, filter: ClientFilter, numbered: boolean): Promise<Header[]> {
   return fetchAllExact<Header>((upTo) => {
-    const base = filtered(db, "id, name, phone_digits, created_at", filter);
+    const base = filtered(db, numbered ? `${BASE_HEADERS}, client_number` : BASE_HEADERS, filter);
     return (upTo ? base.lte("created_at", upTo) : base)
       .order("created_at", { ascending: false }).limit(PAGE_SIZE) as unknown as Page<Header>;
   });
@@ -100,19 +109,30 @@ function allHeaders(db: Db, filter: ClientFilter): Promise<Header[]> {
 
 const fold = (text: string): string => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-/** Coincidencia por nombre (sin distinguir acentos ni mayúsculas) o, si se permite, por teléfono con o sin prefijos (+54 9). */
+/** «123», «000123», «#123» o «N.º 123»: el número de cliente que se busca (hasta 7 dígitos); null si no tiene esa forma. */
+const CLIENT_NUMBER_QUERY = /^(?:n\s*[.º°o]*\s*|#)?\s*0*(\d{1,7})$/i;
+export function clientNumberQuery(q: string): number | null {
+  const m = CLIENT_NUMBER_QUERY.exec(q.trim());
+  return m ? Number(m[1]) : null;
+}
+
+/** Coincidencia por nombre (sin distinguir acentos ni mayúsculas), por número de cliente o, si se permite, por teléfono con o sin prefijos (+54 9). */
 function matcher(q: string, searchPhone: boolean): (h: Header) => boolean {
   const name = fold(q);
+  const number = clientNumberQuery(q);
   const digits = searchPhone && PHONE_LIKE.test(q) ? q.replace(/\D/g, "").slice(-PHONE_KEY_LENGTH) : "";
-  return (h) => fold(h.name).includes(name) || (digits !== "" && (h.phone_digits ?? "").includes(digits));
+  return (h) =>
+    fold(h.name).includes(name) ||
+    (number !== null && h.client_number === number) ||
+    (digits !== "" && (h.phone_digits ?? "").includes(digits));
 }
 
 const byName = (x: Header, y: Header) => x.name.localeCompare(y.name, "es") || x.id.localeCompare(y.id);
 const byRecent = (x: Header, y: Header) => y.created_at.localeCompare(x.created_at) || x.id.localeCompare(y.id);
 
-async function loadRows(db: Db, ids: string[]): Promise<ClientRow[]> {
+async function loadRows(db: Db, ids: string[], columns: string): Promise<ClientRow[]> {
   if (ids.length === 0) return [];
-  const { data, error } = await db.from("clients").select(COLUMNS).in("id", ids);
+  const { data, error } = await db.from("clients").select(columns).in("id", ids);
   if (error) throw new Error(READ_ERROR);
   const rows = (data ?? []) as unknown as ClientRow[];
   return ids.flatMap((id) => rows.filter((r) => r.id === id));
@@ -138,6 +158,12 @@ async function orderStats(db: Db, ids: string[]): Promise<Map<string, OrderStats
   return stats;
 }
 
+/** ¿Ya está aplicada la migración 0046 (client_number)? Sin ella la lista no pide ni muestra números. */
+async function hasClientNumbers(db: Db): Promise<boolean> {
+  const { error } = await db.from("clients").select("client_number").limit(1);
+  return !error;
+}
+
 async function anonymousCount(db: Db): Promise<number> {
   const { count, error } = await db.from("clients").select("id", { count: "exact", head: true }).eq("is_anonymous", true);
   if (error) throw new Error(READ_ERROR);
@@ -155,6 +181,8 @@ function toClient(row: ClientRow, stats: OrderStats | undefined): AdminClient {
     source: row.source,
     channel: row.channel,
     createdAt: row.created_at,
+    clientNumber: row.client_number ?? null,
+    phoneVerified: Boolean(row.phone_verified_at),
     hasAccount: Boolean(row.user_id),
     optedIn: row.wa_marketing_opt_in === true,
     unsubscribed: Boolean(row.unsubscribed_at),
@@ -176,15 +204,17 @@ export async function listAdminClients(db: Db, params: ListParams = {}): Promise
   const page = Math.max(1, Math.floor(params.page ?? 1));
   const q = (params.q ?? "").slice(0, MAX_QUERY_LENGTH).trim();
   const from = (page - 1) * CLIENTS_PER_PAGE;
+  const numbered = await hasClientNumbers(db);
+  const COLUMNS = numbered ? `${BASE_COLUMNS}${NUMBERED}` : BASE_COLUMNS;
 
   let rows: ClientRow[];
   let total: number;
   if (q || sort === "nombre") {
-    const headers = await allHeaders(db, filter);
+    const headers = await allHeaders(db, filter, numbered);
     const found = q ? headers.filter(matcher(q, params.searchPhone === true)) : headers;
     const ordered = [...found].sort(sort === "nombre" ? byName : byRecent);
     total = ordered.length;
-    rows = await loadRows(db, ordered.slice(from, from + CLIENTS_PER_PAGE).map((h) => h.id));
+    rows = await loadRows(db, ordered.slice(from, from + CLIENTS_PER_PAGE).map((h) => h.id), COLUMNS);
   } else {
     const ordered = filtered(db, COLUMNS, filter, { count: "exact" }).order("created_at", { ascending: false }).order("id");
     const res = await ordered.range(from, from + CLIENTS_PER_PAGE - 1);

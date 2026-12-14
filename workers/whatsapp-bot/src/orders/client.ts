@@ -7,7 +7,7 @@
  * (sin el nonce si no se manda: `${timestamp}.${METHOD}.${path}.${sha256hex(cuerpo)}`).
  */
 
-export type OrderOp = "quote" | "confirm" | "cancel" | "status" | "reclamo";
+export type OrderOp = "quote" | "confirm" | "cancel" | "status" | "reclamo" | "link";
 
 export const TIMESTAMP_HEADER = "x-bot-timestamp";
 export const SIGNATURE_HEADER = "x-bot-signature";
@@ -97,6 +97,9 @@ export interface ReclamoRequest extends CommonFields {
   reclamoId: string;
 }
 
+/** Vinculación del WhatsApp con la cuenta: el teléfono NUNCA se manda, la app lo lee de la conversación. */
+export type LinkRequest = CommonFields & ({ step: "code"; code: string } | { step: "answer"; answer: "yes" | "no" });
+
 export interface OrdersClient {
   quote(body: QuoteRequest): Promise<OrderResponse>;
   confirm(body: ConfirmRequest): Promise<OrderResponse>;
@@ -104,6 +107,8 @@ export interface OrdersClient {
   status(body: CommonFields): Promise<OrderResponse>;
   /** Reclamo nuevo: la app avisa al local por mail. Opcional en los dobles de prueba. */
   reclamo?(body: ReclamoRequest): Promise<OrderResponse>;
+  /** Cuenta única: valida el código o resuelve el SÍ/NO. Opcional en los dobles de prueba. */
+  link?(body: LinkRequest): Promise<OrderResponse>;
 }
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -222,5 +227,7 @@ export function createOrdersClient(options: OrdersClientOptions): OrdersClient {
     status: (body) => call("status", body, true),
     // Sin reintentos: el aviso marca `notified_at` una sola vez y un reintento no agrega nada.
     reclamo: (body) => call("reclamo", body, false),
+    // Idempotente en la app (misma pregunta, mismo resultado): un reintento de la cola no une dos veces.
+    link: (body) => call("link", body, true),
   };
 }

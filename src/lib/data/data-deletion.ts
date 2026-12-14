@@ -5,7 +5,8 @@
  * contraseña. No se toca ninguna otra tabla: pedidos, clientes, puntos, reseñas, pagos, WhatsApp, reclamos y bitácoras quedan como están,
  * y legal_acceptances se conserva (user_id NULL por ON DELETE SET NULL, migración 0019; la ficha de cliente se desvincula por el trigger de
  * la 0020). Única escritura extra: la ficha de un CLIENTE (la atada por user_id, nada más) queda dada de baja de comunicaciones
- * (clients.unsubscribed_at, migración 0021): deja de recibir promociones y encuestas, pero no se borra. El DELETE del usuario solo toca role admin o cliente (nunca repartidores).
+ * (clients.unsubscribed_at, migración 0021): deja de recibir promociones y encuestas, pero no se borra. Cuenta única (migración 0046): el trigger
+ * de la baja también limpia clients.phone_verified_at (el teléfono queda libre) y anula los códigos de vinculación pendientes; el número de cliente se conserva. El DELETE del usuario solo toca role admin o cliente (nunca repartidores).
  *
  * Dos caminos:
  * - Herramienta del dueño principal (SUPER_OWNER_EMAIL), solo para el personal: vista previa → código de un solo uso (HMAC, 5 min, atado al

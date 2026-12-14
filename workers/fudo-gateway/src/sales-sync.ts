@@ -8,7 +8,7 @@ import { shiftDay, soleCourier } from "../../../src/lib/courier-shift-day.ts";
 import { COURIER_ASSIGN_MODE_KEY, buildCandidates, courierPicker, parseAssignMode, type CourierRef } from "../../../src/lib/courier-assign.ts";
 import { QUICK_SALES_WINDOW_HOURS } from "./cron-schedule.ts";
 import { FudoError, listPublicResource, publicGet, type FudoEnv } from "./fudo";
-import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, clientsByUnownedPhone, planSalesImport, salePaymentLines, type AnonRelink, type ExistingOrder, type FudoItem, type SalesRange } from "./sales.ts";
+import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, clientsByUnownedPhone, clientsByVerifiedPhone, planSalesImport, salePaymentLines, type AnonRelink, type ExistingOrder, type FudoItem, type SalesRange } from "./sales.ts";
 
 /**
  * Importa ventas (delivery y take away) y clientes de Fudo a la app. Usa los planes puros de `sales.ts` y
@@ -246,6 +246,11 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       needsLines ? loadCatalogIndex(env) : Promise.resolve(undefined),
     ]);
     const clientsByPhone = clientsByUnownedPhone(clients);
+    // Cuenta única (migración 0046): sin ella la columna no existe y la lectura falla; se sigue como siempre.
+    const verified = await rest<Array<{ id: string; phone: string | null; phone_digits: string | null }>>(
+      env,
+      "clients?phone_verified_at=not.is.null&user_id=not.is.null&select=id,phone,phone_digits",
+    ).catch(() => []);
 
     // Deliveries que Fudo marca "Enviado": en modo libre los recibe el único habilitado hoy (si hay uno solo);
     // en automático, el habilitado con menos pedidos en curso. Se consulta solo si hay alguno.
@@ -277,6 +282,7 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       existing,
       clientsByFudoId: new Map(clients.filter((c) => c.fudo_customer_id !== null).map((c) => [c.fudo_customer_id as number, c.id])),
       clientsByPhone,
+      clientsByVerifiedPhone: clientsByVerifiedPhone(verified),
       paymentNamesBySale,
       paymentLinesBySale,
       anonymousClientIds: new Set(clients.filter((c) => c.is_anonymous === true || c.is_anonymous === 1).map((c) => c.id)),

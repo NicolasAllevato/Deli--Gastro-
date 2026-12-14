@@ -189,6 +189,11 @@ export interface BotRepo {
   customerProfile?(phone: string): Promise<CustomerProfile | null>;
   setTakeover(conversationId: string): Promise<void>;
   /**
+   * ¿Hay una vinculación de cuenta preguntada a esta conversación (menos de 10 min, sin resolver) y la pregunta fue lo último que dijo el bot?
+   * Solo entonces un SÍ/NO entero es la respuesta a esa pregunta y no la confirmación de un pedido. Opcional: sin él nada cambia.
+   */
+  linkQuestionPending?(conversationId: string): Promise<boolean>;
+  /**
    * Cuándo mandó el bot (o el local) el último mensaje de esta conversación; null si nunca. Decide el saludo de
    * bienvenida. Opcional: sin él (backend viejo, tests) no se saluda aparte.
    */

@@ -64,20 +64,32 @@ export async function createOwnClient(
 }
 
 export interface OwnProfile {
-  client: { id: string; name: string; phone: string | null; address: string | null; total_points: number; created_at: string; preferred_payment: string | null };
+  client: {
+    id: string; name: string; phone: string | null; address: string | null; total_points: number; created_at: string; preferred_payment: string | null;
+    /** Cuenta única (migración 0046): número propio y si el WhatsApp está vinculado. Sin la migración, null/false. */
+    client_number: number | null; whatsapp_linked: boolean;
+  };
   ordersTotal: number;
 }
 
 /** Perfil del cliente de la sesión: su ficha y cuántos pedidos tiene. */
 export async function getOwnProfile(db: SqlDatabase, actor: Actor): Promise<OwnProfile | null> {
   if (actor.kind !== "cliente") throw new ForbiddenError();
-  const client = await db
-    .prepare("SELECT id, name, phone, address, total_points, created_at, preferred_payment FROM clients WHERE user_id = ?")
-    .bind(actor.userId)
-    .first<OwnProfile["client"]>();
+  // Las columnas del perfil (distintas de las de la ficha completa): el guard de SQL solo admite interpolar constantes llamadas COLS.
+  const COLS = "id, name, phone, address, total_points, created_at, preferred_payment";
+  type Base = Omit<OwnProfile["client"], "client_number" | "whatsapp_linked">;
+  let client: (Base & { client_number: number | null; phone_verified_at: string | null }) | null;
+  try {
+    client = await db.prepare(`SELECT ${COLS}, client_number, phone_verified_at FROM clients WHERE user_id = ?`).bind(actor.userId).first();
+  } catch (error: unknown) {
+    if (!/no such column/i.test(error instanceof Error ? error.message : String(error))) throw error;
+    const old = await db.prepare(`SELECT ${COLS} FROM clients WHERE user_id = ?`).bind(actor.userId).first<Base>();
+    client = old ? { ...old, client_number: null, phone_verified_at: null } : null;
+  }
   if (!client) return null;
   const n = await db.prepare("SELECT COUNT(*) AS n FROM orders WHERE client_id = ?").bind(client.id).first<{ n: number }>();
-  return { client: { ...client }, ordersTotal: Number(n?.n ?? 0) };
+  const { phone_verified_at, ...rest } = client;
+  return { client: { ...rest, whatsapp_linked: Boolean(phone_verified_at) }, ordersTotal: Number(n?.n ?? 0) };
 }
 
 /** Forma de pago que el carrito trae elegida (null = sin preferencia). No guarda datos de tarjetas. */
@@ -122,8 +134,23 @@ export async function updateClient(
 
   const where = actor.kind === "cliente" ? "id = ? AND user_id = ?" : "id = ?";
   const params = actor.kind === "cliente" ? [clientId, actor.userId] : [clientId];
-  const res = await db.prepare(`UPDATE clients SET ${sets.join(", ")} WHERE ${where}`).bind(...values, ...params).run();
-  return res.meta.changes === 1;
+  if (!keys.includes("phone")) {
+    const res = await db.prepare(`UPDATE clients SET ${sets.join(", ")} WHERE ${where}`).bind(...values, ...params).run();
+    return res.meta.changes === 1;
+  }
+  // Cambiar el teléfono borra la verificación (cuenta única, migración 0046) salvo que sean los mismos 10 dígitos. Sin la migración la columna no existe.
+  const newDigits = phoneDigits(patch.phone as string | null);
+  try {
+    const res = await db
+      .prepare(`UPDATE clients SET ${sets.join(", ")}, phone_verified_at = CASE WHEN phone_digits IS ? THEN phone_verified_at ELSE NULL END WHERE ${where}`)
+      .bind(...values, newDigits, ...params)
+      .run();
+    return res.meta.changes === 1;
+  } catch (error: unknown) {
+    if (!/phone_verified_at|no such column/i.test(error instanceof Error ? error.message : String(error))) throw error;
+    const res = await db.prepare(`UPDATE clients SET ${sets.join(", ")} WHERE ${where}`).bind(...values, ...params).run();
+    return res.meta.changes === 1;
+  }
 }
 
 function normalize(v: unknown): string | number | null {

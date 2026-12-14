@@ -22,8 +22,22 @@ export interface InboundContext {
 /** Lo que hace el agente con cada mensaje nuevo (se conecta en la Fase 4). */
 export type InboundHandler = (ctx: InboundContext) => Promise<void>;
 
-/** Solo fichas sin cuenta web: el teléfono de una cuenta no está verificado y vincularla daría acceso a datos ajenos. */
+/**
+ * La cuenta con el teléfono VERIFICADO por la vinculación (cuenta única, migración 0046) gana siempre. Si no hay, solo fichas sin cuenta web:
+ * el teléfono que se escribe al registrarse no está verificado y vincular esa cuenta daría acceso a datos ajenos.
+ */
+export async function findVerifiedClientId(db: Db, phone: string): Promise<string | null> {
+  const key = normalizePhone(phone).slice(-10);
+  if (key.length !== 10) return null;
+  const { data, error } = await db.from("clients").select("id").eq("phone_digits", key).not("phone_verified_at", "is", null).not("user_id", "is", null).limit(1);
+  // Sin la migración 0046 la columna no existe: se sigue con el comportamiento de siempre.
+  if (error) return null;
+  return data?.[0]?.id ?? null;
+}
+
 async function findClientId(db: Db, phone: string): Promise<string | null> {
+  const verified = await findVerifiedClientId(db, phone);
+  if (verified) return verified;
   const { data } = await db.from("clients").select("id, phone").not("phone", "is", null).is("user_id", null).limit(MAX_CLIENTS_SCANNED);
   return (data ?? []).find((c) => c.phone && samePhone(c.phone, phone))?.id ?? null;
 }

@@ -375,6 +375,11 @@ export interface SalesPlanInput {
   existing: ExistingOrder[];
   clientsByFudoId: ReadonlyMap<number, string>;
   clientsByPhone: ReadonlyMap<string, string>;
+  /**
+   * Teléfono → cuenta con el teléfono VERIFICADO por la vinculación del WhatsApp (cuenta única). Gana a la ficha de Fudo y a la ficha suelta:
+   * las ventas NUEVAS con ese teléfono van a la cuenta. Las ya guardadas no se reasignan.
+   */
+  clientsByVerifiedPhone?: ReadonlyMap<string, string>;
   /** Nombres de los medios de pago de cada venta (id de venta → nombres). */
   paymentNamesBySale?: ReadonlyMap<number, string[]>;
   /** Dirección guardada de cada cliente de la app: las ventas de clientes registrados no traen dirección propia. */
@@ -430,6 +435,16 @@ function saleMeta(sale: FudoSale, input: SalesPlanInput): Omit<SaleOrderEnrich, 
   };
 }
 
+/** Teléfono → cuenta con teléfono verificado (phone_verified_at). Sin cuenta, no entra. */
+export function clientsByVerifiedPhone(clients: ReadonlyArray<{ id: string; phone: string | null; phone_digits?: string | null }>): Map<string, string> {
+  const byPhone = new Map<string, string>();
+  for (const c of clients) {
+    const key = phoneKey(c.phone_digits ?? c.phone);
+    if (key && !byPhone.has(key)) byPhone.set(key, c.id);
+  }
+  return byPhone;
+}
+
 /**
  * Teléfono → ficha para atribuir ventas. Solo fichas sin cuenta web: el teléfono de una cuenta no está verificado
  * (cualquiera puede registrarse con el de otra persona), así que no puede quedarse con sus ventas de Fudo.
@@ -446,6 +461,7 @@ export function clientsByUnownedPhone(clients: ReadonlyArray<{ id: string; phone
 function clientFor(sale: FudoSale, input: SalesPlanInput): string | null {
   const key = phoneKey(sale.anon?.phone ?? sale.customer?.phone);
   return (
+    (key ? input.clientsByVerifiedPhone?.get(key) : undefined) ??
     (sale.customerId !== null ? input.clientsByFudoId.get(sale.customerId) : undefined) ??
     (key ? input.clientsByPhone.get(key) : undefined) ??
     null

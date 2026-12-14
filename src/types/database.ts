@@ -40,6 +40,10 @@ export interface Database {
           /** Cuándo y quién (id del usuario admin) marcó que acepta novedades por WhatsApp (migración 0045). */
           wa_opt_in_at?: string | null
           wa_opt_in_by?: string | null
+          /** Número de cliente propio (migración 0046): nunca cambia ni se reutiliza; las fichas anónimas no tienen. */
+          client_number?: number | null
+          /** Cuándo se verificó el teléfono con la vinculación del WhatsApp (migración 0046). Solo lo escribe la unión de fichas. */
+          phone_verified_at?: string | null
           channel: string | null
           is_anonymous: boolean
           fudo_customer_id: number | null

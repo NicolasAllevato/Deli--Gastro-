@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/utils/db/admin";
 import { getClientIp, rateLimit } from "@/utils/rate-limit";
 import { cleanEnv } from "@/lib/clean-env";
-import { claimBotNonce, usesD1 } from "@/lib/data";
+import { claimBotNonce, clientLinkBotApp, usesD1 } from "@/lib/data";
 import { avisarReclamo } from "@/lib/reclamos/server";
 import { handleBot } from "./handlers.ts";
 import { readLimited } from "./read-body.ts";
@@ -39,6 +39,8 @@ export async function runBotRoute(op: BotOperation, req: NextRequest): Promise<N
       claimNonce: usesD1() ? claimBotNonce : undefined,
       // Los reclamos viven en D1: en demo no hay tabla.
       notifyReclamo: usesD1() ? avisarReclamo : undefined,
+      // Las fichas y los códigos viven en D1: en demo no hay tabla.
+      linkAccount: usesD1() ? { ask: (c, code) => clientLinkBotApp.ask(c, code), answer: (c, a) => clientLinkBotApp.answer(c, a) } : undefined,
     },
   );
   return NextResponse.json(result.body, { status: result.status });

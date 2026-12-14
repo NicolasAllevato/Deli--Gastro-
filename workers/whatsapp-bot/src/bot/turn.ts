@@ -12,6 +12,7 @@ import type { InboundTurn } from "../turn-types.ts";
 import { inspectInbound, inspectOutbound, wrapUntrusted } from "../guardrails.ts";
 import type { BotConversation, BotRepo } from "../repo/types.ts";
 import { detectKeyword } from "../../../../src/lib/whatsapp/keywords.ts";
+import { parseLinkMessage, parseYesNo } from "../../../../src/lib/clients/link-code.ts";
 import { decideInboundLimit } from "../../../../src/lib/agent/limits.ts";
 import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, CONSULTA_NO_TICKET_TRAINING_REPLY, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, fixedReply, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
 import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
@@ -66,7 +67,7 @@ export interface GreetingHold {
 const WHATSAPP_TEXT_LIMIT = 4096;
 
 export type TurnOutcome =
-  | "takeover" | "inactive" | "rate_silent" | "rate_notify" | "keyword"
+  | "takeover" | "inactive" | "rate_silent" | "rate_notify" | "keyword" | "link"
   | "blocked" | "unclear" | "order_redirect" | "answered" | "output_blocked" | "no_conversation" | "empty" | "greeted" | "ticket";
 
 /** Intenciones que en el primer turno reciben SOLO el saludo (con las promos): el pedido arranca en el turno siguiente. */
@@ -646,6 +647,29 @@ export async function processTurn(turn: InboundTurn, rawDeps: TurnDeps): Promise
   }
 }
 
+const LINK_FAILED = "No pude vincular tu cuenta en este momento. Probá de nuevo en un rato.";
+
+/**
+ * Cuenta única, sin IA: el mensaje «Vincular mi cuenta: CÓDIGO» (entero) o un SÍ/NO entero cuando la última pregunta del bot fue «¿es tu cuenta?».
+ * Un SÍ solo es de la vinculación si esa pregunta sigue siendo lo último que dijo el bot (repo.linkQuestionPending): si después hubo una
+ * cotización o cualquier otra respuesta, el SÍ sigue el camino de siempre (confirmar el pedido). El teléfono no viaja: la app lo lee de la conversación.
+ * Devuelve true si el turno quedó resuelto.
+ */
+async function linkAccountTurn(deps: TurnDeps, conversation: BotConversation, text: string, wamid: string | undefined): Promise<boolean> {
+  const link = deps.orders?.link;
+  if (!link || !wamid) return false;
+  const code = parseLinkMessage(text);
+  const answer = code ? null : parseYesNo(text);
+  if (!code && !(answer && (await deps.repo.linkQuestionPending?.(conversation.id)))) return false;
+
+  const body = { conversationId: conversation.id, inboundWamid: wamid };
+  const result = await link.call(deps.orders, code ? { ...body, step: "code", code } : { ...body, step: "answer", answer: answer! });
+  if (result.ok && result.data.kind === "none") return false;
+  const said = result.ok && typeof result.data.reply === "string" && result.data.reply ? result.data.reply : LINK_FAILED;
+  await reply(deps, conversation, said);
+  return true;
+}
+
 async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> {
   const conversation = await deps.repo.getConversation(turn.phone);
   if (!conversation) return "no_conversation";
@@ -681,6 +705,9 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
     await reply(deps, conversation, keyword === "opt_in" ? REPLIES.optIn : REPLIES.optOut);
     return "keyword";
   }
+
+  const linked = await linkAccountTurn(deps, conversation, text, turn.wamids.at(-1));
+  if (linked) return "link";
 
   const inbound = inspectInbound(text);
   if (inbound.verdict === "block") {

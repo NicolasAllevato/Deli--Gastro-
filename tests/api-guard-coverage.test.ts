@@ -38,6 +38,7 @@ const EXCEPCIONES: Readonly<Record<string, Exception>> = {
   "/api/integrations/fudo/status:POST": { motivo: "con firma: la del Worker fudo-gateway", prueba: /verifyGatewaySignature/ },
   "/api/internal/bot/cancel:POST": { motivo: "con secreto firmado del bot (BOT_INTERNAL_SECRET)", prueba: /BOT_INTERNAL_SECRET/ },
   "/api/internal/bot/confirm:POST": { motivo: "con secreto firmado del bot (BOT_INTERNAL_SECRET)", prueba: /BOT_INTERNAL_SECRET/ },
+  "/api/internal/bot/link:POST": { motivo: "con secreto firmado del bot (BOT_INTERNAL_SECRET)", prueba: /BOT_INTERNAL_SECRET|runBotRoute/ },
   "/api/internal/bot/quote:POST": { motivo: "con secreto firmado del bot (BOT_INTERNAL_SECRET)", prueba: /BOT_INTERNAL_SECRET/ },
   "/api/internal/bot/reclamo:POST": { motivo: "con secreto firmado del bot (BOT_INTERNAL_SECRET)", prueba: /BOT_INTERNAL_SECRET/ },
   "/api/internal/bot/status:POST": { motivo: "con secreto firmado del bot (BOT_INTERNAL_SECRET)", prueba: /BOT_INTERNAL_SECRET/ },

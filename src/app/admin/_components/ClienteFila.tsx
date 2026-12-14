@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/Switch";
 import { formatMoney } from "@/lib/orders";
 import { formatDateAR } from "@/lib/time-ar";
 import type { AdminClient } from "@/lib/clients/admin-list";
+import { formatClientNumber } from "@/lib/clients/link-code";
 
 /** Columnas de la fila en escritorio; en celular cada cliente es una tarjeta. */
 export const FILA_COLUMNAS = "md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_64px_96px_96px]";
@@ -33,10 +34,14 @@ export function ClienteFila({ client: c, consent }: ClienteFilaProps) {
   return (
     <li className={`neumorphic-inset rounded-xl p-3 grid gap-x-3 gap-y-1.5 items-center ${FILA_COLUMNAS}`}>
       <div className="min-w-0 space-y-1">
-        <p className="font-bold text-sm text-gray-800 truncate">{c.name}</p>
+        <p className="font-bold text-sm text-gray-800 truncate">
+          {formatClientNumber(c.clientNumber) && <span className="mr-1.5 text-[11px] font-bold text-gray-500 tabular-nums">N.º {formatClientNumber(c.clientNumber)}</span>}
+          {c.name}
+        </p>
         {c.email && <p className="text-[11px] text-gray-500 truncate">{c.email}</p>}
         <div className="flex flex-wrap gap-1.5">
           {c.hasAccount && <Badge tone="blue">Tiene cuenta</Badge>}
+          {c.phoneVerified && <Badge tone="green">WhatsApp vinculado</Badge>}
           {c.optedIn && !c.unsubscribed && <Badge tone="green">Acepta promociones</Badge>}
           {c.unsubscribed && <Badge tone="red">Pidió BAJA</Badge>}
           {!c.validPhone && <Badge tone="yellow">Teléfono incompleto</Badge>}

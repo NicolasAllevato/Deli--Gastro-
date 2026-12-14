@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/utils/db/admin";
 import type { Database } from "@/types/database";
 import { samePhone } from "./phone.ts";
+import { findVerifiedClientId } from "./inbound.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
 type Conversation = Database["public"]["Tables"]["wa_conversations"]["Row"];
@@ -11,6 +12,12 @@ type Conversation = Database["public"]["Tables"]["wa_conversations"]["Row"];
  */
 export async function ensureClientForConversation(db: Db, conversation: Conversation): Promise<string> {
   if (conversation.client_id) return conversation.client_id;
+
+  const verified = await findVerifiedClientId(db, conversation.client_phone);
+  if (verified) {
+    await db.from("wa_conversations").update({ client_id: verified }).eq("id", conversation.id);
+    return verified;
+  }
 
   const { data, error } = await db
     .from("clients")

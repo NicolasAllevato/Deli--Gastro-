@@ -9,6 +9,7 @@ import { fromCents } from "../../../../src/lib/data/money.ts";
 import { TAKEOVER_KEY, takeoverMinutesFromConfig } from "../bot/settings.ts";
 import { phoneTail, resolveMatches } from "./phone-tail.ts";
 import { shortAddress } from "./short-address.ts";
+import { LINK_ANSWER_WINDOW_MS } from "../../../../src/lib/clients/link-code.ts";
 import { buildFtsQuery, likePatterns, NO_QUERY_LIMIT, SEARCH_LIMIT } from "./kb-search.ts";
 import type { BotRepo, CartaSeccion, ComplaintCategory, ComplaintTicket, HistoryItem, InboundRepo, KnowledgeEntry, OptionGroup } from "./types.ts";
 
@@ -127,12 +128,28 @@ async function matching(db: SqlDatabase, phone: string) {
 }
 
 /**
- * Ficha SIN cuenta web con el mismo teléfono (últimos 10 dígitos), la más antigua. El teléfono de una cuenta no está
- * verificado (cualquiera puede registrarse con el de otra persona): vincularla daría acceso a datos ajenos.
+ * Cuenta con el teléfono VERIFICADO por la vinculación del WhatsApp (cuenta única, migración 0046). Gana a cualquier ficha suelta del mismo teléfono.
+ * Sin la migración (la columna no existe) devuelve null y todo sigue como antes.
+ */
+async function verifiedAccountByPhone(db: SqlDatabase, tail: string): Promise<string | null> {
+  try {
+    const row = await db.prepare("SELECT id FROM clients WHERE phone_digits = ? AND phone_verified_at IS NOT NULL AND user_id IS NOT NULL LIMIT 1").bind(tail).first<{ id: string }>();
+    return row?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Cuenta con el teléfono verificado o, si no hay, ficha SIN cuenta web con el mismo teléfono (últimos 10 dígitos), la más antigua.
+ * El teléfono que se escribe al registrarse no está verificado (cualquiera puede registrarse con el de otra persona): vincular esa cuenta
+ * daría acceso a datos ajenos.
  */
 async function clientByPhone(db: SqlDatabase, phone: string): Promise<string | null> {
   const tail = phoneTail(phone);
   if (tail.length !== 10) return null;
+  const verified = await verifiedAccountByPhone(db, tail);
+  if (verified) return verified;
   const row = await db.prepare("SELECT id FROM clients WHERE phone_digits = ? AND user_id IS NULL AND is_anonymous = 0 ORDER BY created_at LIMIT 1").bind(tail).first<{ id: string }>();
   return row?.id ?? null;
 }
@@ -364,13 +381,17 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
       // Clientes de ESTE teléfono: los sin cuenta web con phone_digits y el que la conversación ya tiene vinculado (client_id).
       // Una ficha con cuenta no se toma solo por teléfono (no está verificado). Hay fichas con phone_digits NULL (cargadas a
       // mano o de antes de esa columna): sin el vínculo el cliente registrado parecía nuevo.
+      // Con una cuenta de teléfono verificado (cuenta única) esa cuenta suma a las fichas del teléfono y su nombre manda; así el historial de
+      // Fudo y el de WhatsApp siguen contando aunque los pedidos de WhatsApp ya se hayan unido a la cuenta.
+      const verified = await verifiedAccountByPhone(db, tail);
       const owned = `SELECT id FROM clients WHERE is_anonymous = 0 AND ((phone_digits = ? AND user_id IS NULL)
-        OR id IN (SELECT client_id FROM wa_conversations WHERE client_id IS NOT NULL AND substr(client_phone, -10) = ?))`;
-      const ownedBind = [tail, tail];
+        OR id IN (SELECT client_id FROM wa_conversations WHERE client_id IS NOT NULL AND substr(client_phone, -10) = ?)
+        OR id = ?)`;
+      const ownedBind = [tail, tail, verified ?? ""];
       const head = await db
         .prepare(
           // Dirección: la del pedido más reciente (no cancelado); sin pedidos, la que el cliente cargó en su ficha. Siempre UNA.
-          `SELECT (SELECT name FROM clients WHERE id IN (${owned}) ORDER BY created_at LIMIT 1) AS name,
+          `SELECT (SELECT name FROM clients WHERE id IN (${owned}) ORDER BY (id = ?) DESC, created_at LIMIT 1) AS name,
              (SELECT count(*) FROM orders WHERE client_id IN (${owned}) AND status <> 'Cancelado') AS order_count,
              coalesce(
                (SELECT delivery_address FROM orders WHERE client_id IN (${owned}) AND status <> 'Cancelado'
@@ -379,7 +400,7 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
                   AND address IS NOT NULL AND trim(address) <> '' ORDER BY updated_at DESC LIMIT 1)
              ) AS last_address`,
         )
-        .bind(...ownedBind, ...ownedBind, ...ownedBind, ...ownedBind)
+        .bind(...ownedBind, verified ?? "", ...ownedBind, ...ownedBind, ...ownedBind)
         .first<{ name: string | null; order_count: number; last_address: string | null }>();
       const orderCount = Number(head?.order_count ?? 0);
       if (!head || (!head.name && orderCount === 0 && !head.last_address)) return null;
@@ -392,6 +413,29 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
         .bind(...ownedBind)
         .all<{ name: string; qty: number }>();
       return { name: head.name, orderCount, topProducts: results.map((r) => r.name), lastAddress: head.last_address ? shortAddress(head.last_address) : null };
+    },
+
+    async linkQuestionPending(conversationId) {
+      // Misma regla que pendingLinkQuestion de la app: preguntada hace menos de 10 min, sin resolver y es lo último que dijo el bot.
+      try {
+        const row = await db
+          .prepare(
+            `SELECT asked_at, expires_at FROM client_link_codes WHERE conversation_id = ? AND asked_at IS NOT NULL AND used_at IS NULL
+             ORDER BY asked_at DESC LIMIT 1`,
+          )
+          .bind(conversationId)
+          .first<{ asked_at: string; expires_at: string }>();
+        if (!row) return false;
+        const t = Date.now();
+        if (row.expires_at <= new Date(t).toISOString() || row.asked_at <= new Date(t - LINK_ANSWER_WINDOW_MS).toISOString()) return false;
+        const after = await db
+          .prepare("SELECT COUNT(*) AS n FROM wa_messages WHERE conversation_id = ? AND direction = 'out' AND created_at > ?")
+          .bind(conversationId, row.asked_at)
+          .first<{ n: number }>();
+        return Number(after?.n ?? 0) <= 1;
+      } catch {
+        return false;
+      }
     },
 
     async lastOutboundAt(conversationId) {
