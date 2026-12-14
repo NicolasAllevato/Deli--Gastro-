@@ -2,9 +2,12 @@ export const dynamic = "force-dynamic";
 
 import { Suspense } from "react";
 import Link from "next/link";
-import { MessageSquare, Award, PauseCircle, Lightbulb } from "lucide-react";
+import { MessageSquare, Award, PauseCircle, Lightbulb, Clock } from "lucide-react";
 import { requireClientPage } from "@/lib/auth/clientPage";
 import { numberConfig, readConfig } from "@/lib/orders-server";
+import { loadAgentSettings } from "@/lib/agent/settings";
+import { closedHoursMessage } from "@/lib/scheduling";
+import { portalClosedByHours } from "@/lib/client-order-gate";
 import { formatOrderId, isActiveStatus, REWARDS } from "@/lib/orders";
 import { redeemRecommendation } from "@/lib/loyalty/recommendation";
 import { GoogleReviewsBlock } from "./_components/GoogleReviewsBlock";
@@ -59,6 +62,9 @@ export default async function ClienteDashboardPage() {
 
   const activeOrder = (ordersRes.data ?? []).find((o) => isActiveStatus(o.status));
   const paused = config.modo_pausa === true || config.tienda_activa === false;
+  // Cerrado por horario: se puede armar el carrito y programar, así que no deshabilita nada (a diferencia de la pausa).
+  const agent = await loadAgentSettings(db);
+  const closedNotice = portalClosedByHours(agent, new Date()) ? closedHoursMessage(agent.hours) : null;
 
   const destacados = parsePortalDestacados(config[PORTAL_DESTACADOS_KEY]);
   const featured = pickFeatured(destacados.productos, products);
@@ -86,6 +92,13 @@ export default async function ClienteDashboardPage() {
         <div role="status" className="mx-5 mt-4 flex items-center gap-2 px-4 py-3 rounded-2xl bg-yellow-50 border border-yellow-200 text-yellow-800 text-xs font-bold">
           <PauseCircle size={16} aria-hidden />
           El local pausó los pedidos por un rato. Podés ver el menú, pero no confirmar compras.
+        </div>
+      )}
+
+      {closedNotice && (
+        <div role="status" className="mx-5 mt-4 flex items-start gap-2 px-4 py-3 rounded-2xl bg-yellow-50 border border-yellow-200 text-yellow-800 text-xs font-bold">
+          <Clock size={16} className="shrink-0 mt-px" aria-hidden />
+          {closedNotice}
         </div>
       )}
 
