@@ -15,6 +15,7 @@ const { createFakeClient } = await import("../src/lib/demo/fake-client.ts");
 const audience = await import("../src/lib/whatsapp/invite-audience.ts");
 const invite = await import("../src/lib/whatsapp/invite-campaign.ts");
 const consent = await import("../src/lib/whatsapp/invite-consent.ts");
+const { listAdminClients } = await import("../src/lib/clients/admin-list.ts");
 const { WhatsAppApiError } = await import("../src/lib/whatsapp/client.ts");
 const { createAuth } = await import("../src/lib/data/auth.ts");
 const { deleteOwnAccount } = await import("../src/lib/data/data-deletion.ts");
@@ -324,16 +325,6 @@ describe("permiso en la ficha", () => {
     assert.deepEqual(await consent.setConsent(db as never, id, true, "admin-1"), { ok: true, optedIn: true });
     assert.equal((sqlite.raw.prepare(`SELECT wa_marketing_opt_in AS o FROM clients WHERE id = ?`).get(id) as { o: number }).o, 1);
   });
-
-  it("la búsqueda pide 3 caracteres, no toma comodines y marca baja, cuenta y teléfono", async () => {
-    client(1, { name: "Marta Pérez" });
-    client(2, { name: "Marta Baja", baja: true, optIn: false });
-    assert.deepEqual(await consent.searchConsentClients(db as never, "ma"), []);
-    assert.deepEqual(await consent.searchConsentClients(db as never, "%%%"), []);
-    const found = await consent.searchConsentClients(db as never, "Marta");
-    assert.deepEqual(found.map((c) => [c.name, c.optedIn, c.unsubscribed]).sort(), [["Marta Baja", false, true], ["Marta Pérez", true, false]]);
-    assert.equal((await consent.searchConsentClients(db as never, "5550001")).length, 1);
-  });
 });
 
 describe("migración 0045", () => {
@@ -415,10 +406,10 @@ describe("modo demo (base en memoria)", () => {
     assert.equal(await invite.createInviteCampaign(demo as never), null);
     assert.equal((await invite.inviteResults(demo as never, [created.id])).get(created.id)!.sent, 6);
 
-    const found = await consent.searchConsentClients(demo as never, "Hernán");
+    const found = (await listAdminClients(demo as never, { q: "Hernán" })).clients;
     assert.equal(found.length, 1);
     assert.deepEqual(await consent.setConsent(demo as never, found[0]!.id, true, "demo-admin"), { ok: true, optedIn: true });
-    const luna = (await consent.searchConsentClients(demo as never, "Diego"))[0]!;
+    const luna = (await listAdminClients(demo as never, { q: "Diego" })).clients[0]!;
     assert.deepEqual(await consent.setConsent(demo as never, luna.id, true, "demo-admin"), { ok: false, reason: "baja" });
   });
 });

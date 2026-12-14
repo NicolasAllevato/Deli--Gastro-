@@ -3,8 +3,7 @@ import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
-import { staffAccessDenial } from "@/lib/auth/staff-guard";
-import { searchConsentClients, setConsent } from "@/lib/whatsapp/invite-consent";
+import { setConsent } from "@/lib/whatsapp/invite-consent";
 
 const patchSchema = z.object({ clientId: z.string().uuid(), optIn: z.boolean() }).strict();
 
@@ -14,21 +13,6 @@ const REASONS = {
   anonimo: { status: 409, error: "Es un cliente sin datos de contacto: no se le puede marcar el permiso." },
   error: { status: 500, error: "No se pudo guardar el permiso." },
 } as const;
-
-/** Busca clientes por nombre o teléfono (mínimo 3 caracteres) para marcarles el permiso de novedades por WhatsApp. Muestra datos de contacto: pide poder editar Campañas. */
-export async function GET(req: NextRequest) {
-  if (!(await rateLimit(getClientIp(req), 60, 60_000))) return NextResponse.json({ error: "Demasiadas solicitudes." }, { status: 429 });
-  const auth = await requireRole("admin", req);
-  if (isAuthorizationError(auth)) return auth.error;
-  const denied = staffAccessDenial(auth.user.app_metadata, { url: req.url, method: "PATCH" });
-  if (denied) return NextResponse.json({ error: denied }, { status: 403 });
-
-  try {
-    return NextResponse.json(await searchConsentClients(createAdminClient(), req.nextUrl.searchParams.get("q") ?? ""));
-  } catch {
-    return NextResponse.json({ error: "No se pudo buscar a los clientes." }, { status: 500 });
-  }
-}
 
 /** Marca o saca «Acepta recibir novedades por WhatsApp». Guarda quién lo hizo (id del usuario). No reactiva a quien pidió BAJA. */
 export async function PATCH(req: NextRequest) {

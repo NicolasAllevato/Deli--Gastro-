@@ -57,6 +57,7 @@ export const NAV_SECTIONS: ReadonlyArray<NavSection> = [
       { id: "comunicacion.reclamos", href: "/admin/reclamos", label: "Reclamos" },
       { id: "comunicacion.agente", href: "/admin/agente", label: "Agente IA" },
       { id: "comunicacion.conocimiento", href: "/admin/conocimiento", label: "Conocimiento" },
+      { id: "comunicacion.clientes", href: "/admin/clientes", label: "Clientes" },
       { id: "comunicacion.plantillas", href: "/admin/plantillas", label: "Plantillas" },
       { id: "comunicacion.campanas", href: "/admin/campanas", label: "Campañas" },
       { id: "comunicacion.conexion", href: "/admin/whatsapp", label: "Conexión" },

@@ -55,6 +55,7 @@ const TAB_LIST = [
   { id: "comunicacion.reclamos", section: "comunicacion", label: "Reclamos", href: "/admin/reclamos" },
   { id: "comunicacion.agente", section: "comunicacion", label: "Agente IA", href: "/admin/agente" },
   { id: "comunicacion.conocimiento", section: "comunicacion", label: "Conocimiento", href: "/admin/conocimiento" },
+  { id: "comunicacion.clientes", section: "comunicacion", label: "Clientes", href: "/admin/clientes" },
   { id: "comunicacion.plantillas", section: "comunicacion", label: "Plantillas", href: "/admin/plantillas" },
   { id: "comunicacion.campanas", section: "comunicacion", label: "Campañas", href: "/admin/campanas" },
   { id: "comunicacion.conexion", section: "comunicacion", label: "Conexión", href: "/admin/whatsapp", ownerOnly: true },
@@ -367,6 +368,12 @@ export const canRevealCourierPins = (access: StaffAccess): boolean =>
   canManageUsers(access) ||
   (hasCapability(access, "ver_pin_repartidores") && levelAtLeast(access.permissions["pedidos.repartidores"], "edit"));
 
+/** Teléfono y email completos de los clientes: solo quien puede editar Clientes o Campañas; con «ver» salen enmascarados. */
+export const canViewClientContacts = (access: StaffAccess): boolean =>
+  canManageUsers(access) ||
+  levelAtLeast(access.permissions["comunicacion.clientes"], "edit") ||
+  levelAtLeast(access.permissions["comunicacion.campanas"], "edit");
+
 const canViewTab = (access: StaffAccess, tab: TabDef): boolean =>
   !isOwnerOnlyTab(tab) && levelAtLeast(access.permissions[tab.id as TabId], "view");
 
@@ -457,7 +464,7 @@ const CONFIG_TABS: readonly TabId[] = [
 const API_RULES: readonly ApiRule[] = [
   // Descarga de clientes: permiso propio; ver Informes o el Dashboard ya no alcanza.
   { prefix: "/api/admin/clients/export", tabs: [], capability: "exportar_clientes" },
-  { prefix: "/api/admin/clients", tabs: ["dashboard.informes"] },
+  { prefix: "/api/admin/clients", tabs: ["comunicacion.clientes", "comunicacion.campanas"] },
   { prefix: "/api/admin/carta", tabs: ["configuracion.carta"] },
   // Importar/exportar el catálogo escribe productos: solo Catálogo › Productos (como antes de los permisos por pestaña).
   { prefix: "/api/admin/catalog", tabs: ["catalogo.productos"] },

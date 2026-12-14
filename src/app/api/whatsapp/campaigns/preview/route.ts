@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     count: recipients.length,
     sample: recipients.slice(0, SAMPLE).map((r) => r.name),
+    names: recipients.slice(0, MAX_RECIPIENTS).map((r) => r.name),
     maxRecipients: MAX_RECIPIENTS,
     campaignsLeftToday: Math.max(0, MAX_CAMPAIGNS_PER_DAY - today),
   });
@@ -54,6 +55,7 @@ async function previewInvite(): Promise<NextResponse> {
       count: Math.min(audience.recipients.length, MAX_RECIPIENTS),
       excluded: audience.excluded,
       sample: audience.recipients.slice(0, SAMPLE).map((r) => customerFirstName(audience.names.get(r.clientId)) || "cliente"),
+      names: audience.recipients.slice(0, MAX_RECIPIENTS).map((r) => audience.names.get(r.clientId) || "Cliente sin nombre"),
       maxRecipients: MAX_RECIPIENTS,
       campaignsLeftToday: Math.max(0, MAX_CAMPAIGNS_PER_DAY - today),
       connected: wa !== null,

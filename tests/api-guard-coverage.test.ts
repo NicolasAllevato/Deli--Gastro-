@@ -9,7 +9,7 @@ import "./helpers/alias.ts";
 import { apiPathOf, exportedMethods, GUARD_CALL, readRoute, routeFiles } from "./helpers/route-guards.ts";
 
 const P = await import("../src/lib/auth/permissions.ts");
-const { courierPinDenial, staffAccessDenial } = await import("../src/lib/auth/staff-guard.ts");
+const { courierPinDenial } = await import("../src/lib/auth/staff-guard.ts");
 
 interface Exception {
   motivo: string;
@@ -124,12 +124,13 @@ describe("GET sensibles con «ver»", () => {
     assert.match(readRoute(`${import.meta.dirname}/../src/app/api/admin/couriers/[id]/pin/route.ts`), /guardCourierPinReveal\(/);
   });
 
-  it("la búsqueda de permisos de campañas: con «ver» Campañas se niega (pide editar)", () => {
-    const meta = VIEW_ONLY("comunicacion.campanas");
-    const denial = staffAccessDenial(meta, { url: "https://x.test/api/whatsapp/campaigns/permiso?q=ana", method: "PATCH" });
-    assert.ok(denial);
-    const src = readRoute(`${import.meta.dirname}/../src/app/api/whatsapp/campaigns/permiso/route.ts`);
-    assert.match(src.slice(src.indexOf("export async function GET")), /staffAccessDenial\(auth\.user\.app_metadata, \{ url: req\.url, method: "PATCH" \}\)/);
+  it("la lista de clientes: con «ver» se lee, pero el teléfono y el email salen enmascarados desde el servidor", () => {
+    const access = P.staffAccessOf({ staff_role: "gerente", permissions: JSON.stringify({ "comunicacion.clientes": "view", "comunicacion.campanas": "view" }) });
+    assert.equal(P.evaluateAccess(access, "/api/admin/clients", "GET").allowed, true);
+    assert.equal(P.canViewClientContacts(access), false);
+    const src = readRoute(`${import.meta.dirname}/../src/app/api/admin/clients/route.ts`);
+    assert.match(src, /canViewClientContacts\(/);
+    assert.match(src, /withContactVisibility\(/);
   });
 });
 
