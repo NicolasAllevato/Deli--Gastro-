@@ -15,7 +15,7 @@ const querySchema = z.object({
 
 /**
  * Lista de clientes del panel (nombre, permiso de novedades, pedidos). Teléfono y email completos solo para quien puede editar
- * Clientes o Campañas; con «ver» salen enmascarados desde acá y la búsqueda por teléfono no se aplica.
+ * Campañas; para el resto salen enmascarados desde acá y la búsqueda por teléfono no se aplica.
  */
 export async function GET(req: NextRequest) {
   const guard = await guardAdminUser(req, 120);

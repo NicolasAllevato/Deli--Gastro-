@@ -116,7 +116,8 @@ describe("Lista de clientes", () => {
     assert.equal(access("cajero").permissions["comunicacion.clientes"], "view");
     assert.equal(P.evaluateAccess(access("cajero"), "/admin/clientes", "GET").allowed, true);
     assert.equal(P.canViewClientContacts(access("cajero")), false);
-    assert.equal(P.canViewClientContacts(access("cajero", { "comunicacion.clientes": "edit" })), true);
+    assert.equal(P.canViewClientContacts(access("cajero", { "comunicacion.clientes": "edit" })), false);
+    assert.equal(P.canViewClientContacts(access("gerente", { "comunicacion.campanas": "none" })), false, "heredar Clientes no abre los contactos");
     assert.equal(P.canViewClientContacts(access("cajero", { "comunicacion.campanas": "all" })), true);
     assert.equal(P.canViewClientContacts(access("gerente")), true);
     assert.equal(P.canViewClientContacts(owner), true);

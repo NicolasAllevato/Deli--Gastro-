@@ -368,10 +368,12 @@ export const canRevealCourierPins = (access: StaffAccess): boolean =>
   canManageUsers(access) ||
   (hasCapability(access, "ver_pin_repartidores") && levelAtLeast(access.permissions["pedidos.repartidores"], "edit"));
 
-/** Teléfono y email completos de los clientes: solo quien puede editar Clientes o Campañas; con «ver» salen enmascarados. */
+/**
+ * Teléfono y email completos de los clientes: solo quien puede editar Campañas. La pestaña Clientes no alcanza porque se hereda de
+ * Comunicación y le abriría los contactos a quien tiene Campañas restringida.
+ */
 export const canViewClientContacts = (access: StaffAccess): boolean =>
   canManageUsers(access) ||
-  levelAtLeast(access.permissions["comunicacion.clientes"], "edit") ||
   levelAtLeast(access.permissions["comunicacion.campanas"], "edit");
 
 const canViewTab = (access: StaffAccess, tab: TabDef): boolean =>
