@@ -126,11 +126,14 @@ async function matching(db: SqlDatabase, phone: string) {
   return results.map((r) => ({ ...r, silenced: Boolean(r.silenced) }));
 }
 
-/** Cliente con el mismo teléfono (últimos 10 dígitos), el más antiguo. */
+/**
+ * Ficha SIN cuenta web con el mismo teléfono (últimos 10 dígitos), la más antigua. El teléfono de una cuenta no está
+ * verificado (cualquiera puede registrarse con el de otra persona): vincularla daría acceso a datos ajenos.
+ */
 async function clientByPhone(db: SqlDatabase, phone: string): Promise<string | null> {
   const tail = phoneTail(phone);
   if (tail.length !== 10) return null;
-  const row = await db.prepare("SELECT id FROM clients WHERE phone_digits = ? ORDER BY created_at LIMIT 1").bind(tail).first<{ id: string }>();
+  const row = await db.prepare("SELECT id FROM clients WHERE phone_digits = ? AND user_id IS NULL AND is_anonymous = 0 ORDER BY created_at LIMIT 1").bind(tail).first<{ id: string }>();
   return row?.id ?? null;
 }
 
@@ -358,9 +361,10 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
     async customerProfile(phone) {
       const tail = phoneTail(phone);
       if (tail.length !== 10) return null;
-      // Clientes de ESTE teléfono: los de phone_digits y el que la conversación ya tiene vinculado (client_id). Hay fichas con
-      // phone_digits NULL (cargadas a mano o de antes de esa columna): sin el vínculo el cliente registrado parecía nuevo.
-      const owned = `SELECT id FROM clients WHERE is_anonymous = 0 AND (phone_digits = ?
+      // Clientes de ESTE teléfono: los sin cuenta web con phone_digits y el que la conversación ya tiene vinculado (client_id).
+      // Una ficha con cuenta no se toma solo por teléfono (no está verificado). Hay fichas con phone_digits NULL (cargadas a
+      // mano o de antes de esa columna): sin el vínculo el cliente registrado parecía nuevo.
+      const owned = `SELECT id FROM clients WHERE is_anonymous = 0 AND ((phone_digits = ? AND user_id IS NULL)
         OR id IN (SELECT client_id FROM wa_conversations WHERE client_id IS NOT NULL AND substr(client_phone, -10) = ?))`;
       const ownedBind = [tail, tail];
       const head = await db

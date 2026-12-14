@@ -20,12 +20,8 @@ export async function POST(req: NextRequest) {
   if (!usesD1()) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
   const rejected = signupRequestRejection(req.headers, req.method);
   if (rejected) return NextResponse.json({ error: rejected.error }, { status: rejected.status });
-  // Tope global (todas las IP): corta el goteo distribuido que el límite por IP no ve.
-  if (!(await rateLimit("registro:global", GLOBAL_SIGNUPS_PER_HOUR, 60 * 60_000))) {
-    return NextResponse.json({ error: "Hay muchas altas en este momento. Probá de nuevo más tarde." }, { status: 429 });
-  }
   const ip = getClientIp(req);
-  // 5 altas cada 10 minutos por IP, además del tope global de arriba.
+  // 5 altas cada 10 minutos por IP, además del tope global de más abajo.
   if (!(await rateLimit(`registro:${ip}`, 5, 10 * 60_000))) {
     return NextResponse.json({ error: "Demasiados intentos. Probá de nuevo en unos minutos." }, { status: 429 });
   }
@@ -46,6 +42,12 @@ export async function POST(req: NextRequest) {
     : process.env.NODE_ENV !== "production";
   if (!human) {
     return NextResponse.json({ error: "No pudimos verificar que sos humano. Probá de nuevo.", captcha: true }, { status: 400 });
+  }
+
+  // Último filtro: solo las altas válidas y con captcha gastan el tope global (si no, 30 pedidos vacíos apagan el registro).
+  // Corta el goteo distribuido que el límite por IP no ve.
+  if (!(await rateLimit("registro:global", GLOBAL_SIGNUPS_PER_HOUR, 60 * 60_000))) {
+    return NextResponse.json({ error: "Hay muchas altas en este momento. Probá de nuevo más tarde." }, { status: 429 });
   }
 
   const result = await withMinDuration(MIN_SIGNUP_MS, () => clientSignupApp.register(parsed.data, sendVerificationEmail));

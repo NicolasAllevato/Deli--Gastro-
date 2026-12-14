@@ -8,7 +8,7 @@ import { shiftDay, soleCourier } from "../../../src/lib/courier-shift-day.ts";
 import { COURIER_ASSIGN_MODE_KEY, buildCandidates, courierPicker, parseAssignMode, type CourierRef } from "../../../src/lib/courier-assign.ts";
 import { QUICK_SALES_WINDOW_HOURS } from "./cron-schedule.ts";
 import { FudoError, listPublicResource, publicGet, type FudoEnv } from "./fudo";
-import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, phoneKey, planSalesImport, salePaymentLines, type AnonRelink, type ExistingOrder, type FudoItem, type SalesRange } from "./sales.ts";
+import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, clientsByUnownedPhone, planSalesImport, salePaymentLines, type AnonRelink, type ExistingOrder, type FudoItem, type SalesRange } from "./sales.ts";
 
 /**
  * Importa ventas (delivery y take away) y clientes de Fudo a la app. Usa los planes puros de `sales.ts` y
@@ -241,15 +241,11 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
         env,
         "fudo_product_map?select=fudo_product_id,product_id,products(name)",
       ),
-      rest<Array<{ id: string; phone: string | null; address: string | null; fudo_customer_id: number | null; is_anonymous: number | boolean | null }>>(env, "clients?select=id,phone,address,fudo_customer_id,is_anonymous"),
+      rest<Array<{ id: string; phone: string | null; address: string | null; fudo_customer_id: number | null; is_anonymous: number | boolean | null; user_id: string | null }>>(env, "clients?select=id,phone,address,fudo_customer_id,is_anonymous,user_id"),
       // Solo hace falta para ventas nuevas: el catálogo da nombres, genéricos y opciones.
       needsLines ? loadCatalogIndex(env) : Promise.resolve(undefined),
     ]);
-    const clientsByPhone = new Map<string, string>();
-    for (const c of clients) {
-      const key = phoneKey(c.phone);
-      if (key && !clientsByPhone.has(key)) clientsByPhone.set(key, c.id);
-    }
+    const clientsByPhone = clientsByUnownedPhone(clients);
 
     // Deliveries que Fudo marca "Enviado": en modo libre los recibe el único habilitado hoy (si hay uno solo);
     // en automático, el habilitado con menos pedidos en curso. Se consulta solo si hay alguno.
@@ -403,7 +399,7 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
 export async function syncCustomers(env: FudoEnv & DbEnv, dryRun = false): Promise<CustomersSyncSummary> {
   try {
     const customers = parseFudoCustomers(await listPublicResource(env, "customers", "sort=name"));
-    const existing = await rest<ExistingClient[]>(env, "clients?select=id,name,phone,email,address,fudo_customer_id");
+    const existing = await rest<ExistingClient[]>(env, "clients?select=id,name,phone,email,address,fudo_customer_id,user_id");
     const plan = planCustomersImport({ customers, existing });
     const updates = plan.updates.slice(0, MAX_CLIENT_UPDATES_PER_RUN);
 

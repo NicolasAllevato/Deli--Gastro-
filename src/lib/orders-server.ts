@@ -188,11 +188,84 @@ function tiersFromConfig(config: Record<string, unknown>): TierRule[] | undefine
   return tiers.length > 0 ? tiers : undefined;
 }
 
+/** Claves de los asientos de puntos de un pedido: repetir una no mueve el saldo dos veces. */
+export const orderPointsKey = (orderId: string) => `orden:${orderId}:puntos`;
+export const orderPointsRefundKey = (orderId: string) => `orden:${orderId}:puntos:devolucion`;
+export const earnPointsKey = (orderId: string) => `earn:${orderId}`;
+
+export type PointsWrite = "ok" | "duplicate" | "insufficient" | "error";
+
+interface PointsInput {
+  clientId: string;
+  /** Positivo acredita, negativo debita. */
+  delta: number;
+  description: string;
+  orderId?: string | null;
+  /** Con clave, repetir el asiento no hace nada (`duplicate`). */
+  idempotencyKey?: string | null;
+}
+
+/** Recalcula el nivel a partir del saldo ya guardado. */
+async function syncTier(db: Db, clientId: string): Promise<number> {
+  const { data: client } = await db.from("clients").select("total_points").eq("id", clientId).maybeSingle();
+  if (!client) return 0;
+  const tier = tierForPoints(client.total_points, tiersFromConfig(await readConfig(db)));
+  await db.from("clients").update({ tier }).eq("id", clientId);
+  return client.total_points;
+}
+
 /**
- * Suma al saldo del cliente (puede ser negativo para canjes) y recalcula su nivel.
- *
- * D1 no tiene triggers: acá se escribe el saldo *absoluto* resultante en
- * `clients.total_points` y se recalcula el `tier`.
+ * Asienta un movimiento de puntos en un solo INSERT. El saldo (`clients.total_points`) lo mueve el trigger de la base y
+ * su CHECK (>= 0) rechaza el asiento si lo deja negativo: dos canjes simultáneos no pueden gastar el mismo saldo.
+ * El modo demo replica el trigger en `executePlan`. Después se recalcula el nivel con el saldo releído.
+ */
+export async function writePoints(db: Db, input: PointsInput): Promise<PointsWrite> {
+  if (!Number.isFinite(input.delta) || input.delta === 0) return "error";
+  const row = {
+    client_id: input.clientId,
+    order_id: input.orderId ?? null,
+    delta: input.delta,
+    description: input.description,
+    ...(input.idempotencyKey ? { idempotency_key: input.idempotencyKey } : {}),
+  };
+  const { data, error } = input.idempotencyKey
+    ? await db.from("points_ledger").upsert(row, { onConflict: "idempotency_key", ignoreDuplicates: true }).select()
+    : await db.from("points_ledger").insert(row).select();
+  if (error) {
+    if (/CHECK constraint/i.test(error.message)) return "insufficient";
+    console.error("[orders-server] asiento de puntos", error.message.slice(0, 200));
+    return "error";
+  }
+  if ((data ?? []).length === 0) return "duplicate";
+  await syncTier(db, input.clientId);
+  return "ok";
+}
+
+/** Liga el débito del canje con el pedido recién creado (el débito se hace antes de que el pedido exista). */
+export async function linkPointsToOrder(db: Db, orderId: string): Promise<void> {
+  await db
+    .from("points_ledger")
+    .update({ order_id: orderId } as never)
+    .eq("idempotency_key", orderPointsKey(orderId))
+    .is("order_id", null);
+}
+
+/** ¿Ya se devolvió el débito de puntos de este pedido? */
+export async function pointsRefundedForOrder(db: Db, orderId: string): Promise<boolean> {
+  const { data } = await db.from("points_ledger").select("id").eq("idempotency_key", orderPointsRefundKey(orderId)).maybeSingle();
+  return Boolean(data);
+}
+
+/** Igual que `releaseCreditKeys`: libera las claves del canje de un pedido que nunca se creó, para que un reintento vuelva a debitar. */
+export async function releasePointsKeys(db: Db, orderId: string): Promise<void> {
+  for (const key of [orderPointsKey(orderId), orderPointsRefundKey(orderId)]) {
+    await db.from("points_ledger").update({ idempotency_key: `${key}:anulado:${crypto.randomUUID()}` } as never).eq("idempotency_key", key);
+  }
+}
+
+/**
+ * Suma al saldo del cliente (puede ser negativo para canjes) y devuelve el saldo resultante. Un débito que
+ * no alcanza se rechaza sin mover nada (devuelve el saldo actual). Quien necesita saber el resultado usa `writePoints`.
  */
 export async function applyPointsDelta(
   db: Db,
@@ -201,37 +274,19 @@ export async function applyPointsDelta(
   description: string,
   orderId: string | null,
 ): Promise<number> {
-  const { data: client } = await db
-    .from("clients")
-    .select("total_points")
-    .eq("id", clientId)
-    .maybeSingle();
+  const { data: client } = await db.from("clients").select("total_points").eq("id", clientId).maybeSingle();
   if (!client) return 0;
-
-  const config = await readConfig(db);
-  const nextTotal = Math.max(0, client.total_points + delta);
-
-  await db
-    .from("points_ledger")
-    .insert({
-      client_id: clientId,
-      order_id: orderId,
-      delta,
-      description,
-    });
-  await db
-    .from("clients")
-    .update({ total_points: nextTotal, tier: tierForPoints(nextTotal, tiersFromConfig(config)) })
-    .eq("id", clientId);
-
-  return nextTotal;
+  await writePoints(db, { clientId, delta, description, orderId });
+  const { data: after } = await db.from("clients").select("total_points").eq("id", clientId).maybeSingle();
+  return after?.total_points ?? client.total_points;
 }
 
-/** Acredita los puntos de un pedido entregado. Idempotente por `order_id`. */
+/** Acredita los puntos de un pedido entregado. Idempotente por `order_id` y por la clave `earn:<id>` (llamadas simultáneas). */
 export async function awardPointsForOrder(db: Db, order: Pick<EnrichedOrder, "id" | "client_id" | "total" | "items_desc"> & { points_earned?: number | null }) {
   if (!order.client_id) return 0;
 
   // Solo cuentan las filas que suman: un canje descontado al crear el pedido también lleva `order_id`.
+  // Se conserva por las acreditaciones viejas, que no tienen clave.
   const { data: existing } = await db
     .from("points_ledger")
     .select("id")
@@ -248,20 +303,36 @@ export async function awardPointsForOrder(db: Db, order: Pick<EnrichedOrder, "id
       : pointsForTotal(order.total, numberConfig(await readConfig(db), "puntos_por_100", 0.5));
   if (points <= 0) return 0;
 
-  await applyPointsDelta(db, order.client_id, points, `Pedido ${order.items_desc}`, order.id);
-  return points;
+  const written = await writePoints(db, {
+    clientId: order.client_id,
+    delta: points,
+    description: `Pedido ${order.items_desc}`,
+    orderId: order.id,
+    idempotencyKey: earnPointsKey(order.id),
+  });
+  return written === "ok" ? points : 0;
 }
 
 /**
- * Devuelve los puntos canjeados en un pedido que se canceló. Idempotente: descuenta lo ya devuelto,
- * así una segunda cancelación (cliente y admin a la vez) no acredita dos veces.
+ * Devuelve los puntos canjeados en un pedido que se canceló. Idempotente: descuenta lo ya devuelto y la devolución
+ * lleva clave única, así dos cancelaciones simultáneas (cliente y admin) no acreditan dos veces.
+ * `linkOrder: false` es para cuando el pedido nunca llegó a crearse (no se lo puede referenciar).
  */
-export async function refundRedeemedPoints(db: Db, orderId: string): Promise<number> {
+export async function refundRedeemedPoints(db: Db, orderId: string, opts: { linkOrder?: boolean } = {}): Promise<number> {
   const { data } = await db
     .from("points_ledger")
     .select("client_id, delta, description")
     .eq("order_id", orderId);
-  const rows = data ?? [];
+  const rows = [...(data ?? [])];
+  // El débito se asienta antes que el pedido: si no llegó a ligarse, se lo encuentra por su clave.
+  if (!rows.some((r) => r.delta < 0)) {
+    const { data: debit } = await db
+      .from("points_ledger")
+      .select("client_id, delta, description")
+      .eq("idempotency_key", orderPointsKey(orderId))
+      .maybeSingle();
+    if (debit) rows.push(debit);
+  }
 
   const spent = rows.filter((r) => r.delta < 0).reduce((sum, r) => sum - r.delta, 0);
   const refunded = rows
@@ -271,6 +342,12 @@ export async function refundRedeemedPoints(db: Db, orderId: string): Promise<num
   const clientId = rows.find((r) => r.delta < 0)?.client_id;
   if (owed <= 0 || !clientId) return 0;
 
-  await applyPointsDelta(db, clientId, owed, `${REFUND_PREFIX}pedido cancelado`, orderId);
-  return owed;
+  const written = await writePoints(db, {
+    clientId,
+    delta: owed,
+    description: `${REFUND_PREFIX}pedido cancelado`,
+    orderId: opts.linkOrder === false ? null : orderId,
+    idempotencyKey: orderPointsRefundKey(orderId),
+  });
+  return written === "ok" ? owed : 0;
 }

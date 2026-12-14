@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/utils/db/admin";
 import type { Database, Json, OrderChannel } from "@/types/database";
-import { cancelOrderBySystem, placeOrder, prepareDeliveryOrder, type NewDeliveryOrder, type OrderSnapshot, type Outcome } from "@/lib/orders-create";
+import { cancelOrderBySystem, placeOrder, reverseUncreatedOrder, prepareDeliveryOrder, type NewDeliveryOrder, type OrderSnapshot, type Outcome } from "@/lib/orders-create";
 import { formatMoney } from "@/lib/orders";
 import { isImminentOrPast, URGENT_NOTE } from "@/lib/scheduling";
 import type { PaymentGateway } from "./gateway.ts";
@@ -112,6 +112,7 @@ async function settleApproved(db: Db, gateway: PaymentGateway, intent: IntentRow
 
   if (intent.status !== "pending") {
     // Pagó una intención que ya se canceló o venció: no hay pedido que servir, se le devuelve el pago.
+    await reverseUncreatedOrder(db, intent.id);
     try {
       await gateway.refund(paymentId, `refund-late-${intent.id}`);
       await db.from("payment_intents").update({ status: "refunded", mp_payment_id: paymentId }).eq("id", intent.id);
@@ -138,7 +139,7 @@ async function settleApproved(db: Db, gateway: PaymentGateway, intent: IntentRow
   // una nota de atención inmediata (la ve el local en el detalle y en Fudo) y el tablero/campana lo marcan «es la hora».
   const urgent = Boolean(snapshot.scheduledFor) && isImminentOrPast(snapshot.scheduledFor as string, Date.now());
   const toPlace: OrderSnapshot = urgent ? { ...snapshot, notes: [URGENT_NOTE, snapshot.notes].filter(Boolean).join(" · ").slice(0, 300) } : snapshot;
-  const placed = await placeOrder(db, toPlace, "Recibidos");
+  const placed = await placeOrderForIntent(db, intent.id, toPlace);
   if (!placed.ok) {
     // Sin pedido no hay nada cobrado "en firme": se reabre la intención para que el reintento de Mercado Pago lo cree.
     await db.from("payment_intents").update({ status: "pending", mp_payment_id: null }).eq("id", intent.id);
@@ -149,6 +150,23 @@ async function settleApproved(db: Db, gateway: PaymentGateway, intent: IntentRow
   await db.from("order_events").insert({ order_id: placed.value.id, event: "pago_aprobado", actor: "mercadopago" });
   if (urgent) await db.from("order_events").insert({ order_id: placed.value.id, event: "programado_vencido", actor: "sistema", detail: "Pago acreditado con la hora programada vencida o por vencer" });
   return { ok: true, value: { kind: "order_created", order: placed.value } };
+}
+
+/**
+ * Crea el pedido de una intención ya reclamada. El id del pedido es el de la intención: si `placeOrder` lanza, se
+ * comprueba si el pedido llegó a insertarse. Si existe, se sigue con él (no se duplica ni se relanza); si no, la
+ * intención vuelve a `pending` y se relanza para que el webhook responda 500 y Mercado Pago reintente (con el mismo id,
+ * los asientos de saldo y puntos ya hechos no se repiten).
+ */
+async function placeOrderForIntent(db: Db, intentId: string, snapshot: OrderSnapshot): Promise<Outcome<OrderRow>> {
+  try {
+    return await placeOrder(db, snapshot, "Recibidos", { orderId: intentId });
+  } catch (error: unknown) {
+    const { data: created } = await db.from("orders").select("*").eq("id", intentId).maybeSingle();
+    if (created) return { ok: true, value: created };
+    await db.from("payment_intents").update({ status: "pending", mp_payment_id: null }).eq("id", intentId).eq("status", "approved").is("order_id", null);
+    throw error;
+  }
 }
 
 /** Pago devuelto o contracargo: si el pedido seguía en marcha se cancela (y vuelven los puntos del canje). */
@@ -167,6 +185,8 @@ export async function expireDueIntents(db: Db, now: Date = new Date()): Promise<
     .eq("status", "pending")
     .lt("expires_at", now.toISOString())
     .select("id");
+  // Si una excepción dejó saldo o puntos debitados sin pedido (el id del pedido es el de la intención), se reintegran.
+  for (const { id } of data ?? []) await reverseUncreatedOrder(db, id);
   return data?.length ?? 0;
 }
 
@@ -196,6 +216,7 @@ export async function cancelPendingIntent(db: Db, intentId: string, clientId: st
     .eq("status", "pending")
     .select("id")
     .maybeSingle();
+  if (data) await reverseUncreatedOrder(db, intentId);
   return Boolean(data);
 }
 

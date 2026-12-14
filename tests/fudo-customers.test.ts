@@ -64,3 +64,33 @@ describe("planCustomersImport", () => {
     assert.equal(plan.inserts[0].fudo_customer_id, 7);
   });
 });
+
+describe("teléfono sin verificar no vincula fichas con cuenta web", () => {
+  it("una ficha con cuenta sin vincular no se empareja por teléfono: el cliente de Fudo se crea aparte", () => {
+    const plan = planCustomersImport({
+      customers: [fudo(7, "Ana Fudo", "+54 9 11 5555-1234", { email: "a@x.com" })],
+      existing: [client("c1", "Intruso", "11 5555 1234", { user_id: "u-1" })],
+    });
+    assert.deepEqual(plan.updates, []);
+    assert.equal(plan.inserts.length, 1);
+    assert.equal(plan.inserts[0].fudo_customer_id, 7);
+  });
+
+  it("una ficha con cuenta ya vinculada por fudo_customer_id sigue igual", () => {
+    const plan = planCustomersImport({
+      customers: [fudo(7, "Ana", "1155551234", { email: "a@x.com" })],
+      existing: [client("c1", "Ana", "1155551234", { user_id: "u-1", fudo_customer_id: 7 })],
+    });
+    assert.deepEqual(plan.inserts, []);
+    assert.deepEqual(plan.updates, [{ id: "c1", email: "a@x.com" }]);
+  });
+
+  it("una ficha sin cuenta (user_id null) se sigue emparejando por teléfono", () => {
+    const plan = planCustomersImport({
+      customers: [fudo(7, "Ana", "1155551234")],
+      existing: [client("c1", "Ana", "1155551234", { user_id: null })],
+    });
+    assert.deepEqual(plan.updates, [{ id: "c1", fudo_customer_id: 7 }]);
+    assert.equal(plan.inserts.length, 0);
+  });
+});

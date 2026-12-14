@@ -549,6 +549,7 @@ export interface Database {
           order_id: string | null
           delta: number
           description: string
+          idempotency_key: string | null
           created_at: string
         }
         Insert: {
@@ -557,6 +558,7 @@ export interface Database {
           order_id?: string | null
           delta: number
           description: string
+          idempotency_key?: string | null
         }
         Update: Record<string, never>
         Relationships: []

@@ -91,6 +91,22 @@ export async function linkCreditToOrder(db: Db, orderId: string): Promise<void> 
     .is("order_id", null);
 }
 
+/** ¿Ya se devolvió el débito de este pedido? Un débito "duplicado" cuya devolución existe no es un débito vigente. */
+export async function creditRefundedForOrder(db: Db, orderId: string): Promise<boolean> {
+  const { data } = await db.from("credit_ledger").select("id").eq("idempotency_key", orderCreditRefundKey(orderId)).maybeSingle();
+  return Boolean(data);
+}
+
+/**
+ * Tras devolver el saldo de un pedido que NUNCA se creó, libera las claves del débito y de su devolución (quedan
+ * como historial con sufijo `:anulado:<uuid>`): un reintento con el mismo id de pedido vuelve a debitar de verdad.
+ */
+export async function releaseCreditKeys(db: Db, orderId: string): Promise<void> {
+  for (const key of [orderCreditKey(orderId), orderCreditRefundKey(orderId)]) {
+    await db.from("credit_ledger").update({ idempotency_key: `${key}:anulado:${crypto.randomUUID()}` } as never).eq("idempotency_key", key);
+  }
+}
+
 /**
  * Devuelve el saldo usado en un pedido que se canceló. Idempotente por la clave de la devolución: la segunda
  * cancelación (cliente y admin a la vez) no acredita dos veces. Devuelve los pesos acreditados ahora.

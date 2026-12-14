@@ -266,3 +266,18 @@ describe("cron de la pasarela: qué corre cada minuto", async () => {
     assert.equal(cronSchedule(15).customers, false);
   });
 });
+
+describe("clientsByUnownedPhone", () => {
+  it("solo incluye fichas sin cuenta web: un teléfono sin verificar no atribuye la venta a otra cuenta", async () => {
+    const { clientsByUnownedPhone } = await import("../workers/fudo-gateway/src/sales.ts");
+    const map = clientsByUnownedPhone([
+      { id: "con-cuenta", phone: "11 5555-1234", user_id: "u-1" },
+      { id: "sin-cuenta", phone: "+54 9 11 5555-1234", user_id: null },
+      { id: "otro", phone: "11 4444-9999", user_id: null },
+    ]);
+    assert.equal(map.get("1155551234"), "sin-cuenta");
+    assert.equal(map.get("1144449999"), "otro");
+    const soloCuenta = clientsByUnownedPhone([{ id: "con-cuenta", phone: "11 5555-1234", user_id: "u-1" }]);
+    assert.equal(soloCuenta.size, 0);
+  });
+});

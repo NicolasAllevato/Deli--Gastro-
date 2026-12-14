@@ -22,8 +22,9 @@ export interface InboundContext {
 /** Lo que hace el agente con cada mensaje nuevo (se conecta en la Fase 4). */
 export type InboundHandler = (ctx: InboundContext) => Promise<void>;
 
+/** Solo fichas sin cuenta web: el teléfono de una cuenta no está verificado y vincularla daría acceso a datos ajenos. */
 async function findClientId(db: Db, phone: string): Promise<string | null> {
-  const { data } = await db.from("clients").select("id, phone").not("phone", "is", null).limit(MAX_CLIENTS_SCANNED);
+  const { data } = await db.from("clients").select("id, phone").not("phone", "is", null).is("user_id", null).limit(MAX_CLIENTS_SCANNED);
   return (data ?? []).find((c) => c.phone && samePhone(c.phone, phone))?.id ?? null;
 }
 

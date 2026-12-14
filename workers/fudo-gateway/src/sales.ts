@@ -430,6 +430,19 @@ function saleMeta(sale: FudoSale, input: SalesPlanInput): Omit<SaleOrderEnrich, 
   };
 }
 
+/**
+ * Teléfono → ficha para atribuir ventas. Solo fichas sin cuenta web: el teléfono de una cuenta no está verificado
+ * (cualquiera puede registrarse con el de otra persona), así que no puede quedarse con sus ventas de Fudo.
+ */
+export function clientsByUnownedPhone(clients: ReadonlyArray<{ id: string; phone: string | null; user_id?: string | null }>): Map<string, string> {
+  const byPhone = new Map<string, string>();
+  for (const c of clients) {
+    const key = phoneKey(c.phone);
+    if (key && c.user_id == null && !byPhone.has(key)) byPhone.set(key, c.id);
+  }
+  return byPhone;
+}
+
 function clientFor(sale: FudoSale, input: SalesPlanInput): string | null {
   const key = phoneKey(sale.anon?.phone ?? sale.customer?.phone);
   return (

@@ -44,12 +44,14 @@ describe("applyPointsDelta (puntos de fidelidad)", () => {
     assert.equal(client.tier, "Bronce");
   });
 
-  it("el saldo nunca queda negativo", async () => {
+  it("el saldo nunca queda negativo: un débito que no alcanza se rechaza sin mover nada", async () => {
     const { db, store } = createDemoDb();
     const client = store.clients.find((c) => c.name === "Lucas Fernández")!; // 35 pts
+    const before = store.points_ledger.length;
     const total = await applyPointsDelta(db, String(client.id), -500, "Canje", null);
-    assert.equal(total, 0);
-    assert.equal(client.total_points, 0);
+    assert.equal(total, 35);
+    assert.equal(client.total_points, 35);
+    assert.equal(store.points_ledger.length, before);
   });
 
   it("devuelve 0 y no escribe nada si el cliente no existe", async () => {

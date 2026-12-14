@@ -68,12 +68,12 @@ describe("whatsapp-bot en modo d1", () => {
 
   it("entrante: crea la conversación (una sola por teléfono) y guarda el mensaje sin duplicar", async () => {
     const repo = d1InboundRepo(db);
-    db.raw.prepare("UPDATE clients SET phone = '+54 9 11 5555-4444', phone_digits = '1155554444' WHERE id = 'c-ana'").run();
+    db.raw.prepare("INSERT INTO clients (id, name, phone, phone_digits) VALUES ('c-wa', 'Ana WA', '+54 9 11 5555-4444', '1155554444')").run();
     const a = await repo.upsertConversation(PHONE, "Ana WA");
     const b = await repo.upsertConversation("541155554444", "Otra");
     assert.equal(a.id, b.id, "mismos 10 dígitos → misma conversación");
     const conv = db.raw.prepare("SELECT client_id, contact_name FROM wa_conversations WHERE id = ?").get(a.id) as Record<string, unknown>;
-    assert.deepEqual({ ...conv }, { client_id: "c-ana", contact_name: "Ana WA" });
+    assert.deepEqual({ ...conv }, { client_id: "c-wa", contact_name: "Ana WA" });
     assert.equal(await repo.saveInbound(a.id, { wamid: "w1", type: "text", body: "hola" }), true);
     assert.equal(await repo.saveInbound(a.id, { wamid: "w1", type: "text", body: "hola" }), false, "reintento de Meta");
     await repo.updateStatus("w1", "read");
@@ -111,5 +111,50 @@ describe("whatsapp-bot en modo d1", () => {
     assert.deepEqual(cfg, { store: { open: true } });
     assert.equal((await bot.getConversation(PHONE))?.id, conv.id);
     assert.equal((await bot.latestOrder("c-ana"))?.total !== undefined, true);
+  });
+});
+
+describe("whatsapp-bot: el teléfono de una cuenta web sin verificar no da acceso a sus datos", () => {
+  const PHONE = "5491155554444";
+  const withAccountPhone = () =>
+    db.raw.prepare("UPDATE clients SET phone = '+54 9 11 5555-4444', phone_digits = '1155554444' WHERE id = 'c-ana'").run();
+
+  it("la conversación no se vincula a una ficha con cuenta aunque el teléfono coincida", async () => {
+    withAccountPhone();
+    const repo = d1InboundRepo(db);
+    const conv = await repo.upsertConversation(PHONE, "Intruso");
+    const row = db.raw.prepare("SELECT client_id FROM wa_conversations WHERE id = ?").get(conv.id) as { client_id: string | null };
+    assert.equal(row.client_id, null);
+    const echo = await repo.ensureConversation("5491166667777");
+    assert.ok(echo.id);
+  });
+
+  it("el perfil del cliente no mezcla los pedidos de la ficha con cuenta, pero sí los de una ficha sin cuenta", async () => {
+    withAccountPhone();
+    const bot = d1BotRepo(db);
+    assert.equal(await bot.customerProfile!(PHONE), null);
+    db.raw.prepare("INSERT INTO clients (id, name, phone, phone_digits) VALUES ('c-wa', 'Ana WA', '+54 9 11 5555-4444', '1155554444')").run();
+    const profile = await bot.customerProfile!(PHONE);
+    assert.equal(profile?.name, "Ana WA");
+    assert.equal(profile?.orderCount, 0);
+  });
+
+  it("una conversación ya vinculada a su ficha sigue viéndola", async () => {
+    withAccountPhone();
+    const repo = d1InboundRepo(db);
+    const conv = await repo.upsertConversation(PHONE, "Ana");
+    db.raw.prepare("UPDATE wa_conversations SET client_id = 'c-ana' WHERE id = ?").run(conv.id);
+    const profile = await d1BotRepo(db).customerProfile!(PHONE);
+    assert.equal(profile?.name, "Ana");
+    assert.ok((profile?.orderCount ?? 0) > 0);
+  });
+
+  it("la baja de marketing sigue alcanzando a todas las fichas con ese teléfono, con cuenta o sin ella", async () => {
+    withAccountPhone();
+    db.raw.prepare("UPDATE clients SET wa_marketing_opt_in = 1 WHERE id = 'c-ana'").run();
+    const changed = await d1BotRepo(db).setMarketingOptIn(PHONE, false);
+    assert.equal(changed, 1);
+    const row = db.raw.prepare("SELECT wa_marketing_opt_in FROM clients WHERE id = 'c-ana'").get() as { wa_marketing_opt_in: number };
+    assert.equal(row.wa_marketing_opt_in, 0);
   });
 });
