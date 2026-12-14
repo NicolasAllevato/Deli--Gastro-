@@ -91,27 +91,42 @@ export async function linkCreditToOrder(db: Db, orderId: string): Promise<void> 
     .is("order_id", null);
 }
 
-/** ¿Ya se devolvió el débito de este pedido? Un débito "duplicado" cuya devolución existe no es un débito vigente. */
+/** Clave de la devolución de un débito cuyo pedido nunca se creó: va atada a ESE débito, así que nunca se libera ni se repite. */
+export const uncreatedRefundKey = (debitId: string): string => `devolucion:${debitId}`;
+
+/** ¿Ya se devolvió el débito vigente de este pedido? Un débito "duplicado" cuya devolución existe no es un débito. */
 export async function creditRefundedForOrder(db: Db, orderId: string): Promise<boolean> {
-  const { data } = await db.from("credit_ledger").select("id").eq("idempotency_key", orderCreditRefundKey(orderId)).maybeSingle();
-  return Boolean(data);
+  const { data: debit, error } = await db.from("credit_ledger").select("id").eq("idempotency_key", orderCreditKey(orderId)).maybeSingle();
+  if (error || !debit) return true;
+  const { data, error: refundError } = await db
+    .from("credit_ledger").select("id").in("idempotency_key", [orderCreditRefundKey(orderId), uncreatedRefundKey(debit.id)]);
+  return Boolean(refundError) || (data ?? []).length > 0;
 }
 
 /**
- * Tras devolver el saldo de un pedido que NUNCA se creó, libera las claves del débito y de su devolución (quedan
- * como historial con sufijo `:anulado:<uuid>`): un reintento con el mismo id de pedido vuelve a debitar de verdad.
+ * Deshace el débito de saldo de un pedido que NUNCA se creó: lo devuelve y recién entonces libera su clave, para que un
+ * reintento con el mismo id vuelva a debitar. Dos llamadas simultáneas devuelven una sola vez (`uncreatedRefundKey`).
  */
-export async function releaseCreditKeys(db: Db, orderId: string): Promise<void> {
-  for (const key of [orderCreditKey(orderId), orderCreditRefundKey(orderId)]) {
-    await db.from("credit_ledger").update({ idempotency_key: `${key}:anulado:${crypto.randomUUID()}` } as never).eq("idempotency_key", key);
-  }
+export async function undoCreditDebit(db: Db, orderId: string): Promise<void> {
+  const key = orderCreditKey(orderId);
+  const { data: debit } = await db.from("credit_ledger").select("id, client_id, delta").eq("idempotency_key", key).maybeSingle();
+  if (!debit || Number(debit.delta) >= 0) return;
+  const written = await writeCredit(db, {
+    clientId: debit.client_id,
+    delta: -Number(debit.delta),
+    motivo: "devolucion",
+    idempotencyKey: uncreatedRefundKey(debit.id),
+    description: "Pedido no creado",
+  });
+  if (written !== "ok" && written !== "duplicate") return;
+  await db.from("credit_ledger").update({ idempotency_key: `${key}:anulado:${debit.id}` } as never).eq("id", debit.id).eq("idempotency_key", key);
 }
 
 /**
  * Devuelve el saldo usado en un pedido que se canceló. Idempotente por la clave de la devolución: la segunda
  * cancelación (cliente y admin a la vez) no acredita dos veces. Devuelve los pesos acreditados ahora.
  */
-export async function refundCreditForOrder(db: Db, orderId: string, opts: { linkOrder?: boolean } = {}): Promise<number> {
+export async function refundCreditForOrder(db: Db, orderId: string): Promise<number> {
   const { data } = await db
     .from("credit_ledger")
     .select("client_id, delta")
@@ -124,8 +139,7 @@ export async function refundCreditForOrder(db: Db, orderId: string, opts: { link
     delta: spent,
     motivo: "devolucion",
     idempotencyKey: orderCreditRefundKey(orderId),
-    // Si el pedido nunca llegó a crearse no se lo puede referenciar (clave foránea).
-    orderId: opts.linkOrder === false ? null : orderId,
+    orderId,
     description: "Pedido cancelado",
   });
   return written === "ok" ? spent : 0;

@@ -1,3 +1,4 @@
+import { uncreatedRefundKey } from "@/lib/credit-server";
 import { createAdminClient } from "@/utils/db/admin";
 import type { OrderChannel, OrderStatus } from "@/types/database";
 import { pointsForTotal, tierForPoints, type TierRule } from "@/lib/orders";
@@ -250,17 +251,28 @@ export async function linkPointsToOrder(db: Db, orderId: string): Promise<void> 
     .is("order_id", null);
 }
 
-/** ¿Ya se devolvió el débito de puntos de este pedido? */
+/** Igual que `creditRefundedForOrder`, para los puntos del canje. */
 export async function pointsRefundedForOrder(db: Db, orderId: string): Promise<boolean> {
-  const { data } = await db.from("points_ledger").select("id").eq("idempotency_key", orderPointsRefundKey(orderId)).maybeSingle();
-  return Boolean(data);
+  const { data: debit, error } = await db.from("points_ledger").select("id").eq("idempotency_key", orderPointsKey(orderId)).maybeSingle();
+  if (error || !debit) return true;
+  const { data, error: refundError } = await db
+    .from("points_ledger").select("id").in("idempotency_key", [orderPointsRefundKey(orderId), uncreatedRefundKey(debit.id)]);
+  return Boolean(refundError) || (data ?? []).length > 0;
 }
 
-/** Igual que `releaseCreditKeys`: libera las claves del canje de un pedido que nunca se creó, para que un reintento vuelva a debitar. */
-export async function releasePointsKeys(db: Db, orderId: string): Promise<void> {
-  for (const key of [orderPointsKey(orderId), orderPointsRefundKey(orderId)]) {
-    await db.from("points_ledger").update({ idempotency_key: `${key}:anulado:${crypto.randomUUID()}` } as never).eq("idempotency_key", key);
-  }
+/** Igual que `undoCreditDebit`, para los puntos del canje de un pedido que nunca se creó. */
+export async function undoPointsDebit(db: Db, orderId: string): Promise<void> {
+  const key = orderPointsKey(orderId);
+  const { data: debit } = await db.from("points_ledger").select("id, client_id, delta").eq("idempotency_key", key).maybeSingle();
+  if (!debit || debit.delta >= 0) return;
+  const written = await writePoints(db, {
+    clientId: debit.client_id,
+    delta: -debit.delta,
+    description: `${REFUND_PREFIX}pedido no creado`,
+    idempotencyKey: uncreatedRefundKey(debit.id),
+  });
+  if (written !== "ok" && written !== "duplicate") return;
+  await db.from("points_ledger").update({ idempotency_key: `${key}:anulado:${debit.id}` } as never).eq("id", debit.id).eq("idempotency_key", key);
 }
 
 /**
@@ -316,9 +328,8 @@ export async function awardPointsForOrder(db: Db, order: Pick<EnrichedOrder, "id
 /**
  * Devuelve los puntos canjeados en un pedido que se canceló. Idempotente: descuenta lo ya devuelto y la devolución
  * lleva clave única, así dos cancelaciones simultáneas (cliente y admin) no acreditan dos veces.
- * `linkOrder: false` es para cuando el pedido nunca llegó a crearse (no se lo puede referenciar).
  */
-export async function refundRedeemedPoints(db: Db, orderId: string, opts: { linkOrder?: boolean } = {}): Promise<number> {
+export async function refundRedeemedPoints(db: Db, orderId: string): Promise<number> {
   const { data } = await db
     .from("points_ledger")
     .select("client_id, delta, description")
@@ -346,7 +357,7 @@ export async function refundRedeemedPoints(db: Db, orderId: string, opts: { link
     clientId,
     delta: owed,
     description: `${REFUND_PREFIX}pedido cancelado`,
-    orderId: opts.linkOrder === false ? null : orderId,
+    orderId,
     idempotencyKey: orderPointsRefundKey(orderId),
   });
   return written === "ok" ? owed : 0;

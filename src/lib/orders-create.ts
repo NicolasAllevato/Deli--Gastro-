@@ -2,9 +2,9 @@ import { createAdminClient } from "@/utils/db/admin";
 import { isOff, isPortalVisible } from "@/lib/catalog/visibility";
 import type { Database, OrderChannel, PaymentMethod } from "@/types/database";
 import { buildItemsDesc, formatMoney, minutesSince, pointsForLines, REWARDS, type Reward } from "@/lib/orders";
-import { getClientById, linkPointsToOrder, numberConfig, orderPointsKey, pointsRefundedForOrder, readConfig, refundRedeemedPoints, releasePointsKeys, writePoints } from "@/lib/orders-server";
+import { getClientById, linkPointsToOrder, numberConfig, orderPointsKey, pointsRefundedForOrder, readConfig, refundRedeemedPoints, undoPointsDebit, writePoints } from "@/lib/orders-server";
 import { applyReward, REDEEM_PREFIX, rewardNote } from "@/lib/rewards";
-import { availableCredit, creditRefundedForOrder, linkCreditToOrder, orderCreditKey, refundCreditForOrder, releaseCreditKeys, writeCredit } from "@/lib/credit-server";
+import { availableCredit, creditRefundedForOrder, linkCreditToOrder, orderCreditKey, refundCreditForOrder, undoCreditDebit, writeCredit } from "@/lib/credit-server";
 import { getGateway } from "@/lib/payments/gateway";
 import { refundPaymentForOrder } from "@/lib/payments/refunds";
 import { loadDeliverySettings } from "@/lib/zones-server";
@@ -367,10 +367,8 @@ const orderItemRow = (orderId: string) => (l: OrderLine) => ({
 export async function reverseUncreatedOrder(db: Db, orderId: string): Promise<boolean> {
   const { data: order, error } = await db.from("orders").select("id").eq("id", orderId).maybeSingle();
   if (error || order) return false;
-  await refundCreditForOrder(db, orderId, { linkOrder: false });
-  await releaseCreditKeys(db, orderId);
-  await refundRedeemedPoints(db, orderId, { linkOrder: false });
-  await releasePointsKeys(db, orderId);
+  await undoCreditDebit(db, orderId);
+  await undoPointsDebit(db, orderId);
   return true;
 }
 
@@ -413,8 +411,7 @@ export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recib
     const pointsLost = points === "duplicate" && (await pointsRefundedForOrder(db, orderId));
     if ((points !== "ok" && points !== "duplicate") || pointsLost) {
       if (creditApplied > 0) {
-        await refundCreditForOrder(db, orderId, { linkOrder: false });
-        await releaseCreditKeys(db, orderId);
+        await undoCreditDebit(db, orderId);
       }
       return points === "insufficient"
         ? fail(409, "No te alcanzan los puntos para este canje.", "points_insufficient")
@@ -451,12 +448,10 @@ export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recib
     .single();
   if (error) {
     if (creditApplied > 0) {
-      await refundCreditForOrder(db, orderId, { linkOrder: false });
-      await releaseCreditKeys(db, orderId);
+      await undoCreditDebit(db, orderId);
     }
     if (snapshot.reward) {
-      await refundRedeemedPoints(db, orderId, { linkOrder: false });
-      await releasePointsKeys(db, orderId);
+      await undoPointsDebit(db, orderId);
     }
     return internalFail("creando el pedido", error, isMissingScheduledColumn(error) ? SCHEDULED_UNAVAILABLE : undefined);
   }

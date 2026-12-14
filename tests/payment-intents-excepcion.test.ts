@@ -203,6 +203,48 @@ describe("pago online: reintentos tras un pedido no creado (saldo y puntos con i
     assert.equal(Number(demo.store.clients[0]!.total_points), 180);
   });
 
+  it("dos reversiones cruzadas (una lee el débito y escribe cuando la otra ya terminó) devuelven una sola vez", async () => {
+    const { reverseUncreatedOrder } = await import("../src/lib/orders-create.ts");
+    const demo = createDemoDb();
+    const { intentId, total } = await withCreditAndReward(demo);
+    const broken = throwingOn(demo, "orders", false);
+    await assert.rejects(() => settlePayment(broken.db, gateway, intentId, payment(intentId, total)), /caída de red/);
+
+    {
+      const ledger = "credit_ledger";
+      // La lenta frena justo antes de escribir su devolución, con el débito ya leído.
+      let reached = () => {};
+      let resume = () => {};
+      const atWrite = new Promise<void>((resolve) => { reached = resolve; });
+      const gate = new Promise<void>((resolve) => { resume = resolve; });
+      const slow = {
+        from: (table: string) => {
+          const builder = demo.db.from(table as never) as never as Record<string, (...args: unknown[]) => unknown>;
+          if (table !== ledger) return builder;
+          return new Proxy(builder, {
+            get: (target, prop: string) => prop !== "upsert"
+              ? (typeof target[prop] === "function" ? target[prop]!.bind(target) : target[prop])
+              : (...args: unknown[]) => ({
+                  select: async () => {
+                    reached();
+                    await gate;
+                    return await (target.upsert!(...args) as { select: () => Promise<unknown> }).select();
+                  },
+                }),
+          });
+        },
+      } as never as typeof demo.db;
+      const pending = reverseUncreatedOrder(slow, intentId);
+      await Promise.race([atWrite, pending]);
+      await reverseUncreatedOrder(demo.db, intentId);
+      assert.equal(Number(demo.store.clients[0]!.credit), 1000);
+      resume();
+      await pending;
+      assert.equal(Number(demo.store.clients[0]!.credit), 1000);
+      assert.equal(Number(demo.store.clients[0]!.total_points), 180);
+    }
+  });
+
   it("nunca se reintegra si el pedido existe", async () => {
     const demo = createDemoDb();
     const { intentId, total } = await withCreditAndReward(demo);
