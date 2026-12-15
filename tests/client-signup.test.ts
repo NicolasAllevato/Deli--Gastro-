@@ -16,7 +16,11 @@ const valid = {
   nombre: "Ana",
   apellido: "Pérez",
   telefono: "11 5619-4690",
-  direccion: "Thames 856, CABA",
+  calle: "Thames",
+  altura: "856",
+  piso: "3",
+  depto: "B",
+  localidad: "CABA",
   email: "Ana@Example.test",
   password: "clave-segura-123",
   terminos: true as const,
@@ -50,7 +54,7 @@ describe("validación del alta", () => {
   });
 
   it("rechaza sin términos, contraseña corta, email o teléfono inválidos", () => {
-    for (const patch of [{ terminos: false }, { password: "corta" }, { email: "no-es-mail" }, { telefono: "123" }, { nombre: "  " }, { direccion: "x" }]) {
+    for (const patch of [{ terminos: false }, { password: "corta" }, { email: "no-es-mail" }, { telefono: "123" }, { nombre: "  " }, { calle: "x" }, { altura: "" }, { altura: "abc" }, { localidad: "" }]) {
       assert.equal(clientSignupSchema.safeParse({ ...valid, ...patch }).success, false, JSON.stringify(patch));
     }
   });
@@ -77,7 +81,11 @@ describe("registerClient", () => {
     assert.equal(client.name, "Ana Pérez");
     assert.equal(client.phone, "+5491156194690");
     assert.equal(client.phone_digits, "1156194690");
-    assert.equal(client.address, "Thames 856, CABA");
+    assert.equal(client.address, "Thames 856, Piso 3, Depto B, CABA");
+    assert.deepEqual(
+      [client.address_street, client.address_number, client.address_floor, client.address_locality],
+      ["Thames", "856", "Piso 3, Depto B", "CABA"],
+    );
     assert.equal(client.source, "app");
     assert.equal(sent.length, 1);
     assert.equal(sent[0].to, "ana@example.test");

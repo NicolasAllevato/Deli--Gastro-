@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ADDRESS_LIMITS, type AddressForm } from "../client-address.ts";
 
 /** Mismo mínimo que `MIN_PASSWORD` de la capa de auth (src/lib/data/auth.ts). */
 const MIN_PASSWORD = 10;
@@ -27,7 +28,16 @@ export const clientSignupSchema = z.object({
     .trim()
     .max(30, "Teléfono inválido")
     .refine((v) => normalizeArPhone(v) !== null, "Ingresá un teléfono argentino válido (código de área + número)"),
-  direccion: text(5, 160, "La dirección"),
+  calle: text(3, ADDRESS_LIMITS.street, "La calle"),
+  altura: z
+    .string()
+    .trim()
+    .min(1, "La altura es obligatoria")
+    .max(ADDRESS_LIMITS.number, "La altura es demasiado larga")
+    .regex(/^\d+[a-zA-Z]?$/, "La altura tiene que ser un número"),
+  piso: z.string().trim().max(10, "El piso es demasiado largo").optional().default(""),
+  depto: z.string().trim().max(10, "El departamento es demasiado largo").optional().default(""),
+  localidad: text(2, ADDRESS_LIMITS.locality, "La localidad"),
   email: z.string().trim().toLowerCase().max(254).pipe(z.email("Ingresá un email válido")),
   password: z
     .string()
@@ -39,3 +49,12 @@ export const clientSignupSchema = z.object({
 });
 
 export type ClientSignupInput = z.infer<typeof clientSignupSchema>;
+
+/** «Piso 3, Depto B»: piso y depto van juntos en `clients.address_floor`, como en el checkout. */
+export function signupFloor(input: Pick<ClientSignupInput, "piso" | "depto">): string {
+  return [input.piso && `Piso ${input.piso}`, input.depto && `Depto ${input.depto}`].filter(Boolean).join(", ");
+}
+
+export function signupAddressForm(input: ClientSignupInput): AddressForm {
+  return { street: input.calle, number: input.altura, floor: signupFloor(input), between: "", locality: input.localidad, notes: "" };
+}

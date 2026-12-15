@@ -12,7 +12,8 @@
  * Única excepción: el link con token firmado que manda el bot (`waPhone`) prueba que el teléfono es el del chat, y ahí sí se une la conversación.
  */
 import { randomUUID } from "node:crypto";
-import { normalizeArPhone, type ClientSignupInput } from "../clients/signup-schema.ts";
+import { normalizeArPhone, signupAddressForm, type ClientSignupInput } from "../clients/signup-schema.ts";
+import { formatAddressText, normalizeAddressForm } from "../client-address.ts";
 import type { Auth } from "./auth.ts";
 import { arSenderNumbers, arSenderTail } from "../clients/link-code.ts";
 import { phoneDigits } from "./clients.ts";
@@ -52,13 +53,18 @@ export async function registerClient(
 
   const phone = normalizeArPhone(input.telefono);
   const clientId = randomUUID();
+  const address = normalizeAddressForm(signupAddressForm(input));
   try {
     const now = nowIso();
     await db
       .prepare(
-        "INSERT INTO clients (id, user_id, name, phone, phone_digits, address, email, source, created_at, updated_at, wa_marketing_opt_in, wa_opt_in_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'app', ?, ?, ?, ?)",
+        "INSERT INTO clients (id, user_id, name, phone, phone_digits, address, address_street, address_number, address_floor, address_locality, email, source, created_at, updated_at, wa_marketing_opt_in, wa_opt_in_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'app', ?, ?, ?, ?)",
       )
-      .bind(clientId, userId, name, phone, phoneDigits(phone), input.direccion, input.email, now, now, input.promos ? 1 : 0, input.promos ? now : null)
+      .bind(
+        clientId, userId, name, phone, phoneDigits(phone),
+        formatAddressText(address), address.street, address.number, address.floor || null, address.locality,
+        input.email, now, now, input.promos ? 1 : 0, input.promos ? now : null,
+      )
       .run();
   } catch (error: unknown) {
     console.error("[registro] ficha del cliente", error instanceof Error ? error.message : "error");
