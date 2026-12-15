@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/utils/db/admin";
 import type { Database } from "@/types/database";
-import { samePhone } from "./phone.ts";
+import { phoneKey, samePhone } from "./phone.ts";
 import { findVerifiedClientId } from "./inbound.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -21,7 +21,7 @@ export async function ensureClientForConversation(db: Db, conversation: Conversa
 
   const { data, error } = await db
     .from("clients")
-    .insert({ name: conversation.contact_name ?? "Cliente WhatsApp", phone: `+${conversation.client_phone}` })
+    .insert({ name: conversation.contact_name ?? "Cliente WhatsApp", phone: `+${conversation.client_phone}`, phone_digits: phoneKey(conversation.client_phone) })
     .select("id")
     .single();
   if (error) throw new Error("No se pudo registrar al cliente.");

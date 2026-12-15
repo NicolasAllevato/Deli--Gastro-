@@ -57,6 +57,7 @@ export interface Database {
           user_id?: string | null
           name: string
           phone?: string | null
+          phone_digits?: string | null
           address?: string | null
           address_street?: string | null
           address_number?: string | null

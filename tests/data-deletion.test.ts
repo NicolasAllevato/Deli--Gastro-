@@ -296,9 +296,9 @@ describe("herramienta del dueño principal", () => {
 });
 
 describe("el historial no se toca", () => {
-  const ALLOWED = ["user", "session", "account", "verification", "courier_pin_attempts", "data_deletion_requests", "bot_nonces"];
+  const ALLOWED = ["user", "session", "account", "verification", "courier_pin_attempts", "data_deletion_requests", "bot_nonces", "live_versions"];
   // La ficha del cliente y la constancia solo pierden el vínculo con el usuario.
-  const OMIT = ["clients.user_id", "clients.updated_at", "legal_acceptances.user_id"];
+  const OMIT = ["clients.user_id", "clients.updated_at", "clients.account_closed_at", "wa_conversations.client_id", "wa_conversations.updated_at", "legal_acceptances.user_id"];
 
   it("eliminar al gerente (que también compró como cliente) no cambia ni una fila de ninguna otra tabla", async () => {
     const world = await build();
@@ -362,7 +362,7 @@ describe("autoservicio del personal", () => {
 
   it("con la contraseña correcta borra la cuenta de inmediato, registra 'autoservicio', avisa y no toca el historial", async () => {
     const world = await build();
-    const before = dumpAll(world.db.raw, ["clients.user_id", "clients.updated_at", "legal_acceptances.user_id"]);
+    const before = dumpAll(world.db.raw, ["clients.user_id", "clients.updated_at", "clients.account_closed_at", "wa_conversations.client_id", "wa_conversations.updated_at", "legal_acceptances.user_id"]);
     const notified: string[] = [];
     const result = expectOk(await own(world, "gerente1", PASSWORD, undefined, async ({ email }) => void notified.push(email)));
     assert.equal(result.status, "completed");
@@ -370,8 +370,8 @@ describe("autoservicio del personal", () => {
     assert.equal(gerenteExists(world), false);
     const row = one(world, `SELECT channel, performed_by, status, subject_hash FROM data_deletion_requests`);
     assert.deepEqual({ ...row }, { channel: "autoservicio", performed_by: "gerente1", status: "completed", subject_hash: subjectHash(SECRET, "gerente@local.test") });
-    const after = dumpAll(world.db.raw, ["clients.user_id", "clients.updated_at", "legal_acceptances.user_id"]);
-    for (const t of Object.keys(before).filter((k) => !["user", "session", "account", "verification", "courier_pin_attempts", "data_deletion_requests", "bot_nonces"].includes(k))) assert.equal(after[t], before[t], t);
+    const after = dumpAll(world.db.raw, ["clients.user_id", "clients.updated_at", "clients.account_closed_at", "wa_conversations.client_id", "wa_conversations.updated_at", "legal_acceptances.user_id"]);
+    for (const t of Object.keys(before).filter((k) => !["user", "session", "account", "verification", "courier_pin_attempts", "data_deletion_requests", "bot_nonces", "live_versions"].includes(k))) assert.equal(after[t], before[t], t);
     const login = await world.auth.handler(new Request(`${BASE}/api/auth/sign-in/email`, {
       method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "10.9.1.1" }, body: JSON.stringify({ email: "gerente@local.test", password: PASSWORD }),
     }));
@@ -428,8 +428,8 @@ describe("baja de un cliente (autoservicio)", () => {
     Object.fromEntries((world.db.raw.prepare(`SELECT id, user_id, wa_marketing_opt_in AS opt, unsubscribed_at AS un FROM clients ORDER BY id`).all() as { id: string; user_id: string | null; opt: number; un: string | null }[]).map((c) => [c.id, { ...c }]));
   // La baja de un cliente vacía la dirección y la forma de pago de su ficha (tests/client-addresses-baja.test.ts): lo demás no cambia.
   const FICHA_ADDRESS = ["address", "address_street", "address_number", "address_floor", "address_between", "address_locality", "address_notes", "address_lat", "address_lng", "preferred_payment"].map((c) => `clients.${c}`);
-  const HISTORY_OMIT = [...FICHA_ADDRESS, "clients.user_id", "clients.updated_at", "clients.unsubscribed_at", "clients.wa_marketing_opt_in", "legal_acceptances.user_id"];
-  const ACCOUNT_TABLES = ["user", "session", "account", "verification", "courier_pin_attempts", "data_deletion_requests", "bot_nonces"];
+  const HISTORY_OMIT = [...FICHA_ADDRESS, "clients.user_id", "clients.updated_at", "clients.account_closed_at", "wa_conversations.client_id", "wa_conversations.updated_at", "clients.unsubscribed_at", "clients.wa_marketing_opt_in", "legal_acceptances.user_id"];
+  const ACCOUNT_TABLES = ["user", "session", "account", "verification", "courier_pin_attempts", "data_deletion_requests", "bot_nonces", "live_versions"];
 
   async function buildClient(opts: { password?: boolean } = {}) {
     const world = await build();

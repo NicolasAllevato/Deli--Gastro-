@@ -1,4 +1,5 @@
 import { isBotSilenced } from "@/lib/whatsapp/pause";
+import { WHATSAPP_PROVIDER_KEY, parseWhatsAppProvider } from "@/lib/whatsapp/provider";
 import type { createAdminClient } from "@/utils/db/admin";
 import type { Database } from "@/types/database";
 import { ACTIVE_STATUSES } from "@/lib/orders";
@@ -73,6 +74,7 @@ export interface BotDeps {
   linkAccount?: {
     ask: (conversationId: string, code: string) => Promise<{ kind: string; reply: string }>;
     answer: (conversationId: string, answer: "yes" | "no") => Promise<{ kind: string; reply?: string }>;
+    unlink: (conversationId: string) => Promise<{ kind: string; reply: string }>;
   };
 }
 
@@ -415,12 +417,24 @@ async function runLink(ctx: Context, body: Parsed<"link">): Promise<BotResponse>
   const link = ctx.deps.linkAccount;
   if (!link) return refuse(503, "not_configured", "Vinculación no disponible.");
   if (isBotSilenced(ctx.conversation)) return takeoverRefusal();
-  if (body.step === "code") {
-    const r = await link.ask(ctx.conversation.id, body.code);
-    return reply(200, { ok: true, kind: r.kind, reply: r.reply });
+  // Con OpenWA (QR, solo pruebas) el número del remitente no lo verifica Meta: no se vincula.
+  const { data: providerRow } = await ctx.deps.db.from("global_config").select("value").eq("key", WHATSAPP_PROVIDER_KEY).maybeSingle();
+  if (parseWhatsAppProvider(providerRow?.value) !== "meta") return refuse(409, "provider_not_meta", "La vinculación solo está disponible con el proveedor oficial.");
+  try {
+    if (body.step === "code") {
+      const r = await link.ask(ctx.conversation.id, body.code);
+      return reply(200, { ok: true, kind: r.kind, reply: r.reply });
+    }
+    if (body.step === "unlink") {
+      const r = await link.unlink(ctx.conversation.id);
+      return reply(200, { ok: true, kind: r.kind, reply: r.reply });
+    }
+    const r = await link.answer(ctx.conversation.id, body.answer);
+    return reply(200, { ok: true, kind: r.kind, reply: r.reply ?? null });
+  } catch (error: unknown) {
+    if (error instanceof Error && error.name === "LinkSecretError") return refuse(503, "not_configured", "Vinculación no disponible.");
+    throw error;
   }
-  const r = await link.answer(ctx.conversation.id, body.answer);
-  return reply(200, { ok: true, kind: r.kind, reply: r.reply ?? null });
 }
 
 /** Orquesta firma, validación, verificación del wamid, interruptores e idempotencia. */

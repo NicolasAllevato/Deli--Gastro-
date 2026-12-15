@@ -56,10 +56,17 @@ async function code(ms = 0): Promise<string> {
   assert.ok(r.ok);
   return r.code;
 }
+/** El bot dijo la pregunta (queda guardada como mensaje saliente después de que la app la devolvió). */
+function botAsked(conv: string, ms: number): void {
+  db.raw.exec(`INSERT INTO wa_messages (id, conversation_id, direction, type, body, created_at) VALUES ('q-${Math.random()}', '${conv}', 'out', 'text', 'Para seguir, respondé VINCULAR.', '${new Date(T0.getTime() + ms).toISOString()}')`);
+}
+/** Código → pregunta → VINCULAR por WhatsApp → confirmación del portal. */
 async function linked(ms = 1000): Promise<void> {
   const c = await code();
   assert.equal((await link.askLink(db, { conversationId: "conv1", code: c }, opts(ms))).kind, "asked");
-  assert.equal((await link.answerLink(db, { conversationId: "conv1", answer: "yes" }, opts(ms + 1000))).kind, "linked");
+  botAsked("conv1", ms + 100);
+  assert.equal((await link.answerLink(db, { conversationId: "conv1", answer: "yes" }, opts(ms + 1000))).kind, "confirmed");
+  assert.equal((await link.confirmLink(db, user, opts(ms + 2000))).kind, "linked");
 }
 
 describe("código de vinculación", () => {
@@ -110,11 +117,11 @@ describe("código de vinculación", () => {
     const b = await link.askLink(db, { conversationId: "conv1", code: c }, opts(20));
     assert.deepEqual(a, b);
     assert.match(a.reply, /cuenta de Ana P\. \(a•••@correo\.com\)/);
-    assert.match(a.reply, /respondé SÍ/);
+    assert.match(a.reply, /respondé VINCULAR/);
   });
 
   it("estado: número de cliente y vinculado o no", async () => {
-    assert.deepEqual(await link.linkStatus(db, user), { clientNumber: 1, linked: false, phone: null });
+    assert.deepEqual(await link.linkStatus(db, user, opts()), { available: true, clientNumber: 1, linked: false, phone: null, pending: null });
     await linked();
     const s = await link.linkStatus(db, user);
     assert.equal(s.linked, true);
@@ -125,6 +132,7 @@ describe("phishing", () => {
   it("responder NO no une nada y gasta el código", async () => {
     const c = await code();
     await link.askLink(db, { conversationId: "conv1", code: c }, opts(10));
+    botAsked("conv1", 15);
     const r = await link.answerLink(db, { conversationId: "conv1", answer: "no" }, opts(20));
     assert.equal(r.kind, "rejected");
     assert.equal(one("SELECT total_points AS p FROM clients WHERE id = 'wa1'").p, 120);
@@ -133,7 +141,7 @@ describe("phishing", () => {
     assert.equal((await link.askLink(db, { conversationId: "conv1", code: c }, opts(30))).kind, "invalid");
   });
 
-  it("un SÍ sin pregunta pendiente no hace nada", async () => {
+  it("un VINCULAR sin pregunta pendiente no hace nada", async () => {
     assert.deepEqual(await link.answerLink(db, { conversationId: "conv1", answer: "yes" }, opts(10)), { kind: "none" });
     assert.equal(one("SELECT phone_verified_at AS v FROM clients WHERE id = 'acc'").v, null);
   });
@@ -149,7 +157,7 @@ describe("phishing", () => {
   it("si el bot dijo otra cosa después de la pregunta, el SÍ ya no es de la vinculación", async () => {
     const c = await code();
     await link.askLink(db, { conversationId: "conv1", code: c }, opts(10));
-    db.raw.exec(`INSERT INTO wa_messages (id, conversation_id, direction, type, body, created_at) VALUES ('m1', 'conv1', 'out', 'text', 'pregunta', '${new Date(T0.getTime() + 20).toISOString()}')`);
+    db.raw.exec(`INSERT INTO wa_messages (id, conversation_id, direction, type, body, created_at) VALUES ('m1', 'conv1', 'out', 'text', 'respondé VINCULAR', '${new Date(T0.getTime() + 20).toISOString()}')`);
     assert.equal(await link.pendingLinkQuestion(db, "conv1", at(30)()), true);
     db.raw.exec(`INSERT INTO wa_messages (id, conversation_id, direction, type, body, created_at) VALUES ('m2', 'conv1', 'out', 'text', 'tu pedido: ¿confirmás?', '${new Date(T0.getTime() + 40).toISOString()}')`);
     assert.equal(await link.pendingLinkQuestion(db, "conv1", at(50)()), false);
@@ -208,12 +216,11 @@ describe("unión de fichas", () => {
   it("dos SÍ a la vez: el segundo aborta sin duplicar", async () => {
     const c = await code();
     await link.askLink(db, { conversationId: "conv1", code: c }, opts(10));
-    const [a, b] = await Promise.all([
-      link.answerLink(db, { conversationId: "conv1", answer: "yes" }, opts(20)),
-      link.answerLink(db, { conversationId: "conv1", answer: "yes" }, opts(20)),
-    ]);
+    botAsked("conv1", 15);
+    assert.equal((await link.answerLink(db, { conversationId: "conv1", answer: "yes" }, opts(20))).kind, "confirmed");
+    const [a, b] = await Promise.all([link.confirmLink(db, user, opts(30)), link.confirmLink(db, user, opts(30))]);
     assert.equal(a.kind, "linked");
-    assert.equal(b.kind, "linked");
+    assert.ok(b.kind === "linked" || b.kind === "none");
     assert.equal(one("SELECT total_points AS p FROM clients WHERE id = 'acc'").p, 210);
   });
 
@@ -229,6 +236,7 @@ describe("unión de fichas", () => {
   it("si ya hay una cuenta verificada y se intenta unir otra al responder, también se rechaza", async () => {
     const c = await code();
     await link.askLink(db, { conversationId: "conv1", code: c }, opts(10));
+    botAsked("conv1", 15);
     db.raw.exec(`UPDATE clients SET phone_digits = '${TAIL}', phone_verified_at = '2026-12-01T00:00:00.000Z' WHERE id = 'acc2'`);
     const r = await link.answerLink(db, { conversationId: "conv1", answer: "yes" }, opts(20));
     assert.equal(r.kind, "phone_taken");

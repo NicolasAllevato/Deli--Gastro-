@@ -1,5 +1,6 @@
 import { ForbiddenError, isStaff, type Actor } from "./actor.ts";
 import { nowIso, type SqlDatabase } from "./sql.ts";
+import { isMissingLinkSchema } from "../clients/link-code.ts";
 
 export interface ClientRow {
   id: string;
@@ -138,16 +139,21 @@ export async function updateClient(
     const res = await db.prepare(`UPDATE clients SET ${sets.join(", ")} WHERE ${where}`).bind(...values, ...params).run();
     return res.meta.changes === 1;
   }
-  // Cambiar el teléfono borra la verificación (cuenta única, migración 0046) salvo que sean los mismos 10 dígitos. Sin la migración la columna no existe.
+  // Cambiar el teléfono borra la verificación (cuenta única, migración 0046) salvo que sean los mismos 10 dígitos, y suelta las conversaciones de
+  // WhatsApp de la cuenta (apuntaban al número viejo). Sin la migración las columnas no existen y queda la edición de siempre.
   const newDigits = phoneDigits(patch.phone as string | null);
   try {
-    const res = await db
-      .prepare(`UPDATE clients SET ${sets.join(", ")}, phone_verified_at = CASE WHEN phone_digits IS ? THEN phone_verified_at ELSE NULL END WHERE ${where}`)
-      .bind(...values, newDigits, ...params)
-      .run();
+    const [, res] = await db.batch([
+      db
+        .prepare(`UPDATE wa_conversations SET client_id = NULL WHERE client_id = ? AND EXISTS (SELECT 1 FROM clients WHERE ${where} AND phone_verified_at IS NOT NULL AND phone_digits IS NOT ?)`)
+        .bind(clientId, ...params, newDigits),
+      db
+        .prepare(`UPDATE clients SET ${sets.join(", ")}, phone_verified_at = CASE WHEN phone_digits IS ? THEN phone_verified_at ELSE NULL END WHERE ${where}`)
+        .bind(...values, newDigits, ...params),
+    ]);
     return res.meta.changes === 1;
   } catch (error: unknown) {
-    if (!/phone_verified_at|no such column/i.test(error instanceof Error ? error.message : String(error))) throw error;
+    if (!isMissingLinkSchema(error)) throw error;
     const res = await db.prepare(`UPDATE clients SET ${sets.join(", ")} WHERE ${where}`).bind(...values, ...params).run();
     return res.meta.changes === 1;
   }

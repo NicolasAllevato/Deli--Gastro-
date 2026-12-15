@@ -12,7 +12,7 @@ import type { InboundTurn } from "../turn-types.ts";
 import { inspectInbound, inspectOutbound, wrapUntrusted } from "../guardrails.ts";
 import type { BotConversation, BotRepo } from "../repo/types.ts";
 import { detectKeyword } from "../../../../src/lib/whatsapp/keywords.ts";
-import { parseLinkMessage, parseYesNo } from "../../../../src/lib/clients/link-code.ts";
+import { LINK_REMINDER, parseLinkIntent } from "../../../../src/lib/clients/link-code.ts";
 import { decideInboundLimit } from "../../../../src/lib/agent/limits.ts";
 import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, CONSULTA_NO_TICKET_TRAINING_REPLY, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, fixedReply, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
 import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
@@ -23,7 +23,7 @@ import { asksFullMenu, completePizzaReply, namesProducts } from "./menu.ts";
 import { toolsFor } from "./tools.ts";
 import { sessionStart } from "./session.ts";
 import { PORTAL_LINE, portalReminderDue } from "./portal.ts";
-import type { OrdersClient } from "../orders/client.ts";
+import type { LinkRequest, OrdersClient } from "../orders/client.ts";
 import { attachPhotos, complaintUpdateReply, consultaReply, isComplaintReply, looksLikeNewOrder, pingApp, registerComplaintWithRetry, withoutPhotoMarks, type ComplaintMode, type TurnImage } from "./complaints.ts";
 import { esQueja } from "../../../../src/lib/reclamos/categoria.ts";
 import { withPrivacy } from "../privacy.ts";
@@ -650,20 +650,29 @@ export async function processTurn(turn: InboundTurn, rawDeps: TurnDeps): Promise
 const LINK_FAILED = "No pude vincular tu cuenta en este momento. Probá de nuevo en un rato.";
 
 /**
- * Cuenta única, sin IA: el mensaje «Vincular mi cuenta: CÓDIGO» (entero) o un SÍ/NO entero cuando la última pregunta del bot fue «¿es tu cuenta?».
- * Un SÍ solo es de la vinculación si esa pregunta sigue siendo lo último que dijo el bot (repo.linkQuestionPending): si después hubo una
+ * Cuenta única, sin IA: «Vincular mi cuenta: CÓDIGO», VINCULAR / NO / SÍ cuando la última pregunta del bot fue la de vinculación, y DESVINCULAR.
+ * Se mira línea por línea (una ráfaga llega unida y los audios traen «[audio] »). Solo VINCULAR confirma: un SÍ suelto solo recibe el recordatorio.
+ * Una respuesta solo es de la vinculación si esa pregunta sigue siendo lo último que dijo el bot (repo.linkQuestionPending): si después hubo una
  * cotización o cualquier otra respuesta, el SÍ sigue el camino de siempre (confirmar el pedido). El teléfono no viaja: la app lo lee de la conversación.
  * Devuelve true si el turno quedó resuelto.
  */
 async function linkAccountTurn(deps: TurnDeps, conversation: BotConversation, text: string, wamid: string | undefined): Promise<boolean> {
   const link = deps.orders?.link;
   if (!link || !wamid) return false;
-  const code = parseLinkMessage(text);
-  const answer = code ? null : parseYesNo(text);
-  if (!code && !(answer && (await deps.repo.linkQuestionPending?.(conversation.id)))) return false;
+  const intent = parseLinkIntent(text);
+  if (!intent) return false;
+  if (intent.kind === "answer" && !(await deps.repo.linkQuestionPending?.(conversation.id))) return false;
+  if (intent.kind === "answer" && intent.answer === "soft") {
+    await reply(deps, conversation, LINK_REMINDER);
+    return true;
+  }
 
   const body = { conversationId: conversation.id, inboundWamid: wamid };
-  const result = await link.call(deps.orders, code ? { ...body, step: "code", code } : { ...body, step: "answer", answer: answer! });
+  const request: LinkRequest =
+    intent.kind === "code" ? { ...body, step: "code", code: intent.code }
+    : intent.kind === "unlink" ? { ...body, step: "unlink" }
+    : { ...body, step: "answer", answer: intent.answer === "yes" ? "yes" : "no" };
+  const result = await link.call(deps.orders, request);
   if (result.ok && result.data.kind === "none") return false;
   const said = result.ok && typeof result.data.reply === "string" && result.data.reply ? result.data.reply : LINK_FAILED;
   await reply(deps, conversation, said);

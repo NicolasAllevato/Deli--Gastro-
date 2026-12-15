@@ -81,12 +81,44 @@ describe("vinculación de cuenta en el turno", () => {
     assert.match(s.sent[0], /No pude vincular/);
   });
 
-  it("SÍ con la pregunta de vinculación como última pregunta: va a la vinculación, no al modelo", async () => {
-    const s = setup({ pending: true, link: () => ({ ok: true, status: 200, data: { ok: true, kind: "linked", reply: "Listo" } }) });
-    assert.equal(await processTurn(turn("Sí"), s.deps), "link");
+  it("VINCULAR con la pregunta de vinculación como última pregunta: va a la vinculación, no al modelo", async () => {
+    const s = setup({ pending: true, link: () => ({ ok: true, status: 200, data: { ok: true, kind: "confirmed", reply: "Listo" } }) });
+    assert.equal(await processTurn(turn("Vincular"), s.deps), "link");
     assert.deepEqual(s.calls, [{ conversationId: "c1", inboundWamid: "w9", step: "answer", answer: "yes" }]);
     assert.deepEqual(s.sent, ["Listo"]);
     assert.equal(s.modelCalls.length, 0);
+  });
+
+  it("un SÍ suelto con la pregunta pendiente no vincula: solo recuerda qué escribir", async () => {
+    const s = setup({ pending: true });
+    assert.equal(await processTurn(turn("Sí"), s.deps), "link");
+    assert.equal(s.calls.length, 0);
+    assert.match(s.sent[0], /VINCULAR/);
+    assert.match(s.sent[0], /NO/);
+  });
+
+  it("ráfaga: el código se detecta por línea y VINCULAR repetido cuenta una vez", async () => {
+    const a = setup();
+    await processTurn(turn("hola\nVincular mi cuenta: ABCD2345"), a.deps);
+    assert.deepEqual(a.calls.map((c) => c.step), ["code"]);
+    const b = setup({ pending: true });
+    await processTurn(turn("vincular\nVINCULAR"), b.deps);
+    assert.deepEqual(b.calls.map((c) => (c as { answer?: string }).answer), ["yes"]);
+  });
+
+  it("un audio transcrito («[audio] ») también vale", async () => {
+    const s = setup({ pending: true });
+    await processTurn(turn("[audio] vincular"), s.deps);
+    assert.equal((s.calls[0] as { answer?: string }).answer, "yes");
+  });
+
+  it("DESVINCULAR es un comando exacto, sin pregunta pendiente", async () => {
+    const s = setup({ link: () => ({ ok: true, status: 200, data: { ok: true, kind: "unlinked", reply: "Listo, desvinculamos" } }) });
+    assert.equal(await processTurn(turn("DESVINCULAR"), s.deps), "link");
+    assert.deepEqual(s.calls, [{ conversationId: "c1", inboundWamid: "w9", step: "unlink" }]);
+    const t = setup();
+    await processTurn(turn("quiero desvincular mi cuenta"), t.deps);
+    assert.equal(t.calls.length, 0);
   });
 
   it("NO con la pregunta pendiente rechaza", async () => {
@@ -103,9 +135,9 @@ describe("vinculación de cuenta en el turno", () => {
     assert.ok(s.modelCalls.length > 0);
   });
 
-  it("si la app dice que ya no hay nada que responder, el SÍ sigue el camino normal", async () => {
+  it("si la app dice que ya no hay nada que responder, el mensaje sigue el camino normal", async () => {
     const s = setup({ pending: true, link: () => ({ ok: true, status: 200, data: { ok: true, kind: "none", reply: null } }) });
-    await processTurn(turn("si"), s.deps);
+    await processTurn(turn("vincular"), s.deps);
     assert.equal(s.calls.length, 1);
     assert.ok(s.modelCalls.length > 0);
   });

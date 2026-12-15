@@ -37,7 +37,9 @@ beforeEach(async () => {
   const code = await link.createLinkCode(db, ana, opts());
   assert.ok(code.ok);
   await link.askLink(db, { conversationId: "conv1", code: code.code }, opts(1000));
-  assert.equal((await link.answerLink(db, { conversationId: "conv1", answer: "yes" }, opts(2000))).kind, "linked");
+  db.raw.exec(`INSERT INTO wa_messages (id, conversation_id, direction, type, body, created_at) VALUES ('q1', 'conv1', 'out', 'text', 'Para seguir, respondé VINCULAR.', '${new Date(T0.getTime() + 1100).toISOString()}')`);
+  assert.equal((await link.answerLink(db, { conversationId: "conv1", answer: "yes" }, opts(2000))).kind, "confirmed");
+  assert.equal((await link.confirmLink(db, ana, opts(3000))).kind, "linked");
 });
 
 describe("acumulación en la cuenta única", () => {

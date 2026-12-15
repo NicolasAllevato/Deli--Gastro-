@@ -103,11 +103,22 @@ export function lotsOf(rows: readonly CreditLedgerLine[]): CreditLot[] {
   return lots;
 }
 
-/** Qué hay que descontar ahora por vencimiento: el remanente de cada lote vencido y todavía no descontado. */
+/**
+ * Qué hay que descontar ahora por vencimiento: el remanente de cada lote vencido y todavía no descontado, sin pasar nunca del saldo real
+ * (la suma de los asientos). Al unir fichas (cuenta única) un asiento «vencido» puede apuntar a un lote ya consumido por débitos de otra
+ * ficha y el remanente reconstruido queda por encima del saldo: sin este tope el descuento haría fallar el CHECK de saldo y el cron entero.
+ */
 export function planExpirations(rows: readonly CreditLedgerLine[], nowIso: string): Expiration[] {
   const now = ms(nowIso);
   if (!Number.isFinite(now)) return [];
-  return lotsOf(rows)
-    .filter((lot) => !lot.booked && lot.remainingCents > 0 && expiredAt(lot, now))
-    .map((lot) => ({ lotId: lot.id, amountCents: lot.remainingCents, idempotencyKey: vencidoKey(lot.id) }));
+  let balance = rows.reduce((sum, row) => sum + row.delta_cents, 0);
+  const plan: Expiration[] = [];
+  for (const lot of lotsOf(rows)) {
+    if (lot.booked || lot.remainingCents <= 0 || !expiredAt(lot, now)) continue;
+    const amountCents = Math.min(lot.remainingCents, balance);
+    if (amountCents <= 0) continue;
+    balance -= amountCents;
+    plan.push({ lotId: lot.id, amountCents, idempotencyKey: vencidoKey(lot.id) });
+  }
+  return plan;
 }

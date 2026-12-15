@@ -25,7 +25,8 @@ function newDemo(takeover = false): DemoDb {
 const calls: string[] = [];
 const linkAccount: NonNullable<BotDeps["linkAccount"]> = {
   ask: async (c, code) => { calls.push(`ask:${c}:${code}`); return { kind: "asked", reply: "¿Es tu cuenta?" }; },
-  answer: async (c, a) => { calls.push(`answer:${c}:${a}`); return { kind: "linked", reply: "Listo" }; },
+  answer: async (c, a) => { calls.push(`answer:${c}:${a}`); return { kind: "confirmed", reply: "Listo" }; },
+  unlink: async (c) => { calls.push(`unlink:${c}`); return { kind: "unlinked", reply: "Desvinculado" }; },
 };
 
 async function call(demo: DemoDb, body: Record<string, unknown>, deps: Partial<BotDeps> = { linkAccount }) {
@@ -52,6 +53,31 @@ describe("operación interna link", () => {
     const r = await call(newDemo(), { conversationId: CONV, inboundWamid: "w1", step: "answer", answer: "yes" });
     assert.equal(r.status, 200);
     assert.deepEqual(calls, [`answer:${CONV}:yes`]);
+  });
+
+  it("el paso unlink desvincula la cuenta de esa conversación", async () => {
+    calls.length = 0;
+    const r = await call(newDemo(), { conversationId: CONV, inboundWamid: "w1", step: "unlink" });
+    assert.equal(r.status, 200);
+    assert.deepEqual(calls, [`unlink:${CONV}`]);
+  });
+
+  it("con el proveedor no oficial (OpenWA) no se vincula ni se desvincula", async () => {
+    calls.length = 0;
+    const demo = createDemoDb((st) => {
+      st.wa_conversations.push({ id: CONV, client_phone: "5491155550101", contact_name: "Sofía", client_id: null, state: {}, human_takeover: false, last_inbound_at: null, updated_at: T0.toISOString(), created_at: T0.toISOString() });
+      st.wa_messages.push({ id: crypto.randomUUID(), conversation_id: CONV, wamid: "w1", direction: "in", type: "text", body: "x", status: null, tokens: null, created_at: iso(-30) });
+      st.global_config.push({ key: "whatsapp_proveedor", value: "openwa" });
+    });
+    const r = await call(demo, { conversationId: CONV, inboundWamid: "w1", step: "code", code: "ABCD2345" });
+    assert.equal(r.status, 409);
+    assert.deepEqual(calls, []);
+  });
+
+  it("sin el secreto de firma la app responde 503 y no inventa una respuesta", async () => {
+    const failing: NonNullable<BotDeps["linkAccount"]> = { ...linkAccount, ask: async () => { throw Object.assign(new Error("falta"), { name: "LinkSecretError" }); } };
+    const r = await call(newDemo(), { conversationId: CONV, inboundWamid: "w1", step: "code", code: "ABCD2345" }, { linkAccount: failing });
+    assert.equal(r.status, 503);
   });
 
   it("un teléfono o un campo de más en el cuerpo es un 400: nunca se acepta el teléfono del cuerpo", async () => {

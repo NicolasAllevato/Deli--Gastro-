@@ -85,10 +85,11 @@ describe("código de vinculación (piezas puras)", () => {
     assert.equal(code.parseLinkMessage("Vincular mi cuenta:"), null);
   });
 
-  it("SÍ y NO enteros, nada más", () => {
-    for (const t of ["Sí", "si", "SI!", "sí."]) assert.equal(code.parseYesNo(t), "yes", t);
-    for (const t of ["No", "no.", "NO!"]) assert.equal(code.parseYesNo(t), "no", t);
-    for (const t of ["si quiero", "no gracias", "dale", "ok", "", "sipi"]) assert.equal(code.parseYesNo(t), null, t);
+  it("VINCULAR y NO enteros, nada más; el SÍ suelto solo recuerda", () => {
+    for (const t of ["Vincular", "VINCULAR!", "vincular."]) assert.deepEqual(code.parseLinkIntent(t), { kind: "answer", answer: "yes" }, t);
+    for (const t of ["No", "no.", "NO!"]) assert.deepEqual(code.parseLinkIntent(t), { kind: "answer", answer: "no" }, t);
+    for (const t of ["Sí", "si", "SI!", "sí."]) assert.deepEqual(code.parseLinkIntent(t), { kind: "answer", answer: "soft" }, t);
+    for (const t of ["si quiero", "no gracias", "dale", "ok", "", "sipi"]) assert.equal(code.parseLinkIntent(t), null, t);
   });
 
   it("el hash depende del secreto y del código, no guarda el código", async () => {

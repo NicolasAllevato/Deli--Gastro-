@@ -27,7 +27,7 @@ function withoutMigration() {
   const db = seeded();
   db.raw.exec(`DROP TRIGGER user_before_delete_keep_client; DROP TRIGGER clients_assign_number; DROP TRIGGER clients_assign_number_on_real;
     DROP INDEX clients_phone_verified_uidx; DROP INDEX clients_client_number_uidx;
-    ALTER TABLE clients DROP COLUMN phone_verified_at; ALTER TABLE clients DROP COLUMN client_number;
+    ALTER TABLE clients DROP COLUMN phone_verified_at; ALTER TABLE clients DROP COLUMN client_number; ALTER TABLE clients DROP COLUMN account_closed_at;
     DROP TABLE client_link_codes; DROP TABLE client_link_attempts; DROP TABLE client_number_counter;
     CREATE TRIGGER user_before_delete_keep_client BEFORE DELETE ON "user" BEGIN UPDATE clients SET user_id = NULL WHERE user_id = OLD.id; END;`);
   return db;
@@ -36,7 +36,7 @@ function withoutMigration() {
 describe("sin la migración 0046", () => {
   it("el estado se lee (sin número ni vínculo), no se puede pedir código y el resto de la ficha se edita igual", async () => {
     const db = withoutMigration();
-    assert.deepEqual(await link.linkStatus(db, ana), { clientNumber: null, linked: false, phone: null });
+    assert.deepEqual(await link.linkStatus(db, ana), { available: false, clientNumber: null, linked: false, phone: null, pending: null });
     assert.deepEqual(await link.createLinkCode(db, ana, { secret: "s" }), { ok: false, reason: "unavailable" });
     assert.equal(await updateClient(db, ana, "acc", { name: "Ana B" }), true);
     assert.equal(await updateClient(db, ana, "acc", { phone: "11 4444-9999" }), true);

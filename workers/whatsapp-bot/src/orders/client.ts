@@ -98,7 +98,7 @@ export interface ReclamoRequest extends CommonFields {
 }
 
 /** Vinculación del WhatsApp con la cuenta: el teléfono NUNCA se manda, la app lo lee de la conversación. */
-export type LinkRequest = CommonFields & ({ step: "code"; code: string } | { step: "answer"; answer: "yes" | "no" });
+export type LinkRequest = CommonFields & ({ step: "code"; code: string } | { step: "answer"; answer: "yes" | "no" } | { step: "unlink" });
 
 export interface OrdersClient {
   quote(body: QuoteRequest): Promise<OrderResponse>;

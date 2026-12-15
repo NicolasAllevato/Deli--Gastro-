@@ -40,7 +40,7 @@ export async function runBotRoute(op: BotOperation, req: NextRequest): Promise<N
       // Los reclamos viven en D1: en demo no hay tabla.
       notifyReclamo: usesD1() ? avisarReclamo : undefined,
       // Las fichas y los códigos viven en D1: en demo no hay tabla.
-      linkAccount: usesD1() ? { ask: (c, code) => clientLinkBotApp.ask(c, code), answer: (c, a) => clientLinkBotApp.answer(c, a) } : undefined,
+      linkAccount: usesD1() ? { ask: (c, code) => clientLinkBotApp.ask(c, code), answer: (c, a) => clientLinkBotApp.answer(c, a), unlink: (c) => clientLinkBotApp.unlink(c) } : undefined,
     },
   );
   return NextResponse.json(result.body, { status: result.status });

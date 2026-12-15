@@ -35,6 +35,10 @@ describe("fudo-gateway en modo d1", () => {
     const quoted = postgrestToPlan(`orders?status=in.(${encodeURIComponent('"En Preparación","En Camino"')})`);
     assert.deepEqual(quoted.filters[0].value, ["En Preparación", "En Camino"]);
     const up = postgrestToPlan("categories?on_conflict=fudo_id", { method: "POST", headers: { prefer: "return=representation,resolution=merge-duplicates" }, body: "[]" });
+    assert.equal(up.ignoreDuplicates, undefined);
+    const ign = postgrestToPlan("orders?on_conflict=fudo_order_id&select=id", { method: "POST", headers: { prefer: "return=representation,resolution=ignore-duplicates" }, body: "[]" });
+    assert.equal(ign.action, "upsert");
+    assert.equal(ign.ignoreDuplicates, true);
     assert.equal(up.action, "upsert");
     assert.equal(up.onConflict, "fudo_id");
   });

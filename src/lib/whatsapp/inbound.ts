@@ -2,7 +2,8 @@ import { safeError } from "./privacy.ts";
 import { createAdminClient } from "@/utils/db/admin";
 import type { Database } from "@/types/database";
 import type { InboundMessage, OutboundEcho, WebhookEvent } from "./payload.ts";
-import { normalizePhone, samePhone } from "./phone.ts";
+import { normalizePhone } from "./phone.ts";
+import { arSenderTail, isMissingLinkSchema, sameWhatsappNumber } from "../clients/link-code.ts";
 import type { WhatsAppSettings } from "./config.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -22,24 +23,36 @@ export interface InboundContext {
 /** Lo que hace el agente con cada mensaje nuevo (se conecta en la Fase 4). */
 export type InboundHandler = (ctx: InboundContext) => Promise<void>;
 
+const missingSchema = (error: { message?: string }): boolean => isMissingLinkSchema(new Error(error.message ?? ""));
+
 /**
  * La cuenta con el teléfono VERIFICADO por la vinculación (cuenta única, migración 0046) gana siempre. Si no hay, solo fichas sin cuenta web:
  * el teléfono que se escribe al registrarse no está verificado y vincular esa cuenta daría acceso a datos ajenos.
  */
 export async function findVerifiedClientId(db: Db, phone: string): Promise<string | null> {
-  const key = normalizePhone(phone).slice(-10);
-  if (key.length !== 10) return null;
-  const { data, error } = await db.from("clients").select("id").eq("phone_digits", key).not("phone_verified_at", "is", null).not("user_id", "is", null).limit(1);
-  // Sin la migración 0046 la columna no existe: se sigue con el comportamiento de siempre.
-  if (error) return null;
+  // Solo un celular argentino completo puede estar verificado: la cola de 10 dígitos de otro país no identifica a nadie.
+  const tail = arSenderTail(normalizePhone(phone));
+  if (!tail) return null;
+  const { data, error } = await db.from("clients").select("id").eq("phone_digits", tail).not("phone_verified_at", "is", null).not("user_id", "is", null).limit(1);
+  // Sin la migración 0046 la columna no existe: se sigue con el comportamiento de siempre. Cualquier otro error se propaga.
+  if (error) {
+    if (missingSchema(error)) return null;
+    throw new Error("No se pudo buscar la cuenta verificada del teléfono.");
+  }
   return data?.[0]?.id ?? null;
 }
 
+/** Ficha sin cuenta web cuyo teléfono es EXACTAMENTE el del remitente (un número argentino con o sin 9; cualquier otro, igual dígito por dígito). */
 async function findClientId(db: Db, phone: string): Promise<string | null> {
   const verified = await findVerifiedClientId(db, phone);
   if (verified) return verified;
-  const { data } = await db.from("clients").select("id, phone").not("phone", "is", null).is("user_id", null).limit(MAX_CLIENTS_SCANNED);
-  return (data ?? []).find((c) => c.phone && samePhone(c.phone, phone))?.id ?? null;
+  const query = (columns: string) => db.from("clients").select(columns).not("phone", "is", null).is("user_id", null).limit(MAX_CLIENTS_SCANNED);
+  const withClosed = await query("id, phone, account_closed_at");
+  // Sin la migración 0046 no existe account_closed_at: se pide sin ella.
+  if (withClosed.error && !missingSchema(withClosed.error)) throw new Error("No se pudo buscar la ficha del teléfono.");
+  const data = withClosed.error ? (await query("id, phone")).data : withClosed.data;
+  const rows = (data ?? []) as unknown as Array<{ id: string; phone: string | null; account_closed_at?: string | null }>;
+  return rows.find((c) => c.phone && !c.account_closed_at && sameWhatsappNumber(c.phone, phone))?.id ?? null;
 }
 
 async function upsertConversation(db: Db, message: Pick<InboundMessage, "from" | "name">): Promise<Conversation> {
