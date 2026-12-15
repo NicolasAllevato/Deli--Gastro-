@@ -129,22 +129,26 @@ describe("pago online: reintentos tras un pedido no creado (saldo y puntos con i
     points: demo.store.points_ledger.filter((l) => Number(l.delta) < 0 && String(l.idempotency_key).endsWith(":puntos")).length,
   });
 
-  it("(a) saldo + puntos insuficientes; luego el cliente gana puntos y MP reintenta: el saldo se debita una sola vez y el pedido lleva su descuento", async () => {
+  it("(a) saldo + puntos insuficientes con el pago ya cobrado: se reembolsa en el momento, vuelve el saldo y no se reabre la intención (B1)", async () => {
     const demo = createDemoDb();
+    const refunds: string[] = [];
+    const gw: PaymentGateway = { ...gateway, async refund(_id, key) { refunds.push(key); } };
     const { intentId, total } = await withCreditAndReward(demo);
     demo.store.clients[0]!.total_points = 10;
-    const first = await settlePayment(demo.db, gateway, intentId, payment(intentId, total));
-    assert.ok(!first.ok);
+    const first = await settlePayment(demo.db, gw, intentId, payment(intentId, total));
+    assert.ok(first.ok && first.value.kind === "refunded_uncreated");
+    assert.deepEqual(refunds, [`refund-uncreated-${intentId}`]);
     assert.equal(Number(demo.store.clients[0]!.credit), 1000);
-    assert.equal(demo.store.payment_intents[0]!.status, "pending");
+    assert.equal(demo.store.payment_intents[0]!.status, "refunded");
+    assert.equal(demo.store.payment_intents[0]!.order_id, null);
 
     demo.store.clients[0]!.total_points = 180;
-    const retry = await settlePayment(demo.db, gateway, intentId, payment(intentId, total));
-    assert.ok(retry.ok && retry.value.kind === "order_created");
-    assert.equal(Number(demo.store.clients[0]!.credit), 0);
-    assert.equal(Number(demo.store.clients[0]!.total_points), 80);
-    assert.deepEqual(debits(demo), { credit: 1, points: 1 });
-    assert.equal(Number(retry.value.order.credit_applied), 1000);
+    const retry = await settlePayment(demo.db, gw, intentId, payment(intentId, total));
+    assert.ok(retry.ok && retry.value.kind === "already_settled");
+    assert.deepEqual(refunds.length, 1);
+    assert.equal(demo.store.orders.some((o) => o.id === intentId), false);
+    assert.equal(Number(demo.store.clients[0]!.credit), 1000);
+    assert.deepEqual(debits(demo), { credit: 0, points: 0 });
   });
 
   it("(b) falla el INSERT del pedido y el reintento debita saldo y puntos una sola vez", async () => {

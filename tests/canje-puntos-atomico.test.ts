@@ -150,7 +150,7 @@ describe("puntos: acreditación y nivel", () => {
 });
 
 describe("pago online con canje", () => {
-  it("si los puntos ya no alcanzan al acreditarse el pago, la intención queda pendiente para el reintento y no se crea el pedido", async () => {
+  it("si los puntos ya no alcanzan al acreditarse el pago, se reembolsa en el momento y no se crea el pedido ni se reabre la intención", async () => {
     const demo = createDemoDb();
     const gw = gateway();
     const started = await startOnlinePayment(demo.db, gw, { ...input(demo), paymentMethod: "Mercado Pago" });
@@ -160,9 +160,8 @@ describe("pago online con canje", () => {
     const settled = await settlePayment(demo.db, gw, started.value.intentId, {
       id: 99, status: "approved", currency_id: "ARS", external_reference: started.value.intentId, transaction_amount: started.value.total,
     } as never);
-    assert.ok(!settled.ok);
-    assert.equal(settled.status, 409);
-    assert.equal(demo.store.payment_intents[0]!.status, "pending");
+    assert.ok(settled.ok && settled.value.kind === "refunded_uncreated");
+    assert.equal(demo.store.payment_intents[0]!.status, "refunded");
     assert.equal(demo.store.orders.length, before);
   });
 });

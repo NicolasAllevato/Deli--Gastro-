@@ -209,6 +209,13 @@ export function parseFudoItem(raw: unknown): FudoItem | null {
   };
 }
 
+/** Milisegundos de un instante ISO; sin zona horaria se lee como UTC. NaN si no es una fecha. */
+export function instantMs(value: string | null | undefined): number {
+  if (!value) return Number.NaN;
+  const text = value.trim().replace(" ", "T");
+  return Date.parse(/(Z|[+-]\d{2}(:?\d{2})?)$/i.test(text) ? text : `${text}Z`);
+}
+
 /** Clave de teléfono para emparejar: solo dígitos, los últimos 10 (iguala +54 9 11… con 11…). */
 export function phoneKey(phone: string | null | undefined): string | null {
   const digits = (phone ?? "").replace(/\D/g, "");
@@ -376,10 +383,13 @@ export interface SalesPlanInput {
   clientsByFudoId: ReadonlyMap<number, string>;
   clientsByPhone: ReadonlyMap<string, string>;
   /**
-   * Teléfono → cuenta con el teléfono VERIFICADO por la vinculación del WhatsApp (cuenta única). Gana a la ficha de Fudo y a la ficha suelta:
-   * las ventas NUEVAS con ese teléfono van a la cuenta. Las ya guardadas no se reasignan.
+   * Teléfono → cuenta con el teléfono VERIFICADO por la vinculación del WhatsApp (cuenta única). Gana a la ficha de Fudo y a la ficha suelta,
+   * pero solo para ventas creadas desde la verificación (`verifiedSince`): las anteriores no se le atribuyen, ni al importarlas ni al
+   * completar el cliente de las ya guardadas. Un pedido que ya tiene cliente nunca se reasigna.
    */
   clientsByVerifiedPhone?: ReadonlyMap<string, string>;
+  /** Cuenta verificada → `phone_verified_at`. Toda venta atribuida a una de estas cuentas tiene que ser de esa fecha o posterior. */
+  verifiedSince?: ReadonlyMap<string, string>;
   /** Nombres de los medios de pago de cada venta (id de venta → nombres). */
   paymentNamesBySale?: ReadonlyMap<number, string[]>;
   /** Dirección guardada de cada cliente de la app: las ventas de clientes registrados no traen dirección propia. */
@@ -458,14 +468,38 @@ export function clientsByUnownedPhone(clients: ReadonlyArray<{ id: string; phone
   return byPhone;
 }
 
+/**
+ * `clientsByFudoId` solo con fichas que pueden recibir ventas de Fudo: las sin cuenta web o con el teléfono verificado.
+ * Una cuenta sin verificar con `fudo_customer_id` ajeno (cualquiera se registra con el cliente de otro) queda afuera.
+ */
+export function clientsByAttributableFudoId(
+  clients: ReadonlyArray<{ id: string; fudo_customer_id: number | null; user_id?: string | null }>,
+  verifiedIds: ReadonlySet<string>,
+): Map<number, string> {
+  const byFudoId = new Map<number, string>();
+  for (const c of clients) {
+    if (c.fudo_customer_id !== null && (c.user_id == null || verifiedIds.has(c.id))) byFudoId.set(c.fudo_customer_id, c.id);
+  }
+  return byFudoId;
+}
+
+/** Una cuenta verificada solo recibe ventas creadas desde su verificación; las demás fichas, cualquiera. */
+function canReceive(clientId: string, sale: FudoSale, input: SalesPlanInput): boolean {
+  const since = input.verifiedSince?.get(clientId);
+  if (since === undefined) return true;
+  const verified = instantMs(since);
+  const created = instantMs(sale.createdAt);
+  return Number.isFinite(verified) && Number.isFinite(created) && created >= verified;
+}
+
 function clientFor(sale: FudoSale, input: SalesPlanInput): string | null {
   const key = phoneKey(sale.anon?.phone ?? sale.customer?.phone);
-  return (
-    (key ? input.clientsByVerifiedPhone?.get(key) : undefined) ??
-    (sale.customerId !== null ? input.clientsByFudoId.get(sale.customerId) : undefined) ??
-    (key ? input.clientsByPhone.get(key) : undefined) ??
-    null
-  );
+  const candidates = [
+    key ? input.clientsByVerifiedPhone?.get(key) : undefined,
+    sale.customerId !== null ? input.clientsByFudoId.get(sale.customerId) : undefined,
+    key ? input.clientsByPhone.get(key) : undefined,
+  ];
+  return candidates.find((id): id is string => id !== undefined && canReceive(id, sale, input)) ?? null;
 }
 
 

@@ -8,7 +8,8 @@ import { shiftDay, soleCourier } from "../../../src/lib/courier-shift-day.ts";
 import { COURIER_ASSIGN_MODE_KEY, buildCandidates, courierPicker, parseAssignMode, type CourierRef } from "../../../src/lib/courier-assign.ts";
 import { QUICK_SALES_WINDOW_HOURS } from "./cron-schedule.ts";
 import { FudoError, listPublicResource, publicGet, type FudoEnv } from "./fudo";
-import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, clientsByUnownedPhone, clientsByVerifiedPhone, planSalesImport, salePaymentLines, type AnonRelink, type ExistingOrder, type FudoItem, type SalesRange } from "./sales.ts";
+import { creditFudoSalePoints, loadVerifiedAccounts } from "./sales-points.ts";
+import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, clientsByAttributableFudoId, clientsByUnownedPhone, clientsByVerifiedPhone, planSalesImport, salePaymentLines, type AnonRelink, type ExistingOrder, type FudoItem, type SalesRange } from "./sales.ts";
 
 /**
  * Importa ventas (delivery y take away) y clientes de Fudo a la app. Usa los planes puros de `sales.ts` y
@@ -246,11 +247,8 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       needsLines ? loadCatalogIndex(env) : Promise.resolve(undefined),
     ]);
     const clientsByPhone = clientsByUnownedPhone(clients);
-    // Cuenta única (migración 0046): sin ella la columna no existe y la lectura falla; se sigue como siempre.
-    const verified = await rest<Array<{ id: string; phone: string | null; phone_digits: string | null }>>(
-      env,
-      "clients?phone_verified_at=not.is.null&user_id=not.is.null&select=id,phone,phone_digits",
-    ).catch(() => []);
+    // Cuenta única (migración 0046): sin la columna no hay cuentas verificadas; cualquier otro error frena la corrida.
+    const verified = await loadVerifiedAccounts(env);
 
     // Deliveries que Fudo marca "Enviado": en modo libre los recibe el único habilitado hoy (si hay uno solo);
     // en automático, el habilitado con menos pedidos en curso. Se consulta solo si hay alguno.
@@ -280,9 +278,10 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       productsByFudoId: new Map(productMap.map((m) => [m.fudo_product_id, { id: m.product_id, name: m.products?.name ?? `Producto Fudo #${m.fudo_product_id}` }])),
       catalog,
       existing,
-      clientsByFudoId: new Map(clients.filter((c) => c.fudo_customer_id !== null).map((c) => [c.fudo_customer_id as number, c.id])),
+      clientsByFudoId: clientsByAttributableFudoId(clients, new Set(verified.map((v) => v.id))),
       clientsByPhone,
       clientsByVerifiedPhone: clientsByVerifiedPhone(verified),
+      verifiedSince: new Map(verified.map((v) => [v.id, v.phone_verified_at])),
       paymentNamesBySale,
       paymentLinesBySale,
       anonymousClientIds: new Set(clients.filter((c) => c.is_anonymous === true || c.is_anonymous === 1).map((c) => c.id)),
@@ -291,6 +290,7 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
 
     let linesRepaired = 0;
     let repairRequests = 0;
+    let pointsWrites = 0;
     if (!dryRun) {
       // En lotes: un POST de pedidos y otro de ítems por lote, para no agotar los subrequests del Worker.
       for (const rawBatch of chunk(plan.inserts, ID_BATCH)) {
@@ -389,9 +389,10 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
         : { repaired: 0, subrequests: 0 };
       linesRepaired = repair.repaired;
       repairRequests = repair.subrequests;
+      pointsWrites = await creditSalePoints(env, sales.map((x) => x.id));
       const relinked = plan.relinks.reduce((n, r) => n + r.orderIds.length, 0);
       if (plan.inserts.length || plan.updates.length || relinked) await logRun(env, "sales", plan.inserts.length, plan.updates.length + relinked, null);
-      const priorWrites = Math.ceil(existing.length / ID_BATCH) + repairRequests + plan.updates.length + plan.relinks.length + groups.size + Math.min(plan.paymentFills.length, MAX_PAYMENT_FILLS_PER_RUN) + chunk(plan.inserts, ID_BATCH).length * 2;
+      const priorWrites = Math.ceil(existing.length / ID_BATCH) + repairRequests + plan.updates.length + plan.relinks.length + groups.size + Math.min(plan.paymentFills.length, MAX_PAYMENT_FILLS_PER_RUN) + chunk(plan.inserts, ID_BATCH).length * 2 + pointsWrites;
       await geocodeNewOrders(env, priorWrites);
     }
     const ordersRelinked = plan.relinks.reduce((n, r) => n + r.orderIds.length, 0);
@@ -399,6 +400,17 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
   } catch (e) {
     if (!dryRun) await logRun(env, "sales", 0, 0, e instanceof Error ? e.message : String(e));
     throw e;
+  }
+}
+
+/** Puntos de las ventas Finalizadas/anuladas de esta corrida. Un fallo se registra y no frena la sync: la próxima corrida lo reintenta. */
+async function creditSalePoints(env: DbEnv, fudoOrderIds: number[]): Promise<number> {
+  try {
+    const { awarded, reversed } = await creditFudoSalePoints(env, fudoOrderIds);
+    return (awarded + reversed) * 4;
+  } catch (e: unknown) {
+    console.error("[sales-sync] puntos de ventas de Fudo", e instanceof Error ? e.message : e);
+    return 0;
   }
 }
 

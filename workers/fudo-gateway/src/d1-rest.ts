@@ -84,6 +84,7 @@ export function postgrestToPlan(path: string, init: RequestInit = {}): Plan {
     offset: offset ? Number(offset) : 0,
     payload: init.body ? JSON.parse(String(init.body)) : null,
     onConflict: params.get("on_conflict") ?? "",
+    ...(/resolution=ignore-duplicates/.test(prefer) ? { ignoreDuplicates: true } : {}),
     returning: method !== "GET",
     count: false,
     head: false,

@@ -1,7 +1,7 @@
 import type { createAdminClient } from "@/utils/db/admin";
 import type { Database, OrderStatus } from "@/types/database";
 import { stagePatch, type StagePatch } from "@/lib/tracking";
-import { awardPointsForOrder } from "@/lib/orders-server";
+import { awardPointsForFudoSale, awardPointsForOrder, reverseEarnedPoints } from "@/lib/orders-server";
 import { cancelOrderBySystem, settleCancellation } from "@/lib/orders-create";
 import { notifyOrderEvent, type OrderNotice } from "@/lib/whatsapp/notify";
 
@@ -78,6 +78,7 @@ export async function applyFudoStatus(db: Db, input: FudoStatusInput): Promise<F
     const cancelled = await cancelOrderBySystem(db, order.id, "fudo");
     if (!cancelled) return { applied: false, reason: "conflict" };
     await settleCancellation(db, order.id);
+    if (order.channel === "fudo") await reverseEarnedPoints(db, order.id);
     return { applied: true, status: target };
   }
 
@@ -93,7 +94,10 @@ export async function applyFudoStatus(db: Db, input: FudoStatusInput): Promise<F
 
   await db.from("order_events").insert({ order_id: data.id, event: target, actor: "fudo", detail: input.event });
   await notifyOrderEvent(db, data.id, target as OrderNotice);
-  if (target === "Finalizados") {
+  if (target === "Finalizados" && data.channel === "fudo") {
+    // Ventas cargadas directo en Fudo: suman solo a cuentas registradas con el teléfono verificado.
+    await awardPointsForFudoSale(db, { ...data, total: Number(data.total) });
+  } else if (target === "Finalizados") {
     await awardPointsForOrder(db, {
       id: data.id,
       client_id: data.client_id,

@@ -1,7 +1,8 @@
 import { uncreatedRefundKey } from "@/lib/credit-server";
 import { createAdminClient } from "@/utils/db/admin";
 import type { OrderChannel, OrderStatus } from "@/types/database";
-import { pointsForTotal, tierForPoints, type TierRule } from "@/lib/orders";
+import { pointsForTotal, tierForPoints } from "@/lib/orders";
+import { earnPointsKey, earnReversalKey, fudoSalePoints, fudoSalePointsEligible, reversalAmount, tiersFromConfig, type FudoPointsLine, type FudoPointsOrder } from "@/lib/fudo/sale-points";
 import { REFUND_PREFIX } from "@/lib/rewards";
 import { parseFulfillment, type Fulfillment } from "@/lib/fulfillment";
 import { cleanMapLabel } from "@/lib/address-confidence";
@@ -180,19 +181,10 @@ export async function getClientById(db: Db, clientId: string) {
   return data;
 }
 
-function tiersFromConfig(config: Record<string, unknown>): TierRule[] | undefined {
-  const raw = config.niveles_lealtad;
-  if (!Array.isArray(raw)) return undefined;
-  const tiers = raw
-    .map((n) => ({ nombre: String((n as TierRule).nombre), desde: Number((n as TierRule).desde) }))
-    .filter((t) => t.nombre && Number.isFinite(t.desde));
-  return tiers.length > 0 ? tiers : undefined;
-}
-
 /** Claves de los asientos de puntos de un pedido: repetir una no mueve el saldo dos veces. */
 export const orderPointsKey = (orderId: string) => `orden:${orderId}:puntos`;
 export const orderPointsRefundKey = (orderId: string) => `orden:${orderId}:puntos:devolucion`;
-export const earnPointsKey = (orderId: string) => `earn:${orderId}`;
+export { earnPointsKey };
 
 export type PointsWrite = "ok" | "duplicate" | "insufficient" | "error";
 
@@ -361,4 +353,68 @@ export async function refundRedeemedPoints(db: Db, orderId: string): Promise<num
     idempotencyKey: orderPointsRefundKey(orderId),
   });
   return written === "ok" ? owed : 0;
+}
+
+/** Platos de un pedido de Fudo con sus tasas de puntos (producto y categoría), para `fudoSalePoints`. */
+async function fudoPointsLines(db: Db, orderId: string): Promise<FudoPointsLine[]> {
+  const { data: items } = await db.from("order_items").select("product_id, qty, unit_price").eq("order_id", orderId);
+  const productIds = [...new Set((items ?? []).flatMap((i) => (i.product_id ? [i.product_id] : [])))];
+  const { data: products } = productIds.length ? await db.from("products").select("id, category_id, points_per_100").in("id", productIds) : { data: [] };
+  const categoryIds = [...new Set((products ?? []).flatMap((p) => (p.category_id ? [p.category_id] : [])))];
+  const { data: categories } = categoryIds.length ? await db.from("categories").select("id, points_per_100").in("id", categoryIds) : { data: [] };
+  const productById = new Map((products ?? []).map((p) => [p.id, p]));
+  const categoryRate = new Map((categories ?? []).map((c) => [c.id, c.points_per_100 === null ? null : Number(c.points_per_100)]));
+  return (items ?? []).map((i) => {
+    const product = i.product_id ? productById.get(i.product_id) : undefined;
+    return {
+      productId: i.product_id,
+      price: Number(i.unit_price),
+      qty: Number(i.qty),
+      productRate: product && product.points_per_100 !== null ? Number(product.points_per_100) : null,
+      categoryRate: (product?.category_id && categoryRate.get(product.category_id)) || null,
+    };
+  });
+}
+
+/**
+ * Acredita los puntos de una venta cargada en Fudo (channel 'fudo'): solo si es de una cuenta registrada con el teléfono
+ * verificado y de después de la verificación (ver `fudoSalePointsEligible`). Misma clave `earn:<id>` que el sync de ventas:
+ * lo que acredite uno no lo repite el otro.
+ */
+export async function awardPointsForFudoSale(
+  db: Db,
+  order: Pick<EnrichedOrder, "id" | "client_id" | "total" | "items_desc"> & Omit<FudoPointsOrder, "total">,
+): Promise<number> {
+  if (!order.client_id) return 0;
+  const { data: account, error } = await db.from("clients").select("user_id, phone_verified_at").eq("id", order.client_id).maybeSingle();
+  if (error || !fudoSalePointsEligible(order, account)) return 0;
+
+  const { data: existing } = await db.from("points_ledger").select("id").eq("order_id", order.id).gt("delta", 0).limit(1);
+  if ((existing ?? []).length > 0) return 0;
+
+  const config = await readConfig(db);
+  const points = fudoSalePoints({ total: Number(order.total), lines: await fudoPointsLines(db, order.id), globalRate: numberConfig(config, "puntos_por_100", 0.5) });
+  if (points <= 0) return 0;
+  const written = await writePoints(db, { clientId: order.client_id, delta: points, description: `Pedido ${order.items_desc}`, orderId: order.id, idempotencyKey: earnPointsKey(order.id) });
+  return written === "ok" ? points : 0;
+}
+
+/**
+ * Revierte los puntos ganados por un pedido que pasó a Cancelado: un asiento negativo único (`earn-reversa:<id>`) por lo
+ * ganado, sin pasar del saldo actual (el CHECK impide dejarlo negativo). Devuelve lo descontado; 0 si no había nada que revertir.
+ */
+export async function reverseEarnedPoints(db: Db, orderId: string): Promise<number> {
+  const { data: earned } = await db.from("points_ledger").select("client_id, delta").eq("idempotency_key", earnPointsKey(orderId)).maybeSingle();
+  if (!earned || earned.delta <= 0) return 0;
+  const { data: client } = await db.from("clients").select("total_points").eq("id", earned.client_id).maybeSingle();
+  const amount = reversalAmount(earned.delta, client?.total_points ?? 0);
+  if (amount <= 0) return 0;
+  const written = await writePoints(db, {
+    clientId: earned.client_id,
+    delta: -amount,
+    description: "Reversa: pedido anulado",
+    orderId,
+    idempotencyKey: earnReversalKey(orderId),
+  });
+  return written === "ok" ? amount : 0;
 }

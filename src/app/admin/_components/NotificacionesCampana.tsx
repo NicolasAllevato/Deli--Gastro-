@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bell, CalendarClock, Headset, MessageSquareWarning, ShoppingBag, Truck, type LucideIcon } from "lucide-react";
+import { Bell, CalendarClock, CreditCard, Headset, MessageSquareWarning, ShoppingBag, Truck, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { isDemoMode } from "@/lib/demo/mode";
 import { subscribeToTopic } from "@/lib/live-channel";
@@ -33,6 +33,7 @@ const ICONOS: Record<NotificacionTipo, LucideIcon> = {
   reclamo: MessageSquareWarning,
   habilitacion: Truck,
   programado: CalendarClock,
+  pago: CreditCard,
 };
 
 type Estado = { fase: "cargando" } | { fase: "error" } | { fase: "listo"; items: Notificacion[] };
