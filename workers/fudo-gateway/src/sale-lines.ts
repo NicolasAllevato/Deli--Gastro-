@@ -125,6 +125,11 @@ export function resolveOptionProduct(optionName: string, catalog: FudoCatalogInd
   return plusOne.length === 1 ? plusOne[0]! : null;
 }
 
+/** El `price` de un ítem de Fudo es el subtotal de la línea (cantidad incluida): el precio unitario es price / cantidad. */
+export function unitPriceOf(linePrice: number, quantity: number): number {
+  return quantity > 1 ? Math.round((linePrice / quantity) * 100) / 100 : linePrice;
+}
+
 function entryOf(item: SaleLineItem, catalog: FudoCatalogIndex): CatalogEntry | undefined {
   return item.productId === null ? undefined : catalog.products.get(item.productId);
 }
@@ -193,7 +198,7 @@ export function buildSaleLines(
       product_id: realApp?.id ?? product?.id ?? null,
       name: promoMarked && item.price === 0 ? realApp?.name ?? real?.name ?? stripPromoMarks(name) : name,
       qty: item.quantity,
-      unit_price: item.price,
+      unit_price: unitPriceOf(item.price, item.quantity),
       // Se conserva el id de Fudo vendido; en los informes se suma al producto real por product_id o por nombre.
       fudo_product_id: item.productId,
       fudo_comment: item.comment ? item.comment.slice(0, COMMENT_MAX) : null,

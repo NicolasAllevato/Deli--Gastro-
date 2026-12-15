@@ -298,3 +298,31 @@ describe("parseItems y claves de agrupación", () => {
     assert.equal(productSalesKey({ product_id: null, name: "Combo" }), "n:combo");
   });
 });
+
+describe("precio unitario de las líneas de Fudo", () => {
+  const unit = (price: number, qty: number) =>
+    buildSaleLines([parseFudoItem(item(1, 5, price, null, qty))!], new Map())[0]!.unit_price;
+
+  it("el price de Fudo es el subtotal de la línea: se guarda price / cantidad", () => {
+    assert.equal(unit(10500, 3), 3500);
+    assert.equal(unit(1500, 1), 1500);
+  });
+
+  it("redondea al centavo", () => {
+    assert.equal(unit(100, 3), 33.33);
+    assert.equal(unit(0, 4), 0);
+  });
+});
+
+describe("puntos con el precio unitario corregido", () => {
+  it("las líneas ya no superan el total y dan los puntos de lo pagado", async () => {
+    const { fudoSalePoints } = await import("../src/lib/fudo/sale-points.ts");
+    const mk = (price: number) => buildSaleLines([parseFudoItem(item(1, 5, price, null, 3))!], new Map([[5, { id: "p", name: "Empanada" }]]))[0]!;
+    const lineOf = (unit: number) => ({ productId: "p", price: unit, qty: 3, productRate: null, categoryRate: null });
+    const total = 10500;
+    const nuevo = fudoSalePoints({ total, lines: [lineOf(mk(10500).unit_price)], globalRate: 1 });
+    const viejo = fudoSalePoints({ total, lines: [lineOf(10500)], globalRate: 1 });
+    assert.ok(nuevo >= viejo);
+    assert.equal(nuevo, fudoSalePoints({ total, lines: [lineOf(3500)], globalRate: 1 }));
+  });
+});
