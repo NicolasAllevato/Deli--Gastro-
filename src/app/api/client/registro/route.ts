@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { authBaseURL, clientSignupApp, trustedOriginsFor, usesD1 } from "@/lib/data";
-import { clientSignupSchema } from "@/lib/clients/signup-schema";
+import { clientSignupSchema, normalizeArPhone } from "@/lib/clients/signup-schema";
 import { verifyTurnstileStrict } from "@/lib/auth/turnstile";
 import { sendVerificationEmail } from "@/lib/email/auth-mail";
 import { signupRequestRejection } from "@/lib/clients/signup-guard";
+import { verifyWaSignupToken } from "@/lib/clients/wa-signup-token";
 import { withMinDuration } from "@/lib/clients/min-duration";
 
 const GLOBAL_SIGNUPS_PER_HOUR = 30;
@@ -50,7 +51,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Hay muchas altas en este momento. Probá de nuevo más tarde." }, { status: 429 });
   }
 
-  const result = await withMinDuration(MIN_SIGNUP_MS, () => clientSignupApp.register(parsed.data, sendVerificationEmail));
+  // Un token inválido o vencido no da error (no revela nada): el registro sigue como uno normal. El teléfono del token manda sobre el del formulario.
+  const verified = parsed.data.wa ? await verifyWaSignupToken(process.env.BOT_INTERNAL_SECRET?.trim() ?? "", parsed.data.wa) : null;
+  const waPhone = verified && normalizeArPhone(verified) ? verified : null;
+  const input = waPhone ? { ...parsed.data, telefono: waPhone } : parsed.data;
+  const result = await withMinDuration(MIN_SIGNUP_MS, () => clientSignupApp.register(input, sendVerificationEmail, waPhone));
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({ ok: true }, { status: 201 });
 }

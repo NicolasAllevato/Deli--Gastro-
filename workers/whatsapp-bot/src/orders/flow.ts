@@ -619,6 +619,8 @@ export interface OrderTurnState {
   quoted: boolean;
   /** Respuesta fija que reemplaza el texto del modelo. */
   fixedReply: string | null;
+  /** El pedido quedó confirmado en este turno (efectivo creado o link de pago enviado): habilita el tip de registro. */
+  confirmed?: boolean;
   /** El flujo derivó a una persona en este turno: la respuesta fija sale igual (sin el rechequeo de pausa). */
   handedOff?: boolean;
   /** Rechazos de opciones (gustos, bebidas de promo) devueltos al modelo en este turno; después la pregunta sale armada en código. */
@@ -973,6 +975,7 @@ async function handleConfirm(t: OrderTurn, response: OrderResponse): Promise<unk
     const total = response.data.total;
     const pickup = response.data.fulfillment === "pickup" || isPickupSummary(t.lastBotMessage);
     const scheduledText = typeof response.data.scheduled_text === "string" ? response.data.scheduled_text : undefined;
+    t.state.confirmed = true;
     t.state.fixedReply = renderCashConfirmation(response.data.order_code, isNum(total) ? total : null, t.estimatedMinutes ?? null, pickup, localAddressOf(t), scheduledText);
     return { ok: true, note: "La confirmación del pedido ya se le envía al cliente. No la repitas." };
   }
@@ -983,6 +986,7 @@ async function handleConfirm(t: OrderTurn, response: OrderResponse): Promise<unk
     t.state.fixedReply = ORDER_REPLIES.unavailable;
     return SENT;
   }
+  t.state.confirmed = true;
   t.state.fixedReply = renderPaymentMessage(url, isNum(total) ? total : null, typeof response.data.scheduled_text === "string" ? response.data.scheduled_text : undefined);
   return { ok: true, note: "El link de pago ya se le envía al cliente. No lo repitas." };
 }

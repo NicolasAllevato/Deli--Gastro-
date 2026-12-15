@@ -214,6 +214,7 @@ async function consumeTurns(batch: MessageBatch<InboundTurn>, env: Env): Promise
     appUrl: env.APP_URL,
     portalUrl: env.PORTAL_URL,
     orders: ordersClientFor(env),
+    signupLinkSecret: env.BOT_INTERNAL_SECRET?.trim() || undefined,
     storePhoto: env.RECLAMOS && wa ? photoStore(env.RECLAMOS, wa) : undefined,
     log: workerLog,
   };

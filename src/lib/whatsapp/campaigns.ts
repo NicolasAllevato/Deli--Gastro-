@@ -38,6 +38,18 @@ export async function resolveRecipients(db: Db, segment: Segment): Promise<Recip
   );
 }
 
+/** Cuántos aceptaron promociones (y no se dieron de baja) pero todavía no tienen una conversación de WhatsApp vinculada: las campañas no los alcanzan. */
+export async function countOptedInWithoutWhatsapp(db: Db): Promise<number> {
+  const [{ data: clients, error: clientsError }, { data: conversations, error: conversationsError }] = await Promise.all([
+    db.from("clients").select("id, unsubscribed_at").eq("wa_marketing_opt_in", true),
+    db.from("wa_conversations").select("client_id").not("client_id", "is", null),
+  ]);
+  const failed = clientsError ?? conversationsError;
+  if (failed) throw new Error(`No se pudieron leer los clientes: ${failed.message}`);
+  const linked = new Set((conversations ?? []).map((c) => c.client_id));
+  return (clients ?? []).filter((c) => !c.unsubscribed_at && !linked.has(c.id)).length;
+}
+
 /** Campañas creadas en las últimas 24 h (las fallidas no cuentan). */
 export async function campaignsToday(db: Db, now: Date = new Date()): Promise<number> {
   const since = new Date(now.getTime() - DAY_MS).toISOString();

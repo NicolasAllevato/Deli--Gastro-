@@ -22,6 +22,8 @@ interface Preview {
   names: string[];
   maxRecipients: number;
   campaignsLeftToday: number;
+  /** Aceptaron promociones pero no tienen WhatsApp vinculado (solo viene con el segmento vacío). */
+  optedInUnlinked?: number;
 }
 
 interface Campaign {
@@ -281,6 +283,11 @@ function CampanasPageContent() {
               Solo reciben quienes aceptaron promociones. Máximo {preview.maxRecipients} por campaña; te quedan {preview.campaignsLeftToday} hoy.
               Meta cobra cada mensaje de marketing a tu cuenta según la tarifa de tu país.
             </p>
+            {preview.count === 0 && (preview.optedInUnlinked ?? 0) > 0 && (
+              <p className="text-xs font-bold text-gray-700">
+                {preview.optedInUnlinked} aceptaron promociones pero todavía no tienen su WhatsApp vinculado: se vinculan solos cuando se registran desde el link que manda el bot al confirmar un pedido.
+              </p>
+            )}
             {preview.count > preview.maxRecipients && <p className="text-xs font-bold text-red-600">Son demasiados: afiná el segmento.</p>}
             <RecipientNames names={preview.names} />
           </div>
