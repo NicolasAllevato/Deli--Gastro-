@@ -661,7 +661,9 @@ async function linkAccountTurn(deps: TurnDeps, conversation: BotConversation, te
   if (!link || !wamid) return false;
   const intent = parseLinkIntent(text);
   if (!intent) return false;
-  if (intent.kind === "answer" && !(await deps.repo.linkQuestionPending?.(conversation.id))) return false;
+  const pending = intent.kind !== "answer" || Boolean(await deps.repo.linkQuestionPending?.(conversation.id));
+  // Un SÍ suelto fuera de la pregunta sigue siendo del pedido; VINCULAR y NO explícitos consultan a la app aunque pasen los 10 min.
+  if (!pending && (intent.kind !== "answer" || intent.answer === "soft")) return false;
   if (intent.kind === "answer" && intent.answer === "soft") {
     await reply(deps, conversation, LINK_REMINDER);
     return true;
@@ -674,6 +676,8 @@ async function linkAccountTurn(deps: TurnDeps, conversation: BotConversation, te
     : { ...body, step: "answer", answer: intent.answer === "yes" ? "yes" : "no" };
   const result = await link.call(deps.orders, request);
   if (result.ok && result.data.kind === "none") return false;
+  // Fuera de la ventana un NO puede ser de otra charla: solo se contesta si la app lo tomó como respuesta a la vinculación.
+  if (!pending && (!result.ok || (intent.kind === "answer" && intent.answer === "no" && result.data.kind === "expired"))) return false;
   const said = result.ok && typeof result.data.reply === "string" && result.data.reply ? result.data.reply : LINK_FAILED;
   await reply(deps, conversation, said);
   return true;

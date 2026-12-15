@@ -71,6 +71,14 @@ export function VincularWhatsapp() {
     return () => clearInterval(timer);
   }, [waiting, refresh]);
 
+  useEffect(() => {
+    if (!issued) return;
+    const left = new Date(issued.expiresAt).getTime() - Date.now();
+    if (!Number.isFinite(left)) return;
+    const timer = setTimeout(() => setIssued(null), Math.max(0, left));
+    return () => clearTimeout(timer);
+  }, [issued]);
+
   const requestCode = async () => {
     if (busy) return;
     setBusy(true);

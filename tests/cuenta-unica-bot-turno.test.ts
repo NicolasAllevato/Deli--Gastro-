@@ -147,4 +147,21 @@ describe("vinculación de cuenta en el turno", () => {
     await processTurn(turn("si quiero una muzza"), s.deps);
     assert.equal(s.calls.length, 0);
   });
+
+  it("VINCULAR explícito fuera de los 10 minutos igual consulta a la app y no va al modelo", async () => {
+    const s = setup({ pending: false, link: () => ({ ok: true, status: 200, data: { ok: true, kind: "expired", reply: "La vinculación venció." } }) });
+    assert.equal(await processTurn(turn("VINCULAR"), s.deps), "link");
+    assert.deepEqual(s.calls, [{ conversationId: "c1", inboundWamid: "w9", step: "answer", answer: "yes" }]);
+    assert.deepEqual(s.sent, ["La vinculación venció."]);
+    assert.equal(s.modelCalls.length, 0);
+  });
+
+  it("un NO suelto fuera de la ventana: si la app dice none o expired sigue su camino normal", async () => {
+    for (const kind of ["none", "expired"]) {
+      const s = setup({ pending: false, link: () => ({ ok: true, status: 200, data: { ok: true, kind, reply: "x" } }) });
+      await processTurn(turn("no"), s.deps);
+      assert.equal(s.calls.length, 1, kind);
+      assert.ok(!s.sent.includes("x"), kind);
+    }
+  });
 });

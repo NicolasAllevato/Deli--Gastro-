@@ -71,11 +71,21 @@ export interface FudoPointsLine {
 export function fudoSalePoints(input: { total: number; lines: readonly FudoPointsLine[]; globalRate: number }): number {
   const total = Number(input.total);
   if (!(total > 0)) return 0;
-  if (!input.lines.some((l) => l.productId !== null)) return pointsForTotal(total, input.globalRate);
-  const gross = input.lines.reduce((sum, l) => sum + l.price * l.qty, 0);
-  const ratio = gross > total ? total / gross : 1;
-  return pointsForLines(input.lines.map((l) => ({ price: l.price * ratio, qty: l.qty, productRate: l.productRate, categoryRate: l.categoryRate })));
+  let points: number;
+  if (!input.lines.some((l) => l.productId !== null)) points = pointsForTotal(total, input.globalRate);
+  else {
+    const gross = input.lines.reduce((sum, l) => sum + l.price * l.qty, 0);
+    const ratio = gross > total ? total / gross : 1;
+    points = pointsForLines(input.lines.map((l) => ({ price: l.price * ratio, qty: l.qty, productRate: l.productRate, categoryRate: l.categoryRate })));
+  }
+  return Number.isFinite(points) ? points : 0;
 }
+
+/** Constancia de una reversa topada por el saldo: ids y números, sin datos personales. */
+export const reversalShortfallAuditDetail = (orderId: string, earned: number, deducted: number): string =>
+  JSON.stringify({ orderId, ganado: earned, descontado: deducted, faltante: earned - deducted });
+
+export const REVERSAL_SHORTFALL_ACTION = "puntos.reversa_incompleta";
 
 /** Cuánto se puede descontar de verdad al revertir: lo ganado, sin pasar del saldo (el CHECK impide dejarlo negativo). */
 export const reversalAmount = (earned: number, balance: number): number => Math.max(0, Math.min(earned, balance));

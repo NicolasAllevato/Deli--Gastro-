@@ -8,6 +8,8 @@ import { linkMessageText, maskLinkedPhone } from "@/lib/clients/link-code";
 import { whatsappUrlFromBotNumber } from "@/lib/chat-unavailable";
 import { readBotWhatsappNumberCached } from "@/lib/whatsapp/bot-number";
 import { sendWhatsappLinkedMail } from "@/lib/email/auth-mail";
+import { sendLinkedNotice } from "@/lib/whatsapp/link-notice";
+import { envioDepsActuales } from "@/lib/reclamos/server";
 
 const TOO_MANY = "Pediste varios códigos seguidos. Esperá un rato y probá de nuevo.";
 const NOT_AVAILABLE = { available: false, clientNumber: null, linked: false, phone: null, pending: null } as const;
@@ -97,7 +99,14 @@ async function confirm(link: LinkApi, email: string | null | undefined) {
     const failure = CONFIRM_FAILURES[result.kind] ?? CONFIRM_FAILURES.unavailable;
     return NextResponse.json({ error: failure.error, code: result.kind }, { status: failure.status });
   }
-  // Mejor esfuerzo: que el mail falle no deshace la unión.
+  // Reintento de una unión ya hecha: no se avisa dos veces.
+  if (result.replayed) return NextResponse.json({ ok: true, skippedOld: result.skippedOld });
+  // Mejor esfuerzo: que el mail o el WhatsApp fallen no deshace la unión.
+  try {
+    await sendLinkedNotice(await envioDepsActuales(), { phone: result.phone, name: result.accountName, email });
+  } catch (err: unknown) {
+    console.error("[client] aviso de vinculación por WhatsApp", err instanceof Error ? err.message : err);
+  }
   if (email) {
     await sendWhatsappLinkedMail(email, maskLinkedPhone(result.phone), linkPortalUrl()).catch((err: unknown) =>
       console.error("[client] aviso de vinculación por mail", err instanceof Error ? err.message : err),

@@ -63,6 +63,11 @@ describe("cuenta de puntos de una venta de Fudo", () => {
     assert.equal(fudoSalePoints({ total: 5000, lines: [line({ productId: null })], globalRate: 0.5 }), 25);
   });
 
+  it("una tasa o un precio inválidos (NaN) dan 0, no NaN", () => {
+    assert.equal(fudoSalePoints({ total: 5000, lines: [], globalRate: Number.NaN }), 0);
+    assert.equal(fudoSalePoints({ total: 5000, lines: [line({ price: Number.NaN })], globalRate: 0.5 }), 0);
+  });
+
   it("con platos mapeados usa la tasa de producto o categoría, igual que el portal", () => {
     assert.equal(fudoSalePoints({ total: 3000, lines: [line({ qty: 2 }), line({ price: 1000, productRate: 2 })], globalRate: 0.5 }), 40);
   });

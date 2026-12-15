@@ -2,7 +2,7 @@ import { uncreatedRefundKey } from "@/lib/credit-server";
 import { createAdminClient } from "@/utils/db/admin";
 import type { OrderChannel, OrderStatus } from "@/types/database";
 import { pointsForTotal, tierForPoints } from "@/lib/orders";
-import { earnPointsKey, earnReversalKey, fudoSalePoints, fudoSalePointsEligible, reversalAmount, tiersFromConfig, type FudoPointsLine, type FudoPointsOrder } from "@/lib/fudo/sale-points";
+import { earnPointsKey, earnReversalKey, fudoSalePoints, fudoSalePointsEligible, reversalAmount, reversalShortfallAuditDetail, REVERSAL_SHORTFALL_ACTION, tiersFromConfig, type FudoPointsLine, type FudoPointsOrder } from "@/lib/fudo/sale-points";
 import { REFUND_PREFIX } from "@/lib/rewards";
 import { parseFulfillment, type Fulfillment } from "@/lib/fulfillment";
 import { cleanMapLabel } from "@/lib/address-confidence";
@@ -394,9 +394,24 @@ export async function awardPointsForFudoSale(
 
   const config = await readConfig(db);
   const points = fudoSalePoints({ total: Number(order.total), lines: await fudoPointsLines(db, order.id), globalRate: numberConfig(config, "puntos_por_100", 0.5) });
-  if (points <= 0) return 0;
+  if (!(points > 0) || !Number.isFinite(points)) return 0;
   const written = await writePoints(db, { clientId: order.client_id, delta: points, description: `Pedido ${order.items_desc}`, orderId: order.id, idempotencyKey: earnPointsKey(order.id) });
   return written === "ok" ? points : 0;
+}
+
+/** Mejor esfuerzo: deja constancia en audit_log de una reversa que el saldo no alcanzó a cubrir (ids y números, sin datos personales). */
+async function recordReversalShortfall(orderId: string, earned: number, deducted: number): Promise<void> {
+  try {
+    const { dataFor, systemActor } = await import("@/lib/data");
+    await (await dataFor(systemActor("reversa de puntos de Fudo"))).audit.record({
+      actorId: null,
+      actorEmail: null,
+      action: REVERSAL_SHORTFALL_ACTION,
+      detail: JSON.parse(reversalShortfallAuditDetail(orderId, earned, deducted)),
+    });
+  } catch (e: unknown) {
+    console.error("[orders-server] constancia de reversa incompleta", e instanceof Error ? e.message.slice(0, 200) : "error");
+  }
 }
 
 /**
@@ -408,7 +423,10 @@ export async function reverseEarnedPoints(db: Db, orderId: string): Promise<numb
   if (!earned || earned.delta <= 0) return 0;
   const { data: client } = await db.from("clients").select("total_points").eq("id", earned.client_id).maybeSingle();
   const amount = reversalAmount(earned.delta, client?.total_points ?? 0);
-  if (amount <= 0) return 0;
+  if (amount <= 0) {
+    await recordReversalShortfall(orderId, earned.delta, 0);
+    return 0;
+  }
   const written = await writePoints(db, {
     clientId: earned.client_id,
     delta: -amount,
@@ -416,5 +434,7 @@ export async function reverseEarnedPoints(db: Db, orderId: string): Promise<numb
     orderId,
     idempotencyKey: earnReversalKey(orderId),
   });
-  return written === "ok" ? amount : 0;
+  if (written !== "ok") return 0;
+  if (amount < earned.delta) await recordReversalShortfall(orderId, earned.delta, amount);
+  return amount;
 }

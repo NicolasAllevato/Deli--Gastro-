@@ -196,7 +196,14 @@ interface AccountRow {
 const isFudoAccount = (a: Pick<AccountRow, "source" | "fudo_customer_id">): boolean => a.source === "fudo" || a.fudo_customer_id !== null;
 
 /** Una cuenta atada a Fudo solo se vincula si el WhatsApp probado es el teléfono que tiene registrado (por él se ató el id de Fudo). */
-const fudoPhoneMismatch = (a: Pick<AccountRow, "source" | "fudo_customer_id" | "phone">, senderPhone: string): boolean => isFudoAccount(a) && !sameWhatsappNumber(a.phone, senderPhone);
+async function fudoPhoneMismatch(db: SqlDatabase, a: Pick<AccountRow, "source" | "fudo_customer_id" | "phone"> & { id: string }, senderPhone: string): Promise<boolean> {
+  if (!isFudoAccount(a)) return false;
+  // El teléfono de la cuenta es editable: si existe la ficha de Fudo con ese id, manda el teléfono de esa ficha.
+  const origin = a.fudo_customer_id === null
+    ? null
+    : await db.prepare("SELECT phone FROM clients WHERE fudo_customer_id = ? AND source = 'fudo' AND id <> ? LIMIT 1").bind(a.fudo_customer_id, a.id).first<{ phone: string | null }>();
+  return !sameWhatsappNumber(origin ? origin.phone : a.phone, senderPhone);
+}
 
 async function phoneTakenByOther(db: SqlDatabase, tail: string, accountId: string): Promise<boolean> {
   return Boolean(await db.prepare("SELECT id FROM clients WHERE phone_digits = ? AND phone_verified_at IS NOT NULL AND id <> ? LIMIT 1").bind(tail, accountId).first());
@@ -230,7 +237,7 @@ export async function askLink(db: SqlDatabase, input: { conversationId: string; 
     if (!account) return invalid(db, conversation.id, now);
 
     if (account.phone_verified_at) return { kind: "already_linked", reply: LINK_REPLIES.alreadyLinked };
-    if (fudoPhoneMismatch(account, conversation.client_phone)) {
+    if (await fudoPhoneMismatch(db, { ...account, id: row.client_id }, conversation.client_phone)) {
       await db.prepare("UPDATE client_link_codes SET used_at = ?, outcome = 'rejected' WHERE id = ? AND used_at IS NULL").bind(iso(now), row.id).run();
       return { kind: "fudo_mismatch", reply: LINK_REPLIES.fudoMismatch };
     }
@@ -321,7 +328,7 @@ export async function answerLink(db: SqlDatabase, input: { conversationId: strin
 // --- Portal: confirmar, cancelar y desvincular ---
 
 export type ConfirmResult =
-  | { kind: "linked"; skippedOld: number; phone: string; replayed?: boolean }
+  | { kind: "linked"; skippedOld: number; phone: string; accountName?: string; replayed?: boolean }
   | { kind: "none" | "expired" | "phone_taken" | "unavailable" | "already_linked" | "fudo_mismatch" | "unsupported" };
 
 /**
@@ -516,7 +523,7 @@ async function mergeIntoAccount(db: SqlDatabase, input: { codeId: string; destId
     .first<Omit<AccountRow, "email"> & { id: string; user_id: string | null }>();
   if (!dest?.user_id) return { kind: "expired" };
   if (dest.phone_verified_at) return { kind: "already_linked" };
-  if (fudoPhoneMismatch(dest, conversation.client_phone)) return { kind: "fudo_mismatch" };
+  if (await fudoPhoneMismatch(db, dest, conversation.client_phone)) return { kind: "fudo_mismatch" };
   if (await phoneTakenByOther(db, tail, destId)) return { kind: "phone_taken" };
 
   const found = await sourcesOf(db, destId, conversation, tail);
@@ -604,5 +611,5 @@ async function mergeIntoAccount(db: SqlDatabase, input: { codeId: string; destId
     if (again?.outcome === "linked") return { kind: "linked", skippedOld: 0, phone: conversation.client_phone, replayed: true };
     throw error;
   }
-  return { kind: "linked", skippedOld: stale.length, phone: conversation.client_phone };
+  return { kind: "linked", skippedOld: stale.length, phone: conversation.client_phone, accountName: dest.name };
 }

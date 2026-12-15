@@ -12,7 +12,7 @@ import { WHATSAPP_PROVIDER_KEY, parseWhatsAppProvider } from "@/lib/whatsapp/pro
 import { loadOpenAIKey } from "@/lib/agent/settings";
 import { avisarYSugerir, type AvisoResultado } from "./notify.ts";
 import { ejecutarAgente, type EjecucionResultado } from "./agente.ts";
-import { enviarMensajeReclamo, type EnvioResultado as EnvioBase, type PlantillaEnvio } from "./envio.ts";
+import { enviarMensajeReclamo, type EnvioDeps, type EnvioResultado as EnvioBase, type PlantillaEnvio } from "./envio.ts";
 
 const APP_URL = () => process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://opsyndely.la-gambeta.com";
 
@@ -56,6 +56,19 @@ export function avisarReclamo(id: string, conversationId: string): Promise<Aviso
   });
 }
 
+/** Proveedor de WhatsApp configurado (Meta u OpenWA) listo para `enviarMensajeReclamo`. */
+export async function envioDepsActuales(): Promise<EnvioDeps> {
+  const db = createAdminClient();
+  const { data: providerRow } = await db.from("global_config").select("value").eq("key", WHATSAPP_PROVIDER_KEY).maybeSingle();
+  const provider = parseWhatsAppProvider(providerRow?.value);
+  return {
+    provider,
+    openwa: provider === "openwa" ? openwaConfigFromEnv() : null,
+    meta: provider === "meta" ? clientFor(await loadWhatsAppSettings(db)) : null,
+    openwaClient: createOpenWAClient,
+  };
+}
+
 export type EnvioResultado = { ok: true } | { ok: false; status: number; error: string };
 
 /**
@@ -65,16 +78,8 @@ export type EnvioResultado = { ok: true } | { ok: false; status: number; error: 
 export async function enviarAlCliente(actor: Actor, id: string, texto: string, plantilla?: PlantillaEnvio): Promise<EnvioResultado> {
   const conv = await reclamosApp.conversacion(actor, id);
   if (!conv) return { ok: false, status: 404, error: "No se encontró el reclamo." };
-  const db = createAdminClient();
-  const { data: providerRow } = await db.from("global_config").select("value").eq("key", WHATSAPP_PROVIDER_KEY).maybeSingle();
-  const provider = parseWhatsAppProvider(providerRow?.value);
   const sent: EnvioBase = await enviarMensajeReclamo(
-    {
-      provider,
-      openwa: provider === "openwa" ? openwaConfigFromEnv() : null,
-      meta: provider === "meta" ? clientFor(await loadWhatsAppSettings(db)) : null,
-      openwaClient: createOpenWAClient,
-    },
+    await envioDepsActuales(),
     conv,
     texto,
     plantilla,

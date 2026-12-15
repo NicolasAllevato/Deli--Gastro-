@@ -6,6 +6,8 @@ import {
   fudoSalePoints,
   fudoSalePointsEligible,
   reversalAmount,
+  reversalShortfallAuditDetail,
+  REVERSAL_SHORTFALL_ACTION,
   tiersFromConfig,
   type FudoPointsAccount,
   type FudoPointsLine,
@@ -158,6 +160,18 @@ async function readSettings(env: DbEnv): Promise<{ globalRate: number; tiers: Re
   return { globalRate: Number.isFinite(rate) ? rate : DEFAULT_GLOBAL_RATE, tiers: tiersFromConfig(config) };
 }
 
+/** Mejor esfuerzo: que el local vea la reversa que no alcanzó el saldo. Si falla no frena el sync. */
+async function recordShortfall(env: DbEnv, orderId: string, earned: number, deducted: number, dedupe = false): Promise<void> {
+  try {
+    const detail = reversalShortfallAuditDetail(orderId, earned, deducted);
+    // Sin asiento de reversa no hay clave que frene el reintento: la constancia no se repite en cada corrida.
+    if (dedupe && (await env.DB.prepare("SELECT id FROM audit_log WHERE action = ? AND detail = ? LIMIT 1").bind(REVERSAL_SHORTFALL_ACTION, detail).first())) return;
+    await env.DB.prepare("INSERT INTO audit_log (id, actor_id, actor_email, action, detail) VALUES (?, NULL, NULL, ?, ?)").bind(crypto.randomUUID(), REVERSAL_SHORTFALL_ACTION, detail).run();
+  } catch (e: unknown) {
+    console.error("[sales-points] constancia de reversa incompleta", messageOf(e).slice(0, 200));
+  }
+}
+
 /**
  * Acredita y revierte puntos de las ventas de Fudo dadas (ids de Fudo). Reversa primero (libera saldo), después acreditaciones.
  * Una venta ya acreditada (por esta vía o por una acreditación vieja con `order_id`) no vuelve a sumar.
@@ -185,7 +199,10 @@ export async function creditFudoSalePoints(env: DbEnv, fudoOrderIds: number[], m
     if (!earned) continue;
     const [client] = await rest<Array<{ total_points: number }>>(env, `clients?id=eq.${encodeURIComponent(earned.client_id)}&select=total_points`);
     const amount = reversalAmount(Number(earned.delta), Number(client?.total_points ?? 0));
-    if (amount <= 0) continue;
+    if (amount <= 0) {
+      await recordShortfall(env, order.id, Number(earned.delta), 0, true);
+      continue;
+    }
     writes++;
     const written = await writeLedger(env, {
       client_id: earned.client_id,
@@ -197,6 +214,7 @@ export async function creditFudoSalePoints(env: DbEnv, fudoOrderIds: number[], m
     if (written !== true) continue;
     await syncTier(env, earned.client_id, tiers);
     summary.reversed++;
+    if (amount < Number(earned.delta)) await recordShortfall(env, order.id, Number(earned.delta), amount);
   }
 
   const accounts = toAward.length > 0 ? await accountsOf(env, [...new Set(toAward.map((o) => o.client_id))]) : new Map<string, FudoPointsAccount>();
@@ -206,7 +224,7 @@ export async function creditFudoSalePoints(env: DbEnv, fudoOrderIds: number[], m
   for (const order of eligible) {
     if (writes >= maxWrites) break;
     const points = fudoSalePoints({ total: Number(order.total), lines: lines.get(order.id) ?? [], globalRate });
-    if (points <= 0) continue;
+    if (!(points > 0) || !Number.isFinite(points)) continue;
     writes++;
     const written = await writeLedger(env, {
       client_id: order.client_id,

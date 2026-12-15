@@ -140,6 +140,28 @@ describe("reversa de puntos al anular la venta", () => {
     assert.equal(ledger("o1").find((r) => r.k === "earn-reversa:o1")!.delta, -15);
   });
 
+  it("reversa topada: deja constancia en audit_log sin datos personales", async () => {
+    addOrder("o1", 1001);
+    await creditFudoSalePoints(env(), [1001]);
+    db.raw.prepare("INSERT INTO points_ledger (id, client_id, delta, description) VALUES ('canje', 'acc', -10, 'Canje')").run();
+    cancel("o1");
+    await creditFudoSalePoints(env(), [1001]);
+    const rows = db.raw.prepare("SELECT action, detail FROM audit_log WHERE action = 'puntos.reversa_incompleta'").all() as Array<{ action: string; detail: string }>;
+    assert.equal(rows.length, 1);
+    assert.deepEqual(JSON.parse(rows[0]!.detail), { orderId: "o1", ganado: 25, descontado: 15, faltante: 10 });
+  });
+
+  it("saldo en 0: constancia una sola vez aunque el sync reintente", async () => {
+    addOrder("o1", 1001);
+    await creditFudoSalePoints(env(), [1001]);
+    db.raw.prepare("INSERT INTO points_ledger (id, client_id, delta, description) VALUES ('canje', 'acc', -25, 'Canje')").run();
+    cancel("o1");
+    await creditFudoSalePoints(env(), [1001]);
+    await creditFudoSalePoints(env(), [1001]);
+    const n = db.raw.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'puntos.reversa_incompleta'").get() as { n: number };
+    assert.equal(n.n, 1);
+  });
+
   it("con saldo en 0 no inventa un asiento", async () => {
     addOrder("o1", 1001);
     await creditFudoSalePoints(env(), [1001]);

@@ -121,6 +121,7 @@ export async function updateClient(
 
   const keys = Object.keys(patch) as (ClientEditable | AdminEditable)[];
   if (keys.length === 0) return false;
+  if (actor.kind === "cliente" && keys.includes("phone")) await assertPhoneEditable(db, actor.userId, patch.phone);
   const values = keys.map((k) => normalize(patch[k]));
   // Los nombres de columna salen de la lista blanca de arriba, nunca del input.
   const sets = keys.map((k) => `${k} = ?`);
@@ -157,6 +158,14 @@ export async function updateClient(
     const res = await db.prepare(`UPDATE clients SET ${sets.join(", ")} WHERE ${where}`).bind(...values, ...params).run();
     return res.meta.changes === 1;
   }
+}
+
+/** Una ficha atada a Fudo conserva su teléfono: de él depende que el WhatsApp vinculado sea el suyo. Lo cambia el local. */
+async function assertPhoneEditable(db: SqlDatabase, userId: string, phone: unknown): Promise<void> {
+  const row = await db.prepare("SELECT phone, source, fudo_customer_id FROM clients WHERE user_id = ?").bind(userId).first<{ phone: string | null; source: string | null; fudo_customer_id: number | null }>();
+  if (!row || (row.source !== "fudo" && row.fudo_customer_id === null)) return;
+  if (phoneDigits(row.phone) === phoneDigits(typeof phone === "string" ? phone : null)) return;
+  throw new ForbiddenError("El teléfono de tu cuenta lo cambia el local. Escribile al local para modificarlo.");
 }
 
 function normalize(v: unknown): string | number | null {
