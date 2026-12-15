@@ -31,6 +31,13 @@ const DAY_MS = 86_400_000;
 /** Ventana para contar la frecuencia de compra. */
 const FREQUENT_WINDOW_DAYS = 60;
 
+/** Días hacia atrás de pedidos que necesita el segmento para decidir (null: no mira pedidos). */
+export function ordersWindowDays(segment: Segment): number | null {
+  if (segment.kind === "inactive") return segment.days;
+  if (segment.kind === "frequent") return FREQUENT_WINDOW_DAYS;
+  return null;
+}
+
 /**
  * A quién va una campaña. Regla fija: solo clientes con teléfono que aceptaron recibir
  * promociones y no dieron de baja su cuenta; el segmento afina sobre ese grupo. Los pedidos cancelados no cuentan.

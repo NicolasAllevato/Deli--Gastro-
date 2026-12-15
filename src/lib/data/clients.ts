@@ -97,8 +97,12 @@ export async function getOwnProfile(db: SqlDatabase, actor: Actor): Promise<OwnP
 export async function setOwnPreferredPayment(db: SqlDatabase, actor: Actor, value: "Mercado Pago" | "Efectivo" | null): Promise<boolean> {
   if (actor.kind !== "cliente") throw new ForbiddenError();
   if (value !== null && value !== "Mercado Pago" && value !== "Efectivo") throw new Error("Valor inválido");
-  const res = await db.prepare("UPDATE clients SET preferred_payment = ? WHERE user_id = ?").bind(value, actor.userId).run();
-  return res.meta.changes === 1;
+  // Fijar updated_at evita que el trigger clients_updated_at reescriba la fila, y RETURNING no depende de cómo cuente D1 esa escritura en meta.changes.
+  const row = await db
+    .prepare("UPDATE clients SET preferred_payment = ?, updated_at = ? WHERE user_id = ? RETURNING id")
+    .bind(value, nowIso(), actor.userId)
+    .first<{ id: string }>();
+  return row !== null;
 }
 
 /** Columnas que un cliente puede editar de sí mismo (G3 / protect_client_columns). */

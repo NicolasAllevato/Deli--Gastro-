@@ -68,7 +68,7 @@ const post = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-/** Resultado de una invitación: enviados, fallidos, sin confirmar, pendientes y cuántos se registraron. */
+/** Resultado de una campaña por tandas (invitación o promoción): enviados, fallidos, sin confirmar, pendientes y cuántos se registraron. */
 function InviteHistoryItem({ c, running, onStart, onStop }: { c: Campaign; running: boolean; onStart: (resume: boolean) => void; onStop: () => void }) {
   const r = c.result;
   const active = c.status === "sending";
@@ -95,7 +95,7 @@ function InviteHistoryItem({ c, running, onStart, onStop }: { c: Campaign; runni
             <div className="flex justify-between"><dt>Sin confirmar</dt><dd className="font-bold tabular-nums">{r.unconfirmed}</dd></div>
             <div className="flex justify-between"><dt>Pendientes</dt><dd className="font-bold tabular-nums">{r.pending}</dd></div>
             {r.skipped > 0 && <div className="flex justify-between"><dt>Salteados</dt><dd className="font-bold tabular-nums">{r.skipped}</dd></div>}
-            <div className="flex justify-between"><dt>Se registraron</dt><dd className="font-bold tabular-nums">{r.registered}</dd></div>
+            {c.kind === "invite" && <div className="flex justify-between"><dt>Se registraron</dt><dd className="font-bold tabular-nums">{r.registered}</dd></div>}
           </dl>
         </>
       )}
@@ -176,12 +176,13 @@ function CampanasPageContent() {
   const launch = () => {
     if (!preview || !confirm(`¿Enviar la campaña a ${preview.count} clientes?`)) return;
     void run(async () => {
-      await request("/api/whatsapp/campaigns", post({ name, message, segment: segment() }));
-      setNotice("Campaña en marcha. Los envíos se van registrando abajo.");
+      const created = await request<{ id: string }>("/api/whatsapp/campaigns", post({ name, message, segment: segment() }));
+      setNotice("Campaña en marcha. Los envíos se van registrando abajo; dejá esta pantalla abierta hasta que termine.");
       setPreview(null);
       setName("");
       setMessage("");
       await loadHistory();
+      void runner.start(created.id, false);
     });
   };
 
@@ -267,7 +268,7 @@ function CampanasPageContent() {
 
         <div className="flex flex-wrap items-center gap-3">
           <Button size="sm" variant="secondary" onClick={calculate} loading={busy}>Ver a cuántos llega</Button>
-          <Button size="sm" onClick={launch} disabled={!canLaunch || busy}>Enviar campaña</Button>
+          <Button size="sm" onClick={launch} disabled={!canLaunch || busy || runner.activeId !== null}>Enviar campaña</Button>
         </div>
 
         {preview && (
@@ -290,7 +291,7 @@ function CampanasPageContent() {
         {history.length === 0 ? (
           <div className="neumorphic-inset rounded-xl p-6 text-center text-sm text-gray-500">Todavía no enviaste campañas.</div>
         ) : (
-          history.map((c) => c.kind === "invite" ? (
+          history.map((c) => c.kind === "invite" || c.kind === "promo" ? (
             <InviteHistoryItem key={c.id} c={c} running={runner.activeId === c.id} onStart={(resume) => void runner.start(c.id, resume)} onStop={() => void runner.stop(c.id)} />
           ) : (
             <div key={c.id} className="neumorphic rounded-xl p-3.5 space-y-1">

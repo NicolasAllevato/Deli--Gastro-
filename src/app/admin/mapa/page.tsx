@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePoll } from "@/lib/visible-poll";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -57,8 +58,8 @@ export default function MapaPage() {
         .then((data) => { if (data && !cancelled) setCouriers(data); })
         .catch(() => { /* sin red: se reintenta en el próximo ciclo */ });
     void load();
-    const id = setInterval(load, COURIER_POLL_MS);
-    return () => { cancelled = true; clearInterval(id); };
+    const stopPoll = startVisiblePoll(() => void load(), COURIER_POLL_MS);
+    return () => { cancelled = true; stopPoll(); };
   }, []);
 
   // Las zonas casi no cambian: se piden una sola vez (el mapa funciona igual si falla).

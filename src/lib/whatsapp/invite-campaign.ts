@@ -5,9 +5,17 @@ import { WhatsAppApiError } from "./client.ts";
 import { MAX_RECIPIENTS } from "./campaigns.ts";
 import { loadInviteAudience } from "./invite-audience.ts";
 import { argentineMobile } from "./phone.ts";
-import { headerImageUrl, sanitizeParam, templateByName } from "./templates.ts";
+import { PROMO_TEMPLATE, preparePromo } from "./promo-campaign.ts";
+import { headerImageUrl, sanitizeParam, templateByName, type TemplateDef } from "./templates.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
+
+/**
+ * Qué hacer con un destinatario justo antes de enviar: saltearlo (con un motivo corto) o mandarlo. `reserve` pide además reservar el
+ * teléfono en `wa_invites` (una sola invitación por teléfono). `send` devuelve el wamid.
+ */
+export type Prepared = { skip: string } | { reserve: boolean; send: () => Promise<string> };
+type PrepareRow = (row: { client_id: string | null; phone_digits: string }) => Promise<Prepared>;
 
 export const INVITE_TEMPLATE = "invitacion_portal";
 /** Mensajes por pedido de la pantalla: tandas chicas para no pasar el tiempo máximo de una solicitud. */
@@ -106,10 +114,10 @@ export async function createInviteCampaign(db: Db, now: Date = new Date()): Prom
   return { id: campaign.id, recipients: chosen.length, eligible: audience.recipients.length };
 }
 
-/** Frena o retoma una invitación. Solo una que sigue en curso: una terminada no se reabre. */
+/** Frena o retoma una campaña por tandas (invitación o promoción). Solo una que sigue en curso: una terminada no se reabre. */
 export async function setInviteStopped(db: Db, campaignId: string, stopped: boolean): Promise<boolean> {
   const patch = stopped ? { stopped_at: nowIso(), stop_reason: "manual" } : { stopped_at: null, stop_reason: null };
-  const { data, error } = await db.from("wa_campaigns").update(patch).eq("id", campaignId).eq("kind", "invite").eq("status", "sending").select("id");
+  const { data, error } = await db.from("wa_campaigns").update(patch).eq("id", campaignId).in("kind", ["invite", "promo"]).eq("status", "sending").select("id");
   if (error) throw new Error("No se pudo actualizar la campaña.");
   return (data ?? []).length === 1;
 }
@@ -141,6 +149,21 @@ async function skipReasonNow(db: Db, clientId: string | null, key: string): Prom
 
 type Sender = Pick<WhatsAppClient, "sendTemplate" | "listTemplates">;
 
+function prepareInvite(db: Db, wa: Sender, template: TemplateDef): PrepareRow {
+  return async (row) => {
+    const current = await skipReasonNow(db, row.client_id, row.phone_digits);
+    if (current.reason) return { skip: current.reason };
+    return {
+      reserve: true,
+      send: async () => {
+        const to = argentineMobile(current.phone);
+        if (!to) throw new WhatsAppApiError(400, "Teléfono inválido");
+        return wa.sendTemplate(to, template.name, template.language, [sanitizeParam(templateFirstName(current.name))], headerImageUrl(template) ?? undefined);
+      },
+    };
+  };
+}
+
 async function stopCampaign(db: Db, campaignId: string, reason: StopReason): Promise<void> {
   await db.from("wa_campaigns").update({ stopped_at: nowIso(), stop_reason: reason }).eq("id", campaignId).is("stopped_at", null);
 }
@@ -160,15 +183,16 @@ async function settleCampaign(db: Db, campaignId: string): Promise<{ counts: Inv
 }
 
 /**
- * Manda una tanda de la invitación (hasta `size` destinatarios). Cada uno se reclama con un UPDATE condicional (pending → sending) ANTES de
+ * Manda una tanda de una campaña por lotes, invitación o promoción (hasta `size` destinatarios). Cada uno se reclama con un UPDATE condicional (pending → sending) ANTES de
  * enviar: dos pestañas o un reintento no pueden mandar dos veces. Después se revisa de nuevo permiso, baja y cuenta, y se reserva el
  * teléfono en `wa_invites` (clave primaria: una invitación por teléfono entre todas las campañas) también ANTES de llamar a Meta.
  * Si el proceso muere entre el reclamo y la respuesta, el destinatario queda «sin confirmar» y NO se reenvía.
  */
 export async function runInviteBatch(db: Db, campaignId: string, wa: Sender, size: number = BATCH_SIZE): Promise<BatchResult> {
-  const campaign = (await db.from("wa_campaigns").select("id, kind, status, stopped_at, stop_reason").eq("id", campaignId).maybeSingle());
+  const campaign = (await db.from("wa_campaigns").select("id, kind, status, stopped_at, stop_reason, message").eq("id", campaignId).maybeSingle());
   if (campaign.error) throw new Error("No se pudo leer la campaña.");
-  if (!campaign.data || campaign.data.kind !== "invite") throw new Error("Campaña no encontrada.");
+  const kind = campaign.data?.kind;
+  if (!campaign.data || (kind !== "invite" && kind !== "promo")) throw new Error("Campaña no encontrada.");
   const done = (state: InviteState, processed: number, counts: InviteCounts, stopReason: StopReason | null): BatchResult => ({ state, processed, counts, stopReason });
 
   if (campaign.data.status !== "sending") {
@@ -178,8 +202,9 @@ export async function runInviteBatch(db: Db, campaignId: string, wa: Sender, siz
     return done("stopped", 0, await inviteCounts(db, campaignId), (campaign.data.stop_reason as StopReason | null) ?? "manual");
   }
 
-  const template = templateByName(INVITE_TEMPLATE);
-  if (!template) throw new Error("Falta la plantilla de invitación.");
+  const template = templateByName(kind === "invite" ? INVITE_TEMPLATE : PROMO_TEMPLATE);
+  if (!template) throw new Error("Falta la plantilla de la campaña.");
+  const prepare = kind === "invite" ? prepareInvite(db, wa, template) : preparePromo(db, wa, template, campaign.data.message);
   const approved = (await wa.listTemplates()).find((t) => t.name === template.name)?.status === "APPROVED";
   if (!approved) {
     await stopCampaign(db, campaignId, "plantilla");
@@ -211,26 +236,26 @@ export async function runInviteBatch(db: Db, campaignId: string, wa: Sender, siz
     const setRecipient = (patch: { status: "pending" | "sent" | "failed" | "skipped"; wamid?: string | null; error_code?: string | null; claimed_at?: string | null; sent_at?: string | null }) =>
       db.from("wa_campaign_recipients").update(patch).eq("campaign_id", campaignId).eq("phone_digits", key);
 
-    let current: Awaited<ReturnType<typeof skipReasonNow>>;
+    let prepared: Prepared;
     try {
-      current = await skipReasonNow(db, row.client_id, key);
+      prepared = await prepare(row);
     } catch (error: unknown) {
       await setRecipient({ status: "pending", claimed_at: null });
       throw error;
     }
-    if (current.reason) { await setRecipient({ status: "skipped", error_code: current.reason }); continue; }
+    if ("skip" in prepared) { await setRecipient({ status: "skipped", error_code: prepared.skip }); continue; }
 
-    const reserved = await db.from("wa_invites").upsert({ phone_digits: key, campaign_id: campaignId }, { onConflict: "phone_digits", ignoreDuplicates: true }).select("phone_digits");
-    if (reserved.error) {
-      await setRecipient({ status: "pending", claimed_at: null });
-      throw new Error("No se pudo reservar la invitación.");
+    if (prepared.reserve) {
+      const reserved = await db.from("wa_invites").upsert({ phone_digits: key, campaign_id: campaignId }, { onConflict: "phone_digits", ignoreDuplicates: true }).select("phone_digits");
+      if (reserved.error) {
+        await setRecipient({ status: "pending", claimed_at: null });
+        throw new Error("No se pudo reservar la invitación.");
+      }
+      if ((reserved.data ?? []).length === 0) { await setRecipient({ status: "skipped", error_code: "ya_invitado" }); continue; }
     }
-    if ((reserved.data ?? []).length === 0) { await setRecipient({ status: "skipped", error_code: "ya_invitado" }); continue; }
 
     try {
-      const to = argentineMobile(current.phone);
-      if (!to) throw new WhatsAppApiError(400, "Teléfono inválido");
-      const wamid = await wa.sendTemplate(to, template.name, template.language, [sanitizeParam(templateFirstName(current.name))], headerImageUrl(template) ?? undefined);
+      const wamid = await prepared.send();
       await setRecipient({ status: "sent", wamid, sent_at: nowIso() });
     } catch (error: unknown) {
       const verdict = classifySendError(error);
@@ -240,7 +265,7 @@ export async function runInviteBatch(db: Db, campaignId: string, wa: Sender, siz
       }
       if (verdict.kind === "stop") {
         // Meta confirmó que no salió: se libera la reserva y la persona puede reintentarse.
-        await db.from("wa_invites").delete().eq("phone_digits", key).eq("campaign_id", campaignId);
+        if (prepared.reserve) await db.from("wa_invites").delete().eq("phone_digits", key).eq("campaign_id", campaignId);
         await setRecipient({ status: "pending", error_code: verdict.code, claimed_at: null });
         await stopCampaign(db, campaignId, verdict.reason);
         stopReason = verdict.reason;

@@ -13,6 +13,9 @@ import { executeD1Plan, type Plan } from "../src/lib/data/plan-sql.ts";
 const { createFakeClient } = await import("../src/lib/demo/fake-client.ts");
 const { selectRecipients } = await import("../src/lib/whatsapp/segments.ts");
 const campaigns = await import("../src/lib/whatsapp/campaigns.ts");
+const promo = await import("../src/lib/whatsapp/promo-campaign.ts");
+const invite = await import("../src/lib/whatsapp/invite-campaign.ts");
+const { clientFor, loadWhatsAppSettings } = await import("../src/lib/whatsapp/config.ts");
 const notify = await import("../src/lib/whatsapp/notify.ts");
 const { d1BotRepo } = await import("../workers/whatsapp-bot/src/repo/d1.ts");
 const { createAuth } = await import("../src/lib/data/auth.ts");
@@ -78,6 +81,16 @@ function seedClient(id: string, phone: string, opts: { optIn?: boolean; unsubscr
     .run(`o-${id}`, id, new Date(NOW.getTime() - 90 * 60_000).toISOString(), new Date(NOW.getTime() - 60 * 60_000).toISOString());
 }
 
+/** Crea la campaña de promoción con la lista congelada y la envía por tandas hasta terminar (como hace la pantalla). */
+async function runPromo(recipients: Awaited<ReturnType<typeof campaigns.resolveRecipients>>, message: string, afterCreate?: () => void): Promise<string> {
+  const created = await promo.createPromoCampaign(db as never, { name: "Prueba", message, segment: { kind: "all" }, recipients });
+  afterCreate?.();
+  const real = clientFor(await loadWhatsAppSettings(db as never))!;
+  const wa = { sendTemplate: real.sendTemplate.bind(real), listTemplates: async () => [{ name: "promocion", status: "APPROVED" }] };
+  while ((await invite.runInviteBatch(db as never, created!.id, wa as never)).state === "running") { /* hasta terminar */ }
+  return created!.id;
+}
+
 const PHONES = { a: "5491111110001", b: "5491111110002", c: "5491111110003" } as const;
 
 describe("campañas de promociones por WhatsApp", () => {
@@ -98,30 +111,25 @@ describe("campañas de promociones por WhatsApp", () => {
     assert.deepEqual(recipients.map((r) => r.id), ["a"]);
   });
 
-  it("runCampaign vuelve a mirar la baja: quien la dio después de armada la lista no recibe la promoción", async () => {
+  it("el envío por tandas vuelve a mirar la baja: quien la dio después de armada la lista no recibe la promoción", async () => {
     seedClient("a", PHONES.a);
     seedClient("b", PHONES.b);
     const recipients = await campaigns.resolveRecipients(db as never, { kind: "all" });
     assert.deepEqual(recipients.map((r) => r.id).sort(), ["a", "b"]);
-    sqlite.raw.prepare(`INSERT INTO wa_campaigns (id, name, segment, message) VALUES ('camp-1', 'Prueba', '{"kind":"all"}', 'Hay promo')`).run();
-    sqlite.raw.prepare(`UPDATE clients SET unsubscribed_at = ? WHERE id = 'b'`).run(AT);
-    await campaigns.runCampaign(db as never, "camp-1", recipients, "Hay promo");
+    const id = await runPromo(recipients, "Hay promo", () => sqlite.raw.prepare(`UPDATE clients SET unsubscribed_at = ? WHERE id = 'b'`).run(AT));
     assert.deepEqual(sent.map((s) => [s.to, s.template]), [[PHONES.a, "promocion"]]);
-    assert.equal((sqlite.raw.prepare(`SELECT sent FROM wa_campaigns WHERE id = 'camp-1'`).get() as { sent: number }).sent, 1);
+    assert.equal((sqlite.raw.prepare(`SELECT sent FROM wa_campaigns WHERE id = ?`).get(id) as { sent: number }).sent, 1);
   });
 
-  it("falla cerrado: si la base no responde al mirar las bajas, la campaña no envía NADA, queda 'failed' y se lanza la excepción", async (t) => {
+  it("falla cerrado: si la base no responde al mirar la baja, no se envía NADA, el destinatario vuelve a pendiente y se lanza la excepción", async (t) => {
     t.mock.method(console, "error", () => undefined);
     seedClient("a", PHONES.a);
     seedClient("b", PHONES.b);
     const recipients = await campaigns.resolveRecipients(db as never, { kind: "all" });
     assert.equal(recipients.length, 2);
-    sqlite.raw.prepare(`INSERT INTO wa_campaigns (id, name, segment, message) VALUES ('camp-1', 'Prueba', '{"kind":"all"}', 'Hay promo')`).run();
-    breakReads = true;
-    await assert.rejects(campaigns.runCampaign(db as never, "camp-1", recipients, "Hay promo"), /no se pudo saber quién dio de baja/i);
+    await assert.rejects(runPromo(recipients, "Hay promo", () => { breakReads = true; }), /no se pudo releer la ficha/i);
     assert.equal(sent.length, 0);
-    assert.equal((sqlite.raw.prepare(`SELECT status FROM wa_campaigns WHERE id = 'camp-1'`).get() as { status: string }).status, "failed");
-    await assert.rejects(campaigns.unsubscribedIds(db as never, ["a"]), /no se pudo saber/i);
+    assert.equal((sqlite.raw.prepare(`SELECT COUNT(*) AS n FROM wa_campaign_recipients WHERE status = 'pending'`).get() as { n: number }).n, 2);
   });
 
   it("falla cerrado también al armar la lista: con la base caída no hay destinatarios (se lanza, no devuelve una lista vacía ni completa)", async () => {
@@ -141,20 +149,11 @@ describe("campañas de promociones por WhatsApp", () => {
     for (let i = 0; i < total; i += 7) baja.add(i);
     for (const i of baja) sqlite.raw.prepare(`UPDATE clients SET unsubscribed_at = ? WHERE id = ?`).run(AT, `k${i}`);
     assert.ok(baja.size > 20);
-    assert.equal((await campaigns.unsubscribedIds(db as never, recipients.map((r) => r.id))).size, baja.size);
-    sqlite.raw.prepare(`INSERT INTO wa_campaigns (id, name, segment, message) VALUES ('camp-1', 'Prueba', '{"kind":"all"}', 'Hay promo')`).run();
-    await campaigns.runCampaign(db as never, "camp-1", recipients, "Hay promo");
+    const id = await runPromo(recipients, "Hay promo");
     const reached = new Set(sent.map((x) => x.to));
     for (const i of baja) assert.ok(!reached.has(phone(i)), `k${i} dio de baja la cuenta y recibió la promoción`);
     assert.equal(sent.length, total - baja.size);
-    assert.equal((sqlite.raw.prepare(`SELECT sent FROM wa_campaigns WHERE id = 'camp-1'`).get() as { sent: number }).sent, total - baja.size);
-  });
-
-  it("unsubscribedIds devuelve solo a los dados de baja y tolera una lista vacía", async () => {
-    seedClient("a", PHONES.a);
-    seedClient("b", PHONES.b, { unsubscribed: true });
-    assert.deepEqual([...(await campaigns.unsubscribedIds(db as never, ["a", "b", "nadie"]))], ["b"]);
-    assert.deepEqual([...(await campaigns.unsubscribedIds(db as never, []))], []);
+    assert.equal((sqlite.raw.prepare(`SELECT sent FROM wa_campaigns WHERE id = ?`).get(id) as { sent: number }).sent, total - baja.size);
   });
 });
 
@@ -215,8 +214,7 @@ describe("la baja es por ficha: nunca se mira otra ficha alcanzada por teléfono
 
     const recipients = await campaigns.resolveRecipients(db as never, { kind: "all" });
     assert.deepEqual(recipients.map((r) => r.id), ["v"]);
-    sqlite.raw.prepare(`INSERT INTO wa_campaigns (id, name, segment, message) VALUES ('camp-1', 'Prueba', '{"kind":"all"}', 'Hay promo')`).run();
-    await campaigns.runCampaign(db as never, "camp-1", recipients, "Hay promo");
+    await runPromo(recipients, "Hay promo");
     const survey = await notify.sendDueSurveys(db as never, "https://app.example.test", NOW);
     assert.equal(survey.sent, 1);
     assert.deepEqual(sent.map((s) => [s.to, s.template]), [[PHONES.a, "promocion"], [PHONES.a, "encuesta_satisfaccion"]]);

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse, after } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
 import { guardAdmin } from "@/lib/auth/adminGuard";
@@ -7,13 +7,12 @@ import {
   MAX_RECIPIENTS,
   campaignsToday,
   resolveRecipients,
-  runCampaign,
 } from "@/lib/whatsapp/campaigns";
 import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
 import { WhatsAppApiError } from "@/lib/whatsapp/client";
 import { segmentSchema } from "@/lib/whatsapp/segment-schema";
 import { INVITE_TEMPLATE, createInviteCampaign, inviteResults } from "@/lib/whatsapp/invite-campaign";
-import type { Json } from "@/types/database";
+import { createPromoCampaign } from "@/lib/whatsapp/promo-campaign";
 
 const HISTORY_LIMIT = 20;
 
@@ -27,7 +26,7 @@ const createSchema = z
 
 const inviteSchema = z.object({ kind: z.literal("invite") }).strict();
 
-/** Historial de campañas, la más reciente primero. Las invitaciones traen además el resultado por destinatario. */
+/** Historial de campañas, la más reciente primero. Las invitaciones y promociones traen además el resultado por destinatario. */
 export async function GET(req: NextRequest) {
   const denied = await guardAdmin(req, 60);
   if (denied) return denied;
@@ -39,7 +38,7 @@ export async function GET(req: NextRequest) {
     .order("created_at", { ascending: false })
     .limit(HISTORY_LIMIT);
   const campaigns = data ?? [];
-  const invites = campaigns.filter((c) => c.kind === "invite").map((c) => c.id);
+  const invites = campaigns.filter((c) => c.kind === "invite" || c.kind === "promo").map((c) => c.id);
   try {
     const results = await inviteResults(db, invites);
     return NextResponse.json(campaigns.map((c) => ({ ...c, result: results.get(c.id) ?? null })));
@@ -49,7 +48,7 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * Lanza una campaña de promoción. Reglas: solo a quienes aceptaron promociones, con la
+ * Crea una campaña de promoción con la lista congelada. NO envía nada: la pantalla va pidiendo tandas a /api/whatsapp/campaigns/[id]/batch. Reglas: solo a quienes aceptaron promociones, con la
  * plantilla aprobada por Meta, hasta 200 destinatarios y 2 campañas por día.
  */
 export async function POST(req: NextRequest) {
@@ -94,15 +93,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { data: campaign, error } = await db
-    .from("wa_campaigns")
-    .insert({ name, message, segment: segment as Json, recipients: recipients.length })
-    .select("id")
-    .single();
-  if (error) return NextResponse.json({ error: "No se pudo crear la campaña." }, { status: 500 });
-
-  after(() => runCampaign(db, campaign.id, recipients, message));
-  return NextResponse.json({ id: campaign.id, recipients: recipients.length }, { status: 202 });
+  try {
+    const created = await createPromoCampaign(db, { name, message, segment, recipients });
+    if (!created) return NextResponse.json({ error: "Ninguno de los destinatarios tiene un teléfono válido." }, { status: 400 });
+    return NextResponse.json({ id: created.id, recipients: created.recipients }, { status: 201 });
+  } catch (error: unknown) {
+    console.error("[campaña] no se creó", error instanceof Error ? error.message : "error");
+    return NextResponse.json({ error: "No se pudo crear la campaña. No se envió nada." }, { status: 500 });
+  }
 }
 
 /**

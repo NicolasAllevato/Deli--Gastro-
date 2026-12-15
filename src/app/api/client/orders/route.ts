@@ -17,6 +17,13 @@ import { ADDRESS_UNVERIFIED, resolvePlace } from "@/lib/place-proof";
 import { checkClientSchedule, describeScheduled } from "@/lib/scheduling";
 import { closedHoursRejection } from "@/lib/client-order-gate";
 
+/** Con `code` (y `total` si el precio cambió) el portal sabe qué hacer sin leer el texto. */
+const failureBody = (f: { message: string; code?: string; total?: number }) => ({
+  error: f.message,
+  ...(f.code === "total_changed" || f.code === "promo_unavailable" ? { code: f.code } : {}),
+  ...(f.code === "total_changed" && f.total !== undefined ? { total: f.total } : {}),
+});
+
 /** Pedidos del cliente autenticado (más recientes primero). */
 export async function GET(req: NextRequest) {
   if (!(await rateLimit(getClientIp(req), 200, 60_000))) {
@@ -51,7 +58,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Body inválido." }, { status: 400 });
   }
-  const { items, addressId, saveAddress, addressLabel, paymentMethod, rewardId, scheduledFor: scheduledInput } = parsed.data;
+  const { items, addressId, saveAddress, addressLabel, paymentMethod, rewardId, scheduledFor: scheduledInput, expectedTotal } = parsed.data;
   const addresses = await clientAddressesApp(auth.user.id);
 
   const resolved = await resolveOrderAddress((id) => addresses.get(id), parsed.data);
@@ -108,6 +115,7 @@ export async function POST(req: NextRequest) {
     paymentMethod,
     notes,
     rewardId,
+    ...(expectedTotal !== undefined ? { expectedTotal } : {}),
     ...(schedule ? { scheduledFor: schedule.scheduledFor } : {}),
     channel: "web" as const,
     actor: "cliente",
@@ -120,7 +128,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "El pago con Mercado Pago todavía no está habilitado." }, { status: 400 });
     }
     const started = await startOnlinePayment(db, gateway, order);
-    if (!started.ok) return NextResponse.json({ error: started.message }, { status: started.status });
+    if (!started.ok) return NextResponse.json(failureBody(started), { status: started.status });
     // El saldo a favor pagó todo: no hay link de pago, el pedido ya existe.
     rememberAddress();
     if (started.value.order) {
@@ -138,7 +146,7 @@ export async function POST(req: NextRequest) {
   if (!result.ok && schedule && result.code === SCHEDULED_UNAVAILABLE) {
     return NextResponse.json({ error: "Los pedidos programados todavía no están disponibles. Pedí para ahora o probá más tarde." }, { status: 503 });
   }
-  if (!result.ok) return NextResponse.json({ error: result.message }, { status: result.status });
+  if (!result.ok) return NextResponse.json(failureBody(result), { status: result.status });
 
   rememberAddress();
   after(() => notifyOrderEvent(db, result.value.id, "created"));

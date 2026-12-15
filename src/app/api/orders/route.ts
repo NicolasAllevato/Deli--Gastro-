@@ -8,7 +8,7 @@ import { courierDisplayName } from "@/lib/auth/courier";
 import { canTransition } from "@/lib/orders";
 import { courierMayPatch, stagePatch, type StagePatch } from "@/lib/tracking";
 import { notifyOrderEvent, type OrderNotice } from "@/lib/whatsapp/notify";
-import { awardPointsForOrder, listOrders } from "@/lib/orders-server";
+import { awardPointsForOrder, listBoardOrders, listOrders } from "@/lib/orders-server";
 import { settleCancellation } from "@/lib/orders-create";
 import type { OrderStatus } from "@/types/database";
 import { locationSchema } from "@/lib/courier-location";
@@ -65,7 +65,7 @@ export async function GET(req: NextRequest) {
 
   const supabase = createAdminClient();
   // El repartidor sólo ve lo que tiene que entregar.
-  if (auth.role !== "repartidor") return NextResponse.json(await listOrders(supabase, { excludeCancelled: true }));
+  if (auth.role !== "repartidor") return NextResponse.json(await listBoardOrders(supabase));
   // Los retiros en el local nunca salen en reparto.
   const onTheWay = (await listOrders(supabase, { statuses: ["En Camino"] })).filter((o) => o.fulfillment !== "pickup");
   // Solo ve lo suyo, salvo en modo libre y habilitado hoy: ahí ve también lo sin asignar y lo de otros.

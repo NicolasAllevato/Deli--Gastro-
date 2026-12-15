@@ -106,9 +106,9 @@ describe("poller de versión (5 s)", () => {
     try {
       let next: number | Error = 3;
       const p = createVersionPollers({
-        fetchVersion: async () => {
+        fetchVersions: async (topics) => {
           if (next instanceof Error) throw next;
-          return next;
+          return Object.fromEntries(topics.map((t) => [t, next as number]));
         },
         intervalMs: 5000,
       });
@@ -138,18 +138,48 @@ describe("poller de versión (5 s)", () => {
     }
   });
 
-  it("un solo poller por topic aunque haya varias pantallas", () => {
+  it("un solo poller por topic aunque haya varias pantallas", async () => {
     mock.timers.enable({ apis: ["setInterval"] });
     try {
       let calls = 0;
-      const p = createVersionPollers({ fetchVersion: async () => (calls++, 1), intervalMs: 5000 });
+      const p = createVersionPollers({ fetchVersions: async (topics) => (calls++, Object.fromEntries(topics.map((t) => [t, 1]))), intervalMs: 5000 });
       const a = p.subscribe("orders", () => {}, () => {});
       const b = p.subscribe("orders", () => {}, () => {});
       assert.equal(p.size(), 1);
+      await new Promise((r) => setImmediate(r));
       assert.equal(calls, 1);
       a();
       assert.equal(p.size(), 1);
       b();
+      assert.equal(p.size(), 0);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+});
+
+describe("poller de versión: una sola petición por ciclo", () => {
+  it("varios topics se consultan juntos (base y ciclos) y pollNow consulta una vez al volver a la pestaña", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    try {
+      const calls: string[][] = [];
+      let hidden = true;
+      const p = createVersionPollers({
+        fetchVersions: async (topics) => (calls.push(topics), Object.fromEntries(topics.map((t) => [t, 1]))),
+        intervalMs: 5000,
+        paused: () => hidden,
+      });
+      const flush = () => new Promise((r) => setImmediate(r));
+      const offs = ["orders", "wa_conversations", "wa_campaigns"].map((t) => p.subscribe(t, () => {}, () => {}));
+      await flush();
+      assert.deepEqual(calls, [], "oculta: no consulta");
+      hidden = false;
+      mock.timers.tick(5000);
+      await flush();
+      assert.deepEqual(calls, [["orders", "wa_conversations", "wa_campaigns"]], "una petición con los tres topics");
+      await p.pollNow();
+      assert.equal(calls.length, 2);
+      offs.forEach((off) => off());
       assert.equal(p.size(), 0);
     } finally {
       mock.timers.reset();

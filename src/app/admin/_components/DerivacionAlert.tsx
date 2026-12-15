@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePoll } from "@/lib/visible-poll";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BellRing, UserRound, X } from "lucide-react";
@@ -91,10 +92,10 @@ export function DerivacionAlert({ enabled }: { enabled: boolean }) {
           /* sin red: se reintenta en el próximo ciclo */
         });
     void load();
-    const timer = setInterval(load, FALLBACK_POLL_MS);
+    const stopPoll = startVisiblePoll(() => void load(), FALLBACK_POLL_MS);
     return () => {
       alive = false;
-      clearInterval(timer);
+      stopPoll();
     };
   }, [enabled, avisar]);
 

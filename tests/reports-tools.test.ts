@@ -19,6 +19,9 @@ const DATA: ReportData = {
   clients: [] as unknown as ReportData["clients"],
   priceByName: new Map([["Pizza", 5000]]) as unknown as ReportData["priceByName"],
   comboRules: { comboProductIds: new Set(), comboNames: new Set() },
+  history: [],
+  truncated: false,
+  historyTruncated: false,
 };
 
 function byName(name: string) {

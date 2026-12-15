@@ -16,4 +16,8 @@ export interface Snapshot {
   customers: NewVsReturning;
   times: DeliveryTimes;
   reviews: ReviewsSummary;
+  /** Hay más pedidos de los que se pueden leer: los números son un mínimo. */
+  truncated?: boolean;
+  /** El historial quedó incompleto: «nuevos vs recurrentes» puede sobrestimar a los nuevos. */
+  historyTruncated?: boolean;
 }

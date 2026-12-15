@@ -2,7 +2,7 @@
 
 import { createClient } from "@/utils/db/client";
 import { isDemoMode } from "@/lib/demo/mode";
-import { createVersionPollers, fetchLiveVersion } from "@/lib/live-poll";
+import { createVersionPollers, fetchLiveVersions } from "@/lib/live-poll";
 
 /** Con D1 no hay Realtime: se consulta la versión de cada topic. Solo el modo demo (NEXT_PUBLIC_DEMO_MODE) usa el canal en memoria. */
 function usesVersionPolling(): boolean {
@@ -11,7 +11,12 @@ function usesVersionPolling(): boolean {
 
 let pollers: ReturnType<typeof createVersionPollers> | null = null;
 function versionPollers() {
-  pollers ??= createVersionPollers({ fetchVersion: fetchLiveVersion, paused: () => document.hidden });
+  if (!pollers) {
+    const created = createVersionPollers({ fetchVersions: fetchLiveVersions, paused: () => document.hidden });
+    // Con la pestaña oculta no se consulta; al volver se pone todo al día de una vez.
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) void created.pollNow(); });
+    pollers = created;
+  }
   return pollers;
 }
 

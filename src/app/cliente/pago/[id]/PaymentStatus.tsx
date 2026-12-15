@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePoll } from "@/lib/visible-poll";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -46,10 +47,10 @@ export default function PaymentStatus({ initial }: { initial: IntentView }) {
         /* sin red por un momento: se reintenta en el próximo ciclo */
       }
     };
-    const timer = window.setInterval(tick, POLL_MS);
+    const stopPoll = startVisiblePoll(() => void tick(), POLL_MS);
     return () => {
       stopped = true;
-      window.clearInterval(timer);
+      stopPoll();
     };
   }, [intent.id, intent.status, router]);
 

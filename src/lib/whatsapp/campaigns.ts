@@ -1,10 +1,5 @@
-import { templateFirstName } from "@/lib/customer-name";
-import { safeError } from "./privacy.ts";
 import { createAdminClient } from "@/utils/db/admin";
-import { clientFor, loadWhatsAppSettings } from "./config.ts";
-import { normalizePhone } from "./phone.ts";
-import { selectRecipients, type Recipient, type Segment } from "./segments.ts";
-import { renderPreview, sanitizeParam, templateByName } from "./templates.ts";
+import { ordersWindowDays, selectRecipients, type CampaignOrder, type Recipient, type Segment } from "./segments.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -13,13 +8,19 @@ export const MAX_RECIPIENTS = 200;
 export const MAX_CAMPAIGNS_PER_DAY = 2;
 const DAY_MS = 86_400_000;
 
-const firstName = templateFirstName;
+/** Pedidos de la ventana que mira el segmento; los que no miran pedidos no los piden. */
+function recentOrders(db: Db, segment: Segment, now: Date = new Date()) {
+  const days = ordersWindowDays(segment);
+  if (days === null) return Promise.resolve({ data: [] as CampaignOrder[], error: null as { message: string } | null });
+  const since = new Date(now.getTime() - days * DAY_MS).toISOString();
+  return db.from("orders").select("client_id, created_at, status").gte("created_at", since);
+}
 
 /** Destinatarios actuales de un segmento (clientes con teléfono que aceptaron promociones y no dieron de baja su cuenta). */
 export async function resolveRecipients(db: Db, segment: Segment): Promise<Recipient[]> {
   const [{ data: clients, error: clientsError }, { data: orders, error: ordersError }, { data: conversations, error: conversationsError }] = await Promise.all([
     db.from("clients").select("id, name, tier, wa_marketing_opt_in, unsubscribed_at").eq("wa_marketing_opt_in", true),
-    db.from("orders").select("client_id, created_at, status"),
+    recentOrders(db, segment),
     db.from("wa_conversations").select("client_id, client_phone").not("client_id", "is", null),
   ]);
   // Falla cerrado: una lista armada con datos que no se pudieron leer (por ejemplo sin saber quién dio de baja la cuenta) no se usa.
@@ -42,71 +43,4 @@ export async function campaignsToday(db: Db, now: Date = new Date()): Promise<nu
   const since = new Date(now.getTime() - DAY_MS).toISOString();
   const { data } = await db.from("wa_campaigns").select("id, status").gte("created_at", since);
   return (data ?? []).filter((c) => c.status !== "failed").length;
-}
-
-/**
- * Ids (entre los pedidos) de los clientes que dieron de baja su cuenta (clients.unsubscribed_at): a ellos no se les manda nada promocional.
- * Pide TODOS los dados de baja y cruza en memoria: sin IN no hay tope de parámetros (D1 acepta 100 por consulta). FALLA CERRADO: si la
- * consulta da error se lanza la excepción (nunca un conjunto vacío) y quien llama no envía nada.
- */
-export async function unsubscribedIds(db: Db, clientIds: readonly string[]): Promise<Set<string>> {
-  if (clientIds.length === 0) return new Set();
-  const { data, error } = await db.from("clients").select("id").not("unsubscribed_at", "is", null);
-  if (error) throw new Error(`No se pudo saber quién dio de baja su cuenta: ${error.message}`);
-  const wanted = new Set(clientIds);
-  return new Set((data ?? []).map((c) => c.id).filter((id) => wanted.has(id)));
-}
-
-/**
- * Envía la plantilla de promoción a cada destinatario, de a uno. Una falla individual no
- * corta la campaña; al terminar queda el recuento y el estado. Antes de mandar se vuelve a
- * mirar la baja de la ficha destinataria: quien la dio entre que se armó la lista y se envió no
- * recibe nada. Solo cuenta la ficha de cada destinatario: nunca otra ficha alcanzada por teléfono.
- */
-export async function runCampaign(db: Db, campaignId: string, recipients: readonly Recipient[], message: string): Promise<void> {
-  const template = templateByName("promocion");
-  const wa = clientFor(await loadWhatsAppSettings(db));
-  let sent = 0;
-  let failed = 0;
-
-  if (!template || !wa) {
-    await db.from("wa_campaigns").update({ status: "failed", finished_at: new Date().toISOString() }).eq("id", campaignId);
-    return;
-  }
-
-  // Falla cerrado: sin poder confirmar las bajas la campaña se cancela entera (queda en "failed") y se avisa con la excepción.
-  let unsubscribed: Set<string>;
-  try {
-    unsubscribed = await unsubscribedIds(db, recipients.map((r) => r.id));
-  } catch (error: unknown) {
-    console.error("[campaña] no se envió: no se pudieron confirmar las bajas", safeError(error));
-    await db.from("wa_campaigns").update({ status: "failed", finished_at: new Date().toISOString() }).eq("id", campaignId);
-    throw error;
-  }
-  for (const recipient of recipients) {
-    if (unsubscribed.has(recipient.id)) continue;
-    try {
-      const params = [firstName(recipient.name), sanitizeParam(message)];
-      const to = normalizePhone(recipient.phone);
-      const wamid = await wa.sendTemplate(to, template.name, template.language, params);
-      sent += 1;
-
-      // Queda en el historial de la conversación, si el cliente ya tiene una.
-      const { data: conversation } = await db.from("wa_conversations").select("id").eq("client_phone", to).maybeSingle();
-      if (conversation) {
-        await db.from("wa_messages").insert({
-          conversation_id: conversation.id, wamid, direction: "out", type: "template",
-          body: renderPreview(template, params),
-        });
-      }
-    } catch (error: unknown) {
-      failed += 1;
-      console.error("[campaña] no se pudo enviar a", recipient.id, safeError(error));
-    }
-  }
-
-  await db
-    .from("wa_campaigns")
-    .update({ status: sent === 0 && failed > 0 ? "failed" : "done", sent, failed, finished_at: new Date().toISOString() })
-    .eq("id", campaignId);
 }
