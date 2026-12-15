@@ -42,11 +42,11 @@ interface SaveResult {
 async function post<T>(body: unknown): Promise<T> {
   const res = await fetch(URL, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación.");
+  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
   return json;
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : "No se pudo completar la operación.");
+const message = (e: unknown) => (e instanceof Error ? e.message : "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
 
 /** Marcadas de entrada: las nuevas; los duplicados solo si se pidió reemplazar. */
 const defaultSelection = (items: readonly PreviewItem[]): Set<number> => new Set(items.filter((i) => !i.duplicado && !i.repetido).map((i) => i.indice));

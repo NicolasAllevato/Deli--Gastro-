@@ -61,11 +61,11 @@ export default function PaymentStatus({ initial }: { initial: IntentView }) {
       const res = await fetch(`/api/client/payments/${intent.id}`, { method: "DELETE" });
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(json.error ?? "No se pudo cancelar el pago.");
+        throw new Error(json.error ?? "No se pudo cancelar el pago. Probá de nuevo en unos minutos.");
       }
       setIntent({ ...intent, status: "cancelled", checkoutUrl: null });
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "No se pudo cancelar el pago.");
+      setError(e instanceof Error ? e.message : "No se pudo cancelar el pago. Probá de nuevo en unos minutos.");
     } finally {
       setCancelling(false);
     }

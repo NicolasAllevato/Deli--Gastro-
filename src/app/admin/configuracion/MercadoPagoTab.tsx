@@ -21,7 +21,7 @@ interface Status {
 async function request<T>(init?: RequestInit): Promise<T> {
   const res = await fetch("/api/admin/mercadopago", { cache: "no-store", ...init });
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación.");
+  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
   return json;
 }
 
@@ -39,7 +39,7 @@ export function MercadoPagoTab() {
   const [probe, setProbe] = useState<{ ok: boolean; message: string } | null>(null);
 
   useEffect(() => {
-    request<Status>().then(setStatus).catch((e: unknown) => setError(e instanceof Error ? e.message : "No se pudo cargar."));
+    request<Status>().then(setStatus).catch((e: unknown) => setError(e instanceof Error ? e.message : "No se pudo cargar. Recargá la página y probá de nuevo."));
   }, []);
 
   const run = useCallback(async (action: () => Promise<void>) => {
@@ -49,7 +49,7 @@ export function MercadoPagoTab() {
     try {
       await action();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "No se pudo completar la operación.");
+      setError(e instanceof Error ? e.message : "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
     } finally {
       setBusy(false);
     }

@@ -65,7 +65,7 @@ export function ReclamoDetalle({ id, onChanged }: Props) {
       setVersion((v) => v + 1);
       onChanged();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo completar la operación.");
+      setError(e instanceof Error ? e.message : "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
     } finally {
       setBusy(false);
     }

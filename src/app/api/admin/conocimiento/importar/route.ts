@@ -54,6 +54,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(body, { status });
   } catch (err) {
     console.error("[conocimiento/importar]", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "No se pudo completar la operación." }, { status: 500 });
+    return NextResponse.json({ error: "No se pudo completar la operación. Revisá tu conexión y probá de nuevo." }, { status: 500 });
   }
 }

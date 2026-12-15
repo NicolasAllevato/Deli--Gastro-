@@ -65,7 +65,7 @@ export function FeaturedHero({ label, featured, firstName, paused }: Props) {
       </div>
 
       {product?.image_url && (
-        <div className="absolute right-2 top-1/2 -translate-y-1/2 w-[200px] h-[200px] md:w-[260px] md:h-[260px] hidden sm:block float-slow">
+        <div className="absolute right-2 top-1/2 -translate-y-1/2 w-[120px] h-[120px] sm:w-[200px] sm:h-[200px] md:w-[260px] md:h-[260px] float-slow">
           <div className="w-full h-full rounded-full overflow-hidden neumorphic border-2 border-white/60 relative">
             <Image alt={product.name} fill sizes="260px" className="object-cover rounded-full" src={product.image_url} priority />
           </div>

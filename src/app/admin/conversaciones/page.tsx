@@ -22,7 +22,7 @@ const DEMO_POLL_MS = 5000;
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init });
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación.");
+  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
   return json;
 }
 
@@ -99,7 +99,7 @@ export default function ConversacionesPage() {
     try {
       await action();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "No se pudo completar la operación.");
+      setError(e instanceof Error ? e.message : "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
     } finally {
       setBusy(false);
     }

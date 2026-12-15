@@ -127,7 +127,7 @@ function PromosAdminPageContent() {
   };
 
   return (
-    <div className="page-fade flex flex-col gap-4 p-2">
+    <div className="page-fade flex flex-col gap-4 p-2 max-w-5xl">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Promos del día</h2>

@@ -582,7 +582,7 @@ function ConfiguracionPageContent() {
   };
 
   return (
-    <div className="space-y-5 max-w-4xl mx-auto pb-10">
+    <div className="space-y-5 max-w-5xl pb-10">
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>

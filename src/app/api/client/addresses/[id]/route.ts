@@ -50,7 +50,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       : NextResponse.json(NOT_FOUND, { status: 404 });
   } catch (err) {
     console.error("[client] editar dirección", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "Error interno." }, { status: 500 });
+    return NextResponse.json({ error: "Tuvimos un problema de nuestro lado. Probá de nuevo en unos minutos." }, { status: 500 });
   }
 }
 
@@ -70,6 +70,6 @@ export async function DELETE(req: NextRequest, { params }: Ctx) {
     return removed ? NextResponse.json({ ok: true }) : NextResponse.json(NOT_FOUND, { status: 404 });
   } catch (err) {
     console.error("[client] borrar dirección", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "Error interno." }, { status: 500 });
+    return NextResponse.json({ error: "Tuvimos un problema de nuestro lado. Probá de nuevo en unos minutos." }, { status: 500 });
   }
 }

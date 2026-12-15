@@ -64,7 +64,7 @@ function shapeOf(draft: Draft, tool: Tool | null): ZoneShape | null {
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init });
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación.");
+  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
   return json;
 }
 
@@ -112,7 +112,7 @@ export default function ZonasPage() {
       if (success) setNotice(success);
       await load();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "No se pudo completar la operación.");
+      setError(e instanceof Error ? e.message : "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
     } finally {
       setBusy(false);
     }
@@ -188,7 +188,7 @@ export default function ZonasPage() {
   };
 
   return (
-    <div className="space-y-5 max-w-5xl mx-auto pb-10">
+    <div className="space-y-5 max-w-5xl pb-10">
       <div>
         <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Zonas de entrega</h2>
         <p className="text-gray-500 text-xs mt-0.5 font-medium">

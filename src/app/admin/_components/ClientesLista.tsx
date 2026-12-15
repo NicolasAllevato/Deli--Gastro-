@@ -4,10 +4,11 @@ import { useState } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
-import { canViewClientContacts } from "@/lib/auth/permissions";
+import { canViewClientContacts, levelAtLeast } from "@/lib/auth/permissions";
 import type { AdminClient, ClientFilter, ClientSort } from "@/lib/clients/admin-list";
 import { useAdminAccess } from "./AdminAccess";
 import { ClienteFila, FILA_COLUMNAS, type ConsentControl } from "./ClienteFila";
+import { DeshacerVinculoDialogo } from "./DeshacerVinculoDialogo";
 import { useClientesLista } from "./useClientesLista";
 
 const FILTERS: ReadonlyArray<{ value: ClientFilter; label: string }> = [
@@ -47,7 +48,10 @@ interface ClientesListaProps {
 /** Lista de clientes del panel: búsqueda, filtros, total y paginación. Compartida por Clientes y Campañas. */
 export function ClientesLista({ consent }: ClientesListaProps) {
   const lista = useClientesLista();
-  const canSearchPhone = canViewClientContacts(useAdminAccess());
+  const access = useAdminAccess();
+  const canSearchPhone = canViewClientContacts(access);
+  const canUndoLink = !consent && levelAtLeast(access.permissions["comunicacion.clientes"], "edit");
+  const [undoing, setUndoing] = useState<AdminClient | null>(null);
   const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
   const [consentError, setConsentError] = useState<string | null>(null);
   const { data, loading, error, page } = lista;
@@ -121,7 +125,7 @@ export function ClientesLista({ consent }: ClientesListaProps) {
                 <span>Cliente</span><span>Teléfono</span><span>Pedidos</span><span>Gasto</span><span>Último</span>
               </div>
               <ul className="space-y-2" aria-label="Lista de clientes">
-                {data.clients.map((c) => <ClienteFila key={c.id} client={c} consent={control} />)}
+                {data.clients.map((c) => <ClienteFila key={c.id} client={c} consent={control} onUndoLink={canUndoLink ? setUndoing : undefined} />)}
               </ul>
             </div>
           )}
@@ -141,6 +145,8 @@ export function ClientesLista({ consent }: ClientesListaProps) {
           )}
         </>
       )}
+
+      {undoing && <DeshacerVinculoDialogo client={undoing} onClose={() => setUndoing(null)} onDone={lista.reload} />}
     </section>
   );
 }

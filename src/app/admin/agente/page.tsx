@@ -38,7 +38,7 @@ const MODE_LABEL: Record<Mode, string> = {
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init });
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación.");
+  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
   return json;
 }
 
@@ -80,7 +80,7 @@ function AgentePageContent() {
       await action();
       setNotice(success);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "No se pudo completar la operación.");
+      setError(e instanceof Error ? e.message : "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
     } finally {
       setBusy(false);
     }
@@ -144,7 +144,7 @@ function AgentePageContent() {
   }
 
   return (
-    <div className="space-y-5 max-w-5xl mx-auto pb-10">
+    <div className="space-y-5 max-w-5xl pb-10">
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-full neumorphic flex items-center justify-center text-brand-orange">
           <Bot size={20} aria-hidden />

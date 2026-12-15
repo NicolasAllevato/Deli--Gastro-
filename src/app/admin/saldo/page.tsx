@@ -23,7 +23,7 @@ const fmt = (iso: string) => formatDateTimeAR(iso, { dateStyle: "short", timeSty
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...init?.headers } });
   const json = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!res.ok || !json) throw new Error(json?.error ?? "No se pudo completar la operación.");
+  if (!res.ok || !json) throw new Error(json?.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
   return json;
 }
 
@@ -195,7 +195,7 @@ export default function SaldoPage() {
   }, []);
 
   return (
-    <div className="page-fade flex flex-col gap-4 p-2">
+    <div className="page-fade flex flex-col gap-4 p-2 max-w-5xl">
       <header>
         <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Saldo a favor</h2>
         <p className="text-sm text-gray-500 mt-1 max-w-2xl">

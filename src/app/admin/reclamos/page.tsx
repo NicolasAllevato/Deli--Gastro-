@@ -59,7 +59,7 @@ export default function ReclamosPage() {
   const set = <K extends keyof Filtros>(key: K, value: Filtros[K]) => setFiltros((f) => ({ ...f, [key]: value }));
 
   return (
-    <div className="space-y-4 p-1">
+    <div className="space-y-4 p-1 max-w-5xl">
       <header className="neumorphic rounded-2xl p-5 space-y-3">
         <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
           <MessageSquareWarning size={20} aria-hidden className="text-brand-orange" /> Reclamos

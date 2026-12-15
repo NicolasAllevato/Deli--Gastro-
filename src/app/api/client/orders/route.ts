@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(data);
   } catch (err) {
     console.error("[client] pedidos", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "Error interno." }, { status: 500 });
+    return NextResponse.json({ error: "Tuvimos un problema de nuestro lado. Probá de nuevo en unos minutos." }, { status: 500 });
   }
 }
 

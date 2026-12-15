@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ addresses, max: MAX_SAVED_ADDRESSES, defaultLocality });
   } catch (err) {
     console.error("[client] direcciones", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "Error interno." }, { status: 500 });
+    return NextResponse.json({ error: "Tuvimos un problema de nuestro lado. Probá de nuevo en unos minutos." }, { status: 500 });
   }
 }
 
@@ -48,11 +48,11 @@ export async function POST(req: NextRequest) {
     if (!result.ok) {
       return result.reason === "limit"
         ? NextResponse.json({ error: `Podés guardar hasta ${MAX_SAVED_ADDRESSES} direcciones. Borrá una para agregar otra.`, code: "limit" }, { status: 409 })
-        : NextResponse.json({ error: "Error interno." }, { status: 500 });
+        : NextResponse.json({ error: "Tuvimos un problema de nuestro lado. Probá de nuevo en unos minutos." }, { status: 500 });
     }
     return NextResponse.json(result.address, { status: result.created ? 201 : 200 });
   } catch (err) {
     console.error("[client] guardar dirección", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "Error interno." }, { status: 500 });
+    return NextResponse.json({ error: "Tuvimos un problema de nuestro lado. Probá de nuevo en unos minutos." }, { status: 500 });
   }
 }

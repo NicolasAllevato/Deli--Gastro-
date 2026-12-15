@@ -67,7 +67,7 @@ export function EliminarDatosClient() {
         setUsers(r.users);
         setRecent(r.recent);
       })
-      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : "No se pudo cargar."));
+      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : "No se pudo cargar. Recargá la página y probá de nuevo."));
     return () => {
       alive = false;
     };
