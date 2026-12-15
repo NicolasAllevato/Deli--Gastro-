@@ -7,8 +7,9 @@
 import type { SqlDatabase } from "../../../../src/lib/data/sql.ts";
 import { fromCents } from "../../../../src/lib/data/money.ts";
 import { TAKEOVER_KEY, takeoverMinutesFromConfig } from "../bot/settings.ts";
-import { phoneTail, resolveMatches } from "./phone-tail.ts";
+import { phoneTail, phoneVariants, resolveMatches } from "./phone-tail.ts";
 import { shortAddress } from "./short-address.ts";
+import { LINK_ANSWER_WINDOW_MS, arSenderTail, isLinkQuestionBody, isMissingLinkSchema, sameWhatsappNumber } from "../../../../src/lib/clients/link-code.ts";
 import { buildFtsQuery, likePatterns, NO_QUERY_LIMIT, SEARCH_LIMIT } from "./kb-search.ts";
 import type { BotRepo, CartaSeccion, ComplaintCategory, ComplaintTicket, HistoryItem, InboundRepo, KnowledgeEntry, OptionGroup } from "./types.ts";
 
@@ -113,25 +114,69 @@ async function optionGroupsD1(db: SqlDatabase): Promise<Record<string, OptionGro
   }
 }
 
-/** Conversaciones con los mismos 10 dígitos, la de actividad más reciente primero. */
+/** Conversaciones del mismo número (un argentino con y sin el 9; otro país, solo el exacto), la de actividad más reciente primero. */
 async function matching(db: SqlDatabase, phone: string) {
   const { results } = await db
     .prepare(
       `SELECT id, client_phone, (human_takeover = 1 OR coalesce(bot_paused_until > ?, 0)) AS silenced
-       FROM wa_conversations WHERE substr(client_phone, -10) = ?
+       FROM wa_conversations WHERE client_phone IN (?, ?)
        ORDER BY coalesce(last_inbound_at, created_at) DESC, created_at DESC`,
     )
-    .bind(now(), phoneTail(phone))
+    .bind(now(), ...phoneVariants(phone))
     .all<ConvRow>();
   return results.map((r) => ({ ...r, silenced: Boolean(r.silenced) }));
 }
 
-/** Cliente con el mismo teléfono (últimos 10 dígitos), el más antiguo. */
-async function clientByPhone(db: SqlDatabase, phone: string): Promise<string | null> {
+/**
+ * Cuenta con el teléfono VERIFICADO por la vinculación del WhatsApp (cuenta única, migración 0046). Gana a cualquier ficha suelta del mismo teléfono.
+ * Solo un celular argentino completo puede estar verificado. Sin la migración (la columna no existe) devuelve null y todo sigue como antes.
+ */
+async function verifiedAccountByPhone(db: SqlDatabase, phone: string): Promise<string | null> {
+  const tail = arSenderTail(phone);
+  if (!tail) return null;
+  try {
+    const row = await db.prepare("SELECT id FROM clients WHERE phone_digits = ? AND phone_verified_at IS NOT NULL AND user_id IS NOT NULL LIMIT 1").bind(tail).first<{ id: string }>();
+    return row?.id ?? null;
+  } catch (error: unknown) {
+    if (isMissingLinkSchema(error)) return null;
+    throw error;
+  }
+}
+
+type FichaRow = { id: string; phone: string | null };
+
+/**
+ * Fichas SIN cuenta web (y sin cuenta dada de baja) cuyo teléfono es el del remitente, la más antigua primero. Se parte de phone_digits y se
+ * compara el número completo: los mismos 10 dígitos de otro país no son esta persona.
+ */
+async function unlinkedFichaIds(db: SqlDatabase, phone: string): Promise<string[]> {
   const tail = phoneTail(phone);
-  if (tail.length !== 10) return null;
-  const row = await db.prepare("SELECT id FROM clients WHERE phone_digits = ? ORDER BY created_at LIMIT 1").bind(tail).first<{ id: string }>();
-  return row?.id ?? null;
+  if (tail.length !== 10) return [];
+  let rows: FichaRow[];
+  try {
+    rows = (
+      await db
+        .prepare("SELECT id, phone FROM clients WHERE phone_digits = ? AND user_id IS NULL AND is_anonymous = 0 AND account_closed_at IS NULL ORDER BY created_at")
+        .bind(tail)
+        .all<FichaRow>()
+    ).results;
+  } catch (error: unknown) {
+    if (!isMissingLinkSchema(error)) throw error;
+    rows = (
+      await db.prepare("SELECT id, phone FROM clients WHERE phone_digits = ? AND user_id IS NULL AND is_anonymous = 0 ORDER BY created_at").bind(tail).all<FichaRow>()
+    ).results;
+  }
+  return rows.filter((r) => sameWhatsappNumber(r.phone, phone)).map((r) => r.id);
+}
+
+/**
+ * Cuenta con el teléfono verificado o, si no hay, ficha SIN cuenta web con el mismo teléfono, la más antigua.
+ * El teléfono que se escribe al registrarse no está verificado (cualquiera puede registrarse con el de otra persona): vincular esa cuenta
+ * daría acceso a datos ajenos.
+ */
+async function clientByPhone(db: SqlDatabase, phone: string): Promise<string | null> {
+  if (phoneTail(phone).length !== 10) return null;
+  return (await verifiedAccountByPhone(db, phone)) ?? (await unlinkedFichaIds(db, phone))[0] ?? null;
 }
 
 const stored = (row: { id: string; client_phone: string }, silenced: boolean) => ({ id: row.id, phone: row.client_phone, humanTakeover: silenced });
@@ -232,10 +277,10 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
           `SELECT c.id, c.client_phone, c.client_id, coalesce(cl.name, c.contact_name) AS name, cl.name AS client_name, c.contact_name,
              (c.human_takeover = 1 OR coalesce(c.bot_paused_until > ?, 0)) AS silenced
            FROM wa_conversations c LEFT JOIN clients cl ON cl.id = c.client_id
-           WHERE substr(c.client_phone, -10) = ?
+           WHERE c.client_phone IN (?, ?)
            ORDER BY coalesce(c.last_inbound_at, c.created_at) DESC, c.created_at DESC`,
         )
-        .bind(now(), phoneTail(phone))
+        .bind(now(), ...phoneVariants(phone))
         .all<{ id: string; client_phone: string; client_id: string | null; name: string | null; client_name: string | null; contact_name: string | null; silenced: number }>();
       const found = resolveMatches(results.map((r) => ({ ...r, silenced: Boolean(r.silenced) })));
       if (!found) return null;
@@ -358,15 +403,22 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
     async customerProfile(phone) {
       const tail = phoneTail(phone);
       if (tail.length !== 10) return null;
-      // Clientes de ESTE teléfono: los de phone_digits y el que la conversación ya tiene vinculado (client_id). Hay fichas con
-      // phone_digits NULL (cargadas a mano o de antes de esa columna): sin el vínculo el cliente registrado parecía nuevo.
-      const owned = `SELECT id FROM clients WHERE is_anonymous = 0 AND (phone_digits = ?
-        OR id IN (SELECT client_id FROM wa_conversations WHERE client_id IS NOT NULL AND substr(client_phone, -10) = ?))`;
-      const ownedBind = [tail, tail];
+      // Clientes de ESTE teléfono: los sin cuenta web con ese número completo y el que la conversación ya tiene vinculado (client_id).
+      // Una ficha con cuenta no se toma solo por teléfono (no está verificado). Hay fichas con phone_digits NULL (cargadas a
+      // mano o de antes de esa columna): sin el vínculo el cliente registrado parecía nuevo.
+      // Con una cuenta de teléfono verificado (cuenta única) esa cuenta suma a las fichas del teléfono y su nombre manda; así el historial de
+      // Fudo y el de WhatsApp siguen contando aunque los pedidos de WhatsApp ya se hayan unido a la cuenta.
+      const verified = await verifiedAccountByPhone(db, phone);
+      const viaConversation = await db
+        .prepare("SELECT client_id AS id FROM wa_conversations WHERE client_id IS NOT NULL AND client_phone IN (?, ?)")
+        .bind(...phoneVariants(phone))
+        .all<{ id: string }>();
+      const ownedIds = JSON.stringify([...(await unlinkedFichaIds(db, phone)), ...viaConversation.results.map((r) => r.id), ...(verified ? [verified] : [])]);
+      const owned = `SELECT id FROM clients WHERE is_anonymous = 0 AND id IN (SELECT value FROM json_each(?))`;
       const head = await db
         .prepare(
           // Dirección: la del pedido más reciente (no cancelado); sin pedidos, la que el cliente cargó en su ficha. Siempre UNA.
-          `SELECT (SELECT name FROM clients WHERE id IN (${owned}) ORDER BY created_at LIMIT 1) AS name,
+          `SELECT (SELECT name FROM clients WHERE id IN (${owned}) ORDER BY (id = ?) DESC, created_at LIMIT 1) AS name,
              (SELECT count(*) FROM orders WHERE client_id IN (${owned}) AND status <> 'Cancelado') AS order_count,
              coalesce(
                (SELECT delivery_address FROM orders WHERE client_id IN (${owned}) AND status <> 'Cancelado'
@@ -375,7 +427,7 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
                   AND address IS NOT NULL AND trim(address) <> '' ORDER BY updated_at DESC LIMIT 1)
              ) AS last_address`,
         )
-        .bind(...ownedBind, ...ownedBind, ...ownedBind, ...ownedBind)
+        .bind(ownedIds, verified ?? "", ownedIds, ownedIds, ownedIds)
         .first<{ name: string | null; order_count: number; last_address: string | null }>();
       const orderCount = Number(head?.order_count ?? 0);
       if (!head || (!head.name && orderCount === 0 && !head.last_address)) return null;
@@ -385,9 +437,33 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
            WHERE oi.order_id IN (SELECT id FROM orders WHERE client_id IN (${owned}) AND status <> 'Cancelado' ORDER BY created_at DESC LIMIT 20)
            GROUP BY oi.name ORDER BY qty DESC, oi.name LIMIT 3`,
         )
-        .bind(...ownedBind)
+        .bind(ownedIds)
         .all<{ name: string; qty: number }>();
       return { name: head.name, orderCount, topProducts: results.map((r) => r.name), lastAddress: head.last_address ? shortAddress(head.last_address) : null };
+    },
+
+    async linkQuestionPending(conversationId) {
+      // Misma regla que pendingLinkQuestion de la app: preguntada hace menos de 10 min, sin confirmar ni resolver, y lo último que dijo el bot es la pregunta.
+      try {
+        const row = await db
+          .prepare(
+            `SELECT asked_at, expires_at FROM client_link_codes WHERE conversation_id = ? AND asked_at IS NOT NULL AND used_at IS NULL AND confirmed_at IS NULL
+             ORDER BY asked_at DESC LIMIT 1`,
+          )
+          .bind(conversationId)
+          .first<{ asked_at: string; expires_at: string }>();
+        if (!row) return false;
+        const t = Date.now();
+        if (row.expires_at <= new Date(t).toISOString() || row.asked_at <= new Date(t - LINK_ANSWER_WINDOW_MS).toISOString()) return false;
+        const last = await db
+          .prepare("SELECT body, created_at FROM wa_messages WHERE conversation_id = ? AND direction = 'out' ORDER BY created_at DESC LIMIT 1")
+          .bind(conversationId)
+          .first<{ body: string | null; created_at: string }>();
+        return Boolean(last && last.created_at >= row.asked_at && isLinkQuestionBody(last.body));
+      } catch (error: unknown) {
+        if (isMissingLinkSchema(error)) return false;
+        throw error;
+      }
     },
 
     async lastOutboundAt(conversationId) {

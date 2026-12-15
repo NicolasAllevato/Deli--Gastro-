@@ -194,6 +194,19 @@ function applyCreditTrigger(store: Tables, entry: Row): QueryResult | null {
   return null;
 }
 
+/**
+ * Réplica del trigger points_ledger_after_insert de D1: suma el delta al saldo de puntos y, como el CHECK
+ * total_points >= 0, rechaza el asiento si lo deja negativo.
+ */
+function applyPointsTrigger(store: Tables, entry: Row): QueryResult | null {
+  const client = store.clients.find((c) => c.id === entry.client_id);
+  if (!client) return fail("FOREIGN KEY constraint failed", "23503");
+  const next = Number(client.total_points ?? 0) + Number(entry.delta);
+  if (next < 0) return fail("CHECK constraint failed: total_points >= 0", "23514");
+  client.total_points = next;
+  return null;
+}
+
 export function executePlan(plan: QueryPlan, store: Tables): QueryResult {
   if (!KNOWN_TABLES.includes(plan.table)) return fail(`Tabla desconocida: ${plan.table}`, "42P01");
   const table = store[plan.table];
@@ -239,8 +252,8 @@ export function executePlan(plan: QueryPlan, store: Tables): QueryResult {
         ...(APPEND_ONLY.includes(plan.table) ? {} : { updated_at: stamp }),
       };
       table.push(row);
-      if (plan.table === "credit_ledger") {
-        const rejected = applyCreditTrigger(store, row);
+      if (plan.table === "credit_ledger" || plan.table === "points_ledger") {
+        const rejected = plan.table === "credit_ledger" ? applyCreditTrigger(store, row) : applyPointsTrigger(store, row);
         if (rejected) {
           table.pop();
           return rejected;

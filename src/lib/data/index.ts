@@ -30,6 +30,7 @@ import * as fudoSales from "./fudo-sales.ts";
 import * as auditLog from "./audit-log.ts";
 import * as zones from "./zones.ts";
 import * as reports from "./reports.ts";
+import * as clientLink from "./client-link.ts";
 import { executeD1Plan, type Plan, type PlanResult } from "./plan-sql.ts";
 import { systemActor as sysActor } from "./actor.ts";
 
@@ -60,6 +61,13 @@ export function bindRepos(db: SqlDatabase, actor: Actor) {
       update: bind(clients.updateClient, db, actor),
       ownProfile: bind(clients.getOwnProfile, db, actor),
       setPreferredPayment: bind(clients.setOwnPreferredPayment, db, actor),
+    },
+    clientLink: {
+      createCode: bind(clientLink.createLinkCode, db, actor),
+      status: bind(clientLink.linkStatus, db, actor),
+      confirm: bind(clientLink.confirmLink, db, actor),
+      cancel: bind(clientLink.cancelLink, db, actor),
+      unlink: bind(clientLink.unlinkAccount, db, actor),
     },
     addresses: {
       list: bind(addresses.listOwnAddresses, db, actor),
@@ -214,6 +222,7 @@ export async function courierSessionCookies(userId: string): Promise<string[] | 
 export { staffUsersApp, type StaffUsersApp } from "./staff-users-app.ts";
 export { clientAddressesApp, type AddressesApp } from "./client-addresses-app.ts";
 export { clientSignupApp } from "./client-signup-app.ts";
+export { clientLinkBotApp, linkSecret, linkPortalUrl, LinkSecretError } from "./client-link-app.ts";
 export type { StaffUser, CourierUser, CreateStaffInput, UpdateStaffInput, UserResult, UserFailure } from "./staff-users.ts";
 
 export { dataDeletionApp, type DataDeletionApp } from "./data-deletion-app.ts";

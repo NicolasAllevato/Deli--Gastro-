@@ -46,12 +46,10 @@ test.describe("campaña «Invitar a crear su cuenta»", () => {
 
       // Permiso por cliente: se puede marcar, y quien pidió BAJA no se puede reactivar.
       await page.getByLabel("Nombre o teléfono").fill("Hernán");
-      await page.getByRole("button", { name: "Buscar" }).click();
       const hernan = page.getByRole("listitem").filter({ hasText: "Hernán Paz" });
       await hernan.getByRole("switch", { name: "Acepta recibir novedades por WhatsApp" }).click();
       await expect(hernan.getByRole("switch")).toHaveAttribute("aria-checked", "true");
       await page.getByLabel("Nombre o teléfono").fill("Diego");
-      await page.getByRole("button", { name: "Buscar" }).click();
       const diego = page.getByRole("listitem").filter({ hasText: "Diego Luna" });
       await expect(diego.getByText("Pidió BAJA")).toBeVisible();
       await expect(diego.getByRole("switch")).toBeDisabled();
@@ -59,6 +57,8 @@ test.describe("campaña «Invitar a crear su cuenta»", () => {
       await page.getByRole("button", { name: "Ver a cuántos llega" }).click();
       await expect(page.getByText(/La recibirían \d+ clientes/)).toBeVisible();
       await expect(page.getByText("Ya tienen cuenta")).toBeVisible();
+      await page.getByText(/Ver quiénes la reciben \(\d+\)/).click();
+      await expect(page.getByRole("list", { name: "Clientes que la reciben" }).getByRole("listitem").first()).toBeVisible();
 
       await page.getByRole("button", { name: "Enviar invitación" }).click();
       await expect(page.getByText(/Vas a enviar la invitación a \d+ clientes\./)).toBeVisible();

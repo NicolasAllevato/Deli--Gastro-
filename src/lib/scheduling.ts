@@ -171,6 +171,16 @@ export function validateSchedule(input: string, now: Date, hours: ScheduleHours,
   return { ok: true, scheduledFor, text: describeScheduled(scheduledFor, now) };
 }
 
+/** ¿El local está cerrado por horario en este instante? Un horario mal cargado no cierra (misma regla que `isOpenNow`). */
+export function closedForNow(now: Date, hours: ScheduleHours): boolean {
+  return !isOpenNow(hours.open, hours.close, now, TIME_ZONE, hours.days);
+}
+
+/** Aviso del portal cuando está cerrado por horario: cuándo atiende y que puede dejar el pedido programado. */
+export function closedHoursMessage(hours: ScheduleHours): string {
+  return `Ahora estamos cerrados. Atendemos ${describeScheduleInline(hours)}. Dejá tu pedido programado y lo preparamos para esa hora.`;
+}
+
 /** Un horario que el cliente puede elegir en el portal. */
 export interface ScheduleSlot {
   /** «YYYY-MM-DDTHH:mm» en hora de Argentina: lo que se manda al servidor. */

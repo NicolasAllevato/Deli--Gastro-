@@ -2,6 +2,7 @@ import { resolveEmailSender } from "@/lib/daily-summary/email";
 import { getEmailBinding } from "@/lib/daily-summary/email-binding";
 import { buildResetEmail } from "@/lib/auth/reset-email";
 import { buildVerifyEmail } from "@/lib/auth/verify-email";
+import { buildLinkedEmail } from "@/lib/auth/link-email";
 import { buildWelcomeEmail, type WelcomeMessage } from "@/lib/auth/welcome-email";
 import { clientMailUrl } from "@/lib/auth/client-links";
 import { loadBrand } from "./brand-server.ts";
@@ -31,4 +32,14 @@ export async function sendStaffWelcomeMail(message: WelcomeMessage): Promise<voi
   if (!sender) throw new Error("No hay proveedor de correo configurado");
   const { to, ...content } = message;
   await sender.send({ to, ...buildWelcomeEmail(content, await loadBrand()) });
+}
+
+/** Aviso de que se vinculó un WhatsApp a la cuenta. Sin proveedor de correo no hace nada: quien lo llama lo trata como mejor esfuerzo. */
+export async function sendWhatsappLinkedMail(to: string, maskedPhone: string, profileUrl: string | undefined): Promise<void> {
+  const sender = resolveEmailSender(undefined, { binding: await getEmailBinding() });
+  if (!sender) {
+    console.error("[auth] aviso de vinculación: no hay proveedor de correo configurado");
+    return;
+  }
+  await sender.send({ to, ...buildLinkedEmail(maskedPhone, profileUrl, await loadBrand()) });
 }

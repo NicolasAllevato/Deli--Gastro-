@@ -14,6 +14,7 @@ import {
   armarNotificaciones,
   deDerivacion,
   deHabilitacion,
+  dePagoDevuelto,
   dePedido,
   dePreparar,
   deReclamo,
@@ -102,6 +103,20 @@ async function habilitaciones(db: Db): Promise<Notificacion[]> {
     .map((s) => deHabilitacion({ id: s.id, courierName: s.courierName, requestedAt: s.requestedAt }));
 }
 
+/** Pagos cobrados que quedaron sin pedido en los últimos 2 días: devueltos, o con el reembolso por hacer a mano. */
+async function pagosDevueltos(db: Db): Promise<Notificacion[]> {
+  const desde = new Date(Date.now() - 48 * 3_600_000).toISOString();
+  const [devueltos, pendientes] = await Promise.all([
+    db.from("payment_intents").select("id, total, updated_at").eq("status", "refunded").is("order_id", null).not("mp_payment_id", "is", null).gte("updated_at", desde).limit(MAX_NOTIFICACIONES),
+    db.from("payment_intents").select("id, total, updated_at").eq("status", "approved").is("order_id", null).not("refund_error", "is", null).limit(MAX_NOTIFICACIONES),
+  ]);
+  if (devueltos.error) throw new Error(devueltos.error.message);
+  if (pendientes.error) throw new Error(pendientes.error.message);
+  const como = (pendiente: boolean) => (r: { id: string; total: number | string; updated_at: string }) =>
+    dePagoDevuelto({ id: r.id, total: Number(r.total), fecha: r.updated_at, pendiente });
+  return [...(devueltos.data ?? []).map(como(false)), ...(pendientes.data ?? []).map(como(true))];
+}
+
 /**
  * Novedades para la campana del panel. La abre todo el personal; cada fuente se incluye solo si el usuario
  * puede ver su sección (pedidos y habilitaciones → Pedidos; derivadas y reclamos → Comunicación).
@@ -123,6 +138,7 @@ export async function GET(req: NextRequest) {
 
   const grupos = await Promise.all([
     verPedidos ? fuente("pedidos", () => pedidos(db)) : [],
+    verPedidos ? fuente("pagos", () => pagosDevueltos(db)) : [],
     verRepartidores ? fuente("habilitaciones", () => habilitaciones(db)) : [],
     verConversaciones ? fuente("derivadas", () => derivadas(db)) : [],
     verReclamos ? fuente("reclamos", () => reclamos(auth.user.id, auth.role)) : [],

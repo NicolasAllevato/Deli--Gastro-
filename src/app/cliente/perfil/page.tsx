@@ -12,6 +12,8 @@ import { isDemoMode } from "@/lib/demo/mode";
 import { PREFERRED_PAYMENTS, type PreferredPayment } from "@/lib/client-addresses-schema";
 import { MisDirecciones } from "./MisDirecciones";
 import { PagoPreferido } from "./PagoPreferido";
+import { VincularWhatsapp } from "./VincularWhatsapp";
+import { formatClientNumber } from "@/lib/clients/link-code";
 
 interface PerfilData {
   nombre: string;
@@ -21,6 +23,8 @@ interface PerfilData {
   direccionLocal: string | null;
   pagoPreferido: PreferredPayment | null;
   puntos: number;
+  /** Número de cliente (migración 0046); null si todavía no existe. */
+  numeroCliente: string | null;
   pedidosTotal: number;
   miembroDesde: string;
 }
@@ -32,6 +36,7 @@ const PLACEHOLDER: PerfilData = {
   direccionLocal: null,
   pagoPreferido: null,
   puntos: 0,
+  numeroCliente: null,
   pedidosTotal: 0,
   miembroDesde: "—",
 };
@@ -52,7 +57,7 @@ export default function PerfilPage() {
       const json = res?.ok
         ? ((await res.json()) as {
             email: string | null;
-            client: { name: string | null; phone: string | null; address: string | null; total_points: number | null; created_at: string | null; preferred_payment?: string | null };
+            client: { name: string | null; phone: string | null; address: string | null; total_points: number | null; created_at: string | null; preferred_payment?: string | null; client_number?: number | null };
             ordersTotal: number;
           })
         : null;
@@ -68,6 +73,7 @@ export default function PerfilPage() {
         direccionLocal: client.address?.trim() || null,
         pagoPreferido: PREFERRED_PAYMENTS.find((m) => m === client.preferred_payment) ?? null,
         puntos: client.total_points ?? 0,
+        numeroCliente: formatClientNumber(client.client_number),
         pedidosTotal: json.ordersTotal,
         miembroDesde: client.created_at ? formatMes(client.created_at) : "—",
       });
@@ -98,6 +104,7 @@ export default function PerfilPage() {
         <div className="min-w-0">
           <p className="font-headline font-black text-xl text-gray-800 truncate">{perfil.nombre}</p>
           <p className="text-sm text-gray-500 truncate">{perfil.email}</p>
+          {perfil.numeroCliente && <p className="text-xs font-bold text-gray-600 mt-1">Cliente N.º {perfil.numeroCliente}</p>}
           {perfil.miembroDesde !== "—" && (
             <p className="text-xs text-gray-500 mt-1">Miembro desde {perfil.miembroDesde}</p>
           )}
@@ -142,6 +149,7 @@ export default function PerfilPage() {
       </div>
 
       {!loading && <MisDirecciones localAddress={perfil.direccionLocal} showSamples={isDemoMode()} />}
+      {!loading && <VincularWhatsapp />}
       {!loading && <PagoPreferido initial={perfil.pagoPreferido} />}
 
       {/* Acciones */}

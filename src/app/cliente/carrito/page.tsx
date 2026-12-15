@@ -6,7 +6,8 @@ import { readConfig } from "@/lib/orders-server";
 import { availableCredit } from "@/lib/credit-server";
 import { loadAvailableMethods } from "@/lib/payments/available-methods";
 import { loadAgentSettings } from "@/lib/agent/settings";
-import { listScheduleSlots, mercadoPagoLeadMin } from "@/lib/scheduling";
+import { closedHoursMessage, listScheduleSlots, mercadoPagoLeadMin } from "@/lib/scheduling";
+import { portalClosedByHours } from "@/lib/client-order-gate";
 import { isOff, isPortalVisible } from "@/lib/catalog/visibility";
 import { suggestionKind, type Suggestion } from "@/lib/catalog/category-order";
 import { clientAddressesApp } from "@/lib/data";
@@ -44,7 +45,9 @@ export default async function CarritoPage() {
 
   // Horarios válidos para programar el pedido (los mismos que acepta el servidor y el bot).
   const settings = await loadAgentSettings(db);
-  const scheduleDays = listScheduleSlots(new Date(), settings.hours, settings.schedule);
+  const now = new Date();
+  const scheduleDays = listScheduleSlots(now, settings.hours, settings.schedule);
+  const closedMessage = portalClosedByHours(settings, now) ? closedHoursMessage(settings.hours) : null;
 
   return (
     <CheckoutClient
@@ -60,6 +63,7 @@ export default async function CarritoPage() {
       suggestions={suggestions}
       methods={await loadAvailableMethods(db)}
       scheduleDays={scheduleDays}
+      closedMessage={closedMessage}
       mercadoPagoLeadMin={mercadoPagoLeadMin(settings.schedule)}
     />
   );

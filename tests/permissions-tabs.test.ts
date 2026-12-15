@@ -111,6 +111,26 @@ describe("nivel «Todo»", () => {
   });
 });
 
+describe("Lista de clientes", () => {
+  it("el cajero la ve por defecto pero no ve teléfonos ni emails; con editar Clientes o Campañas sí", () => {
+    assert.equal(access("cajero").permissions["comunicacion.clientes"], "view");
+    assert.equal(P.evaluateAccess(access("cajero"), "/admin/clientes", "GET").allowed, true);
+    assert.equal(P.canViewClientContacts(access("cajero")), false);
+    assert.equal(P.canViewClientContacts(access("cajero", { "comunicacion.clientes": "edit" })), false);
+    assert.equal(P.canViewClientContacts(access("gerente", { "comunicacion.campanas": "none" })), false, "heredar Clientes no abre los contactos");
+    assert.equal(P.canViewClientContacts(access("cajero", { "comunicacion.campanas": "all" })), true);
+    assert.equal(P.canViewClientContacts(access("gerente")), true);
+    assert.equal(P.canViewClientContacts(owner), true);
+    assert.equal(P.canViewClientContacts(access("gerente", { comunicacion: "view" })), false);
+  });
+
+  it("la pestaña está en el menú de Comunicación antes de Plantillas", () => {
+    const tabs = NAV_SECTIONS.find((s) => s.section === "comunicacion")!.tabs.map((t) => t.id);
+    assert.equal(tabs.indexOf("comunicacion.clientes"), tabs.indexOf("comunicacion.plantillas") - 1);
+    assert.equal(tabs[tabs.indexOf("comunicacion.clientes") - 1], "comunicacion.conocimiento");
+  });
+});
+
 describe("Exportar clientes", () => {
   const EXPORT = "/api/admin/clients/export";
 
@@ -219,6 +239,11 @@ describe("endpoints por pestaña", () => {
       ["dashboard.resumen", "/api/admin/clients/export", "GET", false],
       ["dashboard.informes", "/api/admin/reports", "POST", true],
       ["dashboard.informes", "/api/admin/executive", "GET", false],
+      ["dashboard.informes", "/api/admin/clients", "GET", false],
+      ["comunicacion.clientes", "/api/admin/clients", "GET", true],
+      ["comunicacion.campanas", "/api/admin/clients", "GET", true],
+      ["comunicacion.clientes", "/api/admin/clients/export", "GET", false],
+      ["comunicacion.plantillas", "/api/admin/clients", "GET", false],
     ];
     for (const [tab, path, method, expected] of cases) {
       assert.equal(P.evaluateAccess(only(tab), path, method).allowed, expected, `${tab} ${method} ${path}`);

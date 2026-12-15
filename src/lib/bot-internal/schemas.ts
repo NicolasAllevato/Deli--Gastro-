@@ -59,6 +59,16 @@ export const statusSchema = z.object(base).strict();
 /** Reclamo nuevo creado por el bot: la app avisa al local por mail. Solo el id; el resto se lee de la base. */
 export const reclamoSchema = z.object({ ...base, reclamoId: z.string().uuid() }).strict();
 
-export type BotOperation = "quote" | "confirm" | "cancel" | "status" | "reclamo";
+/**
+ * Vinculación del WhatsApp con la cuenta del portal. `code`: el cliente mandó «Vincular mi cuenta: CÓDIGO». `answer`: respondió VINCULAR (yes) o NO a la pregunta. `unlink`: escribió DESVINCULAR.
+ * El teléfono NUNCA viaja acá: la app lo lee de la conversación.
+ */
+export const linkSchema = z.discriminatedUnion("step", [
+  z.object({ ...base, step: z.literal("code"), code: z.string().trim().min(1).max(16) }).strict(),
+  z.object({ ...base, step: z.literal("answer"), answer: z.enum(["yes", "no"]) }).strict(),
+  z.object({ ...base, step: z.literal("unlink") }).strict(),
+]);
 
-export const SCHEMAS = { quote: quoteSchema, confirm: confirmSchema, cancel: cancelSchema, status: statusSchema, reclamo: reclamoSchema } as const;
+export type BotOperation = "quote" | "confirm" | "cancel" | "status" | "reclamo" | "link";
+
+export const SCHEMAS = { quote: quoteSchema, confirm: confirmSchema, cancel: cancelSchema, status: statusSchema, reclamo: reclamoSchema, link: linkSchema } as const;

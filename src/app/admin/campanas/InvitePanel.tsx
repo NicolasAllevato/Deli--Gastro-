@@ -2,23 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Search, Send, UserPlus } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
+import { Send, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Field } from "@/components/ui/Field";
-import { Switch } from "@/components/ui/Switch";
+import { ClientesLista } from "../_components/ClientesLista";
+import { RecipientNames } from "./RecipientNames";
 import type { InvitePreview } from "./invite-shared";
-
-interface ConsentClient {
-  id: string;
-  name: string;
-  phone: string | null;
-  hasAccount: boolean;
-  optedIn: boolean;
-  optInAt: string | null;
-  unsubscribed: boolean;
-  validPhone: boolean;
-}
 
 const REASON_LABELS: ReadonlyArray<{ key: keyof InvitePreview["excluded"]; label: string }> = [
   { key: "sin_permiso", label: "Sin permiso para recibir novedades" },
@@ -101,12 +89,13 @@ export function InvitePanel({ disabled, onLaunched }: InvitePanelProps) {
             {preview.count === 0 ? "Hoy no la recibiría nadie." : `La recibirían ${preview.count} clientes`}
             {preview.sample.length > 0 && <span className="font-medium text-gray-500"> · {preview.sample.join(", ")}{preview.count > preview.sample.length ? "…" : ""}</span>}
           </p>
+          <RecipientNames names={preview.names} />
           {preview.eligible > preview.count && (
             <p className="text-xs text-gray-500">Cumplen las condiciones {preview.eligible}; cada campaña manda hasta {preview.maxRecipients}. El resto queda para la próxima.</p>
           )}
           {preview.count === 0 && (
             <p className="text-xs text-gray-600">
-              Para que alguien la reciba, marcá «Acepta recibir novedades por WhatsApp» en su ficha (abajo, en «Permiso de cada cliente»), solo si el cliente te dijo que sí.
+              Para que alguien la reciba, marcá «Acepta recibir novedades por WhatsApp» en su ficha (abajo, en «Clientes y permiso de novedades»), solo si el cliente te dijo que sí.
             </p>
           )}
           <ul className="grid gap-1 text-xs text-gray-600 sm:grid-cols-2" aria-label="Quiénes quedan afuera">
@@ -148,80 +137,17 @@ export function InvitePanel({ disabled, onLaunched }: InvitePanelProps) {
   );
 }
 
-/** Permiso de cada cliente: busca una ficha y marca «Acepta recibir novedades por WhatsApp». */
-export function ConsentPanel({ disabled }: { disabled: boolean }) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<ConsentClient[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [savingId, setSavingId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const search = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      setResults(await request<ConsentClient[]>(`/api/whatsapp/campaigns/permiso?q=${encodeURIComponent(query)}`));
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "No se pudo buscar.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const toggle = async (client: ConsentClient, optIn: boolean) => {
-    setSavingId(client.id);
-    setError(null);
-    try {
-      await request("/api/whatsapp/campaigns/permiso", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId: client.id, optIn }) });
-      setResults((list) => (list ?? []).map((c) => (c.id === client.id ? { ...c, optedIn: optIn } : c)));
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "No se pudo guardar el permiso.");
-    } finally {
-      setSavingId(null);
-    }
-  };
-
+/** Clientes de la base con el interruptor de permiso: solo recibe novedades quien dijo que sí (el permiso es por cliente). */
+export function ClientesPermisoPanel({ canEdit }: { canEdit: boolean }) {
   return (
-    <section className="neumorphic rounded-2xl p-5 space-y-4" aria-label="Permiso de cada cliente">
+    <section className="neumorphic rounded-2xl p-5 space-y-4" aria-label="Clientes y permiso de novedades">
       <div className="space-y-1">
-        <h3 className="font-headline font-bold text-sm text-gray-800">Permiso de cada cliente</h3>
-        <p className="text-xs text-gray-500">Buscá una ficha por nombre o teléfono y marcá si acepta recibir novedades por WhatsApp.</p>
+        <h3 className="font-headline font-bold text-sm text-gray-800">Clientes y permiso de novedades</h3>
+        <p className="text-xs text-gray-500">
+          Estos son tus clientes. Las campañas solo llegan a quienes aceptaron recibir novedades por WhatsApp: marcalo en su ficha solo si el cliente te dijo que sí.
+        </p>
       </div>
-      <form onSubmit={search} className="flex items-end gap-3">
-        <div className="flex-1">
-          <Field label="Nombre o teléfono" value={query} maxLength={60} onChange={(e) => setQuery(e.target.value)} placeholder="Al menos 3 caracteres" />
-        </div>
-        <Button type="submit" size="sm" variant="secondary" className="min-h-11" leftIcon={<Search size={16} aria-hidden />} loading={busy} disabled={disabled || query.trim().length < 3}>Buscar</Button>
-      </form>
-      {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
-      {results && results.length === 0 && <p className="text-xs text-gray-500">No encontramos clientes con eso.</p>}
-      {results && results.length > 0 && (
-        <ul className="space-y-2">
-          {results.map((c) => (
-            <li key={c.id} className="neumorphic-inset rounded-xl p-3 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="font-bold text-sm text-gray-800 truncate flex-1 min-w-0">{c.name}</p>
-                {c.hasAccount && <Badge tone="blue">Ya tiene cuenta</Badge>}
-                {c.unsubscribed && <Badge tone="red">Pidió BAJA</Badge>}
-                {!c.validPhone && <Badge tone="yellow">Teléfono incompleto</Badge>}
-              </div>
-              <p className="text-xs text-gray-500">{c.phone ?? "Sin teléfono"}</p>
-              <div className="min-h-11 flex items-center">
-                <div className="w-full">
-                  <Switch
-                    label="Acepta recibir novedades por WhatsApp"
-                    hint={c.unsubscribed ? "Pidió no recibir más mensajes: solo vuelve si escribe ALTA." : "Marcalo solo si el cliente te dijo que sí."}
-                    checked={c.optedIn}
-                    disabled={disabled || c.unsubscribed || savingId === c.id}
-                    onChange={(value) => void toggle(c, value)}
-                  />
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ClientesLista consent={{ canEdit }} />
     </section>
   );
 }

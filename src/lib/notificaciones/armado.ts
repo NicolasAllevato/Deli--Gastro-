@@ -1,6 +1,6 @@
 /** Notificaciones de la campana del panel: armado, orden, recorte y conteo de no vistas. Lógica pura. */
 
-export type NotificacionTipo = "pedido" | "derivacion" | "reclamo" | "habilitacion" | "programado";
+export type NotificacionTipo = "pedido" | "derivacion" | "reclamo" | "habilitacion" | "programado" | "pago";
 
 export interface Notificacion {
   id: string;
@@ -127,6 +127,28 @@ export function deHabilitacion(h: HabilitacionFuente): Notificacion {
     detalle: h.courierName.trim() || "Repartidor",
     fecha: h.requestedAt,
     href: "/admin/repartidores",
+  };
+}
+
+export interface PagoDevueltoFuente {
+  id: string;
+  /** Total cobrado en pesos. */
+  total: number;
+  /** Cuándo pasó (ISO). */
+  fecha: string;
+  /** El reembolso falló y hay que hacerlo a mano en Mercado Pago. */
+  pendiente: boolean;
+}
+
+/** Aviso al local: un pago cobrado quedó sin pedido (saldo o puntos insuficientes) y se devolvió, o hay que devolverlo a mano. */
+export function dePagoDevuelto(p: PagoDevueltoFuente): Notificacion {
+  return {
+    id: `pago-${p.id}`,
+    tipo: "pago",
+    titulo: p.pendiente ? "Devolver un pago a mano" : "Pago devuelto: no se pudo crear el pedido",
+    detalle: `${pesos.format(p.total).replace(/\s/g, "")} · ${p.pendiente ? "falló el reembolso, hacerlo desde Mercado Pago" : "ya se reembolsó al cliente"}`,
+    fecha: p.fecha,
+    href: "/admin/tablero",
   };
 }
 

@@ -1,5 +1,6 @@
 import { ForbiddenError, isStaff, type Actor } from "./actor.ts";
 import { nowIso, type SqlDatabase } from "./sql.ts";
+import { isMissingLinkSchema } from "../clients/link-code.ts";
 
 export interface ClientRow {
   id: string;
@@ -64,20 +65,32 @@ export async function createOwnClient(
 }
 
 export interface OwnProfile {
-  client: { id: string; name: string; phone: string | null; address: string | null; total_points: number; created_at: string; preferred_payment: string | null };
+  client: {
+    id: string; name: string; phone: string | null; address: string | null; total_points: number; created_at: string; preferred_payment: string | null;
+    /** Cuenta única (migración 0046): número propio y si el WhatsApp está vinculado. Sin la migración, null/false. */
+    client_number: number | null; whatsapp_linked: boolean;
+  };
   ordersTotal: number;
 }
 
 /** Perfil del cliente de la sesión: su ficha y cuántos pedidos tiene. */
 export async function getOwnProfile(db: SqlDatabase, actor: Actor): Promise<OwnProfile | null> {
   if (actor.kind !== "cliente") throw new ForbiddenError();
-  const client = await db
-    .prepare("SELECT id, name, phone, address, total_points, created_at, preferred_payment FROM clients WHERE user_id = ?")
-    .bind(actor.userId)
-    .first<OwnProfile["client"]>();
+  // Las columnas del perfil (distintas de las de la ficha completa): el guard de SQL solo admite interpolar constantes llamadas COLS.
+  const COLS = "id, name, phone, address, total_points, created_at, preferred_payment";
+  type Base = Omit<OwnProfile["client"], "client_number" | "whatsapp_linked">;
+  let client: (Base & { client_number: number | null; phone_verified_at: string | null }) | null;
+  try {
+    client = await db.prepare(`SELECT ${COLS}, client_number, phone_verified_at FROM clients WHERE user_id = ?`).bind(actor.userId).first();
+  } catch (error: unknown) {
+    if (!/no such column/i.test(error instanceof Error ? error.message : String(error))) throw error;
+    const old = await db.prepare(`SELECT ${COLS} FROM clients WHERE user_id = ?`).bind(actor.userId).first<Base>();
+    client = old ? { ...old, client_number: null, phone_verified_at: null } : null;
+  }
   if (!client) return null;
   const n = await db.prepare("SELECT COUNT(*) AS n FROM orders WHERE client_id = ?").bind(client.id).first<{ n: number }>();
-  return { client: { ...client }, ordersTotal: Number(n?.n ?? 0) };
+  const { phone_verified_at, ...rest } = client;
+  return { client: { ...rest, whatsapp_linked: Boolean(phone_verified_at) }, ordersTotal: Number(n?.n ?? 0) };
 }
 
 /** Forma de pago que el carrito trae elegida (null = sin preferencia). No guarda datos de tarjetas. */
@@ -108,6 +121,7 @@ export async function updateClient(
 
   const keys = Object.keys(patch) as (ClientEditable | AdminEditable)[];
   if (keys.length === 0) return false;
+  if (actor.kind === "cliente" && keys.includes("phone")) await assertPhoneEditable(db, actor.userId, patch.phone);
   const values = keys.map((k) => normalize(patch[k]));
   // Los nombres de columna salen de la lista blanca de arriba, nunca del input.
   const sets = keys.map((k) => `${k} = ?`);
@@ -122,8 +136,36 @@ export async function updateClient(
 
   const where = actor.kind === "cliente" ? "id = ? AND user_id = ?" : "id = ?";
   const params = actor.kind === "cliente" ? [clientId, actor.userId] : [clientId];
-  const res = await db.prepare(`UPDATE clients SET ${sets.join(", ")} WHERE ${where}`).bind(...values, ...params).run();
-  return res.meta.changes === 1;
+  if (!keys.includes("phone")) {
+    const res = await db.prepare(`UPDATE clients SET ${sets.join(", ")} WHERE ${where}`).bind(...values, ...params).run();
+    return res.meta.changes === 1;
+  }
+  // Cambiar el teléfono borra la verificación (cuenta única, migración 0046) salvo que sean los mismos 10 dígitos, y suelta las conversaciones de
+  // WhatsApp de la cuenta (apuntaban al número viejo). Sin la migración las columnas no existen y queda la edición de siempre.
+  const newDigits = phoneDigits(patch.phone as string | null);
+  try {
+    const [, res] = await db.batch([
+      db
+        .prepare(`UPDATE wa_conversations SET client_id = NULL WHERE client_id = ? AND EXISTS (SELECT 1 FROM clients WHERE ${where} AND phone_verified_at IS NOT NULL AND phone_digits IS NOT ?)`)
+        .bind(clientId, ...params, newDigits),
+      db
+        .prepare(`UPDATE clients SET ${sets.join(", ")}, phone_verified_at = CASE WHEN phone_digits IS ? THEN phone_verified_at ELSE NULL END WHERE ${where}`)
+        .bind(...values, newDigits, ...params),
+    ]);
+    return res.meta.changes === 1;
+  } catch (error: unknown) {
+    if (!isMissingLinkSchema(error)) throw error;
+    const res = await db.prepare(`UPDATE clients SET ${sets.join(", ")} WHERE ${where}`).bind(...values, ...params).run();
+    return res.meta.changes === 1;
+  }
+}
+
+/** Una ficha atada a Fudo conserva su teléfono: de él depende que el WhatsApp vinculado sea el suyo. Lo cambia el local. */
+async function assertPhoneEditable(db: SqlDatabase, userId: string, phone: unknown): Promise<void> {
+  const row = await db.prepare("SELECT phone, source, fudo_customer_id FROM clients WHERE user_id = ?").bind(userId).first<{ phone: string | null; source: string | null; fudo_customer_id: number | null }>();
+  if (!row || (row.source !== "fudo" && row.fudo_customer_id === null)) return;
+  if (phoneDigits(row.phone) === phoneDigits(typeof phone === "string" ? phone : null)) return;
+  throw new ForbiddenError("El teléfono de tu cuenta lo cambia el local. Escribile al local para modificarlo.");
 }
 
 function normalize(v: unknown): string | number | null {

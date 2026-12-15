@@ -2,9 +2,9 @@ import { createAdminClient } from "@/utils/db/admin";
 import { isOff, isPortalVisible } from "@/lib/catalog/visibility";
 import type { Database, OrderChannel, PaymentMethod } from "@/types/database";
 import { buildItemsDesc, formatMoney, minutesSince, pointsForLines, REWARDS, type Reward } from "@/lib/orders";
-import { getClientById, numberConfig, readConfig, refundRedeemedPoints, applyPointsDelta } from "@/lib/orders-server";
+import { getClientById, linkPointsToOrder, numberConfig, orderPointsKey, pointsRefundedForOrder, readConfig, refundRedeemedPoints, undoPointsDebit, writePoints } from "@/lib/orders-server";
 import { applyReward, REDEEM_PREFIX, rewardNote } from "@/lib/rewards";
-import { availableCredit, linkCreditToOrder, orderCreditKey, refundCreditForOrder, writeCredit } from "@/lib/credit-server";
+import { availableCredit, creditRefundedForOrder, linkCreditToOrder, orderCreditKey, refundCreditForOrder, undoCreditDebit, writeCredit } from "@/lib/credit-server";
 import { getGateway } from "@/lib/payments/gateway";
 import { refundPaymentForOrder } from "@/lib/payments/refunds";
 import { loadDeliverySettings } from "@/lib/zones-server";
@@ -360,14 +360,30 @@ const orderItemRow = (orderId: string) => (l: OrderLine) => ({
   is_combo: false,
 });
 
-/** Inserta el pedido de una cotización, cobra los puntos del canje y deja la bitácora. */
-export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recibidos"): Promise<Outcome<OrderRow>> {
+/**
+ * Deshace los débitos de un pedido que NO llegó a crearse (saldo a favor y puntos): los devuelve y libera sus claves
+ * para que un reintento con el mismo id debite de nuevo. Nunca toca nada si el pedido existe. Idempotente: sin débito no hace nada.
+ */
+export async function reverseUncreatedOrder(db: Db, orderId: string): Promise<boolean> {
+  const { data: order, error } = await db.from("orders").select("id").eq("id", orderId).maybeSingle();
+  if (error || order) return false;
+  await undoCreditDebit(db, orderId);
+  await undoPointsDebit(db, orderId);
+  return true;
+}
+
+/**
+ * Inserta el pedido de una cotización, cobra los puntos del canje y deja la bitácora.
+ * `orderId` fija el id del pedido de antemano: si quien llama reintenta tras un fallo, los asientos de saldo y puntos
+ * (con clave por pedido) no se duplican y puede comprobar si el pedido ya existe.
+ */
+export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recibidos", opts: { orderId?: string } = {}): Promise<Outcome<OrderRow>> {
   // El retiro no va por la API de integraciones de Fudo (solo delivery).
   const fudoSync = fudoGatewayConfig() !== null && snapshot.fulfillment !== "pickup";
 
   // El saldo a favor se debita ANTES de crear el pedido (un solo INSERT que el CHECK de la base frena si el saldo
   // ya no alcanza: nadie lo gasta dos veces) y queda atado al pedido por su id. Si el pedido no se crea, se devuelve.
-  const orderId = crypto.randomUUID();
+  const orderId = opts.orderId ?? crypto.randomUUID();
   const creditApplied = snapshot.creditApplied ?? 0;
   if (creditApplied > 0) {
     const debit = await writeCredit(db, {
@@ -378,7 +394,29 @@ export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recib
       description: "Saldo a favor usado en un pedido",
     });
     if (debit === "insufficient") return fail(409, "Tu saldo a favor ya no alcanza para este pedido. Hay que volver a cotizar.", "credit_insufficient");
-    if (debit !== "ok") return fail(500, "No pudimos aplicar tu saldo a favor. Probá de nuevo.");
+    if (debit !== "ok" && debit !== "duplicate") return fail(500, "No pudimos aplicar tu saldo a favor. Probá de nuevo.");
+    // `duplicate` es un reintento del mismo pedido cuyo débito sigue vigente; si ya se devolvió, no es un débito.
+    if (debit === "duplicate" && (await creditRefundedForOrder(db, orderId))) return fail(500, "No pudimos aplicar tu saldo a favor. Probá de nuevo.");
+  }
+
+  // Los puntos del canje se debitan en el mismo paso, antes del pedido: el CHECK de la base frena el segundo canje
+  // simultáneo con el mismo saldo. Si falla, vuelve el saldo a favor; el débito se liga al pedido más abajo.
+  if (snapshot.reward) {
+    const points = await writePoints(db, {
+      clientId: snapshot.clientId,
+      delta: -snapshot.reward.puntos,
+      description: `${REDEEM_PREFIX}${snapshot.reward.nombre}`,
+      idempotencyKey: orderPointsKey(orderId),
+    });
+    const pointsLost = points === "duplicate" && (await pointsRefundedForOrder(db, orderId));
+    if ((points !== "ok" && points !== "duplicate") || pointsLost) {
+      if (creditApplied > 0) {
+        await undoCreditDebit(db, orderId);
+      }
+      return points === "insufficient"
+        ? fail(409, "No te alcanzan los puntos para este canje.", "points_insufficient")
+        : fail(500, "No pudimos aplicar tus puntos. Probá de nuevo.");
+    }
   }
 
   const { data: order, error } = await db
@@ -409,10 +447,16 @@ export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recib
     .select()
     .single();
   if (error) {
-    if (creditApplied > 0) await refundCreditForOrder(db, orderId, { linkOrder: false });
+    if (creditApplied > 0) {
+      await undoCreditDebit(db, orderId);
+    }
+    if (snapshot.reward) {
+      await undoPointsDebit(db, orderId);
+    }
     return internalFail("creando el pedido", error, isMissingScheduledColumn(error) ? SCHEDULED_UNAVAILABLE : undefined);
   }
   if (creditApplied > 0) await linkCreditToOrder(db, order.id);
+  if (snapshot.reward) await linkPointsToOrder(db, order.id);
 
   const lines = snapshot.lines ?? [];
   if (lines.length > 0) {
@@ -421,11 +465,6 @@ export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recib
     if (itemsError) {
       await db.from("order_events").insert({ order_id: order.id, event: "order_items_error", actor: "sistema", detail: itemsError.message.slice(0, 200) });
     }
-  }
-
-  // Los puntos se cobran recién con el pedido creado y ligados a él, para poder devolverlos si se cancela.
-  if (snapshot.reward) {
-    await applyPointsDelta(db, snapshot.clientId, -snapshot.reward.puntos, `${REDEEM_PREFIX}${snapshot.reward.nombre}`, order.id);
   }
 
   // La bitácora no debe tumbar el pedido ya creado.

@@ -1,55 +1,14 @@
 import type { createAdminClient } from "@/utils/db/admin";
-import { argentineMobile, phoneKey } from "./phone.ts";
+import { phoneKey } from "./phone.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
 
-const SEARCH_LIMIT = 20;
-const MIN_QUERY = 3;
 /** Código de columna desconocida del motor: la migración 0045 todavía no está aplicada. */
 const UNKNOWN_COLUMN = "42703";
-
-export interface ConsentClient {
-  id: string;
-  name: string;
-  phone: string | null;
-  hasAccount: boolean;
-  optedIn: boolean;
-  optInAt: string | null;
-  /** Pidió BAJA o dio de baja su cuenta: el local no puede reactivarlo, solo él escribiendo ALTA. */
-  unsubscribed: boolean;
-  validPhone: boolean;
-}
 
 export type ConsentResult =
   | { ok: true; optedIn: boolean }
   | { ok: false; reason: "no_existe" | "baja" | "anonimo" | "error" };
-
-/** Quita los comodines de LIKE: lo que escribe el local se busca tal cual. */
-const clean = (q: string): string => q.replace(/[%_\\]/g, " ").trim();
-
-/** Busca fichas por nombre o teléfono para marcar el permiso. Pide al menos 3 caracteres y devuelve hasta 20. */
-export async function searchConsentClients(db: Db, query: string): Promise<ConsentClient[]> {
-  const q = clean(query);
-  if (q.length < MIN_QUERY) return [];
-  const digits = q.replace(/\D/g, "");
-  const select = "id, name, phone, user_id, wa_marketing_opt_in, wa_opt_in_at, unsubscribed_at, is_anonymous";
-  const [byName, byPhone] = await Promise.all([
-    db.from("clients").select(select).ilike("name", `%${q}%`).eq("is_anonymous", false).order("name").limit(SEARCH_LIMIT),
-    digits.length >= MIN_QUERY
-      ? db.from("clients").select(select).like("phone_digits", `%${digits}%`).eq("is_anonymous", false).order("name").limit(SEARCH_LIMIT)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
-  const failed = byName.error ?? byPhone.error;
-  if (failed) throw new Error("No se pudo buscar a los clientes.");
-  const seen = new Set<string>();
-  return [...(byName.data ?? []), ...(byPhone.data ?? [])]
-    .filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)))
-    .slice(0, SEARCH_LIMIT)
-    .map((c) => ({
-      id: c.id, name: c.name, phone: c.phone, hasAccount: Boolean(c.user_id), optedIn: c.wa_marketing_opt_in === true,
-      optInAt: (c as { wa_opt_in_at?: string | null }).wa_opt_in_at ?? null, unsubscribed: Boolean(c.unsubscribed_at), validPhone: argentineMobile(c.phone) !== null,
-    }));
-}
 
 /**
  * Marca o saca el permiso de novedades por WhatsApp (lo pide el cliente, el local lo anota). Guarda fecha y quién lo marcó (id del usuario

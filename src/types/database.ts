@@ -40,6 +40,10 @@ export interface Database {
           /** Cuándo y quién (id del usuario admin) marcó que acepta novedades por WhatsApp (migración 0045). */
           wa_opt_in_at?: string | null
           wa_opt_in_by?: string | null
+          /** Número de cliente propio (migración 0046): nunca cambia ni se reutiliza; las fichas anónimas no tienen. */
+          client_number?: number | null
+          /** Cuándo se verificó el teléfono con la vinculación del WhatsApp (migración 0046). Solo lo escribe la unión de fichas. */
+          phone_verified_at?: string | null
           channel: string | null
           is_anonymous: boolean
           fudo_customer_id: number | null
@@ -53,6 +57,7 @@ export interface Database {
           user_id?: string | null
           name: string
           phone?: string | null
+          phone_digits?: string | null
           address?: string | null
           address_street?: string | null
           address_number?: string | null
@@ -549,6 +554,7 @@ export interface Database {
           order_id: string | null
           delta: number
           description: string
+          idempotency_key: string | null
           created_at: string
         }
         Insert: {
@@ -557,6 +563,7 @@ export interface Database {
           order_id?: string | null
           delta: number
           description: string
+          idempotency_key?: string | null
         }
         Update: Record<string, never>
         Relationships: []

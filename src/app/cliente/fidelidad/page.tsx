@@ -5,6 +5,7 @@ import { AnimatedProgressBar } from "@/components/ui/AnimatedProgressBar";
 import { requireClientPage } from "@/lib/auth/clientPage";
 import { REWARDS } from "@/lib/orders";
 import { RedeemButton } from "./RedeemButton";
+import { AvisoVincular } from "./AvisoVincular";
 import { clientCreditLedger, clientLedger, orFallback } from "@/lib/client-reads";
 import { clientCredit } from "@/lib/credit-server";
 import { toCreditMovements } from "@/lib/credit-view";
@@ -44,6 +45,8 @@ export default async function FidelidadPage() {
           Nivel {client?.tier ?? "Bronce"} · Acumulá puntos con cada pedido
         </p>
       </div>
+
+      <AvisoVincular />
 
       {/* Balance de puntos */}
       <div className="gb-card gb-card--gold gb-reveal p-6 text-center">

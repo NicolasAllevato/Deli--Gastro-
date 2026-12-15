@@ -15,6 +15,7 @@ import { resolveOrderAddress } from "@/lib/client-order-address";
 import { clientAddressesApp, pickClientOrder } from "@/lib/data";
 import { ADDRESS_UNVERIFIED, resolvePlace } from "@/lib/place-proof";
 import { checkClientSchedule, describeScheduled } from "@/lib/scheduling";
+import { closedHoursRejection } from "@/lib/client-order-gate";
 
 /** Pedidos del cliente autenticado (más recientes primero). */
 export async function GET(req: NextRequest) {
@@ -82,6 +83,12 @@ export async function POST(req: NextRequest) {
   // Con el saldo a favor cubriendo todo no se cobra nada, pero igual hace falta un medio habilitado: no es un atajo al interruptor.
   const rejectedMethod = await checkoutMethodRejection(db, paymentMethod);
   if (rejectedMethod) return NextResponse.json({ error: rejectedMethod, code: "payment_not_supported" }, { status: 400 });
+
+  // Lo antes posible con el local cerrado por horario: se recomienda programarlo. Cubre también la apertura del pago online.
+  if (!scheduledInput) {
+    const closed = await closedHoursRejection(db);
+    if (closed) return NextResponse.json(closed, { status: 409 });
+  }
 
   // Pedido programado: mismas reglas que el bot (anticipación, máximo de días y horario del local).
   let schedule: { scheduledFor: string; text: string } | null = null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { EditableArea } from "../_components/AdminAccess";
+import { EditableArea, useCanEdit } from "../_components/AdminAccess";
 import { useCallback, useEffect, useState } from "react";
 import { Megaphone, Pause, Play } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -9,7 +9,8 @@ import { Field } from "@/components/ui/Field";
 import { TOPIC_WA_CAMPAIGNS } from "@/lib/live-refresh";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
 import { formatDateTimeAR } from "@/lib/time-ar";
-import { ConsentPanel, InvitePanel } from "./InvitePanel";
+import { ClientesPermisoPanel, InvitePanel } from "./InvitePanel";
+import { RecipientNames } from "./RecipientNames";
 import type { InviteResult } from "./invite-shared";
 import { useInviteRunner } from "./useInviteRunner";
 
@@ -18,6 +19,7 @@ type Kind = "all" | "inactive" | "frequent" | "tier";
 interface Preview {
   count: number;
   sample: string[];
+  names: string[];
   maxRecipients: number;
   campaignsLeftToday: number;
 }
@@ -124,6 +126,7 @@ function CampanasPageContent() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const canEdit = useCanEdit("comunicacion.campanas");
 
   const segment = () => {
     switch (kind) {
@@ -211,16 +214,15 @@ function CampanasPageContent() {
         ))}
       </div>
 
+      <EditableArea section="comunicacion.campanas">
+      <div className="space-y-5">
       {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
       {notice && <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100">{notice}</p>}
       {runner.error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{runner.error}</p>}
       {runner.notice && <p role="status" className="text-xs font-bold text-yellow-800 px-3 py-2 rounded-lg bg-yellow-50 border border-yellow-200">{runner.notice}</p>}
 
       {mode === "invite" && (
-        <>
-          <InvitePanel disabled={runner.activeId !== null} onLaunched={(id) => { void loadHistory().then(() => runner.start(id, false)); }} />
-          <ConsentPanel disabled={false} />
-        </>
+        <InvitePanel disabled={runner.activeId !== null} onLaunched={(id) => { void loadHistory().then(() => runner.start(id, false)); }} />
       )}
 
       {mode === "promo" && <section className="neumorphic rounded-2xl p-5 space-y-4" aria-label="Nueva campaña">
@@ -279,10 +281,10 @@ function CampanasPageContent() {
               Meta cobra cada mensaje de marketing a tu cuenta según la tarifa de tu país.
             </p>
             {preview.count > preview.maxRecipients && <p className="text-xs font-bold text-red-600">Son demasiados: afiná el segmento.</p>}
+            <RecipientNames names={preview.names} />
           </div>
         )}
       </section>}
-
       <section aria-label="Historial" className="space-y-2">
         <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest px-1">Historial</p>
         {history.length === 0 ? (
@@ -305,14 +307,14 @@ function CampanasPageContent() {
           ))
         )}
       </section>
+      </div>
+      </EditableArea>
+
+      <ClientesPermisoPanel canEdit={canEdit} />
     </div>
   );
 }
 
 export default function CampanasPage() {
-  return (
-    <EditableArea section="comunicacion.campanas">
-      <CampanasPageContent />
-    </EditableArea>
-  );
+  return <CampanasPageContent />;
 }

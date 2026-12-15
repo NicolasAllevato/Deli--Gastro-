@@ -13,6 +13,8 @@ export interface InvitePreview {
   count: number;
   excluded: Record<"con_cuenta" | "baja" | "sin_permiso" | "telefono" | "ya_invitado" | "duplicado", number>;
   sample: string[];
+  /** Nombres de todos los que la reciben (hasta el máximo por campaña), sin teléfonos. */
+  names: string[];
   maxRecipients: number;
   campaignsLeftToday: number;
   connected: boolean;

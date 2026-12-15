@@ -22,6 +22,8 @@ export interface ExistingClient {
   email: string | null;
   address: string | null;
   fudo_customer_id: number | null;
+  /** Cuenta web de la ficha. Con cuenta, el teléfono no está verificado y no sirve para vincular. */
+  user_id?: string | null;
 }
 
 export interface ClientInsert {
@@ -80,7 +82,7 @@ export function planCustomersImport(input: { customers: FudoCustomer[]; existing
   const unlinkedByPhone = new Map<string, ExistingClient>();
   for (const c of input.existing) {
     const key = phoneKey(c.phone);
-    if (c.fudo_customer_id === null && key && !unlinkedByPhone.has(key)) unlinkedByPhone.set(key, c);
+    if (c.fudo_customer_id === null && c.user_id == null && key && !unlinkedByPhone.has(key)) unlinkedByPhone.set(key, c);
   }
   const usedPhones = new Set<string>();
 
