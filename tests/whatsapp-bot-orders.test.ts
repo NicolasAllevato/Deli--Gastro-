@@ -194,6 +194,7 @@ describe("fase 5: plantillas y esquemas", () => {
     assert.equal(f("forbidden"), "Reintentá en un momento.");
     assert.match(f("human_takeover"), /persona del local/);
     for (const code of ["min_order", "total_changed"]) assert.match(f(code), /Fuera de zona\. Si querés, armamos el pedido de nuevo/);
+    assert.equal(f("promo_unavailable", "PROMO LUNES no está disponible en este día u horario."), "PROMO LUNES no está disponible en este día u horario. ¿Querés pedir otra cosa?");
     assert.match(f("closed"), /Atendemos todos los días de 11:00 a 23:00/);
     assert.doesNotMatch(f("closed"), /armamos/);
     assert.match(f("product_unavailable"), /no lo encontré, ¿me decís cuál querés\?/);

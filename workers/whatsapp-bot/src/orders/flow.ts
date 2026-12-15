@@ -604,6 +604,7 @@ export function errorReply(failure: OrderFailure, ctx: ErrorContext | string): s
   }
   if (code === "product_unavailable") return ORDER_REPLIES.productNotFound;
   if (code === "out_of_zone") return why || "Por ahora no llegamos a esa dirección.";
+  if (code === "promo_unavailable") return `${why || "Esa promo no está disponible ahora."} ¿Querés pedir otra cosa?`;
   if (EXPLAIN_CODES.has(code)) return `${why} Si querés, armamos el pedido de nuevo.`;
   if (REQUOTE_CODES.has(code)) return ORDER_REPLIES.requote;
   if (REASON_CODES.has(code) && failure.error) {

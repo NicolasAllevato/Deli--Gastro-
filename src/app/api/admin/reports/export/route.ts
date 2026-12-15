@@ -23,6 +23,9 @@ export async function GET(req: NextRequest) {
   if (!range.success) return NextResponse.json({ error: "Período inválido." }, { status: 400 });
 
   const data = await loadReportData(createAdminClient());
+  if (data.truncated) {
+    return NextResponse.json({ error: "Hay más pedidos de los que se pueden exportar de una vez: el archivo saldría incompleto." }, { status: 422 });
+  }
   const bounds = rangeBounds(range.data);
   const names = new Map(data.clients.map((c) => [c.id, c.name]));
 

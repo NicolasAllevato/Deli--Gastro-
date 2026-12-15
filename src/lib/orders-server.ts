@@ -155,6 +155,23 @@ export async function listOrders(
   return enrichOrders(db, (data ?? []) as unknown as RawOrder[]);
 }
 
+/** Cuántos finalizados recientes trae el tablero (los pedidos en curso no tienen tope). */
+export const BOARD_FINISHED_LIMIT = 100;
+
+/**
+ * Pedidos del tablero: TODOS los que siguen en curso (un programado para dentro de varios días no puede desaparecer por antigüedad)
+ * más los últimos finalizados. Los cancelados no entran.
+ */
+export async function listBoardOrders(db: Db): Promise<EnrichedOrder[]> {
+  const [active, finished] = await Promise.all([
+    db.from("orders").select("*").in("status", ["Recibidos", "En Preparación", "En Camino"]).order("created_at", { ascending: false }),
+    db.from("orders").select("*").eq("status", "Finalizados").order("created_at", { ascending: false }).limit(BOARD_FINISHED_LIMIT),
+  ]);
+  const rows = [...(active.data ?? []), ...(finished.data ?? [])] as unknown as RawOrder[];
+  rows.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+  return enrichOrders(db, rows);
+}
+
 /** Una página del historial (más nuevo primero), filtrada por estado en la base, con el total para paginar. */
 export async function listOrdersPage(
   db: Db,

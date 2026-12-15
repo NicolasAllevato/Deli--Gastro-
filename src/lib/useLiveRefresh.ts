@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { subscribeToTopic } from "@/lib/live-channel";
 import { isDemoMode } from "@/lib/demo/mode";
 import { PING_DEBOUNCE_MS, planLiveRefresh } from "@/lib/live-refresh";
+import { startVisiblePoll } from "@/lib/visible-poll";
 
 interface Options {
   /** Canal de Broadcast al que suscribirse (ver `TOPIC_ALL_ORDERS` / `orderTopic`). */
@@ -33,8 +34,7 @@ export function useLiveRefresh({ topic, refresh, demoPollMs, enabled = true }: O
     const run = () => void refreshRef.current();
 
     if (plan.pollMs !== null) {
-      const timer = window.setInterval(run, plan.pollMs);
-      cleanups.push(() => window.clearInterval(timer));
+      cleanups.push(startVisiblePoll(run, plan.pollMs));
     }
 
     if (plan.subscribe) {

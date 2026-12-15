@@ -91,7 +91,9 @@ export async function GET(req: NextRequest) {
     // Dos tablas: combos (con su monto) y productos (sueltos + lo que vino dentro de combos, esto último a $0).
     ...(({ combos, products }) => ({ topCombos: combos, topProducts: products }))(productSales(data.orders, bounds, data.priceByName, TOP, data.comboRules)),
     recurring: recurringCustomers(data.orders, bounds, data.clients, 2).slice(0, TOP),
-    customers: newVsReturning(data.orders, bounds),
+    customers: newVsReturning([...data.orders, ...data.history], bounds),
+    truncated: data.truncated,
+    historyTruncated: data.historyTruncated,
     times: deliveryTimes(data.orders, bounds),
     reviews: reviewsSummary(data.reviews, bounds),
   });

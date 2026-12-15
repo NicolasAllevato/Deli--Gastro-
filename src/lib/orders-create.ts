@@ -16,6 +16,7 @@ import type { Fulfillment } from "@/lib/fulfillment";
 import { isMissingScheduledColumn, scheduleNote } from "@/lib/scheduling";
 import { docenaConfigFrom, loadModifierCatalog, loadPackContext } from "@/lib/order-options-server";
 import { unconfirmedOrderColumns, type AddressConfidence } from "@/lib/address-confidence";
+import { isPromoCategory, parsePromoSchedule, promoShownNow, PROMO_SCHEDULE_KEY, type PromoChannel } from "@/lib/promos-schedule";
 
 /** Tope de `orders.notes` en la base. */
 const NOTES_MAX = 300;
@@ -25,12 +26,21 @@ type Db = ReturnType<typeof createAdminClient>;
 type OrderRow = Database["public"]["Tables"]["orders"]["Row"];
 
 /** Resultado de una operación de negocio: el mensaje es apto para mostrarle al cliente. */
-export type Outcome<T> = { ok: true; value: T } | { ok: false; status: number; message: string; code?: string };
+export type Outcome<T> = { ok: true; value: T } | { ok: false; status: number; message: string; code?: string; total?: number };
 
-const fail = (status: number, message: string, code?: string): { ok: false; status: number; message: string; code?: string } =>
-  code ? { ok: false, status, message, code } : { ok: false, status, message };
+const fail = (status: number, message: string, code?: string, total?: number): { ok: false; status: number; message: string; code?: string; total?: number } =>
+  code ? { ok: false, status, message, code, ...(total !== undefined ? { total } : {}) } : { ok: false, status, message };
 
 export const SCHEDULED_UNAVAILABLE = "scheduled_unavailable";
+export const PROMO_UNAVAILABLE = "promo_unavailable";
+export const TOTAL_CHANGED = "total_changed";
+
+export interface PriceOptions {
+  /** Momento contra el que se valida el día y horario de las promos: el programado, si lo hay. Por defecto, ahora. */
+  at?: Date;
+  /** Canal de la programación de promos. Por defecto, el portal. */
+  channel?: PromoChannel;
+}
 
 /** Error interno de la base: al cliente un mensaje genérico; el detalle (sin datos del pedido) va al log. */
 function internalFail(context: string, error: { message: string }, code?: string) {
@@ -85,6 +95,7 @@ export async function priceOrder(
   db: Db,
   items: readonly OrderItemInput[],
   point: DeliveryPoint | null,
+  opts: PriceOptions = {},
 ): Promise<Outcome<PricedOrder>> {
   const { config, zones, quoteOptions } = await loadDeliverySettings(db);
 
@@ -120,9 +131,13 @@ export async function priceOrder(
 
   const categoryIds = [...new Set((products ?? []).flatMap((p) => (p.category_id ? [p.category_id] : [])))];
   const { data: categoryRows, error: categoryError } = categoryIds.length
-    ? await db.from("categories").select("id, points_per_100").in("id", categoryIds)
+    ? await db.from("categories").select("id, name, points_per_100").in("id", categoryIds)
     : { data: [], error: null };
   if (categoryError) return internalFail("leyendo categorías", categoryError);
+  const promoCategoryIds = new Set((categoryRows ?? []).filter((c) => isPromoCategory(c.name)).map((c) => c.id));
+  const promoSchedule = parsePromoSchedule(config[PROMO_SCHEDULE_KEY]);
+  const promoAt = opts.at ?? new Date();
+  const promoChannel = opts.channel ?? "portal";
   const categoryRate = new Map((categoryRows ?? []).map((c) => [c.id, c.points_per_100 === null ? null : Number(c.points_per_100)]));
 
   const docena = docenaConfigFrom(config);
@@ -140,6 +155,10 @@ export async function priceOrder(
     // La docena está oculta del portal (se pide solo empaquetada o con gustos), pero sí tiene que estar activa.
     const visible = product ? (isDocena ? !isOff(product.is_active) : isPortalVisible(product)) : false;
     if (!product || !visible) return fail(400, "Un producto del carrito ya no está disponible.", "product_unavailable");
+    // Solo rige la programación guardada: la heurística por nombre decide qué se destaca, no qué se puede pedir.
+    if (product.category_id && promoCategoryIds.has(product.category_id) && promoSchedule[product.id] && !promoShownNow(product, promoSchedule, promoChannel, promoAt)) {
+      return fail(409, `${product.name} no está disponible en este día u horario.`, PROMO_UNAVAILABLE);
+    }
     const checked = validateLineOptions(
       { productName: product.name, productFudoId: fudoId, isDocena, docenaUnits: docena?.docenaUnits ?? 0, options },
       catalog,
@@ -283,7 +302,10 @@ export interface OrderSnapshot {
 /** Cotiza el pedido: precios, cobertura, envío y canje. No escribe nada. */
 export async function prepareDeliveryOrder(db: Db, input: NewDeliveryOrder): Promise<Outcome<OrderSnapshot>> {
   const pickup = input.fulfillment === "pickup";
-  const priced = await priceOrder(db, input.items, pickup ? null : input.address);
+  const priced = await priceOrder(db, input.items, pickup ? null : input.address, {
+    ...(input.scheduledFor ? { at: new Date(input.scheduledFor) } : {}),
+    channel: input.channel === "web" ? "portal" : "bot",
+  });
   if (!priced.ok) return priced;
   const { lines, subtotal, fee } = priced.value;
 
@@ -298,7 +320,7 @@ export async function prepareDeliveryOrder(db: Db, input: NewDeliveryOrder): Pro
   const creditApplied = Math.min(await availableCredit(db, input.clientId), payable);
   const total = payable - creditApplied;
   if (input.expectedTotal !== undefined && total !== input.expectedTotal) {
-    return fail(409, "El precio cambió desde la cotización. Hay que volver a cotizar.", "total_changed");
+    return fail(409, "El precio cambió desde la cotización. Hay que volver a cotizar.", TOTAL_CHANGED, total);
   }
   // La hora programada va primera en las notas: así llega a la cocina, al detalle del pedido y a Fudo (que no tiene hora programada).
   // Solo las indicaciones del cliente se acotan (con lugar para la hora programada); las notas del sistema (canje,

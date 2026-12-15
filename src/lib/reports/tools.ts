@@ -85,7 +85,7 @@ export function buildReportTools(data: ReportData, now: Date = new Date()): Agen
       properties: { range: RANGE_PARAM },
       required: ["range"],
       schema: z.object({ range: rangeSchema }),
-      run: ({ range }) => ({ ...header(range), ...newVsReturning(data.orders, bounds(range)) }),
+      run: ({ range }) => ({ ...header(range), ...newVsReturning([...data.orders, ...data.history], bounds(range)) }),
     }),
 
     tool({

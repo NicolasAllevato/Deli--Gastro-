@@ -68,6 +68,7 @@ export type ActionErrorCode =
   | "out_of_zone"
   | "min_order"
   | "product_unavailable"
+  | "promo_unavailable"
   | "total_changed"
   | "orders_disabled"
   | "payment_not_supported"
@@ -182,7 +183,7 @@ const actorOf = (deps: OrderActionDeps): string => deps.actor ?? "agente";
 export const isActionError = (value: unknown): value is ActionError =>
   typeof value === "object" && value !== null && typeof (value as { error?: unknown }).error === "string";
 
-const FAILURE_CODES: readonly ActionErrorCode[] = ["closed", "out_of_zone", "min_order", "product_unavailable", "total_changed"];
+const FAILURE_CODES: readonly ActionErrorCode[] = ["closed", "out_of_zone", "min_order", "product_unavailable", "promo_unavailable", "total_changed"];
 /** Pasa el `code` de una falla de negocio solo si es uno de los conocidos. */
 function failure(out: { message: string; code?: string }): ActionError {
   const code = FAILURE_CODES.find((c) => c === out.code);
@@ -283,7 +284,10 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
   }
 
   const items = input.items.map((i) => ({ productId: i.product_id, qty: i.qty, ...(i.options?.length ? { options: i.options } : {}) }));
-  const priced = await priceOrder(db, items, place ? { address: place.label, lat: place.lat, lng: place.lng } : null);
+  const priced = await priceOrder(db, items, place ? { address: place.label, lat: place.lat, lng: place.lng } : null, {
+    at: schedule ? new Date(schedule.scheduledFor) : clock(deps),
+    channel: "bot",
+  });
   if (!priced.ok) return failure(priced);
 
   const { lines, subtotal, fee, minOrder, zone, freeZoneAvailable } = priced.value;

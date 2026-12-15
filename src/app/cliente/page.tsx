@@ -48,7 +48,13 @@ export default async function ClienteDashboardPage() {
 
   const categories = (categoriesRes.data ?? []) as MenuCategory[];
   // Solo productos activos (is_active) que el admin marcó "Visible en el portal" (los nuevos de Fudo entran ocultos).
-  const visible = (productsRes.data ?? []).filter(isPortalVisible);
+  // Una promo con programación guardada solo se ofrece en su día y horario: el servidor también la rechaza fuera de él.
+  const promoSchedule = parsePromoSchedule(config[PROMO_SCHEDULE_KEY]);
+  const promoCategoryIds = new Set(categories.filter((c) => isPromoCategory(c.name)).map((c) => c.id));
+  const now = new Date();
+  const visible = (productsRes.data ?? []).filter(
+    (p) => isPortalVisible(p) && !(p.category_id !== null && promoCategoryIds.has(p.category_id) && promoSchedule[p.id] && !promoShownNow(p, promoSchedule, "portal", now)),
+  );
   const optionsByProduct = await loadPortalProductOptions(db, visible, config);
   const products = visible.map((p) => ({
     id: p.id,
@@ -78,9 +84,6 @@ export default async function ClienteDashboardPage() {
   const firstName = customerFirstName(client?.name) || undefined;
   const todayPromos = promosForToday(parsePromos(config[PROMO_CONFIG_KEY]));
   // Promos de Fudo (categoría «Promos») vigentes ahora para el portal: la programación guardada manda; sin ella, el nombre.
-  const promoSchedule = parsePromoSchedule(config[PROMO_SCHEDULE_KEY]);
-  const promoCategoryIds = new Set(categories.filter((c) => isPromoCategory(c.name)).map((c) => c.id));
-  const now = new Date();
   const fudoPromos = products
     .filter((p) => p.category_id !== null && promoCategoryIds.has(p.category_id) && promoShownNow(p, promoSchedule, "portal", now))
     .map((product) => ({ product, descripcion: promoDescription(product.id, product.description, promoSchedule) }));

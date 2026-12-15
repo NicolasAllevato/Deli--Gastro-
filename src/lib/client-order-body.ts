@@ -31,6 +31,8 @@ export const createOrderSchema = z
     paymentMethod: z.enum(PAYMENT_METHODS),
     notes: z.string().trim().max(300).optional(),
     rewardId: z.string().min(1).max(40).optional(),
+    /** Total que el cliente vio (ya con canje y saldo a favor). Si el servidor calcula otro, responde 409 sin crear nada. */
+    expectedTotal: z.number().int().min(0).max(10_000_000).optional(),
     /** Pedido programado: «YYYY-MM-DDTHH:mm» en hora de Argentina. El servidor lo valida. Ausente = lo antes posible. */
     scheduledFor: z.string().trim().min(10).max(40).optional(),
   })

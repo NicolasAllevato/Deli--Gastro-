@@ -96,6 +96,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
   const [submitting, setSubmitting] = useState(false);
   const [placed, setPlaced] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [serverTotal, setServerTotal] = useState<{ base: number; value: number } | null>(null);
   const [searchRun, setSearchRun] = useState(0);
 
   // Programar: con Mercado Pago el horario necesita más anticipación (el link de pago tiene que seguir vigente).
@@ -133,7 +134,9 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
   const payable = subtotal - discount + fee;
   // Misma cuenta que el servidor: el saldo a favor cubre hasta el total, envío incluido.
   const creditApplied = Math.min(credit, Math.max(0, payable));
-  const total = payable - creditApplied;
+  const calculatedTotal = payable - creditApplied;
+  // Si el servidor avisó que el precio cambió, se muestra su total mientras no cambie lo que armó el cliente.
+  const total = serverTotal && serverTotal.base === calculatedTotal ? serverTotal.value : calculatedTotal;
   // Con el saldo cubriendo todo no hay nada que pagar: no se abre Mercado Pago.
   const payOnline = payment === "Mercado Pago" && total > 0;
   const canOrder = payment !== null && address !== null && addressReady && covered !== null && !belowMin && !quoting && !rewardBlocked && !scheduleMissing && !noScheduleWhileClosed;
@@ -165,10 +168,11 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
           paymentMethod: payment,
           notes: notes.trim() || undefined,
           rewardId: reward?.id,
+          expectedTotal: total,
           scheduledFor: chosenSlot?.value,
         }),
       });
-      const json = (await res.json()) as { id?: string; paymentUrl?: string; intentId?: string; error?: string; code?: string };
+      const json = (await res.json()) as { id?: string; paymentUrl?: string; intentId?: string; error?: string; code?: string; total?: number };
       if (!res.ok) {
         // Cerró con la página abierta: se pasa a programado sin tocar carrito, dirección ni notas.
         if (json.code === "closed_hours") {
@@ -179,6 +183,11 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
         // Los medios cambiaron desde que se abrió el carrito: se vuelven a pedir al servidor.
         if (json.code === "payment_not_supported") router.refresh();
         if (json.code === "address_unverified") changePlace(null);
+        // El precio cambió: se muestra el total nuevo y hay que confirmar de nuevo, sin tocar el carrito.
+        if (json.code === "total_changed" && typeof json.total === "number") {
+          setServerTotal({ base: calculatedTotal, value: json.total });
+          throw new Error(`El precio cambió: el total ahora es ${formatMoney(json.total)}. Revisalo y confirmá de nuevo.`);
+        }
         throw new Error(json.error ?? "No se pudo crear el pedido.");
       }
 

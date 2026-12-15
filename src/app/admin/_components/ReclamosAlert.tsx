@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePoll } from "@/lib/visible-poll";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -39,10 +40,10 @@ export function useReclamosResumen(enabled = true): ReclamosResumen | null {
           /* sin red: se reintenta en el próximo ciclo */
         });
     void load();
-    const timer = setInterval(load, POLL_MS);
+    const stopPoll = startVisiblePoll(() => void load(), POLL_MS);
     return () => {
       alive = false;
-      clearInterval(timer);
+      stopPoll();
     };
   }, [enabled]);
   return enabled ? data : null;

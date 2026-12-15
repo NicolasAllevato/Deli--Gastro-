@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePoll } from "@/lib/visible-poll";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -67,8 +68,7 @@ function useRefrescoNotificaciones(refresh: () => void): void {
     const cleanups: Array<() => void> = [];
     run(); // carga inicial
     if (plan.pollMs !== null) {
-      const timer = window.setInterval(run, plan.pollMs);
-      cleanups.push(() => window.clearInterval(timer));
+      cleanups.push(startVisiblePoll(run, plan.pollMs));
     }
     if (plan.subscribe) {
       let debounce: number | undefined;

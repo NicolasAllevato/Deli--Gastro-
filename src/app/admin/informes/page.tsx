@@ -67,6 +67,14 @@ export default function InformesPage() {
 
       {error && <p role="alert" className="text-xs font-bold px-3 py-2 rounded-lg border" style={{ color: "var(--inf-bad)", borderColor: "var(--inf-bad)" }}>{error}</p>}
 
+      {snap && (snap.truncated || snap.historyTruncated) && (
+        <p role="status" className="text-xs font-bold px-3 py-2 rounded-lg border" style={{ color: "var(--inf-muted)", borderColor: "var(--inf-border)" }}>
+          {snap.truncated
+            ? "Hay más pedidos de los que se pueden leer de una vez: los números son un mínimo."
+            : "El historial de clientes quedó incompleto: «nuevos vs recurrentes» puede mostrar de más a los nuevos."}
+        </p>
+      )}
+
       <div className="inf-top">
         <AnalystChat />
         {snap ? <Kpis snap={snap} /> : !error && <p className="inf-empty" role="status">Cargando indicadores...</p>}

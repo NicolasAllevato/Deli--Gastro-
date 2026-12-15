@@ -26,6 +26,9 @@ const DATA: ReportData = {
   clients: [{ id: "c1", name: "Juana Pérez" }],
   priceByName: new Map([["Pizza", 5000]]),
   comboRules: { comboProductIds: new Set(), comboNames: new Set() },
+  history: [],
+  truncated: false,
+  historyTruncated: false,
 };
 
 function fakeSource(counter?: { reclamos: number }): AnalystSource {
