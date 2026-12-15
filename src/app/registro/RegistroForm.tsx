@@ -6,6 +6,7 @@ import { Loader2, MailCheck, UserPlus } from "lucide-react";
 import { PortalShell } from "@/components/portal/PortalShell";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
+import { ADDRESS_LIMITS } from "@/lib/client-address";
 
 /**
  * Registro público de clientes del portal. Al enviar se crea la cuenta y se manda un mail de confirmación:
@@ -24,7 +25,7 @@ interface RegistroFormProps {
 }
 
 export function RegistroForm({ waPhone = null, waToken = null }: RegistroFormProps) {
-  const [form, setForm] = useState({ nombre: "", apellido: "", telefono: waPhone ?? "", direccion: "", email: "", password: "" });
+  const [form, setForm] = useState({ nombre: "", apellido: "", telefono: waPhone ?? "", calle: "", altura: "", piso: "", depto: "", localidad: "", email: "", password: "" });
   const [terminos, setTerminos] = useState(false);
   const [promos, setPromos] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -122,10 +123,33 @@ export function RegistroForm({ waPhone = null, waToken = null }: RegistroFormPro
                 <input id="reg-telefono" type="tel" required autoComplete="tel" placeholder="11 5555-1234" value={form.telefono} onChange={set("telefono")} readOnly={Boolean(waPhone)} className={FIELD} />
                 {waPhone && <p className="text-[11px] text-gray-500 ml-1">Es el número de tu WhatsApp: así sumás puntos con tus pedidos.</p>}
               </div>
-              <div className="space-y-1.5">
-                <label htmlFor="reg-direccion" className={LABEL}>Dirección de entrega</label>
-                <input id="reg-direccion" required autoComplete="street-address" placeholder="Calle y número, localidad" value={form.direccion} onChange={set("direccion")} className={FIELD} />
-              </div>
+              <fieldset className="space-y-3">
+                <legend className={`${LABEL} mb-1.5`}>Dirección de entrega</legend>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="col-span-2 space-y-1.5">
+                    <label htmlFor="reg-calle" className={LABEL}>Calle</label>
+                    <input id="reg-calle" required maxLength={ADDRESS_LIMITS.street} autoComplete="address-line1" placeholder="Thames" value={form.calle} onChange={set("calle")} className={FIELD} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="reg-altura" className={LABEL}>Altura</label>
+                    <input id="reg-altura" required inputMode="numeric" maxLength={ADDRESS_LIMITS.number} placeholder="856" value={form.altura} onChange={set("altura")} className={FIELD} />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label htmlFor="reg-piso" className={LABEL}>Piso</label>
+                    <input id="reg-piso" maxLength={10} placeholder="Opcional" value={form.piso} onChange={set("piso")} className={FIELD} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="reg-depto" className={LABEL}>Depto</label>
+                    <input id="reg-depto" maxLength={10} placeholder="Opcional" value={form.depto} onChange={set("depto")} className={FIELD} />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="reg-localidad" className={LABEL}>Localidad</label>
+                  <input id="reg-localidad" required maxLength={ADDRESS_LIMITS.locality} autoComplete="address-level2" placeholder="CABA, Vicente López…" value={form.localidad} onChange={set("localidad")} className={FIELD} />
+                </div>
+              </fieldset>
               <div className="space-y-1.5">
                 <label htmlFor="reg-email" className={LABEL}>Email</label>
                 <input id="reg-email" type="email" required autoComplete="email" value={form.email} onChange={set("email")} className={FIELD} />

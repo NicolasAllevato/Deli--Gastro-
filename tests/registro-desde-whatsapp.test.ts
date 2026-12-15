@@ -6,7 +6,7 @@ import { createAuth } from "../src/lib/data/auth.ts";
 import { registerClient, purgeStaleUnverified } from "../src/lib/data/client-signup.ts";
 import { clientSignupSchema } from "../src/lib/clients/signup-schema.ts";
 
-const valid = { nombre: "Ana", apellido: "Pérez", telefono: "11 5619-4690", direccion: "Thames 856, CABA", email: "ana@example.test", password: "clave-segura-123", terminos: true as const };
+const valid = { nombre: "Ana", apellido: "Pérez", telefono: "11 5619-4690", calle: "Thames", altura: "856", localidad: "CABA", email: "ana@example.test", password: "clave-segura-123", terminos: true as const };
 
 function setup() {
   const db = createTestDb();
