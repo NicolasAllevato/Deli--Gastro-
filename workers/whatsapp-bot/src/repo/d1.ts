@@ -7,6 +7,7 @@
 import type { SqlDatabase } from "../../../../src/lib/data/sql.ts";
 import { fromCents } from "../../../../src/lib/data/money.ts";
 import { TAKEOVER_KEY, takeoverMinutesFromConfig } from "../bot/settings.ts";
+import { SIGNUP_TIP_MARKER } from "../bot/signup-tip.ts";
 import { phoneTail, phoneVariants, resolveMatches } from "./phone-tail.ts";
 import { shortAddress } from "./short-address.ts";
 import { LINK_ANSWER_WINDOW_MS, arSenderTail, isLinkQuestionBody, isMissingLinkSchema, sameWhatsappNumber } from "../../../../src/lib/clients/link-code.ts";
@@ -472,6 +473,14 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
         .bind(conversationId)
         .first<{ at: string | null }>();
       return row?.at ? new Date(row.at) : null;
+    },
+
+    async signupTipSentSince(conversationId, since) {
+      const row = await db
+        .prepare("SELECT 1 AS sent FROM wa_messages WHERE conversation_id = ? AND direction = 'out' AND created_at >= ? AND body LIKE ? LIMIT 1")
+        .bind(conversationId, since.toISOString(), `${SIGNUP_TIP_MARKER}%`)
+        .first<{ sent: number }>();
+      return row !== null;
     },
 
     async openComplaint(conversationId) {

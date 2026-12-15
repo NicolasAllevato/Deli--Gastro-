@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
 import { guardAdmin } from "@/lib/auth/adminGuard";
-import { MAX_CAMPAIGNS_PER_DAY, MAX_RECIPIENTS, campaignsToday, resolveRecipients } from "@/lib/whatsapp/campaigns";
+import { MAX_CAMPAIGNS_PER_DAY, MAX_RECIPIENTS, campaignsToday, countOptedInWithoutWhatsapp, resolveRecipients } from "@/lib/whatsapp/campaigns";
 import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
 import { customerFirstName } from "@/lib/customer-name";
 import { loadInviteAudience } from "@/lib/whatsapp/invite-audience";
@@ -27,6 +27,8 @@ export async function POST(req: NextRequest) {
 
   const db = createAdminClient();
   const [recipients, today] = await Promise.all([resolveRecipients(db, parsed.data.segment), campaignsToday(db)]);
+  // Solo importa cuando el segmento queda vacío; si falla, la vista previa sigue sin ese dato.
+  const optedInUnlinked = recipients.length === 0 ? await countOptedInWithoutWhatsapp(db).catch(() => 0) : 0;
 
   return NextResponse.json({
     count: recipients.length,
@@ -34,6 +36,7 @@ export async function POST(req: NextRequest) {
     names: recipients.slice(0, MAX_RECIPIENTS).map((r) => r.name),
     maxRecipients: MAX_RECIPIENTS,
     campaignsLeftToday: Math.max(0, MAX_CAMPAIGNS_PER_DAY - today),
+    optedInUnlinked,
   });
 }
 

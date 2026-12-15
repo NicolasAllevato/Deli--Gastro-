@@ -21,6 +21,7 @@ import { greetingName, isPureGreeting, promosForToday, renderGreeting, shouldGre
 import { cleanCustomerName } from "./customer-name.ts";
 import { asksFullMenu, completePizzaReply, namesProducts } from "./menu.ts";
 import { toolsFor } from "./tools.ts";
+import { maybeSendSignupTip } from "./signup-tip.ts";
 import { sessionStart } from "./session.ts";
 import { PORTAL_LINE, portalReminderDue } from "./portal.ts";
 import type { LinkRequest, OrdersClient } from "../orders/client.ts";
@@ -54,6 +55,8 @@ export interface TurnDeps {
   log: (message: string, detail?: unknown) => void;
   /** Esperas entre reintentos del registro de un reclamo (ms); por defecto `COMPLAINT_RETRY_DELAYS_MS`. Solo para pruebas. */
   complaintRetryDelaysMs?: readonly number[];
+  /** BOT_INTERNAL_SECRET: firma el link de registro del tip. Sin él no se manda el tip. */
+  signupLinkSecret?: string;
   /** Interno: saludo retenido para unirlo a la respuesta del mismo turno (una sola burbuja de texto). */
   greetingHold?: GreetingHold;
 }
@@ -489,6 +492,7 @@ ${h}`).join("");
     // Pedidos: lo que ve el cliente (resumen, link de pago, errores) es una plantilla fija, no el texto del modelo.
     if (order?.state.fixedReply) {
       await reply(deps, conversation, order.state.fixedReply, !order.state.handedOff && !handedOffNow);
+      if (order.state.confirmed) await maybeSendSignupTip(deps, conversation);
       return "answered";
     }
     // El modelo preguntó a mano si cancela (en vez de cancel_order): se manda la plantilla oficial, que habilita el SÍ.
@@ -780,6 +784,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
       await direct(order);
       const base = order.state.fixedReply ?? REPLIES.failure;
       await reply(deps, conversation, withFollowUp(base, text, pending, settings), !order.state.handedOff);
+      if (order.state.confirmed) await maybeSendSignupTip(deps, conversation);
       return "answered";
     }
   }

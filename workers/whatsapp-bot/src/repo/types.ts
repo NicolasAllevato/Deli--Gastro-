@@ -198,6 +198,8 @@ export interface BotRepo {
    * bienvenida. Opcional: sin él (backend viejo, tests) no se saluda aparte.
    */
   lastOutboundAt?(conversationId: string): Promise<Date | null>;
+  /** ¿Se le mandó a esa conversación el tip de registro (mensaje saliente con la marca) desde `since`? Opcional: sin él no se manda el tip. */
+  signupTipSentSince?(conversationId: string, since: Date): Promise<boolean>;
   /**
    * Reclamo: crea el ticket o, si la conversación ya tiene uno abierto, lo actualiza (motivo, categoría, pedido).
    * Opcional: sin él (backend viejo) la queja se deriva como siempre. null = no se registró nada.

@@ -6,11 +6,12 @@ export const clientSignupApp = {
   register: async (
     input: ClientSignupInput,
     sendVerificationEmail: (to: string, url: string) => Promise<void>,
+    waPhone: string | null = null,
   ): Promise<ClientSignupResult> => {
     const { getDb } = await import("./db.ts");
     const { runtimeSignupAuth } = await import("./session.ts");
     const db = await getDb();
     const { backgroundHandler } = await import("../background-task.ts");
-    return registerClient(db, runtimeSignupAuth(db, sendVerificationEmail), input, { background: backgroundHandler });
+    return registerClient(db, runtimeSignupAuth(db, sendVerificationEmail), input, { background: backgroundHandler, waPhone });
   },
 };

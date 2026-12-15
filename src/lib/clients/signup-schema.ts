@@ -33,6 +33,8 @@ export const clientSignupSchema = z.object({
     .string()
     .min(MIN_PASSWORD, `La contraseña debe tener al menos ${MIN_PASSWORD} caracteres`)
     .max(128, "La contraseña es demasiado larga"),
+  promos: z.boolean().optional().default(false),
+  wa: z.string().max(200).optional(),
   terminos: z.literal(true, { error: "Tenés que aceptar los Términos y la Política de Privacidad" }),
 });
 
