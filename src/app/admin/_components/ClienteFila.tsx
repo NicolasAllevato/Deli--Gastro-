@@ -1,6 +1,8 @@
 "use client";
 
+import { Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
 import { formatMoney } from "@/lib/orders";
 import { formatDateAR } from "@/lib/time-ar";
@@ -19,6 +21,8 @@ export interface ConsentControl {
 interface ClienteFilaProps {
   client: AdminClient;
   consent?: ConsentControl;
+  /** Si se pasa, los clientes con WhatsApp vinculado muestran «Deshacer vinculación». */
+  onUndoLink?: (client: AdminClient) => void;
 }
 
 function Stat({ label, children }: { label: string; children: string }) {
@@ -30,7 +34,7 @@ function Stat({ label, children }: { label: string; children: string }) {
   );
 }
 
-export function ClienteFila({ client: c, consent }: ClienteFilaProps) {
+export function ClienteFila({ client: c, consent, onUndoLink }: ClienteFilaProps) {
   return (
     <li className={`neumorphic-inset rounded-xl p-3 grid gap-x-3 gap-y-1.5 items-center ${FILA_COLUMNAS}`}>
       <div className="min-w-0 space-y-1">
@@ -53,6 +57,13 @@ export function ClienteFila({ client: c, consent }: ClienteFilaProps) {
         <Stat label="Gasto">{formatMoney(c.spent)}</Stat>
         <Stat label="Último pedido">{c.lastOrderAt ? formatDateAR(c.lastOrderAt, { dateStyle: "short" }) : "—"}</Stat>
       </div>
+      {onUndoLink && c.phoneVerified && (
+        <div className="md:col-span-full">
+          <Button size="sm" variant="secondary" className="min-h-11" leftIcon={<Undo2 size={14} aria-hidden />} aria-label={`Deshacer vinculación de WhatsApp: ${c.name}`} onClick={() => onUndoLink(c)}>
+            Deshacer vinculación
+          </Button>
+        </div>
+      )}
       {consent && (
         <div className="min-h-11 flex items-center md:col-span-full">
           <div className="w-full">

@@ -26,7 +26,7 @@ type Confirm = { siteId: string; title: string; items: string[]; run: () => Prom
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...init?.headers } });
   const json = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!res.ok || !json) throw new Error(json?.error ?? "No se pudo completar la operación.");
+  if (!res.ok || !json) throw new Error(json?.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
   return json;
 }
 
@@ -161,7 +161,7 @@ export function ProductsSection({ onChanged }: { onChanged: () => void }) {
       await load();
       onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo completar la operación.");
+      setError(err instanceof Error ? err.message : "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
     } finally {
       setBusy(null);
     }

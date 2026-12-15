@@ -12,7 +12,7 @@ function badRequest(error: z.ZodError) {
 
 function serverError(op: string, err: unknown) {
   console.error(`[conocimiento] ${op}`, err instanceof Error ? err.message : err);
-  return NextResponse.json({ error: "No se pudo completar la operación." }, { status: 500 });
+  return NextResponse.json({ error: "No se pudo completar la operación. Revisá tu conexión y probá de nuevo." }, { status: 500 });
 }
 
 export async function GET(req: NextRequest) {

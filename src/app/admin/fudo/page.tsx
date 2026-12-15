@@ -40,7 +40,7 @@ async function request<T>(method: "GET" | "PUT", body?: unknown): Promise<T> {
     ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
   });
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new HttpError(json.error ?? "No se pudo completar la operación.", res.status);
+  if (!res.ok) throw new HttpError(json.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.", res.status);
   return json;
 }
 
@@ -233,7 +233,7 @@ function FudoMapPageContent() {
   };
 
   return (
-    <div className="page-fade flex flex-col gap-4 p-2">
+    <div className="page-fade flex flex-col gap-4 p-2 max-w-5xl">
       <header>
         <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Mapeo con Fudo</h2>
         <p className="text-sm text-gray-500 mt-1">

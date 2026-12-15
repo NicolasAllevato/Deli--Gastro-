@@ -119,18 +119,19 @@ export default async function ClientePedidosPage() {
                   <span className="font-headline font-black text-brand-orange text-base">
                     ${Number(pedido.total).toLocaleString("es-AR")}
                   </span>
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-1">
                     {pedido.status === "Finalizados" && !reviewed.has(pedido.id) && (
                       <Link
                         href={`/cliente/resenas/${pedido.id}`}
-                        className="flex items-center gap-0.5 text-[11px] font-black text-brand-orange hover:underline transition-colors"
+                        aria-label={`Reseñar el pedido ${formatOrderId(pedido.id)}`}
+                        className="flex items-center justify-center gap-0.5 min-h-[44px] min-w-[44px] px-2 text-xs font-black text-brand-orange hover:underline transition-colors"
                       >
                         Reseñar <ChevronRight size={13} />
                       </Link>
                     )}
                     <Link
                       href={`/cliente/pedidos/${pedido.id}`}
-                      className="flex items-center gap-0.5 text-[11px] font-black text-gray-500 hover:text-brand-orange transition-colors"
+                      className="flex items-center justify-center gap-0.5 min-h-[44px] min-w-[44px] px-2 text-xs font-black text-gray-500 hover:text-brand-orange transition-colors"
                     >
                       {pedido.status === "Finalizados" || pedido.status === "Cancelado" ? "Ver detalle" : "Seguir pedido"} <ChevronRight size={13} />
                     </Link>

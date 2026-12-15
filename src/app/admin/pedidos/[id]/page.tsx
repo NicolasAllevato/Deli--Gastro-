@@ -83,7 +83,7 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
   const address = pickup ? `${PICKUP_LABEL} (${localAddressFrom(config)})` : (pedido.delivery_address ?? clientRes.data?.address ?? "Sin dirección registrada");
 
   return (
-    <div className="space-y-5 max-w-4xl mx-auto pb-10">
+    <div className="space-y-5 max-w-5xl pb-10">
 
       <div className="flex items-center gap-4">
         <Link

@@ -17,7 +17,7 @@ const sinTraducir = (f: FilaTraduccion): boolean => f.en.trim() === "" || f.pt.t
 async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init });
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación.");
+  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
   return json;
 }
 

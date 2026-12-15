@@ -61,7 +61,7 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
       onUpdated(product.id, await uploadPhoto(product.id, file));
       setOne(product.id, null);
     } catch (e: unknown) {
-      setOne(product.id, { state: "error", message: e instanceof Error ? e.message : "Error." });
+      setOne(product.id, { state: "error", message: e instanceof Error ? e.message : "No se pudo subir la foto. Probá de nuevo." });
     }
   };
 

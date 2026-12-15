@@ -44,11 +44,11 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación.");
+  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
   return json;
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : "No se pudo completar la operación.");
+const message = (e: unknown) => (e instanceof Error ? e.message : "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
 
 export default function ConocimientoPage() {
   const [entries, setEntries] = useState<Entry[] | null>(null);
@@ -106,7 +106,7 @@ export default function ConocimientoPage() {
   const atLimit = (entries?.length ?? 0) >= limit;
 
   return (
-    <div className="space-y-5 max-w-6xl mx-auto pb-10">
+    <div className="space-y-5 max-w-5xl pb-10">
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-full neumorphic flex items-center justify-center text-brand-orange">
           <BookOpen size={20} aria-hidden />

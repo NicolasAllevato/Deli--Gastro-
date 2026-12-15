@@ -26,7 +26,7 @@ export function MediosDePagoCard({ mpReady }: { mpReady: boolean | null }) {
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    send().then(setMethods).catch((e: unknown) => setError(e instanceof Error ? e.message : "No se pudo cargar."));
+    send().then(setMethods).catch((e: unknown) => setError(e instanceof Error ? e.message : "No se pudo cargar. Recargá la página y probá de nuevo."));
   }, []);
 
   const toggle = async (key: keyof Methods, value: boolean) => {

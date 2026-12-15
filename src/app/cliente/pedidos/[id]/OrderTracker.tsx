@@ -109,10 +109,10 @@ export default function OrderTracker(props: Props) {
         body: JSON.stringify({ action: "cancel" }),
       });
       const json = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(json.error ?? "No se pudo cancelar.");
+      if (!res.ok) throw new Error(json.error ?? "No se pudo cancelar el pedido. Probá de nuevo o escribinos por WhatsApp.");
       await refresh();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "No se pudo cancelar.");
+      setError(e instanceof Error ? e.message : "No se pudo cancelar el pedido. Probá de nuevo o escribinos por WhatsApp.");
     } finally {
       setCancelling(false);
     }

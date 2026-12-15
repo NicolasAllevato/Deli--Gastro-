@@ -374,7 +374,7 @@ export async function cancelLink(db: SqlDatabase, actor: Actor, opts: MergeOptio
   }
 }
 
-/** Limpia la verificación y suelta las conversaciones de la cuenta. No devuelve los puntos ya unidos (para revertir a mano está la auditoría). */
+/** Limpia la verificación y suelta las conversaciones de la cuenta. No devuelve los puntos ya unidos: eso lo hace el admin con revertLink (client-link-revert.ts). */
 async function releaseWhatsapp(db: SqlDatabase, clientId: string, actorId: string | null, via: "portal" | "whatsapp", now: Date): Promise<void> {
   await db.batch([
     db.prepare("UPDATE client_link_codes SET used_at = ?, outcome = 'rejected' WHERE client_id = ? AND used_at IS NULL").bind(iso(now), clientId),
@@ -430,7 +430,7 @@ interface SourceRow {
 const TIER_NAMES = ["Bronce", "Plata", "Oro", "Platino"] as const;
 
 /** Umbrales de nivel (global_config.niveles_lealtad o los de siempre) como 4 pares fijos (desde, nombre) de mayor a menor. */
-async function tierParams(db: SqlDatabase): Promise<Array<string | number>> {
+export async function tierParams(db: SqlDatabase): Promise<Array<string | number>> {
   let tiers = [{ nombre: "Bronce", desde: 0 }, { nombre: "Plata", desde: 150 }, { nombre: "Oro", desde: 300 }, { nombre: "Platino", desde: 500 }];
   try {
     const row = await db.prepare("SELECT value FROM global_config WHERE key = 'niveles_lealtad'").first<{ value: string }>();
@@ -450,12 +450,13 @@ async function tierParams(db: SqlDatabase): Promise<Array<string | number>> {
 }
 
 /** Nivel de un total de puntos con los mismos pares (desde, nombre) que usa el SQL de la unión. */
-function tierFor(points: number, params: ReadonlyArray<string | number>): string {
+export function tierFor(points: number, params: ReadonlyArray<string | number>): string {
   for (let i = 0; i < params.length; i += 2) if (points >= Number(params[i])) return String(params[i + 1]);
   return "Bronce";
 }
 
-const GUARD = (cond: string) => `SELECT json(CASE WHEN ${cond} THEN '1' ELSE 'x' END)`;
+/** Falla el db.batch entero (JSON mal formado) si la condición no se cumple: así cada guarda deja todo sin aplicar. */
+export const GUARD = (cond: string) => `SELECT json(CASE WHEN ${cond} THEN '1' ELSE 'x' END)`;
 
 const ids = (rows: ReadonlyArray<{ id: string }>): string[] => rows.slice(0, MAX_AUDIT_IDS).map((r) => r.id);
 
@@ -494,12 +495,30 @@ async function lastActivity(db: SqlDatabase, sourceIds: string[]): Promise<Map<s
   return new Map(results.map((r) => [r.id, r.last_at]));
 }
 
-async function movedRows(db: SqlDatabase, moveIds: string): Promise<{ points: string[]; credit: string[]; orders: string[] }> {
-  const q = async (sql: string) => ids((await db.prepare(sql).bind(moveIds).all<{ id: string }>()).results);
+interface MovedRows {
+  points: string[]; credit: string[]; orders: string[];
+  /** Por tipo, id → ficha de la que salió: sin esto no se sabe a quién devolver cada fila cuando se unen varias fichas. */
+  mapa: Record<"puntos" | "saldo" | "pedidos" | "reclamos" | "pagos", Record<string, string>>;
+  /** Alguna lista pasó el tope de la auditoría: la reversa no tendría todas las filas y se niega. */
+  truncado: boolean;
+}
+
+async function movedRows(db: SqlDatabase, moveIds: string): Promise<MovedRows> {
+  let truncado = false;
+  const q = async (sql: string): Promise<Array<{ id: string; client_id: string }>> => {
+    const rows = (await db.prepare(sql).bind(moveIds).all<{ id: string; client_id: string }>()).results;
+    if (rows.length > MAX_AUDIT_IDS) truncado = true;
+    return rows.slice(0, MAX_AUDIT_IDS);
+  };
+  const points = await q("SELECT id, client_id FROM points_ledger WHERE client_id IN (SELECT value FROM json_each(?)) LIMIT 1001");
+  const credit = await q("SELECT id, client_id FROM credit_ledger WHERE client_id IN (SELECT value FROM json_each(?)) LIMIT 1001");
+  const orders = await q("SELECT id, client_id FROM orders WHERE channel = 'whatsapp' AND client_id IN (SELECT value FROM json_each(?)) LIMIT 1001");
+  const reclamos = await q("SELECT id, client_id FROM reclamos WHERE client_id IN (SELECT value FROM json_each(?)) LIMIT 1001");
+  const pagos = await q("SELECT id, client_id FROM payment_intents WHERE client_id IN (SELECT value FROM json_each(?)) LIMIT 1001");
+  const map = (rows: Array<{ id: string; client_id: string }>) => Object.fromEntries(rows.map((r) => [r.id, r.client_id]));
   return {
-    points: await q("SELECT id FROM points_ledger WHERE client_id IN (SELECT value FROM json_each(?)) LIMIT 1001"),
-    credit: await q("SELECT id FROM credit_ledger WHERE client_id IN (SELECT value FROM json_each(?)) LIMIT 1001"),
-    orders: await q("SELECT id FROM orders WHERE channel = 'whatsapp' AND client_id IN (SELECT value FROM json_each(?)) LIMIT 1001"),
+    points: ids(points), credit: ids(credit), orders: ids(orders), truncado,
+    mapa: { puntos: map(points), saldo: map(credit), pedidos: map(orders), reclamos: map(reclamos), pagos: map(pagos) },
   };
 }
 
@@ -542,6 +561,9 @@ async function mergeIntoAccount(db: SqlDatabase, input: { codeId: string; destId
   const at = iso(now);
   const moved = await movedRows(db, moveIds);
   const [withNine, withoutNine] = arSenderNumbers(tail);
+  const chatOwner = await db.prepare("SELECT client_id FROM wa_conversations WHERE id = ?").bind(conversation.id).first<{ client_id: string | null }>();
+  // A esta ficha vuelven las conversaciones del número si se deshace la unión.
+  const principal = moving.find((s) => s.id === chatOwner?.client_id)?.id ?? moving[0]?.id ?? null;
 
   const statements: SqlStatement[] = [
     db.prepare(GUARD("EXISTS (SELECT 1 FROM client_link_codes WHERE id = ? AND used_at IS NULL AND confirmed_at IS NOT NULL)")).bind(codeId),
@@ -598,6 +620,9 @@ async function mergeIntoAccount(db: SqlDatabase, input: { codeId: string; destId
           asientos_puntos: moved.points,
           asientos_saldo: moved.credit,
           pedidos: moved.orders,
+          principal,
+          mapa: moved.mapa,
+          truncado: moved.truncado,
         }),
       ),
   ];

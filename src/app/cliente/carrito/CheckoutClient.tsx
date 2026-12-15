@@ -188,7 +188,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
           setServerTotal({ base: calculatedTotal, value: json.total });
           throw new Error(`El precio cambió: el total ahora es ${formatMoney(json.total)}. Revisalo y confirmá de nuevo.`);
         }
-        throw new Error(json.error ?? "No se pudo crear el pedido.");
+        throw new Error(json.error ?? "No se pudo crear el pedido. Revisá tu conexión y probá de nuevo; si el problema sigue, escribinos por WhatsApp.");
       }
 
       // Mercado Pago: el pedido se crea cuando se acredita el pago. Se limpia el carrito y se va a pagar.
@@ -199,13 +199,13 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
         return;
       }
 
-      if (!json.id) throw new Error("No se pudo crear el pedido.");
+      if (!json.id) throw new Error("No se pudo crear el pedido. Revisá tu conexión y probá de nuevo; si el problema sigue, escribinos por WhatsApp.");
       setPlaced(true);
       clear();
       router.push(`/cliente/pedidos/${json.id}`);
       router.refresh();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "No se pudo crear el pedido.");
+      setError(e instanceof Error ? e.message : "No se pudo crear el pedido. Revisá tu conexión y probá de nuevo; si el problema sigue, escribinos por WhatsApp.");
       setSubmitting(false);
     }
   };

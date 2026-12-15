@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   if (usesD1()) {
     // La capa resuelve la ficha desde el user_id de la sesión.
     const profile = await (await dataFor({ kind: "cliente", userId: auth.user.id })).clients.ownProfile();
-    if (!profile) return NextResponse.json({ error: "Error interno." }, { status: 500 });
+    if (!profile) return NextResponse.json({ error: "Tuvimos un problema de nuestro lado. Probá de nuevo en unos minutos." }, { status: 500 });
     return NextResponse.json({ email: auth.user.email ?? null, ...profile });
   }
 
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
   ]);
   if (error || !client) {
     console.error("[client] perfil", error?.message);
-    return NextResponse.json({ error: "Error interno." }, { status: 500 });
+    return NextResponse.json({ error: "Tuvimos un problema de nuestro lado. Probá de nuevo en unos minutos." }, { status: 500 });
   }
   return NextResponse.json({ email: auth.user.email ?? null, client, ordersTotal: count ?? 0 });
 }
@@ -48,9 +48,9 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const saved = await (await clientAddressesApp(auth.user.id)).setPreferredPayment(parsed.data.preferredPayment);
-    return saved ? NextResponse.json({ preferredPayment: parsed.data.preferredPayment }) : NextResponse.json({ error: "Error interno." }, { status: 500 });
+    return saved ? NextResponse.json({ preferredPayment: parsed.data.preferredPayment }) : NextResponse.json({ error: "Tuvimos un problema de nuestro lado. Probá de nuevo en unos minutos." }, { status: 500 });
   } catch (err) {
     console.error("[client] preferencia de pago", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "Error interno." }, { status: 500 });
+    return NextResponse.json({ error: "Tuvimos un problema de nuestro lado. Probá de nuevo en unos minutos." }, { status: 500 });
   }
 }

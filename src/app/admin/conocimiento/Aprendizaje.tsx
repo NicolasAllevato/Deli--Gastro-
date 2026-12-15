@@ -28,7 +28,7 @@ async function call<T>(method: string, body?: unknown): Promise<T> {
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación.");
+  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
   return json;
 }
 
@@ -43,7 +43,7 @@ export function Aprendizaje({ onApproved }: { onApproved: () => void }) {
     try {
       setData(await call("GET"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo cargar.");
+      setError(e instanceof Error ? e.message : "No se pudo cargar. Recargá la página y probá de nuevo.");
     }
   }, []);
 
@@ -60,7 +60,7 @@ export function Aprendizaje({ onApproved }: { onApproved: () => void }) {
       if (tipo === "sugerencia" && accion === "aprobar") onApproved();
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo completar la operación.");
+      setError(e instanceof Error ? e.message : "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
     } finally {
       setBusy(false);
     }

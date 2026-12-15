@@ -9,7 +9,7 @@ import { useAdminAccess } from "../_components/AdminAccess";
 export default function ClientesPage() {
   const canExport = hasCapability(useAdminAccess(), "exportar_clientes");
   return (
-    <div className="space-y-5 max-w-4xl mx-auto pb-10">
+    <div className="space-y-5 max-w-5xl pb-10">
       <div className="flex flex-wrap items-center gap-3">
         <div className="w-10 h-10 rounded-full neumorphic flex items-center justify-center text-brand-orange">
           <Users size={20} aria-hidden />

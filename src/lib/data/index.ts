@@ -31,6 +31,7 @@ import * as auditLog from "./audit-log.ts";
 import * as zones from "./zones.ts";
 import * as reports from "./reports.ts";
 import * as clientLink from "./client-link.ts";
+import * as clientLinkRevert from "./client-link-revert.ts";
 import { executeD1Plan, type Plan, type PlanResult } from "./plan-sql.ts";
 import { systemActor as sysActor } from "./actor.ts";
 
@@ -68,6 +69,10 @@ export function bindRepos(db: SqlDatabase, actor: Actor) {
       confirm: bind(clientLink.confirmLink, db, actor),
       cancel: bind(clientLink.cancelLink, db, actor),
       unlink: bind(clientLink.unlinkAccount, db, actor),
+    },
+    clientLinkAdmin: {
+      preview: bind(clientLinkRevert.previewRevert, db, actor),
+      revert: bind(clientLinkRevert.revertLink, db, actor),
     },
     addresses: {
       list: bind(addresses.listOwnAddresses, db, actor),

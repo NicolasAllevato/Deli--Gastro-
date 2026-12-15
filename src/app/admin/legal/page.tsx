@@ -33,7 +33,7 @@ export default function LegalAdminPage() {
   const confirmed = (data?.users ?? []).filter((u) => u.complete).length;
 
   return (
-    <div className="page-fade flex flex-col gap-4 p-2">
+    <div className="page-fade flex flex-col gap-4 p-2 max-w-5xl">
       <header>
         <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Documentos legales</h2>
         <p className="text-sm text-gray-500 mt-1">

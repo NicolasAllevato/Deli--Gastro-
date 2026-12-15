@@ -96,7 +96,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(Object.fromEntries(omitHiddenConfigRows(rows, auth.user.app_metadata).map((r) => [r.key, r.value])));
   } catch (err) {
     console.error("[config] lectura", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "Error interno." }, { status: 500 });
+    return NextResponse.json({ error: "Tuvimos un problema de nuestro lado. Probá de nuevo en unos minutos." }, { status: 500 });
   }
 }
 
@@ -149,7 +149,7 @@ export async function PATCH(req: NextRequest) {
     );
   } catch (err) {
     console.error("[config] escritura", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "Error interno." }, { status: 500 });
+    return NextResponse.json({ error: "Tuvimos un problema de nuestro lado. Probá de nuevo en unos minutos." }, { status: 500 });
   }
   if (rows.some((r) => SITE_BUSINESS_KEYS.has(r.key))) publishBusinessChange();
   if (rows.some((r) => SITE_BRAND_KEYS.has(r.key))) publishTextsChange();
