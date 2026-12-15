@@ -54,7 +54,7 @@ describe("repairLineRows", () => {
 });
 
 const ITEMS = [
-  { productId: 10, quantity: 2, price: 1500.5, canceled: false, comment: null },
+  { productId: 10, quantity: 2, price: 3001, canceled: false, comment: null },
   { productId: 12, quantity: 1, price: 900, canceled: false, comment: "sin sal" },
 ];
 const MAPPED = new Map([[10, { id: "p-10", name: "Muzzarella" }], [12, { id: "p-12", name: "Fugazzeta" }]]);

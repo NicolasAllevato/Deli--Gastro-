@@ -74,7 +74,7 @@ describe("parseFudoSales / parseFudoItem", () => {
 const base = () => ({
   sales: parseFudoSales({ data: [rawSale()] }),
   itemsBySale: new Map([[500, [
-    { id: 9001, productId: 104, quantity: 2, price: 5000, canceled: false, comment: null },
+    { id: 9001, productId: 104, quantity: 2, price: 10000, canceled: false, comment: null },
     { id: 9002, productId: 999, quantity: 1, price: 14990, canceled: false, comment: null },
   ]]]),
   productsByFudoId: new Map([[104, { id: "p-margarita", name: "Pizza Margarita" }]]),
