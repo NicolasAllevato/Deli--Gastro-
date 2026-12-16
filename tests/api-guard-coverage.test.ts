@@ -43,7 +43,7 @@ const EXCEPCIONES: Readonly<Record<string, Exception>> = {
   "/api/internal/bot/reclamo:POST": { motivo: "con secreto firmado del bot (BOT_INTERNAL_SECRET)", prueba: /BOT_INTERNAL_SECRET/ },
   "/api/internal/bot/status:POST": { motivo: "con secreto firmado del bot (BOT_INTERNAL_SECRET)", prueba: /BOT_INTERNAL_SECRET/ },
   "/api/payments/mercadopago/webhook:POST": { motivo: "con firma: x-signature de Mercado Pago", prueba: /x-signature/ },
-  "/api/public/carta.pdf:GET": { motivo: "pública: la carta en PDF que manda el bot" },
+  "/api/public/carta.pdf:GET": { motivo: "pública: la carta en PDF" },
   "/api/public/resenas-google:GET": { motivo: "pública: reseñas de Google para el portal (con límite por IP)" },
   "/api/reviews:POST": { motivo: "exige sesión de cliente y que el pedido sea suyo", prueba: /auth\.getUser\(/ },
 };

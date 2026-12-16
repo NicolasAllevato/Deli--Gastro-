@@ -26,17 +26,28 @@ type CartaRow = {
   sid: string; titulo: string; columnas: string; estilo: string; snota: string | null;
   nombre: string; nota: string | null;
   p1: string | null; p1_price: number | null; p2: string | null; p2_price: number | null;
+  p1_retiro?: number | null; p2_retiro?: number | null;
 };
+
+/** Antes de aplicar la migración 0049 la columna no existe: la consulta se repite sin ella (nada se marca «solo retiro»). */
+async function withSoloRetiro<T>(run: (withColumn: boolean) => Promise<T>): Promise<T> {
+  try {
+    return await run(true);
+  } catch (err: unknown) {
+    if (err instanceof Error && /no such column.*solo_retiro/i.test(err.message)) return run(false);
+    throw err;
+  }
+}
 
 /** Carta estructurada (migración 0015) con precios vivos de productos activos. Sin la tabla: carta vacía. */
 async function cartaD1(db: SqlDatabase): Promise<CartaSeccion[]> {
   let rows: CartaRow[];
   try {
     rows = (
-      await db
+      await withSoloRetiro((withColumn) => db
         .prepare(
           `SELECT s.id AS sid, s.titulo, s.columnas, s.estilo, s.nota AS snota, i.nombre, i.nota,
-                  p1.id AS p1, p1.price_cents AS p1_price, p2.id AS p2, p2.price_cents AS p2_price
+                  p1.id AS p1, p1.price_cents AS p1_price, p2.id AS p2, p2.price_cents AS p2_price${withColumn ? ", p1.solo_retiro AS p1_retiro, p2.solo_retiro AS p2_retiro" : ""}
            FROM carta_secciones s
            JOIN carta_items i ON i.seccion_id = s.id AND i.activo = 1
            LEFT JOIN products p1 ON p1.id = i.producto_id AND p1.is_active = 1
@@ -44,7 +55,7 @@ async function cartaD1(db: SqlDatabase): Promise<CartaSeccion[]> {
            WHERE s.activo = 1 ORDER BY s.orden, s.titulo, i.orden, i.nombre LIMIT ?`,
         )
         .bind(MENU_LIMIT)
-        .all<CartaRow>()
+        .all<CartaRow>())
     ).results;
   } catch (err: unknown) {
     if (err instanceof Error && /no such table/i.test(err.message)) return [];
@@ -66,8 +77,9 @@ async function cartaD1(db: SqlDatabase): Promise<CartaSeccion[]> {
       bySection.set(r.sid, s);
       out.push(s);
     }
-    const ref = (id: string | null, cents: number | null) => (id && cents !== null ? { id, price: fromCents(cents) } : null);
-    const productos = [ref(r.p1, r.p1_price), ref(r.p2, r.p2_price)].slice(0, Math.max(1, s.columnas.length));
+    const ref = (id: string | null, cents: number | null, retiro: number | null | undefined) =>
+      id && cents !== null ? { id, price: fromCents(cents), ...(retiro === 1 ? { solo_retiro: true } : {}) } : null;
+    const productos = [ref(r.p1, r.p1_price, r.p1_retiro), ref(r.p2, r.p2_price, r.p2_retiro)].slice(0, Math.max(1, s.columnas.length));
     // Sin producto (o inactivo) la línea no se ofrece: el bot no muestra lo que no se puede pedir.
     if (productos.some((p) => p !== null)) s.items = [...s.items, { nombre: r.nombre, nota: r.nota, productos }];
   }
@@ -342,18 +354,18 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
     },
 
     async menu() {
-      const { results } = await db
+      const { results } = await withSoloRetiro((withColumn) => db
         .prepare(
-          `SELECT p.id, p.name, p.description, p.price_cents, p.sin_tacc, c.name AS category
+          `SELECT p.id, p.name, p.description, p.price_cents, p.sin_tacc${withColumn ? ", p.solo_retiro" : ""}, c.name AS category
            FROM products p LEFT JOIN categories c ON c.id = p.category_id
            WHERE p.is_active = 1 AND COALESCE(p.show_in_portal, 1) = 1 ORDER BY c.name IS NULL, c.name, p.name LIMIT ?`,
         )
         .bind(MENU_LIMIT)
-        .all<{ id: string; name: string; description: string | null; price_cents: number; sin_tacc: number; category: string | null }>();
+        .all<{ id: string; name: string; description: string | null; price_cents: number; sin_tacc: number; solo_retiro?: number; category: string | null }>());
       const groupsByProduct = await productGroupsD1(db);
       return results.map((r) => {
         const groups = groupsByProduct.get(r.id);
-        return { id: r.id, name: r.name, description: r.description, price: fromCents(r.price_cents), category: r.category ?? "Otros", ...(r.sin_tacc === 1 ? { sin_tacc: true } : {}), ...(groups ? { groups } : {}) };
+        return { id: r.id, name: r.name, description: r.description, price: fromCents(r.price_cents), category: r.category ?? "Otros", ...(r.sin_tacc === 1 ? { sin_tacc: true } : {}), ...(r.solo_retiro === 1 ? { solo_retiro: true } : {}), ...(groups ? { groups } : {}) };
       });
     },
 

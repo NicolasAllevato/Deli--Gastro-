@@ -91,6 +91,7 @@ const STATUS_BY_CODE: Record<ActionErrorCode, number> = {
   promo_unavailable: 409,
   out_of_zone: 422,
   min_order: 422,
+  pickup_only: 422,
   product_unavailable: 422,
   limit_exceeded: 422,
   orders_disabled: 403,

@@ -196,7 +196,7 @@ describe("carta estructurada: bot", () => {
   const CARTA_BOT = [pizzas, especiales, empanadas];
 
   it("formatea secciones con columnas y empanadas con precio único", () => {
-    assert.equal(formatCartaSeccion(pizzas), "🍕 Pizzas (8 porciones / Porción)\n• Muzzarella — $25.000 / $3.600\n• Pizza de cancha (salsa putanesca) — consultar / consultar");
+    assert.equal(formatCartaSeccion(pizzas), "🍕 Pizzas (8 porciones / Porción)\n• Muzzarella — 8 porciones $25.000 · Porción $3.600\n• Pizza de cancha (salsa putanesca) — consultar");
     assert.equal(formatCartaSeccion(empanadas), "🥟 Empanadas — $3.500 c/u\nGustos:\n• Carne Suave\n• Pollo");
   });
 
@@ -254,7 +254,7 @@ ${formatCartaSeccion(especiales)}`;
     assert.equal(vacia.secciones, undefined);
     await saveCarta(db, actors.admin, CARTA);
     const conCarta = await run(repo, "get_categoria", { categoria: "pizzas" });
-    assert.match(JSON.stringify(conCarta.secciones), /Muzzarella — \$25\.000 \/ \$3\.600/);
+    assert.match(JSON.stringify(conCarta.secciones), /Muzzarella — 8 porciones \$25\.000 · Porción \$3\.600/);
     assert.doesNotMatch(JSON.stringify(conCarta.secciones), /Pizza de cancha/);
     const menu = await run(repo, "get_menu", {});
     assert.ok(Array.isArray(menu.carta));

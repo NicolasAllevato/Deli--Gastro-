@@ -1,7 +1,7 @@
 /**
  * Carta en PDF sin dependencias: un PDF 1.4 mínimo con las fuentes estándar Helvetica (no se embeben,
  * así que pesa pocos KB) y codificación WinAnsi (tildes y ñ). Puro TypeScript: corre igual en Workers
- * (OpenNext), en Node y en los tests. Lo usa GET /api/public/carta.pdf y lo manda el bot por WhatsApp.
+ * (OpenNext), en Node y en los tests. Lo usa GET /api/public/carta.pdf.
  */
 
 export interface MenuPdfItem {

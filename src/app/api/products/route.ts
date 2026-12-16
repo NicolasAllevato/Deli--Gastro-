@@ -35,15 +35,18 @@ const productFields = {
   show_in_site: z.boolean(),
   /** Apto celíacos. Tampoco lo maneja Fudo: se puede marcar en productos de Fudo. */
   sin_tacc: z.boolean(),
+  /** Solo para retirar en los pedidos por WhatsApp. Tampoco lo maneja Fudo. */
+  solo_retiro: z.boolean(),
   points_per_100: z.number().finite().min(0).max(1000).nullable(),
 };
 
 /** El modo demo no tiene la columna show_in_portal: no se le manda. */
-function withoutPortalFlag<T extends { show_in_portal?: boolean; show_in_site?: boolean; sin_tacc?: boolean }>(row: T): Omit<T, "show_in_portal" | "show_in_site" | "sin_tacc"> {
-  const { show_in_portal: _omit, show_in_site: _omitSite, sin_tacc: _omitTacc, ...rest } = row;
+function withoutPortalFlag<T extends { show_in_portal?: boolean; show_in_site?: boolean; sin_tacc?: boolean; solo_retiro?: boolean }>(row: T): Omit<T, "show_in_portal" | "show_in_site" | "sin_tacc" | "solo_retiro"> {
+  const { show_in_portal: _omit, show_in_site: _omitSite, sin_tacc: _omitTacc, solo_retiro: _omitRetiro, ...rest } = row;
   void _omit;
   void _omitSite;
   void _omitTacc;
+  void _omitRetiro;
   return rest;
 }
 
@@ -56,6 +59,7 @@ const productSchema = z.object({
   show_in_portal: productFields.show_in_portal.default(true),
   show_in_site: productFields.show_in_site.default(true),
   sin_tacc: productFields.sin_tacc.default(false),
+  solo_retiro: productFields.solo_retiro.default(false),
   points_per_100: productFields.points_per_100.default(null),
 });
 

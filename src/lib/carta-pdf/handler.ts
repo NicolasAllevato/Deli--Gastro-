@@ -12,7 +12,7 @@ import { entradaPdf, nombreArchivoPdf } from "./traducir";
  * y líneas; sin ella, los productos del portal por categoría. Precios siempre vivos desde los productos.
  * `?lang=en|pt` lo traduce con los ajustes del local; sin `lang` (o español) sale igual que siempre.
  * Caché corta con stale-while-revalidate: un cambio de precio llega en minutos (la URL con su query es la clave). La comparten
- * /api/public/carta.pdf (la manda el bot) y /carta.pdf?descargar=1 (la descarga desde la carta web).
+ * /api/public/carta.pdf y /carta.pdf?descargar=1 (la descarga desde la carta web).
  */
 export async function cartaPdfResponse(req: NextRequest): Promise<NextResponse> {
   if (!(await rateLimit(getClientIp(req), 30, 60_000))) {

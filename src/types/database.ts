@@ -643,6 +643,8 @@ export interface Database {
           show_in_site?: boolean
           /** Solo en D1 (migración 0048). Ausente = no marcado. */
           sin_tacc?: boolean
+          /** Solo en D1 (migración 0049). Ausente = el bot puede ofrecerlo con envío. */
+          solo_retiro?: boolean
           points_per_100: number | null
           created_at: string
           updated_at: string

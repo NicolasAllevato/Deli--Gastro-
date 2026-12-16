@@ -30,6 +30,7 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
   // Visibilidad en el sitio web, separada del portal. Alta manual: visible.
   const [showInSite, setShowInSite] = useState(editingProduct ? editingProduct.show_in_site !== false : true);
   const [sinTacc, setSinTacc] = useState(editingProduct?.sin_tacc === true);
+  const [soloRetiro, setSoloRetiro] = useState(editingProduct?.solo_retiro === true);
   const [imageUrl, setImageUrl] = useState<string | null>(editingProduct?.image_url ?? null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -92,6 +93,7 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
       show_in_portal: showInPortal,
       show_in_site: showInSite,
       sin_tacc: sinTacc,
+      solo_retiro: soloRetiro,
       points_per_100: parsePoints(fd.get("points_per_100")),
     });
   };
@@ -266,6 +268,16 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
             label="Sin TACC"
             hint="Apto celíacos. Se muestra con un sello en el portal y la carta, y el bot lo usa para responder."
             aria-label="Sin TACC"
+          />
+        </div>
+
+        <div className="neumorphic-inset rounded-xl px-4 py-3.5">
+          <Switch
+            checked={soloRetiro}
+            onChange={setSoloRetiro}
+            label="Solo para retirar (pedidos por WhatsApp)"
+            hint="El bot lo ofrece, pero aclara que no va con envío. No cambia el portal web."
+            aria-label="Solo para retirar (pedidos por WhatsApp)"
           />
         </div>
 

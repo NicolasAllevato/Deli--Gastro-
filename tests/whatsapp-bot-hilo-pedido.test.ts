@@ -69,7 +69,7 @@ describe("hilo del pedido: cambio de tema con un resumen pendiente", () => {
   it("a) resumen final → «pasame la carta» → carta + recordatorio; «sí» → resumen de nuevo; «sí» → confirma", async () => {
     const w = world("consulta_menu", "Tenemos pizzas, empanadas y postres 🍕", { history: [{ direction: "out", body: CASH_FINAL }] });
     await w.send("pasame la carta");
-    assert.match(w.sent.at(-1)!, /Tenemos pizzas/);
+    assert.match(w.sent.at(-1)!, /^📖 Acá tenés nuestra carta con los precios al día: https:\/\/pedidos\.la-gambeta\.com\/carta\n/);
     assert.match(w.sent.at(-1)!, /Tenés un pedido sin confirmar \(\$19\.500\)\. ¿Seguimos\? Respondé SÍ para confirmar\./);
     await w.send("sí");
     assert.equal(w.sent.at(-1), CASH_FINAL, "con otro tema en el medio el SÍ no confirma a ciegas: se reenvía el resumen");
@@ -77,6 +77,14 @@ describe("hilo del pedido: cambio de tema con un resumen pendiente", () => {
     await w.send("sí");
     assert.deepEqual(w.calls, ["confirm"]);
     assert.match(w.sent.at(-1)!, /^¡Listo! Tu pedido quedó confirmado/);
+  });
+
+  it("carta en inglés con un resumen pendiente: link con ?lang=en y recordatorio, sin llamar al modelo de respuesta", async () => {
+    const w = world("consulta_local", "NO DEBERÍA SALIR", { history: [{ direction: "out", body: CASH_FINAL }] });
+    await w.send("Tenés carta en inglés ?");
+    assert.match(w.sent.at(-1)!, /^📖 Sí, acá tenés la carta en inglés \(English menu\): https:\/\/pedidos\.la-gambeta\.com\/carta\?lang=en\n/);
+    assert.match(w.sent.at(-1)!, /Tenés un pedido sin confirmar \(\$19\.500\)\. ¿Seguimos\?/);
+    assert.doesNotMatch(w.sent.at(-1)!, /NO DEBERÍA/);
   });
 
   it("c) primer resumen → «¿a qué hora cierran?» → horario + repregunta de pago; «efectivo» → resumen final", async () => {
@@ -89,7 +97,7 @@ describe("hilo del pedido: cambio de tema con un resumen pendiente", () => {
   });
 
   it("una respuesta de «no entendí» tampoco corta el hilo", () => {
-    const t = pendingThread(["¿Me contás un poco más qué necesitás?", "📄 Te mandé la carta en PDF.", CASH_FINAL]);
+    const t = pendingThread(["¿Me contás un poco más qué necesitás?", "📖 Acá tenés nuestra carta con los precios al día: https://pedidos.la-gambeta.com/carta", CASH_FINAL]);
     assert.equal(t.decisive, CASH_FINAL);
     assert.equal(t.sideReplies, 2);
     // Un cierre del pedido (confirmación) sí corta el hilo.

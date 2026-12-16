@@ -78,7 +78,7 @@ export function ProveedorWhatsApp() {
         <TriangleAlert size={14} className="shrink-0 mt-0.5" style={{ color: "var(--app-warn)" }} aria-hidden />
         <p>
           OpenWA no es oficial de WhatsApp: el número puede ser bloqueado. Usalo solo para pruebas con un número que no sea el del local.
-          Con OpenWA el bot responde solo con texto: no manda la carta en PDF ni plantillas y no entiende audios ni fotos.
+          Con OpenWA el bot responde solo con texto: no manda plantillas y no entiende audios ni fotos.
           Los avisos de pedido, las campañas, el resumen diario y los reclamos siguen saliendo por Meta.
         </p>
       </div>

@@ -25,6 +25,7 @@ export default async function AdminProductosPage() {
     show_in_portal: p.show_in_portal !== false,
     show_in_site: p.show_in_site !== false,
     sin_tacc: p.sin_tacc === true,
+    solo_retiro: p.solo_retiro === true,
     points_per_100: p.points_per_100 === null ? null : Number(p.points_per_100),
     fudo_id: p.fudo_id ?? null,
   }));

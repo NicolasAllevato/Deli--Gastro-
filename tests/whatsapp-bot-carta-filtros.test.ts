@@ -126,11 +126,7 @@ test("resumen por renglones con dirección corta y la pregunta de pago al final"
   assert.ok(t.endsWith("¿Cómo vas a pagar: efectivo o Mercado Pago?"));
 });
 
-import { menuPdfUrl, renderStatusReply } from "../workers/whatsapp-bot/src/bot/turn.ts";
-
-test("la URL de la carta lleva versión por hora para que WhatsApp no mande una vieja", () => {
-  assert.equal(menuPdfUrl("https://app.test", new Date("2026-11-18T18:45:00Z")), "https://app.test/api/public/carta.pdf?v=2026111818");
-});
+import { renderStatusReply } from "../workers/whatsapp-bot/src/bot/turn.ts";
 
 test("estado del pedido: respuesta fija con el estado real", () => {
   assert.match(renderStatusReply({ found: true, order_code: "#ABC", status: "Recibidos", minutes_since_order: 10 }, 30)!, /#ABC ya lo recibimos[\s\S]*unos 20 minutos/);
