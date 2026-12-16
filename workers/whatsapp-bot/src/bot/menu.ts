@@ -30,6 +30,8 @@ export interface CompactItem {
   grupos?: number[];
   /** Solo cuando el producto es apto celíacos. */
   sin_tacc?: true;
+  /** Solo se vende para retirar por el local: no va con envío. */
+  solo_retiro?: true;
 }
 
 export interface CompactCategory {
@@ -62,6 +64,7 @@ function compactItem(p: MenuItem, withIds: boolean, withDesc: boolean): CompactI
   const desc = withDesc ? (p.description ?? "").replace(/\s+/g, " ").trim() : "";
   if (desc) item.desc = desc.length > SHORT_DESC ? `${desc.slice(0, SHORT_DESC - 1)}…` : desc;
   if (p.sin_tacc) item.sin_tacc = true;
+  if (p.solo_retiro) item.solo_retiro = true;
   return withIds ? { id: p.id, ...item, ...(p.groups?.length ? { grupos: p.groups } : {}) } : item;
 }
 
@@ -193,7 +196,17 @@ export function categoryForModel(menu: readonly MenuItem[], query: string, withI
   return { encontrado: true, consulta: query.slice(0, 60), cantidad: items.length, categorias: groupMenu(items, withIds, true) };
 }
 
-/** El cliente pide la carta completa (no una categoría puntual): se le manda el PDF y la lista de categorías. */
+export type MenuLanguage = "en" | "pt";
+
+/** Idioma que nombra el cliente para la carta (inglés o portugués); null si no nombra ninguno. */
+export function menuLanguage(text: string): MenuLanguage | null {
+  const t = fold(text);
+  if (/\b(ingles|english)\b/.test(t)) return "en";
+  if (/\b(portugues|portuguese)\b/.test(t)) return "pt";
+  return null;
+}
+
+/** El cliente pide la carta completa (no una categoría puntual): se le manda el link de la carta web. */
 export function asksFullMenu(text: string): boolean {
   const t = fold(text);
   if (/pizz|empanad|bebida|postre|promo|cafe/.test(t)) return false;
@@ -209,6 +222,7 @@ export interface CartaVariante {
   /** Nombre real del producto de ese id (una línea de la carta puede agrupar variantes: «Muzzarella» tiene columnas grande y porción). */
   producto?: string;
   price_text: string;
+  solo_retiro?: true;
 }
 
 export interface CartaBloque {
@@ -220,10 +234,19 @@ export interface CartaBloque {
   productos?: CartaVariante[];
 }
 
+/** Con varias columnas el rótulo va en cada precio: sin él el modelo no entiende que el segundo es la porción. */
+function labeledPrices(columnas: readonly string[], productos: CartaSeccion["items"][number]["productos"]): string {
+  const parts = columnas.flatMap((col, c) => {
+    const p = productos[c] ?? null;
+    return p ? [`${col} ${money(p.price)}`] : [];
+  });
+  return parts.length > 0 ? parts.join(" · ") : "consultar";
+}
+
 const precioTexto = (p: { price: number } | null): string => (p ? money(p.price) : "consultar");
 
 /** Texto de una sección: "🍕 Pizzas (8 porciones / Porción)
-• Muzzarella — $25.000 / $3.600". */
+• Muzzarella — 8 porciones $25.000 · Porción $3.600". Con varias columnas cada precio lleva su rótulo. */
 export function formatCartaSeccion(s: CartaSeccion): string {
   const emoji = categoryEmoji(s.titulo);
   if (s.estilo === "gustos") {
@@ -234,11 +257,21 @@ export function formatCartaSeccion(s: CartaSeccion): string {
   }
   const head = `${emoji} ${s.titulo}${s.columnas.length ? ` (${s.columnas.join(" / ")})` : ""}`;
   const lines = s.items.map((i) => {
-    const cols = Math.max(1, s.columnas.length);
-    const prices = Array.from({ length: cols }, (_, c) => precioTexto(i.productos[c] ?? null)).join(" / ");
+    const prices = s.columnas.length > 1 ? labeledPrices(s.columnas, i.productos) : precioTexto(i.productos[0] ?? null);
     return `• ${i.nombre}${i.nota ? ` (${i.nota})` : ""} — ${prices}`;
   });
-  return [head, ...lines].join("\n");
+  return [head, ...lines, ...soloRetiroLines(s)].join("\n");
+}
+
+/** Aclaración al pie, armada con los productos marcados «solo retiro»: por columna con rótulo, o para toda la sección si no hay columnas. */
+function soloRetiroLines(s: CartaSeccion): string[] {
+  const marcados = s.columnas.length > 1
+    ? s.columnas.map((_, c) => s.items.some((i) => i.productos[c]?.solo_retiro))
+    : [s.items.some((i) => i.productos[0]?.solo_retiro)];
+  if (!marcados.some(Boolean)) return [];
+  if (s.columnas.length > 1) return s.columnas.flatMap((col, c) => (marcados[c] ? [`${col}: solo para retirar por el local, no va con envío.`] : []));
+  const todos = s.items.every((i) => !i.productos[0] || i.productos[0].solo_retiro);
+  return [todos ? "Solo para retirar por el local, no va con envío." : "Los marcados como solo retiro no van con envío."];
 }
 
 function variantes(s: CartaSeccion, names?: ReadonlyMap<string, string>): CartaVariante[] {
@@ -247,7 +280,7 @@ function variantes(s: CartaSeccion, names?: ReadonlyMap<string, string>): CartaV
       if (!p) return [];
       const label = s.estilo === "gustos" ? `${s.titulo.replace(/s$/i, "")} de ${i.nombre}` : s.columnas.length > 1 ? `${i.nombre} (${s.columnas[c]})` : i.nombre;
       const producto = names?.get(p.id);
-      return [{ id: p.id, name: label, ...(producto ? { producto } : {}), price_text: money(p.price) }];
+      return [{ id: p.id, name: label, ...(producto ? { producto } : {}), price_text: money(p.price), ...(p.solo_retiro ? { solo_retiro: true as const } : {}) }];
     }),
   );
 }
@@ -305,6 +338,20 @@ export function cartaSectionsFor(carta: readonly CartaSeccion[], query: string):
 
 /** get_categoria con carta; null si la consulta no corresponde a ninguna sección (se usa la búsqueda de siempre). */
 export function cartaCategoryForModel(carta: readonly CartaSeccion[], query: string, withIds: boolean, menu: readonly MenuItem[] = []): Record<string, unknown> | null {
+  if (asksPortions(query)) {
+    const porciones = cartaPortionSections(carta, query);
+    if (porciones.length > 0) {
+      return {
+        encontrado: true,
+        consulta: query.slice(0, 60),
+        secciones: porciones.map((s) => bloque(s, withIds, namesById(menu))),
+        nota: "Son las porciones sueltas de la carta (una porción, no la pizza entera). Respondé copiando el 'texto' tal cual, con su aclaración al pie si la tiene. Para cotizar usá el id de 'productos'.",
+      };
+    }
+    // «porciones de fainá»: lo que nombra existe aunque no sea una columna «Porción»; se busca por el gusto o la familia.
+    const flavorQuery = queryTokens(queryWords(query)).filter((t) => !PORTION_NOISE.test(t)).join(" ");
+    if (flavorQuery) return cartaCategoryForModel(carta, flavorQuery, withIds, menu);
+  }
   const filtro = alcoholFilter(query);
   const base = cartaSectionsFor(carta, filtro ? "bebidas" : query);
   const secciones = filtro ? base.map((s) => filterAlcohol(s, filtro)).filter((s) => s.items.length > 0) : base;
@@ -315,6 +362,28 @@ export function cartaCategoryForModel(carta: readonly CartaSeccion[], query: str
     secciones: secciones.map((s) => bloque(s, withIds, namesById(menu))),
     nota: "Respondé copiando el 'texto' de cada sección tal cual (todas las líneas). No repitas el precio en cada gusto.",
   };
+}
+
+const PORTION_COLUMN = /^porcion(?:es)?$/;
+const PORTION_NOISE = /^(?:porcion|pizz)/;
+
+/** La consulta habla de porciones («porciones de pizza», «porción de muzza»). */
+export const asksPortions = (query: string): boolean => /\bporcion(?:es)?\b/.test(fold(query));
+
+/**
+ * Solo la columna que es exactamente «Porción» (no «8 porciones», que es la pizza entera partida) de cada sección, con las líneas que la
+ * tienen y su único precio. Si la consulta nombra un gusto («porción de muzza») se filtra por él.
+ */
+export function cartaPortionSections(carta: readonly CartaSeccion[], query: string): CartaSeccion[] {
+  const flavors = queryTokens(queryWords(query)).filter((t) => !PORTION_NOISE.test(t));
+  return carta.flatMap((s) => {
+    const c = s.estilo === "lista" ? s.columnas.findIndex((col) => PORTION_COLUMN.test(fold(col))) : -1;
+    if (c < 0) return [];
+    const items = s.items
+      .filter((i) => i.productos[c] && flavors.every((t) => fold(i.nombre).includes(t)))
+      .map((i) => ({ ...i, productos: [i.productos[c] ?? null] }));
+    return items.length > 0 ? [{ ...s, columnas: [s.columnas[c]], items }] : [];
+  });
 }
 
 /** Bebidas con alcohol (por nombre): cervezas, vinos, aperitivos. */
@@ -353,7 +422,7 @@ const OTHER_FAMILY = /empanad|bebida|gaseosa|postre|promo|cafe|desayuno|merienda
  */
 export function completePizzaReply(draft: string, turnText: string, carta: readonly CartaSeccion[]): string {
   const q = fold(turnText);
-  if (!ASKS_PIZZAS.test(q) || OTHER_FAMILY.test(q)) return draft;
+  if (!ASKS_PIZZAS.test(q) || OTHER_FAMILY.test(q) || asksPortions(q)) return draft;
   const secciones = cartaSectionsFor(carta, "pizzas").filter((s) => s.items.length > 0);
   if (secciones.length < 2) return draft;
   const d = fold(draft);

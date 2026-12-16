@@ -4,6 +4,8 @@
  * Son heurísticas conservadoras: ante la duda (sin datos con qué comparar, frases negativas, direcciones) no marcan nada.
  */
 
+import type { CartaSeccion } from "../repo/types.ts";
+
 /** Minúsculas y sin tildes. */
 const fold = (text: string): string => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -139,12 +141,29 @@ const stemOf = (word: string): string => (word.length > 3 ? word.replace(/(?:es|
 const sameWord = (menuWord: string, stem: string): boolean => menuWord === stem || menuWord === `${stem}s` || menuWord === `${stem}es`;
 
 /**
+ * Variantes de la carta con título + línea + columna («Pizzas Muzzarella Porción»): el producto de la base puede llamarse «Porcion Muzzarella»
+ * y no decir «pizza». Una línea suelta de una sección sin columnas (la fainá) también se vende por porción. Las columnas con rótulo numérico («8 porciones») son la pizza entera partida, no una porción suelta: no cuentan.
+ */
+function cartaVariants(carta: readonly CartaSeccion[]): { name: string; words: string[] }[] {
+  return carta.flatMap((s) =>
+    s.columnas.length === 0 && s.estilo === "lista"
+      ? s.items.flatMap((i) => (i.productos[0] ? [{ name: i.nombre, words: wordsOf(`${s.titulo} ${i.nombre} porcion`) }] : []))
+      : s.columnas.length < 2 ? [] : s.items.flatMap((i) =>
+      s.columnas.flatMap((col, c) => {
+        if (!i.productos[c] || /^\s*\d/.test(col)) return [];
+        const name = `${s.titulo} ${i.nombre} ${col}`;
+        return [{ name, words: wordsOf(name) }];
+      })),
+  );
+}
+
+/**
  * Si el borrador afirma «no tenemos X» y X es un producto ACTIVO del menú (todas las palabras de X están en su nombre,
  * en singular o plural), devuelve el nombre del producto; si no, null. «No tenemos empanadas de humita» contradice
  * «Empanada Humita». Las frases genéricas («no hay promos») y lo que no está en el menú («no tenemos pastas») no marcan nada.
  */
-export function deniesExistingProduct(draft: string, menu: readonly { name: string }[]): string | null {
-  const products = menu.map((p) => ({ name: p.name, words: wordsOf(p.name) }));
+export function deniesExistingProduct(draft: string, menu: readonly { name: string }[], carta: readonly CartaSeccion[] = []): string | null {
+  const products = [...menu.map((p) => ({ name: p.name, words: wordsOf(p.name) })), ...cartaVariants(carta)];
   for (const m of fold(draft).matchAll(NEGATED_OFFER)) {
     const stems = wordsOf((m[1] ?? "").replace(OFFER_TAIL, "")).filter((w) => w.length >= 3 && !NOT_A_PRODUCT_WORD.has(w)).map(stemOf);
     if (stems.length === 0) continue;

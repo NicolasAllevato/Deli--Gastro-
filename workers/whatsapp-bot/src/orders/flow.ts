@@ -581,6 +581,8 @@ export interface ErrorContext {
   appUrl: string;
   hours?: { open: string; close: string; days?: readonly number[] };
   op?: "quote" | "confirm" | "cancel" | "status";
+  /** Dirección del local: va en la pregunta cuando un producto es solo para retirar. */
+  localAddress?: string;
 }
 
 /** Falla que vale la pena reintentar (red, timeout, respuesta inválida, 5xx, 429, `unavailable`). */
@@ -591,7 +593,7 @@ export function isTransient(failure: OrderFailure): boolean {
 
 /** Mensaje en español para cada rechazo del servidor (o falla de red). Solo arma el texto; `fail` decide si deriva. */
 export function errorReply(failure: OrderFailure, ctx: ErrorContext | string): string {
-  const { appUrl, hours, op } = typeof ctx === "string" ? ({ appUrl: ctx } as ErrorContext) : ctx;
+  const { appUrl, hours, op, localAddress } = typeof ctx === "string" ? ({ appUrl: ctx } as ErrorContext) : ctx;
   const { code, kind } = failure;
   const why = oneLine(failure.error, 200);
   if (kind === "not_configured" || code === "orders_disabled" || code === "not_configured") return disabledReply(appUrl);
@@ -604,6 +606,7 @@ export function errorReply(failure: OrderFailure, ctx: ErrorContext | string): s
   }
   if (code === "product_unavailable") return ORDER_REPLIES.productNotFound;
   if (code === "out_of_zone") return why || "Por ahora no llegamos a esa dirección.";
+  if (code === "pickup_only") return `${why} ¿Lo retirás por el local${localAddress ? ` (${localAddress})` : ""} o lo saco del pedido?`;
   if (code === "promo_unavailable") return `${why || "Esa promo no está disponible ahora."} ¿Querés pedir otra cosa?`;
   if (EXPLAIN_CODES.has(code)) return `${why} Si querés, armamos el pedido de nuevo.`;
   if (REQUOTE_CODES.has(code)) return ORDER_REPLIES.requote;
@@ -699,7 +702,7 @@ async function fail(t: OrderTurn, response: OrderFailure, op: "quote" | "confirm
       return SENT;
     }
   }
-  const message = errorReply(response, { appUrl: t.appUrl, hours: t.hours, op });
+  const message = errorReply(response, { appUrl: t.appUrl, hours: t.hours, op, localAddress: localAddressOf(t) });
   // Pedido por encima del tope: el mensaje promete una persona, así que se deriva de verdad.
   if (response.code === "limit_exceeded") return handOff(t, message);
   // Cancelar rechazado (ya en preparación, fuera de término, sin pedido): se explica y se deriva enseguida.
@@ -809,6 +812,13 @@ export function resolvePickup(t: OrderTurn, parsed: QuoteArgs): boolean {
   return !parsed.address && isPickupSummary(t.lastBotMessage);
 }
 
+/** Todas las líneas son de productos que el local vende solo para retirar (`solo_retiro` en el menú). */
+async function onlyPickupProducts(t: OrderTurn, items: readonly { product_id: string }[]): Promise<boolean> {
+  const menu = await t.repo.menu().catch(() => [] as MenuItem[]);
+  const byId = new Map(menu.map((p) => [p.id, p] as const));
+  return items.length > 0 && items.every((i) => byId.get(i.product_id)?.solo_retiro === true);
+}
+
 /** Ids que no son de la carta (el modelo inventa slugs como «empanada_carne»): se nombran para que los busque. */
 export function inventedProductIds(args: unknown): string[] {
   const items = (args as { items?: unknown } | null)?.items;
@@ -892,7 +902,8 @@ export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown>
   }
   const parsed = parseQuoteArgs(args);
   if (!parsed) return { ok: false, error: "Argumentos inválidos: usá product_id (de get_menu), qty (entero entre 1 y 500 por línea; es un detalle interno: NUNCA se lo menciones al cliente), options opcional (hasta 30 de {option_id entero de grupos_de_opciones, qty entero 1 a 100}), fulfillment (\"delivery\" o \"pickup\" si retira en el local), address (obligatoria solo en envío) y como mucho 30 líneas. No envíes precios ni totales. Corregí y volvé a llamar; no inventes un motivo para el cliente." };
-  const pickup = resolvePickup(t, parsed);
+  // Solo productos «para retirar» y sin modalidad ni dirección: se cotiza retiro, sin preguntar envío o retiro.
+  const pickup = resolvePickup(t, parsed) || (!parsed.fulfillment && !parsed.address && (await onlyPickupProducts(t, parsed.items)));
   if (!pickup) {
     // Sin dirección ni modalidad: se pregunta si retira o se lo mandan.
     if (!parsed.address) {

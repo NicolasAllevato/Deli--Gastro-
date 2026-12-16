@@ -71,6 +71,8 @@ export interface MenuItem {
   groups?: number[];
   /** Apto celíacos (`products.sin_tacc`); ausente = no marcado. */
   sin_tacc?: boolean;
+  /** El local lo vende solo para retirar (`products.solo_retiro`); ausente = también con envío. */
+  solo_retiro?: boolean;
 }
 
 /** Grupo de opciones (modificadores de Fudo): lo que el cliente elige dentro de un producto. `id` = fudo_modifier_options.fudo_id. */
@@ -85,7 +87,7 @@ export interface OptionGroup {
 export interface CartaLinea {
   nombre: string;
   nota: string | null;
-  productos: ({ id: string; price: number } | null)[];
+  productos: ({ id: string; price: number; solo_retiro?: boolean } | null)[];
 }
 
 export interface CartaSeccion {

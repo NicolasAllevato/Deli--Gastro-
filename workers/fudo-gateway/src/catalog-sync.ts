@@ -48,7 +48,7 @@ async function loadState(env: DbEnv): Promise<{ categories: ExistingCategory[]; 
 
 /**
  * Aplica el plan: categorías primero (los productos las referencian), después productos, desactivados y mapeo.
- * Nunca escribe image_url, description, points_per_100, show_in_portal ni sin_tacc: son del admin. Los productos nuevos
+ * Nunca escribe image_url, description, points_per_100, show_in_portal, sin_tacc ni solo_retiro: son del admin. Los productos nuevos
  * quedan ocultos en el portal por el DEFAULT 0 de show_in_portal (migración D1 0009) hasta que el admin los active.
  */
 export async function applyPlan(env: DbEnv, plan: CatalogPlan, existing: ExistingProduct[]): Promise<void> {

@@ -70,6 +70,7 @@ export type ActionErrorCode =
   | "product_unavailable"
   | "promo_unavailable"
   | "total_changed"
+  | "pickup_only"
   | "orders_disabled"
   | "payment_not_supported"
   | "limit_exceeded"
@@ -183,7 +184,7 @@ const actorOf = (deps: OrderActionDeps): string => deps.actor ?? "agente";
 export const isActionError = (value: unknown): value is ActionError =>
   typeof value === "object" && value !== null && typeof (value as { error?: unknown }).error === "string";
 
-const FAILURE_CODES: readonly ActionErrorCode[] = ["closed", "out_of_zone", "min_order", "product_unavailable", "promo_unavailable", "total_changed"];
+const FAILURE_CODES: readonly ActionErrorCode[] = ["closed", "out_of_zone", "min_order", "product_unavailable", "promo_unavailable", "total_changed", "pickup_only"];
 /** Pasa el `code` de una falla de negocio solo si es uno de los conocidos. */
 function failure(out: { message: string; code?: string }): ActionError {
   const code = FAILURE_CODES.find((c) => c === out.code);

@@ -22,6 +22,8 @@ export interface Product {
   show_in_site?: boolean;
   /** Apto celíacos; lo marca el admin, también en productos de Fudo. */
   sin_tacc?: boolean;
+  /** El bot lo ofrece solo para retirar por el local; lo marca el admin, también en productos de Fudo. */
+  solo_retiro?: boolean;
   /** Puntos por cada $100 del plato; pisa los de la categoría. `null` = hereda. */
   points_per_100: number | null;
   /** Id en Fudo. Si está, Fudo manda en nombre, precio, disponibilidad y categoría (solo lectura acá). */

@@ -34,12 +34,19 @@ const fail = (status: number, message: string, code?: string, total?: number): {
 export const SCHEDULED_UNAVAILABLE = "scheduled_unavailable";
 export const PROMO_UNAVAILABLE = "promo_unavailable";
 export const TOTAL_CHANGED = "total_changed";
+export const PICKUP_ONLY = "pickup_only";
 
 export interface PriceOptions {
   /** Momento contra el que se valida el día y horario de las promos: el programado, si lo hay. Por defecto, ahora. */
   at?: Date;
   /** Canal de la programación de promos. Por defecto, el portal. */
   channel?: PromoChannel;
+}
+
+/** «A es solo para retirar por el local: no va con envío.» (plural si son varios). */
+export function pickupOnlyMessage(names: readonly string[]): string {
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} y ${names.at(-1)}` : names[0];
+  return names.length > 1 ? `${list} son solo para retirar por el local: no van con envío.` : `${list} es solo para retirar por el local: no va con envío.`;
 }
 
 /** Error interno de la base: al cliente un mensaje genérico; el detalle (sin datos del pedido) va al log. */
@@ -180,6 +187,11 @@ export async function priceOrder(
     });
   }
 
+  // Solo el bot: el portal sigue vendiendo estos productos con envío (decisión del local). Sin la columna (migración 0049) no rige.
+  if (point && promoChannel === "bot") {
+    const pickupOnly = [...new Set(lines.filter((l) => products?.find((p) => p.id === l.productId)?.solo_retiro).map((l) => l.name))];
+    if (pickupOnly.length > 0) return fail(409, pickupOnlyMessage(pickupOnly), PICKUP_ONLY);
+  }
   if (subtotal < quote.minOrder) {
     return fail(400, `El pedido mínimo para tu zona es ${formatMoney(quote.minOrder)}.`, "min_order");
   }

@@ -42,7 +42,7 @@ const staticCsp = (embebible: boolean) => ({
   value: buildCsp({ isDev, r2Host, embebible }),
 });
 
-/** Rutas de la carta en PDF (la ve el admin en un iframe; el bot y el QR la abren directo). */
+/** Rutas de la carta en PDF (la ve el admin en un iframe; el QR la abre directo). */
 const CARTA_PDF_PATHS = ["/carta.pdf", "/api/public/carta.pdf"];
 
 const nextConfig: NextConfig = {

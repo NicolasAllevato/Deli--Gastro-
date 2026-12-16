@@ -19,7 +19,7 @@ import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
 import { deniesExistingProduct, hoursMismatch, zoneMismatch } from "./draft-checks.ts";
 import { greetingName, isPureGreeting, promosForToday, renderGreeting, shouldGreetNow } from "./greeting.ts";
 import { cleanCustomerName } from "./customer-name.ts";
-import { asksFullMenu, completePizzaReply, namesProducts } from "./menu.ts";
+import { asksFullMenu, completePizzaReply, menuLanguage, namesProducts, type MenuLanguage } from "./menu.ts";
 import { toolsFor } from "./tools.ts";
 import { maybeSendSignupTip } from "./signup-tip.ts";
 import { sessionStart } from "./session.ts";
@@ -42,8 +42,6 @@ export interface TurnDeps {
   transcribe: (mediaId: string) => Promise<string | null>;
   /** Envía un texto por la Cloud API y devuelve el wamid. */
   send: (phone: string, text: string) => Promise<string>;
-  /** Envía un documento (la carta en PDF) por link público y devuelve el wamid. Sin él no se manda la carta. */
-  sendDocument?: (phone: string, url: string, filename: string, caption?: string) => Promise<string>;
   /** URL pública de la app (links permitidos en las respuestas). */
   appUrl: string;
   /** Dirección pública del portal del cliente (links de pedido); sin ella se usa `appUrl`. */
@@ -347,7 +345,7 @@ const RETRY_HINT: Record<DraftIssue, string> = {
   promise: "No prometas hacerlo después ni digas «un momento»: hacelo ahora con las herramientas o decí qué dato falta.",
   limits: "Nunca menciones límites ni topes internos (máximo por línea, partir o dividir el pedido): no existen para el cliente. Llamá quote_order YA con la cantidad total que pidió.",
   menu_dump: "El cliente nombró productos concretos para pedir: NO le muestres la carta ni sus categorías. Si algún producto es ambiguo (varias variantes), preguntá solo por ese en UNA línea con las opciones más cercanas y decile que el resto ya lo tenés anotado; si todo está claro, llamá quote_order YA.",
-  denied_product: "Dijiste que no tenemos un producto que SÍ está en el menú. Antes de negar nada, llamá get_categoria con lo que el cliente pidió (o get_menu), revisá TODAS las categorías (los gustos de empanadas pueden estar como «Empanada Humita») y respondé con lo que devuelve la herramienta: nombre y price_text.",
+  denied_product: "Dijiste que no tenemos un producto que SÍ está en el menú. Antes de negar nada, llamá get_categoria con lo que el cliente pidió (o get_menu), revisá TODAS las categorías (los gustos de empanadas pueden estar como «Empanada Humita»; las porciones de pizza se piden con get_categoria «porciones») y respondé con lo que devuelve la herramienta: nombre y price_text.",
   unquoted_order: "No escribas vos el pedido ni sus precios: llamá a quote_order con los productos, cantidades y la dirección/modalidad que dio el cliente; el resumen lo manda el sistema. Si falta un dato imprescindible, preguntá solo ese dato, sin listar precios.",
   blocked: "Tu respuesta anterior tenía datos que no se pueden mandar. Respondé de nuevo sin datos personales ni links.",
 };
@@ -411,7 +409,10 @@ export async function draftIssue(
     if (unknownPrices(draft, allowed).length > 0) return "price";
   }
   // «No tenemos X» con X en el menú: el modelo contestó sin consultar las herramientas (o las leyó mal).
-  if (/\bno\s+(?:tenemos|tengo|hay|trabajamos|hacemos|vendemos|manejamos|contamos|preparamos|elaboramos)\b/i.test(draft) && deniesExistingProduct(draft, await deps.repo.menu().catch(() => []))) return "denied_product";
+  if (/\bno\s+(?:tenemos|tengo|hay|trabajamos|hacemos|vendemos|manejamos|contamos|preparamos|elaboramos)\b/i.test(draft)) {
+    const [menu, carta] = await Promise.all([deps.repo.menu().catch(() => []), deps.repo.carta?.().catch(() => []) ?? []]);
+    if (deniesExistingProduct(draft, menu, carta)) return "denied_product";
+  }
   if (hoursMismatch(draft, settings.hours)) return "hours";
   // Solo se leen las zonas si el texto habla de envíos o distancias. Sin zonas ni radio cargados no hay con qué comparar: no marca nada.
   if (/\b(?:enviamos|entregamos|repartimos|mandamos|llegamos|delivery|env[ií]os?|km)\b/i.test(draft)) {
@@ -420,7 +421,7 @@ export async function draftIssue(
   }
   if (promisesLater(draft)) return "promise";
   if (exposesInternalLimit(draft)) return "limits";
-  const appHosts = [deps.appUrl, deps.portalUrl ?? deps.appUrl].map((u) => new URL(u).host);
+  const appHosts = [deps.appUrl, deps.portalUrl ?? deps.appUrl, settings.cartaUrl].map((u) => new URL(u).host);
   const check = withPrivacy(draft, inspectOutbound(draft, { customerPhone: conversation.phone, allowedHosts: [...appHosts, ...ALLOWED_HOSTS] }));
   return check.verdict === "block" ? "blocked" : null;
 }
@@ -628,12 +629,6 @@ export async function processTurn(turn: InboundTurn, rawDeps: TurnDeps): Promise
       outgoing++;
       return rawDeps.send(phone, text);
     },
-    sendDocument: rawDeps.sendDocument
-      ? async (phone, url, filename, caption) => {
-          outgoing++;
-          return rawDeps.sendDocument!(phone, url, filename, caption);
-        }
-      : undefined,
   };
   try {
     const outcome = await runTurn(turn, deps);
@@ -817,6 +812,13 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
     return "answered";
   }
   const reminder = order && thread.decisive ? pendingReminder(thread.decisive) : null;
+  // La carta en otro idioma se entrega sea cual sea el intent: el clasificador no la reconoce como consulta de menú.
+  const cartaLang = inbound.verdict === "suspicious" ? null : requestedCartaLanguage(text, outNewestFirst[0] ?? null, settings.cartaUrl);
+  if (cartaLang) {
+    const body = cartaLinkReply(settings.cartaUrl, cartaLang);
+    await reply(deps, conversation, reminder ? `${body}\n\n${reminder}` : body);
+    return "answered";
+  }
   if (confidence < MIN_CONFIDENCE) {
     // Dudoso: en vez de la repregunta genérica, el modelo interpreta con el contexto y, si duda, sugiere opciones.
     // Mensaje sospechoso: la respuesta fija de siempre (sin modelo ni herramientas).
@@ -849,14 +851,12 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
     await reply(deps, conversation, early, false);
     return "answered";
   }
-  // Carta completa: va solo el PDF y una línea corta (la lista larga en el chat no se lee y se cortaba).
+  // Carta completa: va solo el link de la carta web (la lista larga en el chat no se lee y se cortaba).
   // Las categorías puntuales ("pizzas", "bebidas") sí se responden en el chat.
-  if (intent === "consulta_menu" && asksFullMenu(text) && inbound.verdict !== "suspicious" && deps.sendDocument) {
-    const sent = await sendMenuPdf(deps, conversation, settings);
-    if (sent) {
-      await reply(deps, conversation, reminder ? `${MENU_PDF_REPLY}\n\n${reminder}` : MENU_PDF_REPLY);
-      return "answered";
-    }
+  if (intent === "consulta_menu" && asksFullMenu(text) && inbound.verdict !== "suspicious") {
+    const body = cartaLinkReply(settings.cartaUrl, null);
+    await reply(deps, conversation, reminder ? `${body}\n\n${reminder}` : body);
+    return "answered";
   }
   // "¿Cómo va mi pedido?": respuesta fija con el estado real del sistema (el modelo a veces quedaba bloqueado y derivaba).
   // Solo la pregunta tranquila: una queja por demora ("hace 1 hora que espero!!") sigue el camino de la queja.
@@ -939,32 +939,26 @@ async function shouldGreet(deps: TurnDeps, conversationId: string, text: string,
   return last !== undefined && shouldGreetNow(last, Date.now(), text, recentOutbound);
 }
 
-/** Ruta pública de la carta en PDF (la arma la app con los productos visibles en el portal). */
-export const MENU_PDF_PATH = "/api/public/carta.pdf";
-export const MENU_PDF_NOTE = "📄 Te mandé la carta en PDF.";
-export const MENU_PDF_REPLY = "📄 Ahí te mandé la carta. Si querés ver alguna parte acá, decime cuál: pizzas, empanadas, bebidas, cafetería o postres 😊";
+const LANGUAGE_NAMES: Record<MenuLanguage, string> = { en: "inglés (English menu)", pt: "portugués (cardápio em português)" };
+const CARTA_FOLLOW_UP_MAX_CHARS = 40;
 
-/**
- * URL de la carta con versión por hora: WhatsApp guarda en caché el archivo por URL y seguía mandando una carta
- * vieja. Con `?v=` cambia la URL y Meta baja la vigente (como mucho, una hora de atraso).
- */
-export function menuPdfUrl(appUrl: string, now: Date = new Date()): string {
-  const v = now.toISOString().slice(0, 13).replace(/\D/g, "");
-  return `${appUrl}${MENU_PDF_PATH}?v=${v}`;
+/** Respuesta fija con el link de la carta web, que se puede ver en español, inglés o portugués. */
+export function cartaLinkReply(cartaUrl: string, lang: MenuLanguage | null): string {
+  if (!lang) {
+    return `📖 Acá tenés nuestra carta con los precios al día: ${cartaUrl}\nLa podés ver en español, inglés o portugués.\nSi querés ver alguna parte por acá, decime cuál: pizzas, empanadas, bebidas, cafetería o postres 😊`;
+  }
+  return `📖 Sí, acá tenés la carta en ${LANGUAGE_NAMES[lang]}: ${cartaUrl}?lang=${lang}\nCualquier duda, escribime por acá.`;
 }
 
-/** Pide la carta completa: se manda el PDF. Devuelve si salió (si falla, sigue sin PDF). */
-async function sendMenuPdf(deps: TurnDeps, conversation: BotConversation, settings: BotSettings): Promise<boolean> {
-  if (!deps.sendDocument) return false;
-  try {
-    const name = settings.businessName.replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 60) || "Menú";
-    const wamid = await deps.sendDocument(conversation.phone, menuPdfUrl(deps.appUrl), `Carta ${name}.pdf`, `Carta de ${name}`);
-    await deps.repo.saveOutbound(conversation.id, wamid, MENU_PDF_NOTE);
-    return true;
-  } catch (error: unknown) {
-    deps.log("[whatsapp-bot] no se pudo mandar la carta en PDF", { conversation: conversation.id, error: error instanceof Error ? error.message : "error" });
-    return false;
-  }
+/**
+ * Idioma de la carta que pidió el cliente: nombrando la carta/menú, o con una repregunta corta («¿y en inglés?»)
+ * cuando lo último que mandó el bot fue el link de la carta. «¿Hablás inglés?» sin ese contexto no cuenta.
+ */
+export function requestedCartaLanguage(text: string, lastBot: string | null, cartaUrl: string): MenuLanguage | null {
+  const lang = menuLanguage(text);
+  if (!lang) return null;
+  if (asksFullMenu(text)) return lang;
+  return lastBot?.includes(cartaUrl) && text.trim().length <= CARTA_FOLLOW_UP_MAX_CHARS ? lang : null;
 }
 
 /** Señales de enojo o demora: espera larga, "nunca llega", signos repetidos, reclamo. */

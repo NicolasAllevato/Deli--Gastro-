@@ -207,10 +207,9 @@ async function consumeTurns(batch: MessageBatch<InboundTurn>, env: Env): Promise
   const deps = {
     repo: d1BotRepo(db, workerLog),
     run,
-    // OpenWA (sin `wa`): sin audios, documentos ni fotos; el bot responde solo con texto.
+    // OpenWA (sin `wa`): sin audios ni fotos; el bot responde solo con texto.
     transcribe: wa ? audioTranscriber(env.AI, wa) : async () => null,
     send: sendText,
-    sendDocument: wa ? (phone: string, url: string, filename: string, caption?: string) => wa.sendDocument(phone, url, filename, caption) : undefined,
     appUrl: env.APP_URL,
     portalUrl: env.PORTAL_URL,
     orders: ordersClientFor(env),
@@ -224,13 +223,7 @@ async function consumeTurns(batch: MessageBatch<InboundTurn>, env: Env): Promise
     try {
       // Cada respuesta del turno sale una sola vez aunque la cola lo reintente.
       const send = onceSend(deps.send, ledger, turnKey(message.body));
-      // La carta en PDF lleva su propio registro (clave aparte) para no mandarse dos veces si la cola reintenta.
-      const rawDocument = deps.sendDocument;
-      const sendDocument = rawDocument
-        ? (phone: string, url: string, filename: string, caption?: string) =>
-            onceSend((p) => rawDocument(p, url, filename, caption), ledger, `${turnKey(message.body)}:doc`)(phone, url)
-        : undefined;
-      const outcome = await processTurn(message.body, { ...deps, send, sendDocument });
+      const outcome = await processTurn(message.body, { ...deps, send });
       console.log("[whatsapp-bot] turno", outcome);
       message.ack();
     } catch (error: unknown) {
