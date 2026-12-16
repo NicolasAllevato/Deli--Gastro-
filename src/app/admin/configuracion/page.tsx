@@ -4,6 +4,8 @@ import { DEFAULT_LOCAL_ADDRESS, LOCAL_TEXT_MAX, localAddressFrom } from "@/lib/f
 import { LOCAL_CONDICIONES_MAX, LOCAL_INSTAGRAM_MAX, LOCAL_WHATSAPP_MENSAJE_MAX } from "@/lib/local-config";
 import { EditableArea, useAdminAccess } from "../_components/AdminAccess";
 import { MercadoPagoTab } from "./MercadoPagoTab";
+import { CustomerInfoCard, customerInfoFromConfig, customerInfoPayloadValue, EMPTY_CUSTOMER_INFO, type CustomerInfoValues } from "./CustomerInfoCard";
+import { CUSTOMER_INFO_KEYS, type CustomerInfoKey } from "@/lib/customer-info-keys";
 import Link from "next/link";
 import { useState, useEffect, useCallback, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import {
@@ -31,7 +33,7 @@ interface Nivel {
   multiplicador: number;
 }
 
-interface ConfigState {
+interface ConfigState extends CustomerInfoValues {
   cancelacion_min: number;
   google_maps_url: string;
   google_place_id: string;
@@ -70,6 +72,7 @@ const DEFAULT_CONFIG: ConfigState = {
   local_whatsapp_mensaje: "",
   local_instagram: "",
   local_condiciones_delivery: "",
+  ...EMPTY_CUSTOMER_INFO,
 };
 
 const ASSIGN_MODE_TEXT: Record<CourierAssignMode, { label: string; hint: string }> = {
@@ -300,6 +303,8 @@ function TabGeneral({
         </div>
       </div>
 
+      <CustomerInfoCard values={config} onChange={onChange} />
+
       <div className="pt-2 border-t border-gray-200/60">
         <AssignModeField value={config.courier_assign_mode} onChange={v => onChange("courier_assign_mode", v)} />
       </div>
@@ -507,6 +512,7 @@ function ConfiguracionPageContent() {
           local_whatsapp_mensaje:  String(data.local_whatsapp_mensaje  ?? ""),
           local_instagram:         String(data.local_instagram         ?? ""),
           local_condiciones_delivery: String(data.local_condiciones_delivery ?? ""),
+          ...customerInfoFromConfig(data),
         };
         const nivelesFromServer = Array.isArray(data.niveles_lealtad) ? (data.niveles_lealtad as Nivel[]) : DEFAULT_NIVELES;
         setConfig(fromServer);
@@ -559,6 +565,9 @@ function ConfiguracionPageContent() {
       const payload: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(next)) {
         if (!loaded || loaded.config[key as keyof ConfigState] !== value) payload[key] = value;
+      }
+      for (const key of CUSTOMER_INFO_KEYS) {
+        if (key in payload) payload[key] = customerInfoPayloadValue(key as CustomerInfoKey, String(payload[key]));
       }
       if (!loaded || loaded.niveles !== JSON.stringify(niveles)) payload.niveles_lealtad = niveles;
       if (Object.keys(payload).length === 0) {

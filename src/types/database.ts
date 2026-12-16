@@ -641,6 +641,8 @@ export interface Database {
           show_in_portal?: boolean
           /** Solo en D1 (migración 0032). Ausente = se muestra en el sitio. */
           show_in_site?: boolean
+          /** Solo en D1 (migración 0048). Ausente = no marcado. */
+          sin_tacc?: boolean
           points_per_100: number | null
           created_at: string
           updated_at: string

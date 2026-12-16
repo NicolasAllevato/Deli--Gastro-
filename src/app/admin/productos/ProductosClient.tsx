@@ -53,6 +53,7 @@ function toProduct(row: Product & { category_id: string | null; price: number | 
     is_active: row.is_active,
     show_in_portal: row.show_in_portal !== false,
     show_in_site: row.show_in_site !== false,
+    sin_tacc: row.sin_tacc === true,
     points_per_100: row.points_per_100 === null ? null : Number(row.points_per_100),
     fudo_id: row.fudo_id ?? null,
   };

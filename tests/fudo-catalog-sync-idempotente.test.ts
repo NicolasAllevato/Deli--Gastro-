@@ -3,7 +3,7 @@ import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createTestDb, seed } from "./helpers/sqlite-d1.ts";
 import { planCatalogSync, type ModifierSyncPlan, type ExistingProduct } from "../workers/fudo-gateway/src/catalog.ts";
-import { applyModifiers, applyPlan } from "../workers/fudo-gateway/src/catalog-sync.ts";
+import { applyModifiers, applyPlan, catalogRunLoggedRecently } from "../workers/fudo-gateway/src/catalog-sync.ts";
 
 let db: ReturnType<typeof createTestDb>;
 let writes: string[];
@@ -137,5 +137,22 @@ describe("modificadores", () => {
     await applyModifiers(env(), { groups: [], options: [], productGroups: [] });
     assert.deepEqual(writes, []);
     assert.equal(count("fudo_modifier_groups"), 1);
+  });
+});
+
+describe("registro diario de corridas sin cambios", () => {
+  const insertRun = (id: string, kind: string, hoursAgo: number) =>
+    db.raw.prepare("INSERT INTO fudo_sync_runs (id, ran_at, ok, kind) VALUES (?, ?, 1, ?)").run(id, new Date(Date.now() - hoursAgo * 3_600_000).toISOString(), kind);
+
+  it("sin filas de catálogo en 24 h pide registrar la corrida", async () => {
+    assert.equal(await catalogRunLoggedRecently(env()), false);
+    insertRun("viejo", "catalog", 30);
+    insertRun("ventas", "sales", 1);
+    assert.equal(await catalogRunLoggedRecently(env()), false);
+  });
+
+  it("con una fila de catálogo reciente no vuelve a registrar", async () => {
+    insertRun("reciente", "catalog", 3);
+    assert.equal(await catalogRunLoggedRecently(env()), true);
   });
 });

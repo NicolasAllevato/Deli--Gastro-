@@ -33,14 +33,17 @@ const productFields = {
   show_in_portal: z.boolean(),
   /** Interruptor «Mostrar en el sitio web». Tampoco lo maneja Fudo; el sitio publica activo Y esto prendido. */
   show_in_site: z.boolean(),
+  /** Apto celíacos. Tampoco lo maneja Fudo: se puede marcar en productos de Fudo. */
+  sin_tacc: z.boolean(),
   points_per_100: z.number().finite().min(0).max(1000).nullable(),
 };
 
 /** El modo demo no tiene la columna show_in_portal: no se le manda. */
-function withoutPortalFlag<T extends { show_in_portal?: boolean; show_in_site?: boolean }>(row: T): Omit<T, "show_in_portal" | "show_in_site"> {
-  const { show_in_portal: _omit, show_in_site: _omitSite, ...rest } = row;
+function withoutPortalFlag<T extends { show_in_portal?: boolean; show_in_site?: boolean; sin_tacc?: boolean }>(row: T): Omit<T, "show_in_portal" | "show_in_site" | "sin_tacc"> {
+  const { show_in_portal: _omit, show_in_site: _omitSite, sin_tacc: _omitTacc, ...rest } = row;
   void _omit;
   void _omitSite;
+  void _omitTacc;
   return rest;
 }
 
@@ -52,6 +55,7 @@ const productSchema = z.object({
   is_active: productFields.is_active.default(true),
   show_in_portal: productFields.show_in_portal.default(true),
   show_in_site: productFields.show_in_site.default(true),
+  sin_tacc: productFields.sin_tacc.default(false),
   points_per_100: productFields.points_per_100.default(null),
 });
 

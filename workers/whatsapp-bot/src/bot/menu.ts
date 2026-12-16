@@ -28,6 +28,8 @@ export interface CompactItem {
   desc?: string;
   /** Ids de grupos de opciones a elegir (ver `grupos_de_opciones` de get_menu). Solo con pedidos encendidos. */
   grupos?: number[];
+  /** Solo cuando el producto es apto celíacos. */
+  sin_tacc?: true;
 }
 
 export interface CompactCategory {
@@ -59,6 +61,7 @@ function compactItem(p: MenuItem, withIds: boolean, withDesc: boolean): CompactI
   const item: CompactItem = { name: p.name.trim(), price_text: money(p.price) };
   const desc = withDesc ? (p.description ?? "").replace(/\s+/g, " ").trim() : "";
   if (desc) item.desc = desc.length > SHORT_DESC ? `${desc.slice(0, SHORT_DESC - 1)}…` : desc;
+  if (p.sin_tacc) item.sin_tacc = true;
   return withIds ? { id: p.id, ...item, ...(p.groups?.length ? { grupos: p.groups } : {}) } : item;
 }
 

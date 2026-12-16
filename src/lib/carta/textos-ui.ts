@@ -10,6 +10,8 @@ export interface TextosUi {
   moneda: string | null;
   verPdf: string;
   falla: string;
+  /** Sello de los platos aptos celíacos. */
+  sinTacc: string;
 }
 
 /** Textos fijos de la página. Los nombres de idioma van en su propio idioma. */
@@ -23,6 +25,7 @@ export const TEXTOS_UI: Record<Idioma, TextosUi> = {
     moneda: null,
     verPdf: "Descargar PDF",
     falla: "No pudimos cargar la carta en este momento. Probá de nuevo en un rato o mirala en PDF.",
+    sinTacc: "Sin TACC",
   },
   en: {
     nombreIdioma: "English",
@@ -33,6 +36,7 @@ export const TEXTOS_UI: Record<Idioma, TextosUi> = {
     moneda: "Prices in Argentine pesos (ARS)",
     verPdf: "Download PDF",
     falla: "We couldn't load the menu right now. Please try again in a moment or open the PDF.",
+    sinTacc: "Gluten free",
   },
   pt: {
     nombreIdioma: "Português",
@@ -43,5 +47,6 @@ export const TEXTOS_UI: Record<Idioma, TextosUi> = {
     moneda: "Preços em pesos argentinos (ARS)",
     verPdf: "Baixar PDF",
     falla: "Não conseguimos carregar o cardápio agora. Tente de novo em instantes ou abra o PDF.",
+    sinTacc: "Sem glúten",
   },
 };

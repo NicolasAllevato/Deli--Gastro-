@@ -18,6 +18,7 @@ import { publishBusinessChange, publishTextsChange } from "@/lib/gambeta/publish
 import { OPEN_DAYS_KEY } from "@/lib/agent/hours";
 import { SITE_BUSINESS_KEYS } from "@/lib/gambeta/business";
 import { localConfigFields, openDaysSchema } from "@/lib/local-config";
+import { customerInfoFields } from "@/lib/customer-info-config";
 import { botConfigFields } from "@/lib/agent/bot-config";
 import { isOpenWAConfigured } from "@/lib/whatsapp/openwa";
 import { OPENWA_NOT_CONFIGURED } from "@/lib/whatsapp/manual-sender";
@@ -68,6 +69,7 @@ const configPatchSchema = z.object({
   [SITE_LOGO_KEY]: z.union([z.url().max(LOGO_URL_MAX), z.literal("")]).optional(),
   [WHATSAPP_PROVIDER_KEY]: z.enum(WHATSAPP_PROVIDERS).optional(),
   ...localConfigFields,
+  ...customerInfoFields,
   ...botConfigFields,
 }).strict();
 

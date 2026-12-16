@@ -13,6 +13,8 @@ export interface CartaPdfItem {
   nota?: string | null;
   /** Un precio por columna (null = sin precio vinculado: se muestra solo el nombre). */
   precios: (number | null)[];
+  /** Apto celíacos: la web muestra un sello; el PDF no lo dibuja. */
+  sinTacc?: boolean;
 }
 
 export interface CartaPdfSection {

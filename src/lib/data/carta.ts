@@ -16,6 +16,8 @@ export interface CartaProductoRef {
   nombre: string;
   precio: number;
   activo: boolean;
+  /** Apto celíacos (`products.sin_tacc`). */
+  sin_tacc?: boolean;
 }
 
 export interface CartaItemVista {
@@ -126,6 +128,8 @@ interface ItemRow {
   p2_name: string | null;
   p2_price: number | null;
   p2_active: number | null;
+  p1_tacc: number | null;
+  p2_tacc: number | null;
 }
 
 function parseColumnas(raw: string): string[] {
@@ -137,10 +141,10 @@ function parseColumnas(raw: string): string[] {
   }
 }
 
-function ref(id: string | null, name: string | null, cents: number | null, active: number | null, onlyActive: boolean): CartaProductoRef | null {
+function ref(id: string | null, name: string | null, cents: number | null, active: number | null, tacc: number | null, onlyActive: boolean): CartaProductoRef | null {
   if (!id || name === null || cents === null) return null;
   if (onlyActive && active !== 1) return null;
-  return { id, nombre: name, precio: fromCents(cents), activo: active === 1 };
+  return { id, nombre: name, precio: fromCents(cents), activo: active === 1, ...(tacc === 1 ? { sin_tacc: true } : {}) };
 }
 
 async function readCarta(db: SqlDatabase, publica: boolean): Promise<CartaSeccionVista[]> {
@@ -152,8 +156,8 @@ async function readCarta(db: SqlDatabase, publica: boolean): Promise<CartaSeccio
   const { results: items } = await db
     .prepare(
       `SELECT i.id, i.seccion_id, i.nombre, i.nota, i.activo, i.producto_id, i.producto_id_2,
-              p1.name AS p1_name, p1.price_cents AS p1_price, p1.is_active AS p1_active,
-              p2.name AS p2_name, p2.price_cents AS p2_price, p2.is_active AS p2_active
+              p1.name AS p1_name, p1.price_cents AS p1_price, p1.is_active AS p1_active, p1.sin_tacc AS p1_tacc,
+              p2.name AS p2_name, p2.price_cents AS p2_price, p2.is_active AS p2_active, p2.sin_tacc AS p2_tacc
        FROM carta_items i
        LEFT JOIN products p1 ON p1.id = i.producto_id
        LEFT JOIN products p2 ON p2.id = i.producto_id_2
@@ -182,8 +186,8 @@ async function readCarta(db: SqlDatabase, publica: boolean): Promise<CartaSeccio
           producto_id: i.producto_id,
           producto_id_2: i.producto_id_2,
           productos: [
-            ref(i.producto_id, i.p1_name, i.p1_price, i.p1_active, publica),
-            ref(i.producto_id_2, i.p2_name, i.p2_price, i.p2_active, publica),
+            ref(i.producto_id, i.p1_name, i.p1_price, i.p1_active, i.p1_tacc, publica),
+            ref(i.producto_id_2, i.p2_name, i.p2_price, i.p2_active, i.p2_tacc, publica),
           ].slice(0, cols),
         })),
     };

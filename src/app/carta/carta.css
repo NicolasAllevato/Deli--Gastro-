@@ -236,6 +236,16 @@ html:has(.carta-web) {
   border-bottom: 2px dotted var(--carta-suave);
   opacity: 0.55;
 }
+.carta-sello {
+  align-self: center;
+  padding: 0 0.4rem;
+  border: 1px solid var(--carta-rojo);
+  border-radius: 999px;
+  color: var(--carta-rojo);
+  font-size: 0.65rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
 .carta-precio {
   text-align: right;
   font-weight: 700;

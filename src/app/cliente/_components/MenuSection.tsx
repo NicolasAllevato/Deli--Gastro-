@@ -4,6 +4,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { FileText, ImageIcon, Search, X } from "lucide-react";
 import { formatMoney } from "@/lib/orders";
+import { Badge } from "@/components/ui/Badge";
 import { groupProducts } from "@/lib/catalog/category-order";
 import type { ProductOptions } from "@/lib/portal-options";
 import { AddToCartButton } from "./AddToCartButton";
@@ -20,6 +21,8 @@ export interface MenuProduct {
   price: number;
   image_url: string;
   category_id: string | null;
+  /** Apto celíacos: se muestra el sello «Sin TACC». */
+  sin_tacc?: boolean;
   /** Grupos a elegir al agregar (sabores de la docena, opciones de una promo). */
   options?: ProductOptions;
 }
@@ -141,7 +144,10 @@ export function MenuSection({ categories, products, paused, groupOrder }: Props)
                     )}
                   </div>
                   <div className="min-w-0">
-                    <h5 className="gb-row__name">{product.name}</h5>
+                    <h5 className="gb-row__name">
+                      {product.name}
+                      {product.sin_tacc && <Badge tone="green" className="ml-2 align-middle !py-0.5">Sin TACC</Badge>}
+                    </h5>
                     {product.description && <p className="gb-row__desc line-clamp-2">{product.description}</p>}
                     <p className="gb-row__price mt-1">{formatMoney(product.price)}</p>
                   </div>

@@ -6,6 +6,7 @@ import type { CartaPdfSection } from "./render.ts";
 
 interface ProductoRef {
   precio: number;
+  sin_tacc?: boolean;
 }
 interface SeccionLike {
   titulo: string;
@@ -23,20 +24,25 @@ export function seccionesDesdeCarta(secciones: readonly SeccionLike[]): CartaPdf
       columnas: s.columnas,
       estilo: s.estilo,
       nota: s.nota,
-      items: s.items.map((i) => ({ nombre: i.nombre, nota: i.nota, precios: i.productos.map((p) => (p ? p.precio : null)) })),
+      items: s.items.map((i) => ({
+        nombre: i.nombre,
+        nota: i.nota,
+        precios: i.productos.map((p) => (p ? p.precio : null)),
+        ...(i.productos.some((p) => p?.sin_tacc) ? { sinTacc: true } : {}),
+      })),
     }));
 }
 
 /** Respaldo sin carta estructurada: una sección por categoría (alfabético, "Otros" al final). */
 export function seccionesDesdeCategorias(
-  products: readonly { name: string; price: number; category_id: string | null }[],
+  products: readonly { name: string; price: number; category_id: string | null; sin_tacc?: boolean }[],
   categories: readonly { id: string; name: string }[],
 ): CartaPdfSection[] {
   const names = new Map(categories.map((c) => [c.id, c.name]));
-  const groups = new Map<string, { nombre: string; precios: number[] }[]>();
+  const groups = new Map<string, { nombre: string; precios: number[]; sinTacc?: boolean }[]>();
   for (const p of products) {
     const cat = (p.category_id && names.get(p.category_id)) || "Otros";
-    groups.set(cat, [...(groups.get(cat) ?? []), { nombre: p.name, precios: [p.price] }]);
+    groups.set(cat, [...(groups.get(cat) ?? []), { nombre: p.name, precios: [p.price], ...(p.sin_tacc ? { sinTacc: true } : {}) }]);
   }
   return [...groups.entries()]
     .sort(([a], [b]) => (a === "Otros" ? 1 : b === "Otros" ? -1 : a.localeCompare(b, "es")))
