@@ -35,6 +35,11 @@ describe("sugerencias para ids inventados", () => {
     assert.deepEqual(suggestProducts("agua_sin_gas", menu).map((p) => p.id), ["c"]);
     assert.deepEqual(suggestProducts("pizza_jamon_y_morron", menu).map((p) => p.id), ["e"]);
   });
+  it("tolera letras dobles mal escritas («muza_porcion»)", () => {
+    const pizzas = [{ ...menu[4]!, id: "g", name: "Grande Muzzarella" }, { ...menu[4]!, id: "p", name: "Porcion Muzzarella" }];
+    assert.deepEqual(suggestProducts("muza_porcion", pizzas).map((p) => p.id), ["p"]);
+    assert.deepEqual(suggestProducts("muzzarella", pizzas).map((p) => p.id), ["g", "p"]);
+  });
   it("sin coincidencia devuelve vacío", () => {
     assert.deepEqual(suggestProducts("sushi", menu), []);
   });

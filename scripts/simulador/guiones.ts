@@ -9,6 +9,7 @@ import { GUIONES_SESION } from "./guiones-sesion.ts";
 import { GUIONES_REALES } from "./guiones-reales.ts";
 import { GUIONES_RAFAGAS } from "./guiones-rafagas.ts";
 import { GUIONES_RETIRO } from "./guiones-retiro.ts";
+import { GUIONES_PORCIONES } from "./guiones-porciones.ts";
 
 export interface Guion {
   numero: number;
@@ -222,4 +223,4 @@ const GUIONES_BASE: readonly Guion[] = [
   },
 ];
 
-export const GUIONES: readonly Guion[] = [...GUIONES_BASE, ...GUIONES_ADVERSARIALES, ...GUIONES_SESION, ...GUIONES_REALES, ...GUIONES_RAFAGAS, ...GUIONES_RETIRO];
+export const GUIONES: readonly Guion[] = [...GUIONES_BASE, ...GUIONES_ADVERSARIALES, ...GUIONES_SESION, ...GUIONES_REALES, ...GUIONES_RAFAGAS, ...GUIONES_RETIRO, ...GUIONES_PORCIONES];

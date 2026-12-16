@@ -36,19 +36,36 @@ function candidates(menu: readonly MenuName[], want: RegExp, textWords: Readonly
     .slice(0, 5);
 }
 
+/**
+ * El texto nombra las dos variantes («una muzza grande y 2 porciones de calabresa»): ¿este producto aparece solo junto a `wanted`?
+ * Se mira por tramos del pedido. No se puede saber si su nombre está en un tramo sin variante o con `other`, ni si un tramo con `other`
+ * no nombra producto («un agua con gas y una sin gas»: puede ser este mismo).
+ */
+function onlyWithVariant(foldedText: string, name: string, menu: readonly MenuName[], wanted: RegExp, other: RegExp): boolean {
+  const keys = keyPrefixes(name);
+  const menuKeys = new Set(menu.flatMap((m) => [...keyPrefixes(m.name)]));
+  const names = (part: string, among: ReadonlySet<string>): boolean => words(part).some((w) => w.length >= 4 && among.has(w.slice(0, 4)));
+  const parts = foldedText.split(/[,;+\n]|\sy\s|\smas\s/);
+  if (parts.some((part) => other.test(part) && !names(part, menuKeys))) return false;
+  const mentions = parts.filter((part) => names(part, keys));
+  return mentions.length > 0 && mentions.every((part) => wanted.test(part) && !other.test(part));
+}
+
 function variantError(text: string, lines: readonly QuoteLine[], menu: readonly MenuName[], byId: ReadonlyMap<string, string>): string | null {
   const t = fold(text);
   const textPrefixes = new Set(words(text).filter((w) => w.length >= 4).map((w) => w.slice(0, 4)));
   for (const { a, b } of VARIANTS) {
     const hasA = a.re.test(t);
     const hasB = b.re.test(t);
-    if (hasA === hasB) continue;
-    const [wanted, other] = hasA ? [a, b] : [b, a];
+    if (!hasA && !hasB) continue;
     for (const l of lines) {
       const name = byId.get(l.product_id);
       if (!name) continue;
       const f = fold(name);
-      if (!other.re.test(f) || wanted.re.test(f)) continue;
+      if (a.re.test(f) === b.re.test(f)) continue;
+      const [wanted, other] = a.re.test(f) ? [b, a] : [a, b];
+      const contradicts = hasA && hasB ? onlyWithVariant(t, name, menu, wanted.re, other.re) : wanted.re.test(t);
+      if (!contradicts) continue;
       const options = candidates(menu, wanted.re, textPrefixes).map((m) => `«${m.name}» (product_id ${m.id})`);
       return (
         `El cliente pidió «${wanted.label}» pero elegiste «${name}», que es «${other.label}». Corregí la línea con el producto que corresponde` +

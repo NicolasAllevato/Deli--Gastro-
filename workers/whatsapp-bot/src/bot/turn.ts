@@ -398,7 +398,7 @@ export async function draftIssue(
 ): Promise<DraftIssue | null> {
   if (!draft.trim()) return "empty";
   // Pidió productos concretos y no la carta: volcar la carta le descarta el pedido (el modelo debe preguntar solo lo ambiguo).
-  if ((intent === "pedido_nuevo" || intent === "pedido_datos") && turnText && !asksFullMenu(turnText) && dumpsMenu(draft)) return "menu_dump";
+  if ((intent === "pedido_nuevo" || intent === "pedido_datos" || intent === "pedido_confirmar") && turnText && !asksFullMenu(turnText) && dumpsMenu(draft)) return "menu_dump";
   if (order && imitatesTemplate(draft)) return "template";
   if (listsUnquotedOrder(draft, intent, order)) return "unquoted_order";
   if (intent !== "pedido_estado" && claimsOrderState(draft)) return "state";
@@ -409,10 +409,7 @@ export async function draftIssue(
     if (unknownPrices(draft, allowed).length > 0) return "price";
   }
   // «No tenemos X» con X en el menú: el modelo contestó sin consultar las herramientas (o las leyó mal).
-  if (/\bno\s+(?:tenemos|tengo|hay|trabajamos|hacemos|vendemos|manejamos|contamos|preparamos|elaboramos)\b/i.test(draft)) {
-    const [menu, carta] = await Promise.all([deps.repo.menu().catch(() => []), deps.repo.carta?.().catch(() => []) ?? []]);
-    if (deniesExistingProduct(draft, menu, carta)) return "denied_product";
-  }
+  if (/\bno\s+(?:tenemos|tengo|hay|trabajamos|hacemos|vendemos|manejamos|contamos|preparamos|elaboramos)\b/i.test(draft) && (await deniedProduct(draft, deps))) return "denied_product";
   if (hoursMismatch(draft, settings.hours)) return "hours";
   // Solo se leen las zonas si el texto habla de envíos o distancias. Sin zonas ni radio cargados no hay con qué comparar: no marca nada.
   if (/\b(?:enviamos|entregamos|repartimos|mandamos|llegamos|delivery|env[ií]os?|km)\b/i.test(draft)) {
@@ -424,6 +421,18 @@ export async function draftIssue(
   const appHosts = [deps.appUrl, deps.portalUrl ?? deps.appUrl, settings.cartaUrl].map((u) => new URL(u).host);
   const check = withPrivacy(draft, inspectOutbound(draft, { customerPhone: conversation.phone, allowedHosts: [...appHosts, ...ALLOWED_HOSTS] }));
   return check.verdict === "block" ? "blocked" : null;
+}
+
+/** Producto de la carta que el borrador niega, o null. */
+async function deniedProduct(draft: string, deps: Pick<TurnDeps, "repo">): Promise<string | null> {
+  const [menu, carta] = await Promise.all([deps.repo.menu().catch(() => []), deps.repo.carta?.().catch(() => []) ?? []]);
+  return deniesExistingProduct(draft, menu, carta);
+}
+
+/** Sin el nombre, el modelo vuelve a buscar mal («porciones» por «fainá») y niega el producto otra vez. */
+async function deniedProductHint(draft: string, deps: Pick<TurnDeps, "repo">): Promise<string> {
+  const name = await deniedProduct(draft, deps);
+  return name ? ` El producto que negaste existe: «${name}». Llamá get_categoria con ese nombre.` : "";
 }
 
 /** Lee algo que el turno puede hacer sin: ante un error lo deja en el log (solo el mensaje, sin datos del cliente) y devuelve `fallback`. */
@@ -514,7 +523,7 @@ ${h}`).join("");
     deps.log("[whatsapp-bot] borrador descartado", { conversation: conversation.id, intent, issue, attempt });
     const hint = issue === "promise" && order && knownAddress
       ? `${RETRY_HINT.promise} Si quiere pedir, llamá quote_order YA con los product_id de get_menu y la dirección "${knownAddress}".${editsLastSummary(lastBot) ? ` Tu último resumen fue:\n${lastBot}\nAplicá el cambio que pide el cliente sobre ese resumen («otra igual» / «una más» = sumar 1 al mismo producto) y cotizá el pedido COMPLETO.` : ""}`
-      : RETRY_HINT[issue];
+      : issue === "denied_product" ? `${RETRY_HINT.denied_product}${await deniedProductHint(draft, deps)}` : RETRY_HINT[issue];
     // Pedido que el modelo contestó con texto (resumen propio o promesa): el reintento lo obliga a usar las herramientas.
     const retryNeedsTool = issue === "denied_product" || issue === "unquoted_order" || (issue === "template" || issue === "promise" || issue === "limits") && (intent === "pedido_nuevo" || intent === "pedido_datos") && tools.some((x) => x.name === "quote_order");
     if (attempt === 0) draft = await ask(hint, retryNeedsTool);
@@ -768,7 +777,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
       return "answered";
     }
     // "Sí" sin nada pendiente (y sin pregunta abierta del bot): se le pregunta qué quiere, no el "no entendí".
-    if (!pending && !recentPayment && isAffirmation(text) && !/\?\s*$/.test(outNewestFirst[0] ?? "")) {
+    if (!pending && !recentPayment && isAffirmation(text) && !(outNewestFirst[0] ?? "").includes("?")) {
       await reply(deps, conversation, NOTHING_PENDING_REPLY);
       return "answered";
     }
