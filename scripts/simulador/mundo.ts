@@ -291,11 +291,13 @@ export function fakeOrders(db: { raw: DatabaseSync }): FakeOrders {
       // Igual que el servidor real: las empanadas sueltas se empaquetan en docenas antes de cotizar.
       const items = packEmpanadas(body.items ?? [], packContextFor(db));
       const lines = [];
+      const soloRetiro: string[] = [];
       for (const item of items) {
-        const p = db.raw.prepare("SELECT name, price_cents FROM products WHERE id = ? AND is_active = 1").get(item.product_id) as
-          | { name: string; price_cents: number }
+        const p = db.raw.prepare("SELECT name, price_cents, solo_retiro FROM products WHERE id = ? AND is_active = 1").get(item.product_id) as
+          | { name: string; price_cents: number; solo_retiro: number }
           | undefined;
         if (!p) return fail(409, "product_unavailable", "Ese producto no está disponible.");
+        if (!pickup && p.solo_retiro === 1) soloRetiro.push(p.name);
         const options = (item.options ?? []).map((o) => ({
           name: (db.raw.prepare("SELECT name FROM fudo_modifier_options WHERE fudo_id = ?").get(o.option_id) as { name: string } | undefined)?.name ?? "opción " + o.option_id,
           qty: o.qty,
@@ -303,6 +305,7 @@ export function fakeOrders(db: { raw: DatabaseSync }): FakeOrders {
         lines.push({ name: p.name, qty: item.qty, price: p.price_cents / 100, ...(options.length ? { options } : {}) });
       }
       if (lines.length === 0) return fail(400, "invalid", "El pedido está vacío.");
+      if (soloRetiro.length > 0) return fail(422, "pickup_only", `${soloRetiro.join(" y ")} ${soloRetiro.length > 1 ? "son solo para retirar por el local: no van" : "es solo para retirar por el local: no va"} con envío.`);
       const subtotal = lines.reduce((s, l) => s + l.qty * l.price, 0);
       // Una cotización nueva no pisa un pedido ya pagado (en el real, el pagado sigue y esto es un borrador aparte).
       if (state.get(body.conversationId)?.s !== "pagado") set(body.conversationId, "cotizado");

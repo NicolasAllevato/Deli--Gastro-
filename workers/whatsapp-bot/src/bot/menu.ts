@@ -336,21 +336,34 @@ export function cartaSectionsFor(carta: readonly CartaSeccion[], query: string):
     .filter((s) => s.items.length > 0);
 }
 
+const CON_ENVIO = "Sí va con envío.";
+
+/** Con porciones «solo retiro» en la carta, el modelo le aplica esa regla a toda porción (la fainá): las secciones sin marcas lo aclaran. */
+function conEnvioAclarado(carta: readonly CartaSeccion[], bloques: readonly CartaBloque[]): CartaBloque[] {
+  const marcada = (s: CartaSeccion): boolean => s.items.some((i) => i.productos.some((p) => p?.solo_retiro));
+  const conMarca = new Set(carta.filter(marcada).map((s) => s.titulo));
+  return conMarca.size === 0 ? [...bloques] : bloques.map((b) => (conMarca.has(b.categoria) ? b : { ...b, texto: `${b.texto}\n${CON_ENVIO}` }));
+}
+
 /** get_categoria con carta; null si la consulta no corresponde a ninguna sección (se usa la búsqueda de siempre). */
 export function cartaCategoryForModel(carta: readonly CartaSeccion[], query: string, withIds: boolean, menu: readonly MenuItem[] = []): Record<string, unknown> | null {
   if (asksPortions(query)) {
-    const porciones = cartaPortionSections(carta, query);
+    const sueltas = cartaPortionSections(carta, query);
+    // «¿Tenés porciones?» a secas: la fainá también se vende por porción aunque su sección no tenga esa columna.
+    const aSecas = queryTokens(queryWords(query)).every((t) => /^porcion/.test(t));
+    const porciones = sueltas.length > 0 && aSecas ? [...sueltas, ...cartaSectionsFor(carta, "faina")] : sueltas;
     if (porciones.length > 0) {
       return {
         encontrado: true,
         consulta: query.slice(0, 60),
-        secciones: porciones.map((s) => bloque(s, withIds, namesById(menu))),
-        nota: "Son las porciones sueltas de la carta (una porción, no la pizza entera). Respondé copiando el 'texto' tal cual, con su aclaración al pie si la tiene. Para cotizar usá el id de 'productos'.",
+        secciones: conEnvioAclarado(carta, porciones.map((s) => bloque(s, withIds, namesById(menu)))),
+        nota: "Son las porciones sueltas de la carta (una porción, no la pizza entera). La aclaración de retiro vale solo para la sección que la trae. Respondé copiando el 'texto' tal cual, con su aclaración al pie si la tiene. Para cotizar usá el id de 'productos'.",
       };
     }
     // «porciones de fainá»: lo que nombra existe aunque no sea una columna «Porción»; se busca por el gusto o la familia.
     const flavorQuery = queryTokens(queryWords(query)).filter((t) => !PORTION_NOISE.test(t)).join(" ");
-    if (flavorQuery) return cartaCategoryForModel(carta, flavorQuery, withIds, menu);
+    const found = flavorQuery ? cartaCategoryForModel(carta, flavorQuery, withIds, menu) : null;
+    if (found) return { ...found, secciones: conEnvioAclarado(carta, found.secciones as CartaBloque[]) };
   }
   const filtro = alcoholFilter(query);
   const base = cartaSectionsFor(carta, filtro ? "bebidas" : query);

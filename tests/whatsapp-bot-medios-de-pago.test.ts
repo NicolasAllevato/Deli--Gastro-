@@ -85,6 +85,15 @@ describe("bot · medios de pago que informa el servidor", () => {
     assert.ok(w.sent[0]!.endsWith(PAYMENT_QUESTION));
   });
 
+  it("«efectivo» antes del primer resumen: no se vuelve a preguntar y el SÍ confirma", async () => {
+    const w = world({ quoteMethods: ["Mercado Pago", "Efectivo"] }, "pedido_datos");
+    await w.send("efectivo");
+    assert.match(w.sent[0]!, /^Pago: Efectivo$/m);
+    assert.ok(!w.sent[0]!.includes(PAYMENT_QUESTION));
+    await w.send("sí");
+    assert.deepEqual(w.confirmed, ["Efectivo"]);
+  });
+
   it("un solo medio: no pregunta, lo muestra en el resumen y el SÍ confirma con ese", async () => {
     const w = world({ quoteMethods: ["Efectivo"], accepts: ["Efectivo"] });
     await w.send("una muzza grande a Rivadavia 5000");

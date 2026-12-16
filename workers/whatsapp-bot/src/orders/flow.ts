@@ -828,18 +828,21 @@ export function inventedProductIds(args: unknown): string[] {
     .filter((id): id is string => typeof id === "string" && !UUID.test(id));
 }
 
-const STOPWORDS = new Set(["de", "del", "y", "con", "la", "el", "los", "las", "pizza", "un", "una"]);
+/** Palabras sin tildes ni letras dobles («pizza» → «piza»): el modelo escribe «muza» por «muzza». */
+const looseWords = (text: string): string[] => foldText(text).split(/[^a-z0-9]+/).map((w) => w.replace(/([a-z])\1+/g, "$1"));
+
+const STOPWORDS = new Set(["de", "del", "y", "con", "la", "el", "los", "las", "piza", "un", "una"]);
 
 /**
  * Productos de la carta cuyo nombre contiene todas las palabras del id inventado («empanada_de_carne» → «Empanada de carne»).
  * Se compara por raíz (5 letras) para tolerar plurales y «morron»/«morrones». Hasta 3 candidatos.
  */
 export function suggestProducts(slug: string, menu: readonly MenuItem[]): { id: string; name: string }[] {
-  const stems = foldText(slug).split(/[^a-z0-9]+/).filter((w) => w.length >= 2 && !STOPWORDS.has(w)).map((w) => w.slice(0, 5));
+  const stems = looseWords(slug).filter((w) => w.length >= 2 && !STOPWORDS.has(w)).map((w) => w.slice(0, 5));
   if (stems.length === 0) return [];
   return menu
     .filter((p) => {
-      const words = foldText(p.name).split(/[^a-z0-9]+/);
+      const words = looseWords(p.name);
       return stems.every((s) => words.some((w) => w.startsWith(s)));
     })
     .slice(0, 3)
@@ -852,10 +855,10 @@ export function suggestProducts(slug: string, menu: readonly MenuItem[]): { id: 
  */
 export function pickByText(slug: string, candidates: readonly { id: string; name: string }[], text: string): { id: string; name: string } | null {
   if (candidates.length === 1) return candidates[0]!;
-  const slugStems = foldText(slug).split(/[^a-z0-9]+/).map((w) => w.slice(0, 5));
-  const said = foldText(text).split(/[^a-z0-9]+/).filter(Boolean);
+  const slugStems = looseWords(slug).map((w) => w.slice(0, 5));
+  const said = looseWords(text).filter(Boolean);
   const fits = candidates.filter((c) =>
-    foldText(c.name).split(/[^a-z0-9]+/)
+    looseWords(c.name)
       .filter((w) => w.length >= 4 && !STOPWORDS.has(w) && !slugStems.some((s) => w.startsWith(s)))
       .every((w) => said.some((s) => s.startsWith(w.slice(0, 5)))));
   return fits.length === 1 ? fits[0]! : null;
@@ -933,7 +936,14 @@ export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown>
   }
   const rendered = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null, localAddressOf(t));
   const [only] = methods ?? [];
-  const summary = rendered && methods?.length === 1 && only && !coversAll(rendered) ? summaryForOnlyMethod(rendered, only, requestedPayment(t.inboundText)) : rendered;
+  const single = methods?.length === 1 ? only : undefined;
+  // «efectivo» dicho antes del primer resumen: no se le vuelve a preguntar.
+  const early = paymentChoice(t.inboundText);
+  const chosen = early && (!methods || methods.includes(early)) ? early : null;
+  const summary = !rendered || coversAll(rendered) ? rendered
+    : single ? summaryForOnlyMethod(rendered, single, requestedPayment(t.inboundText))
+    : chosen ? renderFinalSummary(rendered, chosen)
+    : rendered;
   t.state.fixedReply = summary ?? ORDER_REPLIES.invalidQuote;
   const total = response.data.total;
   return summary

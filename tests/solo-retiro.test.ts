@@ -151,7 +151,7 @@ describe("el bot ve y aclara lo solo retiro", () => {
 
   it("«porciones» trae la aclaración y los ids marcados; desmarcadas no la traen", () => {
     const marcado = cartaCategoryForModel(carta(true), "porciones", true) as { secciones: { productos: { id: string; solo_retiro?: boolean }[] }[] };
-    assert.match(texto(marcado), /Solo para retirar por el local, no va con envío\.$/);
+    assert.match(texto(marcado), /Solo para retirar por el local, no va con envío\.\n🍕 Fainá/);
     assert.ok(marcado.secciones[0].productos.every((p) => p.solo_retiro === true));
     assert.doesNotMatch(texto(cartaCategoryForModel(carta(false), "porciones", true)), /retirar/);
   });

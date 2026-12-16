@@ -70,6 +70,28 @@ describe("get_categoria con porciones", () => {
   });
 });
 
+describe("«porciones» a secas suma la fainá", () => {
+  const conFaina: CartaSeccion[] = [...CARTA, { titulo: "Fainá", columnas: [], estilo: "lista", nota: null, items: [{ nombre: "Fainá Clásica", nota: null, productos: [pr("faina", 2000)] }] }];
+  const titulos = (q: string) => ((cartaCategoryForModel(conFaina, q, true, MENU) as { secciones: { categoria: string }[] }).secciones).map((x) => x.categoria);
+
+  it("la agrega solo si no nombran pizza ni un gusto", () => {
+    assert.deepEqual(titulos("porciones"), ["Pizzas", "Fainá"]);
+    assert.deepEqual(titulos("porciones de pizza"), ["Pizzas"]);
+    assert.deepEqual(titulos("porcion de muzza"), ["Pizzas"]);
+    assert.deepEqual(titulos("porciones de fainá"), ["Fainá"]);
+  });
+
+  it("con porciones «solo retiro», la fainá aclara que sí va con envío; sin marcas no se aclara nada", () => {
+    const marcada = conFaina.map((s, i) => (i === 0 ? { ...s, items: s.items.map((x) => ({ ...x, productos: x.productos.map((p, c) => (p && c === 1 ? { ...p, solo_retiro: true } : p)) })) } : s));
+    const textos = (c: CartaSeccion[], q: string) => (cartaCategoryForModel(c, q, true, MENU) as { secciones: { texto: string }[] }).secciones.map((x) => x.texto);
+    const [pizzas, faina] = textos(marcada, "porciones");
+    assert.match(pizzas, /no va con envío\.$/);
+    assert.match(faina, /Sí va con envío\.$/);
+    assert.match(textos(marcada, "porciones de fainá")[0], /Sí va con envío\.$/);
+    assert.doesNotMatch(textos(conFaina, "porciones").join("\n"), /envío/);
+  });
+});
+
 describe("guarda de productos negados", () => {
   it("detecta «No trabajamos porciones de pizza» con la carta, aunque el producto se llame «Porcion Muzzarella»", () => {
     assert.equal(deniesExistingProduct("No trabajamos porciones de pizza. Pero tenemos pizzas enteras.", MENU), null);
@@ -88,6 +110,15 @@ describe("cotizar porciones", () => {
     const error = checkQuoteAgainstText("2 porciones de muzza", [{ product_id: "g-muzza", qty: 2 }], MENU);
     assert.ok(error);
     assert.match(error, /Porcion Muzzarella/);
+  });
+
+  it("pedido mixto: «una muzza grande y 2 porciones de fugazzeta» no acepta la fugazzeta entera", () => {
+    const texto = "mandame una muzza grande y 2 porciones de fugazzeta a Av. Santa Fe 3200";
+    const error = checkQuoteAgainstText(texto, [{ product_id: "g-muzza", qty: 1 }, { product_id: "g-fuga", qty: 2 }], MENU);
+    assert.match(error ?? "", /Porcion Fugazzeta/);
+    assert.equal(checkQuoteAgainstText(texto, [{ product_id: "g-muzza", qty: 1 }, { product_id: "p-fuga", qty: 2 }], MENU), null);
+    const sinNombre = "una grande de muzza y una porción a Av. Santa Fe 3200";
+    assert.equal(checkQuoteAgainstText(sinNombre, [{ product_id: "g-muzza", qty: 1 }, { product_id: "p-muzza", qty: 1 }], MENU), null);
   });
 });
 
@@ -110,9 +141,11 @@ describe("turno: el modelo niega las porciones y se corrige", () => {
       lastOutboundAt: async () => new Date(),
     };
     let answers = 0;
+    let correccion = "";
     const run: TurnDeps["run"] = async (_m, input) => {
       if ("response_format" in input) return { response: JSON.stringify({ intent: "consulta_menu", confidence: 0.95 }) };
       const msgs = input.messages as { role: string; content?: string }[];
+      correccion = String(msgs[0]?.content ?? "").split("CORRECCIÓN:")[1] ?? correccion;
       const tool = msgs.find((m) => m.role === "tool");
       if (tool) return { response: `Sí, tenemos porciones: ${/Muzzarella — \$3\.600/.test(String(tool.content)) ? "Muzzarella $3.600 y Fugazzeta $3.900" : "?"}.` };
       if (answers++ === 0) return { response: "No trabajamos porciones de pizza. Pero tenemos pizzas a la piedra enteras." };
@@ -123,6 +156,7 @@ describe("turno: el modelo niega las porciones y se corrige", () => {
     await processTurn({ phone: "5491170000001", text: "Venden porciones de pizza?", wamids: ["w1"], audios: [], receivedAt: 0 }, deps);
     assert.equal(sent.length, 1);
     assert.doesNotMatch(sent[0], /No trabajamos/);
+    assert.match(correccion, /existe: «Pizzas Muzzarella Porción»/);
     assert.match(sent[0], /Muzzarella \$3\.600 y Fugazzeta \$3\.900/);
   });
 });
