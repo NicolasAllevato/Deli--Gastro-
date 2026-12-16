@@ -16,7 +16,7 @@ export async function cargarSeccionesCarta(): Promise<CartaPdfSection[]> {
   const data = await dataFor(actor);
   const [products, categories] = await Promise.all([data.catalog.products(), data.catalog.categories()]);
   return seccionesDesdeCategorias(
-    products.map((p) => ({ name: p.name, price: fromCents(p.price_cents), category_id: p.category_id })),
+    products.map((p) => ({ name: p.name, price: fromCents(p.price_cents), category_id: p.category_id, sin_tacc: p.sin_tacc === 1 })),
     categories,
   );
 }
@@ -30,7 +30,7 @@ async function seccionesDemo(): Promise<CartaPdfSection[]> {
   if (categorias.error) throw new Error(categorias.error.message);
   if (productos.error) throw new Error(productos.error.message);
   return seccionesDesdeCategorias(
-    (productos.data ?? []).filter(isPortalVisible).map((p) => ({ name: p.name, price: Number(p.price), category_id: p.category_id })),
+    (productos.data ?? []).filter(isPortalVisible).map((p) => ({ name: p.name, price: Number(p.price), category_id: p.category_id, sin_tacc: p.sin_tacc === true })),
     categorias.data ?? [],
   );
 }

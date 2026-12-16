@@ -1,0 +1,1 @@
+ALTER TABLE products ADD COLUMN sin_tacc INTEGER NOT NULL DEFAULT 0 CHECK (sin_tacc IN (0,1));

@@ -31,20 +31,42 @@ async function searchKnowledge(repo: BotRepo, tema: string, log: ToolLog): Promi
 const TEMA_STOPWORDS = new Set(["tienen", "tenes", "tenés", "tiene", "hacen", "algo", "para", "como", "cómo", "hola", "ola", "quiero", "saber", "pueden", "puedo", "alguna", "alguno", "algun", "algún"]);
 const normalizar = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+const TEMA_SIN_TACC = /tacc|celiac|gluten/;
+
 /**
  * Productos del menú cuyo nombre o descripción nombran lo que el cliente pregunta («sin tacc» → «Pizza de harina de arroz (sin TACC)»).
  * Palabras de 4 letras o más, sin las de relleno: así «tienen pastas» no trae nada y no se inventa una coincidencia.
  */
-export function menuMatchesForTema(menu: readonly { name: string; description: string | null; price: number; category: string }[], tema: string): { name: string; category: string; price_text: string }[] {
-  const tokens = normalizar(tema).split(/[^a-z0-9ñ]+/).filter((t) => t.length >= 4 && !TEMA_STOPWORDS.has(t));
-  if (tokens.length === 0) return [];
-  return menu
-    .filter((p) => {
-      const hay = normalizar(`${p.name} ${p.description ?? ""}`);
-      return tokens.some((t) => hay.includes(t));
-    })
+export function menuMatchesForTema(menu: readonly { name: string; description: string | null; price: number; category: string; sin_tacc?: boolean }[], tema: string): { name: string; category: string; price_text: string }[] {
+  const folded = normalizar(tema);
+  const tokens = folded.split(/[^a-z0-9ñ]+/).filter((t) => t.length >= 4 && !TEMA_STOPWORDS.has(t));
+  // Los productos marcados «Sin TACC» en el admin salen aunque su nombre no lo diga.
+  const marked = TEMA_SIN_TACC.test(folded) ? menu.filter((p) => p.sin_tacc) : [];
+  if (tokens.length === 0 && marked.length === 0) return [];
+  const byText = menu.filter((p) => {
+    const hay = normalizar(`${p.name} ${p.description ?? ""}`);
+    return tokens.some((t) => hay.includes(t));
+  });
+  return [...new Set([...marked, ...byText])]
     .slice(0, 8)
     .map((p) => ({ name: p.name, category: p.category, price_text: money(p.price) }));
+}
+
+/** Solo los datos cargados (nombres en inglés para el modelo); sin ninguno, el campo no aparece. */
+export function customerInfoForModel(settings: BotSettings): { customer_info?: Record<string, string | number> } {
+  const i = settings.customerInfo;
+  const entries: Array<[string, string | number | null]> = [
+    ["invoicing", i.info_facturacion],
+    ["tips", i.info_propina],
+    ["peak_delay_minutes", i.demora_pico_min],
+    ["refunds", i.info_devoluciones],
+    ["complaint_compensation", i.info_compensacion_reclamos],
+    ["loyalty_points", i.info_puntos],
+    ["events", i.info_eventos],
+    ["allergens", i.info_alergenos],
+  ];
+  const filled = entries.filter((e): e is [string, string | number] => e[1] !== null);
+  return filled.length > 0 ? { customer_info: Object.fromEntries(filled) } : {};
 }
 
 /** El motivo del traspaso empieza con «consulta»: no es un reclamo sino una pregunta del local sin respuesta cargada. */
@@ -173,7 +195,7 @@ function allTools(
     {
       name: "get_business_info",
       description:
-        "Información del local: horario, si está abierto ahora, demora estimada, zonas de envío con tarifa y pedido mínimo, formas de pago, y lo que el local cargó en su base de conocimiento (preguntas frecuentes, políticas, promos, ubicación, cancelaciones, etc.). " +
+        "Información del local: horario, si está abierto ahora, demora estimada, zonas de envío con tarifa y pedido mínimo, formas de pago, información al cliente cargada por el local (facturación, propina, demora en horario pico, devoluciones, compensación por reclamos, puntos, eventos, alérgenos y Sin TACC en `customer_info`), el link de la carta online (`menu_url`), y lo que el local cargó en su base de conocimiento (preguntas frecuentes, políticas, promos, ubicación, cancelaciones, etc.). " +
         "Completá `tema` con lo que el cliente quiere saber, en sus palabras (por ejemplo: \"cancelar un pedido\", \"sin tacc\", \"dónde queda el local\"): la herramienta busca y devuelve en `knowledge` solo las entradas que tratan de ese tema, no todas. " +
         "Si `knowledge` viene vacío y lo que pregunta no está en los demás datos, no lo sabés: no lo inventes.",
       parameters: {
@@ -201,6 +223,9 @@ function allTools(
           estimated_minutes: settings.estimatedMinutes,
           zones: (await repo.zones()).map((z) => ({ name: z.name, delivery_fee: z.fee, delivery_fee_text: money(z.fee), min_order: z.minOrder, min_order_text: money(z.minOrder) })),
           payment_methods: availableMethods(settings.paymentMethods, true),
+          ...customerInfoForModel(settings),
+          menu_url: settings.cartaUrl,
+          menu_url_note: "Carta online; agregar ?lang=en o ?lang=pt para inglés/portugués",
           // Pedidos para una hora puntual: las reglas que aplica el servidor, para que el modelo las pueda explicar.
           ...(order ? { scheduled_orders: { min_lead_minutes: settings.schedule.minLeadMin, max_days_ahead: settings.schedule.maxDays, note: "Se pueden programar pedidos para una hora dentro del horario de atención, aunque el local esté cerrado ahora." } } : {}),
           // Cobertura por distancia (si el local la cargó): el bot no puede prometer envíos más lejos ni otra tarifa por km.

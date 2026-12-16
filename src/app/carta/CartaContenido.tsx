@@ -35,7 +35,7 @@ function Seccion({ seccion, titleId, idioma, tr }: SeccionProps) {
           const conPrecio = precios.some((p) => p !== null);
           return (
             <li key={`${item.nombre}-${i}`} className="carta-item">
-              <span className={`carta-item__nombre${conPrecio ? " carta-item__nombre--guia" : ""}`}>{tr(item.nombre, idioma)}</span>
+              <span className={`carta-item__nombre${conPrecio ? " carta-item__nombre--guia" : ""}`}>{tr(item.nombre, idioma)}{item.sinTacc && <span className="carta-sello">{TEXTOS_UI[idioma].sinTacc}</span>}</span>
               {precios.map((p, n) => (
                 <span key={n} className="carta-precio">
                   {p !== null && (

@@ -344,16 +344,16 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
     async menu() {
       const { results } = await db
         .prepare(
-          `SELECT p.id, p.name, p.description, p.price_cents, c.name AS category
+          `SELECT p.id, p.name, p.description, p.price_cents, p.sin_tacc, c.name AS category
            FROM products p LEFT JOIN categories c ON c.id = p.category_id
            WHERE p.is_active = 1 AND COALESCE(p.show_in_portal, 1) = 1 ORDER BY c.name IS NULL, c.name, p.name LIMIT ?`,
         )
         .bind(MENU_LIMIT)
-        .all<{ id: string; name: string; description: string | null; price_cents: number; category: string | null }>();
+        .all<{ id: string; name: string; description: string | null; price_cents: number; sin_tacc: number; category: string | null }>();
       const groupsByProduct = await productGroupsD1(db);
       return results.map((r) => {
         const groups = groupsByProduct.get(r.id);
-        return { id: r.id, name: r.name, description: r.description, price: fromCents(r.price_cents), category: r.category ?? "Otros", ...(groups ? { groups } : {}) };
+        return { id: r.id, name: r.name, description: r.description, price: fromCents(r.price_cents), category: r.category ?? "Otros", ...(r.sin_tacc === 1 ? { sin_tacc: true } : {}), ...(groups ? { groups } : {}) };
       });
     },
 

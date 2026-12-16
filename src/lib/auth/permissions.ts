@@ -14,6 +14,8 @@
  * - Ruta sin mapear = solo dueño (cerrado por defecto).
  */
 
+import { CUSTOMER_INFO_KEYS } from "../customer-info-keys.ts";
+
 export const SECTIONS = ["dashboard", "pedidos", "catalogo", "comunicacion", "zonas", "configuracion"] as const;
 export type Section = (typeof SECTIONS)[number];
 
@@ -622,6 +624,7 @@ const CONFIG_KEY_TABS: Readonly<Record<string, readonly TabId[]>> = {
   local_whatsapp_mensaje: AGENT_KEY_TABS,
   local_instagram: AGENT_KEY_TABS,
   local_condiciones_delivery: AGENT_KEY_TABS,
+  ...Object.fromEntries(CUSTOMER_INFO_KEYS.map((key) => [key, AGENT_KEY_TABS])),
   horario_apertura: AGENT_KEY_TABS,
   horario_cierre: AGENT_KEY_TABS,
   dias_abierto: AGENT_KEY_TABS,

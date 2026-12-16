@@ -69,6 +69,8 @@ export interface MenuItem {
   category: string;
   /** Ids de los grupos de opciones del producto (fudo_modifier_groups.fudo_id): promos con bebida a elegir, etc. */
   groups?: number[];
+  /** Apto celíacos (`products.sin_tacc`); ausente = no marcado. */
+  sin_tacc?: boolean;
 }
 
 /** Grupo de opciones (modificadores de Fudo): lo que el cliente elige dentro de un producto. `id` = fudo_modifier_options.fudo_id. */

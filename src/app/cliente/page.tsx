@@ -63,6 +63,7 @@ export default async function ClienteDashboardPage() {
     price: Number(p.price),
     image_url: p.image_url,
     category_id: p.category_id,
+    sin_tacc: p.sin_tacc === true,
     ...(optionsByProduct[p.id] ? { options: optionsByProduct[p.id] } : {}),
   })) satisfies MenuProduct[];
 

@@ -4,9 +4,16 @@ import { localAddressFrom } from "../../../../src/lib/fulfillment.ts";
 import { scheduleSettingsFrom, type ScheduleSettings } from "../../../../src/lib/scheduling.ts";
 import { respuestasFromConfig, type Respuestas } from "../../../../src/lib/agent/bot-respuestas.ts";
 import { PAYMENT_METHODS_KEY, readPaymentMethodsSetting, type PaymentMethodsSetting } from "../../../../src/lib/payments/methods.ts";
+import { CUSTOMER_INFO_TEXT_KEYS, CUSTOMER_INFO_TEXT_MAX, PEAK_DELAY_KEY, type CustomerInfoKey } from "../../../../src/lib/customer-info-keys.ts";
 import { sessionIdleMs } from "./session.ts";
 import { portalIdleHours } from "./portal.ts";
 import { parsePromoSchedule, PROMO_SCHEDULE_KEY, type PromoSchedule } from "../../../../src/lib/promos-schedule.ts";
+
+/** Carta online del local; con `?lang=en` o `?lang=pt` sale en inglés o portugués. */
+export const CARTA_URL = "https://pedidos.la-gambeta.com/carta";
+
+/** «Información para el cliente» (`info_*`, `demora_pico_min`): texto recortado o null si no está cargado. */
+export type CustomerInfo = Record<Exclude<CustomerInfoKey, "demora_pico_min">, string | null> & { demora_pico_min: number | null };
 
 /** Configuración del bot leída de `global_config` (la edita el dueño en /admin/agente). Nada secreto. */
 export interface BotSettings {
@@ -44,6 +51,10 @@ export interface BotSettings {
   schedule: ScheduleSettings;
   /** Interruptores de «Medios de pago» (`medios_pago`). No sabe si hay credenciales de Mercado Pago: eso lo informa el servidor al cotizar. */
   paymentMethods: PaymentMethodsSetting;
+  /** Datos que el bot puede dar al cliente (facturación, propina, devoluciones…); null = no cargado, se deriva al local. */
+  customerInfo: CustomerInfo;
+  /** Carta online fija (el idioma va en `?lang=`). */
+  cartaUrl: string;
   /** Textos fijos editables en /admin/agente (`bot_respuestas`); lo no cargado usa el de fábrica. */
   respuestas: Respuestas;
 }
@@ -55,6 +66,13 @@ const positive = (value: unknown): number | null => {
 
 const text = (value: unknown, fallback: string, max: number): string =>
   typeof value === "string" && value.trim() ? value.trim().slice(0, max) : fallback;
+
+export function customerInfoFromConfig(config: Record<string, unknown>): CustomerInfo {
+  const info = Object.fromEntries(
+    CUSTOMER_INFO_TEXT_KEYS.map((key) => [key, text(config[key], "", CUSTOMER_INFO_TEXT_MAX) || null]),
+  ) as Omit<CustomerInfo, "demora_pico_min">;
+  return { ...info, demora_pico_min: positive(config[PEAK_DELAY_KEY]) };
+}
 
 /** Mismas claves y valores por defecto que `loadAgentSettings` del panel. */
 export function settingsFromConfig(config: Record<string, unknown>): BotSettings {
@@ -86,6 +104,8 @@ export function settingsFromConfig(config: Record<string, unknown>): BotSettings
     promoSchedule: parsePromoSchedule(config[PROMO_SCHEDULE_KEY]),
     schedule: scheduleSettingsFrom(config),
     paymentMethods: readPaymentMethodsSetting(config[PAYMENT_METHODS_KEY]),
+    customerInfo: customerInfoFromConfig(config),
+    cartaUrl: CARTA_URL,
     respuestas: respuestasFromConfig(config),
   };
 }

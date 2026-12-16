@@ -48,7 +48,7 @@ async function loadState(env: DbEnv): Promise<{ categories: ExistingCategory[]; 
 
 /**
  * Aplica el plan: categorías primero (los productos las referencian), después productos, desactivados y mapeo.
- * Nunca escribe image_url, description, points_per_100 ni show_in_portal: son del admin. Los productos nuevos
+ * Nunca escribe image_url, description, points_per_100, show_in_portal ni sin_tacc: son del admin. Los productos nuevos
  * quedan ocultos en el portal por el DEFAULT 0 de show_in_portal (migración D1 0009) hasta que el admin los active.
  */
 export async function applyPlan(env: DbEnv, plan: CatalogPlan, existing: ExistingProduct[]): Promise<void> {
@@ -194,6 +194,15 @@ async function blockedAlreadyLogged(env: DbEnv): Promise<boolean> {
   return rows.length > 0;
 }
 
+/** Sin cambios no se registra cada corrida (son una cada 15 min); pero una por día confirma que el cron sigue vivo. */
+const HEARTBEAT_EVERY_MS = 24 * 3_600_000;
+
+export async function catalogRunLoggedRecently(env: DbEnv): Promise<boolean> {
+  const since = new Date(Date.now() - HEARTBEAT_EVERY_MS).toISOString();
+  const rows = await rest<Array<{ id: string }>>(env, `fudo_sync_runs?kind=eq.catalog&ran_at=gte.${encodeURIComponent(since)}&select=id&limit=1`);
+  return rows.length > 0;
+}
+
 async function logRun(env: DbEnv, summary: CatalogSyncSummary | null, error: string | null, detail: string | null = null): Promise<void> {
   try {
     await rest(env, "fudo_sync_runs", {
@@ -267,7 +276,8 @@ export async function syncCatalog(env: FudoEnv & DbEnv & { APP_URL?: string; FUD
     const changed = [summary.categoriesCreated, summary.categoriesUpdated, summary.productsCreated, summary.productsUpdated, summary.productsDeactivated].some((n) => n > 0);
     if (!dryRun) {
       const logBlocked = !changed && summary.deactivationBlocked > 0 && !(await blockedAlreadyLogged(env).catch(() => false));
-      if (changed || logBlocked) await logRun(env, summary, null, buildDetail(plan.updateDetails, plan.blockedNames));
+      const heartbeat = !changed && !logBlocked && !(await catalogRunLoggedRecently(env).catch(() => true));
+      if (changed || logBlocked || heartbeat) await logRun(env, summary, null, buildDetail(plan.updateDetails, plan.blockedNames));
       // Fudo manda: apenas cambia el catálogo se publica al sitio (sin esperar a la corrida de 15 min).
       if (changed) await notifyApp(env);
     }
