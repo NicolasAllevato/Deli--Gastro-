@@ -336,12 +336,13 @@ export function cartaSectionsFor(carta: readonly CartaSeccion[], query: string):
     .filter((s) => s.items.length > 0);
 }
 
+const tieneSoloRetiro = (s: CartaSeccion): boolean => s.items.some((i) => i.productos.some((p) => p?.solo_retiro));
+
 const CON_ENVIO = "Sí va con envío.";
 
 /** Con porciones «solo retiro» en la carta, el modelo le aplica esa regla a toda porción (la fainá): las secciones sin marcas lo aclaran. */
 function conEnvioAclarado(carta: readonly CartaSeccion[], bloques: readonly CartaBloque[]): CartaBloque[] {
-  const marcada = (s: CartaSeccion): boolean => s.items.some((i) => i.productos.some((p) => p?.solo_retiro));
-  const conMarca = new Set(carta.filter(marcada).map((s) => s.titulo));
+  const conMarca = new Set(carta.filter(tieneSoloRetiro).map((s) => s.titulo));
   return conMarca.size === 0 ? [...bloques] : bloques.map((b) => (conMarca.has(b.categoria) ? b : { ...b, texto: `${b.texto}\n${CON_ENVIO}` }));
 }
 
@@ -369,11 +370,12 @@ export function cartaCategoryForModel(carta: readonly CartaSeccion[], query: str
   const base = cartaSectionsFor(carta, filtro ? "bebidas" : query);
   const secciones = filtro ? base.map((s) => filterAlcohol(s, filtro)).filter((s) => s.items.length > 0) : base;
   if (secciones.length === 0) return null;
+  const conEnvio = carta.some(tieneSoloRetiro) && !secciones.some(tieneSoloRetiro);
   return {
     encontrado: true,
     consulta: query.slice(0, 60),
     secciones: secciones.map((s) => bloque(s, withIds, namesById(menu))),
-    nota: "Respondé copiando el 'texto' de cada sección tal cual (todas las líneas). No repitas el precio en cada gusto.",
+    nota: "Respondé copiando el 'texto' de cada sección tal cual (todas las líneas). No repitas el precio en cada gusto." + (conEnvio ? " Todos estos productos SÍ van con envío (y también se pueden retirar), aunque en la charla se haya dicho otra cosa." : ""),
   };
 }
 
