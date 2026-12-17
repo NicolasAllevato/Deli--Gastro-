@@ -9,7 +9,7 @@ import { useCanEdit } from "../_components/AdminAccess";
 import { Composer } from "./_components/Composer";
 import { ConversationList } from "./_components/ConversationList";
 import { MessageThread } from "./_components/MessageThread";
-import { attendedLabel, personAttends, type ConversationItem, type ThreadMessage } from "./_components/conversation-utils";
+import { attendedLabel, chatHeading, personAttends, type ConversationItem, type ThreadMessage } from "./_components/conversation-utils";
 
 interface Thread {
   conversation: { id: string; phone: string; humanTakeover: boolean; botPausedUntil?: string | null };
@@ -127,6 +127,7 @@ export default function ConversacionesPage() {
   const selectedItem = list.find((c) => c.id === selected) ?? null;
 
   const open = selected !== null;
+  const heading = chatHeading(selectedItem?.name, thread?.conversation.phone ?? selectedItem?.phone ?? "");
 
   return (
     <div className="space-y-5 max-w-none pb-10">
@@ -154,9 +155,9 @@ export default function ConversacionesPage() {
                   <ArrowLeft size={14} aria-hidden />
                 </button>
                 <div className="flex-1 min-w-0">
-                  <p className="font-bold text-sm text-gray-800 truncate">+{thread.conversation.phone}</p>
-                  <p className="text-[11px] text-gray-500">
-                    {attendedLabel(thread.conversation, now)}
+                  <p className="font-bold text-sm text-gray-800 truncate">{heading.title}</p>
+                  <p className="text-[11px] text-gray-500 truncate">
+                    {heading.subtitle ? `${heading.subtitle} · ` : ""}{attendedLabel(thread.conversation, now)}
                   </p>
                 </div>
                 {canReply && (
