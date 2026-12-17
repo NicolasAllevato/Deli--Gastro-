@@ -74,6 +74,15 @@ export function attendedLabel(c: { humanTakeover: boolean; botPausedUntil?: stri
   return "Responde el agente";
 }
 
+/** Encabezado del chat abierto: el nombre (cuenta vinculada o contacto agendado) arriba y el número debajo; sin nombre, solo el número. */
+export function chatHeading(name: string | null | undefined, phone: string): { title: string; subtitle: string | null } {
+  const number = `+${phone}`;
+  const clean = name?.trim() ?? "";
+  // La lista usa el teléfono como nombre cuando no hay ninguno: no se repite.
+  if (!clean || clean === phone || clean === number) return { title: number, subtitle: null };
+  return { title: clean, subtitle: number };
+}
+
 const digits = (s: string) => s.replace(/\D/g, "");
 
 export function filterConversations(

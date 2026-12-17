@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  chatHeading,
   dayLabel,
   filterConversations,
   formatRemaining,
@@ -62,4 +63,11 @@ test("formato de WhatsApp portado de OpenWA", () => {
     { type: "bold", children: [{ type: "text", value: "mundo" }] },
   ]);
   assert.deepEqual(parseMessageBody("2*3*4"), [{ type: "text", value: "2*3*4" }]);
+});
+
+test("encabezado del chat: nombre arriba y número debajo; sin nombre, solo el número", () => {
+  assert.deepEqual(chatHeading("Nicolás", "5491156194690"), { title: "Nicolás", subtitle: "+5491156194690" });
+  assert.deepEqual(chatHeading("5491156194690", "5491156194690"), { title: "+5491156194690", subtitle: null });
+  assert.deepEqual(chatHeading("  ", "5491156194690"), { title: "+5491156194690", subtitle: null });
+  assert.deepEqual(chatHeading(undefined, "5491156194690"), { title: "+5491156194690", subtitle: null });
 });
