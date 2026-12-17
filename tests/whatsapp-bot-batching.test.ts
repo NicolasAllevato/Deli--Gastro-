@@ -49,6 +49,20 @@ describe("apilador: cuándo responder", () => {
     assert.equal(flushAt(batch), BATCH_POLICY.maxWaitMs);
   });
 
+  it("un audio al final responde con la espera corta; un texto después vuelve al silencio normal", () => {
+    const audio = (wamid: string, at: number): BufferedMessage => ({ wamid, text: "", at, kind: "audio", mediaId: "m1" });
+    let batch = addMessage(emptyBatch(), audio("a", 1000));
+    assert.equal(flushAt(batch), 1000 + BATCH_POLICY.audioQuietMs);
+    batch = addMessage(batch, msg("b", "y a Belgrano 123", 2000));
+    assert.equal(flushAt(batch), 2000 + BATCH_POLICY.quietMs);
+  });
+
+  it("un audio no pasa el tope desde el primer mensaje", () => {
+    let batch = addMessage(emptyBatch(), msg("a", "hola", 0));
+    batch = addMessage(batch, { wamid: "b", text: "", at: BATCH_POLICY.maxWaitMs - 100, kind: "audio", mediaId: "m1" });
+    assert.equal(flushAt(batch), BATCH_POLICY.maxWaitMs);
+  });
+
   it("un lote vacío no tiene hora de respuesta", () => {
     assert.equal(flushAt(emptyBatch()), null);
   });

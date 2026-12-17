@@ -41,8 +41,9 @@ function fakeBuffer() {
 }
 
 describe("ConversationBuffer (BufferCore): una respuesta por ráfaga", () => {
-  it("política: 7 s de silencio, 20 s de tope, 8 mensajes", () => {
-    assert.equal(BATCH_POLICY.quietMs, 7_000);
+  it("política: 4 s de silencio (1,5 s con un audio al final), 20 s de tope, 8 mensajes", () => {
+    assert.equal(BATCH_POLICY.quietMs, 4_000);
+    assert.equal(BATCH_POLICY.audioQuietMs, 1_500);
     assert.equal(BATCH_POLICY.maxWaitMs, 20_000);
     assert.equal(BATCH_POLICY.maxMessages, 8);
   });
@@ -79,14 +80,14 @@ describe("ConversationBuffer (BufferCore): una respuesta por ráfaga", () => {
 
   it("tope maxWaitMs: si sigue escribiendo, sale a los 20 s desde el primero", async () => {
     const b = fakeBuffer();
-    for (let t = 0; t < BATCH_POLICY.maxWaitMs; t += 5_000) {
+    for (let t = 0; t < BATCH_POLICY.maxWaitMs; t += 3_000) {
       await b.advanceTo(b.start + t);
       await b.core.add("549", b.msg(`m${t}`, 0));
     }
     assert.equal(b.turns.length, 0);
     await b.advanceTo(b.start + BATCH_POLICY.maxWaitMs);
     assert.equal(b.turns.length, 1);
-    assert.equal(b.turns[0].wamids.length, 4);
+    assert.equal(b.turns[0].wamids.length, 7);
   });
 
   it("lote lleno (8) sale enseguida", async () => {
