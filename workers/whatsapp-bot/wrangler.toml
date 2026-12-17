@@ -12,7 +12,7 @@ routes = [{ pattern = "bot.la-gambeta.com", custom_domain = true }]
 [ai]
 binding = "AI"
 
-# Apilador: un Durable Object por teléfono junta la ráfaga (hasta 5 mensajes, 4 s de silencio, 12 s máximo)
+# Apilador: un Durable Object por teléfono junta la ráfaga (hasta 8 mensajes, 4 s de silencio, 1,5 s si el último es un audio, 20 s máximo)
 # y encola UN turno en wa-inbound. Ver src/batching.ts.
 [[durable_objects.bindings]]
 name = "BUFFER"

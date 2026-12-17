@@ -8,7 +8,9 @@
 
 export const BATCH_POLICY = {
   /** Silencio después del último mensaje antes de responder. */
-  quietMs: 7_000,
+  quietMs: 4_000,
+  /** Silencio cuando el último mensaje es un audio: una nota de voz suele ser el mensaje completo, no se espera más. */
+  audioQuietMs: 1_500,
   /** Espera máxima desde el primer mensaje del lote (aunque siga escribiendo). */
   maxWaitMs: 20_000,
   /** Con este número de mensajes responde sin esperar más. */
@@ -77,7 +79,8 @@ export function isFull(batch: Batch): boolean {
 /** Momento (ms) en que hay que responder el lote, o null si está vacío. */
 export function flushAt(batch: Batch): number | null {
   if (batch.firstAt === null || batch.lastAt === null) return null;
-  return Math.min(batch.lastAt + BATCH_POLICY.quietMs, batch.firstAt + BATCH_POLICY.maxWaitMs);
+  const quiet = batch.messages.at(-1)?.kind === "audio" ? BATCH_POLICY.audioQuietMs : BATCH_POLICY.quietMs;
+  return Math.min(batch.lastAt + quiet, batch.firstAt + BATCH_POLICY.maxWaitMs);
 }
 
 const KIND_LABEL: Record<MessageKind, string> = { text: "", audio: "[audio] ", location: "[ubicación] ", image: "[foto] ", other: "[adjunto] " };
