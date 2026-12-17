@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 import { cartaCategoryForModel, formatCartaSeccion } from "../workers/whatsapp-bot/src/bot/menu.ts";
-import { deniesExistingProduct } from "../workers/whatsapp-bot/src/bot/draft-checks.ts";
+import { deniesExistingProduct, falsePickupOnly, repairPickupClaim } from "../workers/whatsapp-bot/src/bot/draft-checks.ts";
 import { processTurn, type TurnDeps } from "../workers/whatsapp-bot/src/bot/turn.ts";
 import { checkQuoteAgainstText } from "../workers/whatsapp-bot/src/orders/quote-check.ts";
 import type { BotRepo, CartaSeccion, MenuItem } from "../workers/whatsapp-bot/src/repo/types.ts";
@@ -104,6 +104,36 @@ describe("guarda de productos negados", () => {
   });
 });
 
+describe("guarda de «solo para retirar» falso", () => {
+  const menu = [
+    { name: "Porcion Muzzarella", solo_retiro: true }, { name: "Porcion Provolone", solo_retiro: true },
+    { name: "Faina" }, { name: "Faina Gambeta" }, { name: "Grande de muzzarella" }, { name: "Coca Cola 1,5 L" }, { name: "Empanada Humita" },
+  ];
+  const falso = (draft: string, turno = "") => falsePickupOnly(draft, turno, menu);
+
+  it("marca la fainá (casos reales del 2026-12-16)", () => {
+    assert.equal(falso("🍕 Fainá\n• Fainá Clásica — $2.000\n• Fainá Gambeta (Provolone y verdeo) — $3.200\n\nSolo para retirar por el local, no va con envío."), "faina");
+    assert.equal(falso("La fainá solo está disponible para retirar en el local, no hacemos envío.", "¿Tiene envío la faina?"), "faina");
+    assert.equal(falso("Las porciones son solo para retirar por el local.", "tenés porciones de fainá?"), "faina");
+  });
+
+  it("corrige la frase falsa sin perder los precios; sin precios no hay qué conservar", () => {
+    const fixed = repairPickupClaim("🍕 Fainá\n• Fainá Clásica — $2.000\n\nSolo para retirar por el local, no va con envío. Si querés pedir alguna, decime cuál.");
+    assert.equal(fixed, "🍕 Fainá\n• Fainá Clásica — $2.000\n\nSi querés pedir alguna, decime cuál.\n\nSí va con envío 🛵");
+    assert.equal(falso(fixed!), null);
+    assert.equal(repairPickupClaim("La fainá es solo para retirar."), null);
+  });
+
+  it("no marca las porciones de pizza, lo mixto, fuera de zona ni sin productos marcados", () => {
+    assert.equal(falso("La porción de muzzarella es solo para retirar por el local."), null);
+    assert.equal(falso("Las porciones son solo para retirar; la coca te la mando.", "una coca y 2 porciones"), null);
+    assert.equal(falso("🍕 Pizzas (Porción)\n• Muzzarella — $3.600\nSolo para retirar por el local, no va con envío.\n🍕 Fainá\n• Fainá — $2.000\nSí va con envío."), null);
+    assert.equal(falso("A esa zona no llegamos: las empanadas solo las podés retirar por el local."), null);
+    assert.equal(falso("¡Sí, la fainá va con envío!"), null);
+    assert.equal(falsePickupOnly("La fainá es solo para retirar.", "", [{ name: "Faina" }]), null);
+  });
+});
+
 describe("cotizar porciones", () => {
   it("«2 porciones de muzza» acepta el id de la porción y rechaza el de la entera", () => {
     assert.equal(checkQuoteAgainstText("2 porciones de muzza", [{ product_id: "p-muzza", qty: 2 }], MENU), null);
@@ -122,24 +152,28 @@ describe("cotizar porciones", () => {
   });
 });
 
+function repoWith(sent: string[], carta: CartaSeccion[]): BotRepo {
+  return {
+    getConversation: async (phone) => ({ id: "c1", phone, clientId: null, displayName: null, humanTakeover: false }),
+    history: async () => [{ direction: "in", body: "hola" }, { direction: "out", body: "¡Hola! 👋" }, { direction: "in", body: "Venden porciones de pizza?" }],
+    inboundCounts: async () => ({ lastMinute: 1, lastDay: 1 }),
+    config: async () => ({ agente_activo: true, horario_apertura: "00:00", horario_cierre: "23:59", negocio_nombre: "Deli", bot_portal_recordatorio_horas: 0 }),
+    menu: async () => MENU,
+    carta: async () => carta,
+    zones: async () => [],
+    latestOrder: async () => null,
+    setTakeover: async () => {},
+    setMarketingOptIn: async () => 1,
+    saveOutbound: async (_c, _w, body) => { sent.push(body); },
+    saveTranscript: async () => {},
+    lastOutboundAt: async () => new Date(),
+  };
+}
+
 describe("turno: el modelo niega las porciones y se corrige", () => {
   it("el reintento consulta get_categoria «porciones» y responde con los gustos", async () => {
     const sent: string[] = [];
-    const repo: BotRepo = {
-      getConversation: async (phone) => ({ id: "c1", phone, clientId: null, displayName: null, humanTakeover: false }),
-      history: async () => [{ direction: "in", body: "hola" }, { direction: "out", body: "¡Hola! 👋" }, { direction: "in", body: "Venden porciones de pizza?" }],
-      inboundCounts: async () => ({ lastMinute: 1, lastDay: 1 }),
-      config: async () => ({ agente_activo: true, horario_apertura: "00:00", horario_cierre: "23:59", negocio_nombre: "Deli", bot_portal_recordatorio_horas: 0 }),
-      menu: async () => MENU,
-      carta: async () => CARTA,
-      zones: async () => [],
-      latestOrder: async () => null,
-      setTakeover: async () => {},
-      setMarketingOptIn: async () => 1,
-      saveOutbound: async (_c, _w, body) => { sent.push(body); },
-      saveTranscript: async () => {},
-      lastOutboundAt: async () => new Date(),
-    };
+    const repo = repoWith(sent, CARTA);
     let answers = 0;
     let correccion = "";
     const run: TurnDeps["run"] = async (_m, input) => {
@@ -158,5 +192,17 @@ describe("turno: el modelo niega las porciones y se corrige", () => {
     assert.doesNotMatch(sent[0], /No trabajamos/);
     assert.match(correccion, /existe: «Pizzas Muzzarella Porción»/);
     assert.match(sent[0], /Muzzarella \$3\.600 y Fugazzeta \$3\.900/);
+  });
+
+  it("si niega la fainá dos veces, sale la sección de la carta y no «lo consulto con el local»", async () => {
+    const sent: string[] = [];
+    const carta: CartaSeccion[] = [...CARTA, { titulo: "Fainá", columnas: [], estilo: "lista", nota: null, items: [{ nombre: "Fainá Clásica", nota: null, productos: [pr("faina", 2000)] }] }];
+    const run: TurnDeps["run"] = async (_m, input) =>
+      "response_format" in input ? { response: JSON.stringify({ intent: "consulta_menu", confidence: 0.95 }) } : { response: "No tenemos porciones de fainá." };
+    const deps: TurnDeps = { repo: repoWith(sent, carta), run, transcribe: async () => null, send: async () => "o-1", appUrl: "https://x.app", log: () => {} };
+    await processTurn({ phone: "5491170000001", text: "tenés porciones de fainá?", wamids: ["w1"], audios: [], receivedAt: 0 }, deps);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0], /^¡Sí, tenemos!/);
+    assert.match(sent[0], /Fainá Clásica — \$2\.000/);
   });
 });

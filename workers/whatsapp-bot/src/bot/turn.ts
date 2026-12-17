@@ -16,10 +16,10 @@ import { LINK_REMINDER, parseLinkIntent } from "../../../../src/lib/clients/link
 import { decideInboundLimit } from "../../../../src/lib/agent/limits.ts";
 import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, CONSULTA_NO_TICKET_TRAINING_REPLY, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, fixedReply, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
 import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
-import { deniesExistingProduct, hoursMismatch, zoneMismatch } from "./draft-checks.ts";
+import { deniesExistingProduct, falsePickupOnly, hoursMismatch, repairPickupClaim, zoneMismatch } from "./draft-checks.ts";
 import { greetingName, isPureGreeting, promosForToday, renderGreeting, shouldGreetNow } from "./greeting.ts";
 import { cleanCustomerName } from "./customer-name.ts";
-import { asksFullMenu, completePizzaReply, menuLanguage, namesProducts, type MenuLanguage } from "./menu.ts";
+import { asksFullMenu, cartaSectionsFor, completePizzaReply, formatCartaSeccion, menuLanguage, namesProducts, type MenuLanguage } from "./menu.ts";
 import { toolsFor } from "./tools.ts";
 import { maybeSendSignupTip } from "./signup-tip.ts";
 import { sessionStart } from "./session.ts";
@@ -333,7 +333,7 @@ export function historyMessages(items: { direction: "in" | "out"; body: string }
 }
 
 /** Por qué se descartó un borrador del modelo (y qué se le corrige en el reintento). */
-export type DraftIssue = "empty" | "template" | "state" | "price" | "hours" | "zone" | "promise" | "limits" | "menu_dump" | "denied_product" | "unquoted_order" | "blocked";
+export type DraftIssue = "empty" | "template" | "state" | "price" | "hours" | "zone" | "promise" | "limits" | "menu_dump" | "denied_product" | "false_pickup" | "unquoted_order" | "blocked";
 
 const RETRY_HINT: Record<DraftIssue, string> = {
   empty: "Tu respuesta anterior quedó vacía. Respondé ahora al cliente en 1 a 3 líneas.",
@@ -345,6 +345,7 @@ const RETRY_HINT: Record<DraftIssue, string> = {
   promise: "No prometas hacerlo después ni digas «un momento»: hacelo ahora con las herramientas o decí qué dato falta.",
   limits: "Nunca menciones límites ni topes internos (máximo por línea, partir o dividir el pedido): no existen para el cliente. Llamá quote_order YA con la cantidad total que pidió.",
   menu_dump: "El cliente nombró productos concretos para pedir: NO le muestres la carta ni sus categorías. Si algún producto es ambiguo (varias variantes), preguntá solo por ese en UNA línea con las opciones más cercanas y decile que el resto ya lo tenés anotado; si todo está claro, llamá quote_order YA.",
+  false_pickup: "Dijiste que un producto es solo para retirar y es FALSO: ese producto SÍ va con envío. «Solo para retirar» vale únicamente para los productos con solo_retiro: true (las porciones de pizza), aunque en la charla se haya dicho otra cosa. Respondé de nuevo lo que preguntó el cliente (con los precios si los pidió), aclarando que sí va con envío.",
   denied_product: "Dijiste que no tenemos un producto que SÍ está en el menú. Antes de negar nada, llamá get_categoria con lo que el cliente pidió (o get_menu), revisá TODAS las categorías (los gustos de empanadas pueden estar como «Empanada Humita»; las porciones de pizza se piden con get_categoria «porciones») y respondé con lo que devuelve la herramienta: nombre y price_text.",
   unquoted_order: "No escribas vos el pedido ni sus precios: llamá a quote_order con los productos, cantidades y la dirección/modalidad que dio el cliente; el resumen lo manda el sistema. Si falta un dato imprescindible, preguntá solo ese dato, sin listar precios.",
   blocked: "Tu respuesta anterior tenía datos que no se pueden mandar. Respondé de nuevo sin datos personales ni links.",
@@ -373,6 +374,7 @@ export const SAFE_FALLBACK: Record<DraftIssue, string> = {
   promise: "Cualquier cosa que necesites, escribime y te ayudo 😊",
   limits: ORDER_REPLIES.startOver,
   denied_product: CONSULT_LOCAL_REPLY,
+  false_pickup: "¡Sí, va con envío! 🛵 Decime cuántas querés y a qué dirección te las mandamos.",
   menu_dump: "Quiero armarte bien el pedido: ¿me confirmás de cada producto cuál querés (sabor, tamaño o presentación)? Lo que ya me dijiste lo tengo anotado.",
   unquoted_order: "¿Me confirmás qué productos querés y si es para enviar o retirar? Así te paso el total.",
   blocked: REPLIES.failure,
@@ -410,6 +412,7 @@ export async function draftIssue(
   }
   // «No tenemos X» con X en el menú: el modelo contestó sin consultar las herramientas (o las leyó mal).
   if (/\bno\s+(?:tenemos|tengo|hay|trabajamos|hacemos|vendemos|manejamos|contamos|preparamos|elaboramos)\b/i.test(draft) && (await deniedProduct(draft, deps))) return "denied_product";
+  if (/retir|env[ií]|delivery|domicilio/i.test(draft) && falsePickupOnly(draft, turnText, await deps.repo.menu().catch(() => []))) return "false_pickup";
   if (hoursMismatch(draft, settings.hours)) return "hours";
   // Solo se leen las zonas si el texto habla de envíos o distancias. Sin zonas ni radio cargados no hay con qué comparar: no marca nada.
   if (/\b(?:enviamos|entregamos|repartimos|mandamos|llegamos|delivery|env[ií]os?|km)\b/i.test(draft)) {
@@ -433,6 +436,14 @@ async function deniedProduct(draft: string, deps: Pick<TurnDeps, "repo">): Promi
 async function deniedProductHint(draft: string, deps: Pick<TurnDeps, "repo">): Promise<string> {
   const name = await deniedProduct(draft, deps);
   return name ? ` El producto que negaste existe: «${name}». Llamá get_categoria con ese nombre.` : "";
+}
+
+/** El modelo negó dos veces algo que existe: la sección de la carta donde está, en vez de «lo consulto con el local». */
+async function deniedProductOffer(draft: string, deps: Pick<TurnDeps, "repo">): Promise<string | null> {
+  const name = await deniedProduct(draft, deps);
+  const carta = name ? (await deps.repo.carta?.().catch(() => [])) ?? [] : [];
+  const sections = name ? cartaSectionsFor(carta, name) : [];
+  return sections.length === 0 || sections.length > 2 ? null : `¡Sí, tenemos! 😊\n\n${sections.map(formatCartaSeccion).join("\n\n")}\n\nDecime cuál querés y cuántas.`;
 }
 
 /** Lee algo que el turno puede hacer sin: ante un error lo deja en el log (solo el mensaje, sin datos del cliente) y devuelve `fallback`. */
@@ -526,7 +537,9 @@ ${h}`).join("");
       : issue === "denied_product" ? `${RETRY_HINT.denied_product}${await deniedProductHint(draft, deps)}` : RETRY_HINT[issue];
     // Pedido que el modelo contestó con texto (resumen propio o promesa): el reintento lo obliga a usar las herramientas.
     const retryNeedsTool = issue === "denied_product" || issue === "unquoted_order" || (issue === "template" || issue === "promise" || issue === "limits") && (intent === "pedido_nuevo" || intent === "pedido_datos") && tools.some((x) => x.name === "quote_order");
-    if (attempt === 0) draft = await ask(hint, retryNeedsTool);
+    const repaired = issue === "false_pickup" ? repairPickupClaim(draft) : null;
+    if (repaired) draft = repaired;
+    else if (attempt === 0) draft = await ask(hint, retryNeedsTool);
   }
 
   if (handedOffNow) {
@@ -546,6 +559,13 @@ ${h}`).join("");
       const real = await realStatusReply(order, conversation.id, settings);
       if (real) {
         await reply(deps, conversation, real);
+        return "output_blocked";
+      }
+    }
+    if (issue === "denied_product") {
+      const offer = await deniedProductOffer(draft, deps);
+      if (offer) {
+        await reply(deps, conversation, offer);
         return "output_blocked";
       }
     }

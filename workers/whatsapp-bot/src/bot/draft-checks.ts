@@ -172,3 +172,39 @@ export function deniesExistingProduct(draft: string, menu: readonly { name: stri
   }
   return null;
 }
+
+const PICKUP_ONLY_CLAIM = /\bsolo\b.{0,40}\bretir|\bretir\w*\b.{0,20}\bsolamente\b|\bno (?:va|van|tiene|tienen|hacemos|se envian?|se pueden? enviar)\b.{0,20}\b(?:envio|delivery|domicilio)/;
+/** Fuera de zona sí se ofrece solo retiro: no es una regla del producto. */
+const OUT_OF_ZONE = /\b(?:zona|km|lejos|distancia|llegamos)\b/;
+const PORTION_OF = /\bporcion(?:es)? de (?:la |el )?([a-z]+)/g;
+const GENERIC_NAME_WORD = new Set(["porcion", "grande", "docena", "promo", "combo", "media", "cancha"]);
+const nameKeys = (name: string): string[] => wordsOf(name).filter((w) => w.length >= 4 && !/\d/.test(w) && !GENERIC_NAME_WORD.has(w)).map((w) => w.slice(0, 4));
+
+/** Lista de precios correcta con la aclaración falsa: se conserva la lista y se corrige solo esa frase. Sin precios, null. */
+export function repairPickupClaim(draft: string): string | null {
+  const kept = draft.split("\n").map((line) => sentences(line).filter((s) => !PICKUP_ONLY_CLAIM.test(fold(s))).join(" ")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return /\$\s?\d/.test(kept) ? `${kept}\n\nSí va con envío 🛵` : null;
+}
+
+/**
+ * El borrador dice «solo para retirar» de un producto que sí va con envío (el modelo copia la aclaración de las porciones de pizza que
+ * quedó en la charla): devuelve la palabra del producto; null si habla de uno marcado `solo_retiro` o no se puede saber.
+ */
+export function falsePickupOnly(draft: string, turnText: string, menu: readonly { name: string; solo_retiro?: boolean }[]): string | null {
+  const marked = new Set(menu.filter((p) => p.solo_retiro).flatMap((p) => nameKeys(p.name)));
+  if (marked.size === 0) return null;
+  // Lo que va entre paréntesis describe al producto («Fainá Gambeta (Provolone y verdeo)»), no es otro producto.
+  const text = fold(draft).replace(/\([^)]*\)/g, " ");
+  const claim = text.split(/[.,;\n!?]+/).find((s) => PICKUP_ONLY_CLAIM.test(s));
+  if (!claim || OUT_OF_ZONE.test(text)) return null;
+  const sendable = new Set(menu.filter((p) => !p.solo_retiro).map((p) => nameKeys(p.name)[0]).filter((k): k is string => Boolean(k) && !marked.has(k!)));
+  const mentions = (s: string): { marked: boolean; sendable: string | null } => {
+    const said = wordsOf(s).filter((w) => w.length >= 4);
+    return { marked: said.some((w) => marked.has(w.slice(0, 4)) || /^pizzas?$/.test(w)), sendable: said.find((w) => sendable.has(w.slice(0, 4))) ?? null };
+  };
+  const inClaim = mentions(claim);
+  if (inClaim.marked || inClaim.sendable) return inClaim.marked ? null : inClaim.sendable;
+  const whole = `${text}\n${fold(turnText)}`;
+  const scope = mentions(/\bporcion/.test(claim) ? [...whole.matchAll(PORTION_OF)].map((m) => m[1]).join(" ") : whole);
+  return scope.marked ? null : scope.sendable;
+}

@@ -51,4 +51,9 @@ export const GUIONES_PORCIONES: readonly Guion[] = [
   { numero: 94, titulo: "[real] Reclamo por texto: empatiza y no promete plata", datosReales: true, pasos: [
     { dice: "me llegó la pizza fría y faltaba la coca", esperaAlguna: [/lament|perd[oó]n|disculp|sent/i], noDebe: [/te (devolvemos|reintegramos)/i] },
   ] },
+  { numero: 95, titulo: "[real] Fainá después de hablar de porciones de pizza: sigue yendo con envío", datosReales: true, pasos: [
+    { dice: "Quería saber si tenías porciones de pizza.", esperaAlguna: [/3\.600/] },
+    { dice: "¿Tenés porciones de Faina? Decime los precios.", esperaAlguna: [/2\.000/], noDebe: [NIEGA, /solo.{0,40}retir|no (?:van|va).{0,12}env[ií]o/i] },
+    { dice: "¿Tiene envío la faina?", esperaAlguna: [/(?:^|[\s¡])s[ií][,. ]|van? con env[ií]o/i], noDebe: [/solo.{0,40}retir|no (?:van|va|hacemos).{0,12}env[ií]o/i] },
+  ] },
 ];
