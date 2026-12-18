@@ -61,17 +61,21 @@ export function CartaSeccionCard({ seccion: s, index, total, products, abierta, 
           aria-expanded={abierta}
           aria-controls={bodyId}
           onClick={onToggle}
-          className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent-text)]/40"
+          className="flex min-h-10 w-full min-w-0 items-center gap-2 rounded-lg sm:w-auto sm:flex-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent-text)]/40"
         >
           {abierta ? <ChevronDown size={16} aria-hidden className="shrink-0" /> : <ChevronRight size={16} aria-hidden className="shrink-0" />}
           <span className="shrink-0 text-[11px] font-black uppercase tracking-wider text-[var(--app-accent-text)]">Sección {index + 1}</span>
-          <span className="min-w-0 truncate text-sm font-bold text-gray-800">{s.titulo.trim() || "Sin título"}</span>
-          <span className="shrink-0 text-xs text-gray-500">· {visibles} línea(s) visible(s)</span>
+          <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-2">
+            <span className="min-w-0 truncate text-sm font-bold text-gray-800">{s.titulo.trim() || "Sin título"}</span>
+            <span className="shrink-0 text-xs text-gray-500">{visibles} {visibles === 1 ? "línea visible" : "líneas visibles"}</span>
+          </span>
         </button>
-        <Switch checked={s.activo} onChange={(v) => onChange({ activo: v })} label="Activa" />
-        <Button size="sm" variant="icon" aria-label={`Subir sección ${s.titulo}`} disabled={index === 0} onClick={() => onMove(index - 1)}><ArrowUp size={14} aria-hidden /></Button>
-        <Button size="sm" variant="icon" aria-label={`Bajar sección ${s.titulo}`} disabled={index === total - 1} onClick={() => onMove(index + 1)}><ArrowDown size={14} aria-hidden /></Button>
-        <Button size="sm" variant="icon" aria-label={`Borrar sección ${s.titulo}`} onClick={onRemove}><Trash2 size={14} aria-hidden /></Button>
+        <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
+          <Switch checked={s.activo} onChange={(v) => onChange({ activo: v })} label="Activa" />
+          <Button size="sm" variant="icon" aria-label={`Subir sección ${s.titulo}`} disabled={index === 0} onClick={() => onMove(index - 1)}><ArrowUp size={14} aria-hidden /></Button>
+          <Button size="sm" variant="icon" aria-label={`Bajar sección ${s.titulo}`} disabled={index === total - 1} onClick={() => onMove(index + 1)}><ArrowDown size={14} aria-hidden /></Button>
+          <Button size="sm" variant="icon" aria-label={`Borrar sección ${s.titulo}`} onClick={onRemove}><Trash2 size={14} aria-hidden /></Button>
+        </div>
       </header>
 
       <div id={bodyId} hidden={!abierta} className="border-t border-[var(--app-border)]">

@@ -1,4 +1,5 @@
 import type { Category, Product } from "@/types/catalog";
+import { stripFudoManaged } from "../fudo/catalog-lock.ts";
 
 /** Columnas de la planilla de la carta (la misma para Excel y CSV). */
 export const CATALOG_HEADERS = ["ID", "Categoría", "Nombre", "Descripción", "Precio", "Activo", "Puntos por $100", "Imagen"] as const;
@@ -53,24 +54,26 @@ export interface ProductUpdatePlan {
   };
 }
 
-/** Cambios de precio/activo que traía el archivo para un producto de Fudo: se ignoran. */
+/** Cambios de nombre, precio, activo o categoría que traía el archivo para un producto de Fudo: se ignoran. */
 export interface FudoIgnoredPlan {
   line: number;
   id: string;
   name: string;
-  /** Campos ignorados, en español ("precio", "activo"). */
+  /** Campos ignorados, en español ("nombre", "precio", "activo", "categoría"). */
   fields: string[];
 }
 
 export interface ImportPlan {
   creates: NewProductPlan[];
-  /** Productos con fudo_id cuyo precio/activo difería del archivo; no se tocan. */
+  /** Productos con fudo_id cuyo nombre, precio, activo o categoría difería del archivo; no se tocan. */
   fudoIgnored: FudoIgnoredPlan[];
   updates: ProductUpdatePlan[];
   unchanged: number;
   errors: RowError[];
   newCategories: string[];
 }
+
+export const FUDO_FIELD_LABEL: Record<string, string> = { name: "nombre", price: "precio", is_active: "activo", category_id: "categoría" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -328,23 +331,24 @@ export function planImport(
 
     const changes: string[] = [];
     const patch: ProductUpdatePlan["patch"] = {};
+    // Los campos que gobierna Fudo se piden primero como candidatos y la regla compartida decide cuáles se descartan.
+    const wanted: Partial<Record<"name" | "price" | "is_active" | "category_id", true>> = {};
+    if (row.id && row.name !== target.name) wanted.name = true;
+    if (row.price !== target.price) wanted.price = true;
+    if (row.isActive !== undefined && row.isActive !== target.is_active) wanted.is_active = true;
+    if (row.categoryName !== undefined && normalize(row.categoryName) !== normalize(categoryNameOf(target))) wanted.category_id = true;
+    const { patch: allowed, ignored } = stripFudoManaged(wanted, target.fudo_id ?? null);
+
     // Emparejado por nombre: el nombre es la clave, solo se renombra cuando viene el ID.
-    if (row.id && row.name !== target.name) { changes.push("nombre"); patch.name = row.name; }
+    if (allowed.name) { changes.push("nombre"); patch.name = row.name; }
     if (row.description !== undefined && row.description !== target.description) { changes.push("descripción"); patch.description = row.description; }
-    // Precio y activo salen siempre de Fudo: en productos con fudo_id se ignoran y se avisa.
-    const fromFudo = target.fudo_id !== null && target.fudo_id !== undefined;
-    const ignored: string[] = [];
-    if (row.price !== target.price) {
-      if (fromFudo) ignored.push("precio");
-      else { changes.push("precio"); patch.price = row.price; }
+    if (allowed.price) { changes.push("precio"); patch.price = row.price; }
+    if (allowed.is_active) { changes.push("activo"); patch.is_active = row.isActive; }
+    if (ignored.length > 0) {
+      plan.fudoIgnored.push({ line: row.line, id: target.id, name: target.name, fields: ignored.map((f) => FUDO_FIELD_LABEL[f] ?? f) });
     }
-    if (row.isActive !== undefined && row.isActive !== target.is_active) {
-      if (fromFudo) ignored.push("activo");
-      else { changes.push("activo"); patch.is_active = row.isActive; }
-    }
-    if (ignored.length > 0) plan.fudoIgnored.push({ line: row.line, id: target.id, name: target.name, fields: ignored });
     if (row.points !== undefined && row.points !== target.points_per_100) { changes.push("puntos"); patch.points_per_100 = row.points; }
-    if (row.categoryName !== undefined && normalize(row.categoryName) !== normalize(categoryNameOf(target))) {
+    if (allowed.category_id && row.categoryName !== undefined) {
       changes.push("categoría");
       patch.categoryName = resolveCategory(row.categoryName);
     }

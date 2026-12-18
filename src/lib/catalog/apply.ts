@@ -1,6 +1,7 @@
-import { createAdminClient } from "@/utils/db/admin";
-import type { Category, Product } from "@/types/catalog";
-import type { ImportPlan } from "./sheet";
+import type { createAdminClient } from "../../utils/db/admin.ts";
+import type { Category, Product } from "../../types/catalog.ts";
+import { stripFudoManaged } from "../fudo/catalog-lock.ts";
+import type { ImportPlan } from "./sheet.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -42,6 +43,16 @@ export async function loadCatalog(db: Db): Promise<{ products: Product[]; catego
   };
 }
 
+async function fudoIdsOf(db: Db, ids: readonly string[]): Promise<Map<string, number | null>> {
+  const found = new Map<string, number | null>();
+  for (let i = 0; i < ids.length; i += INSERT_CHUNK) {
+    const { data, error } = await db.from("products").select("id, fudo_id").in("id", ids.slice(i, i + INSERT_CHUNK));
+    if (error) throw new Error(`No se pudo comprobar qué productos vienen de Fudo: ${error.message}`);
+    for (const row of data ?? []) found.set(row.id, row.fudo_id ?? null);
+  }
+  return found;
+}
+
 export interface ApplyResult {
   created: number;
   updated: number;
@@ -72,12 +83,18 @@ export async function applyImportPlan(db: Db, plan: ImportPlan, categories: read
     if (error) throw new Error(`No se pudieron crear productos: ${error.message}`);
   }
 
+  // Segunda barrera: aunque el plan traiga nombre, precio, activo o categoría de un producto de Fudo, no se escriben.
+  const fudoIds = await fudoIdsOf(db, plan.updates.map((u) => u.id));
   for (let i = 0; i < plan.updates.length; i += UPDATE_PARALLEL) {
     const batch = plan.updates.slice(i, i + UPDATE_PARALLEL);
     const results = await Promise.all(
       batch.map((u) => {
         const { categoryName, ...rest } = u.patch;
-        const patch = categoryName === undefined ? rest : { ...rest, category_id: idFor(categoryName) };
+        const { patch } = stripFudoManaged(
+          categoryName === undefined ? rest : { ...rest, category_id: idFor(categoryName) },
+          fudoIds.get(u.id) ?? null,
+        );
+        if (Object.keys(patch).length === 0) return Promise.resolve({ error: null });
         return db.from("products").update(patch).eq("id", u.id);
       }),
     );
