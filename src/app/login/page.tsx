@@ -29,6 +29,8 @@ function LoginContent() {
     <CredentialsLogin
       redirectTo={personalRedirectTarget(redirectTo)}
       verifyCallbackURL={STAFF_LOGIN}
+      rememberOption
+      rememberLabel="Recordar cuenta y mantener la sesión iniciada"
       // Better Auth: cada usuario define su contraseña por este link la primera vez. En demo no hay cuentas reales.
       footer={!isDemoMode() ? (
         <a href="/recuperar" className="block text-center text-xs font-bold text-gray-500 hover:text-brand-orange">

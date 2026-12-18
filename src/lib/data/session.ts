@@ -61,7 +61,8 @@ export function toSessionUser(u: AuthUserRow): SessionUser | null {
 
 export async function sessionUserWith(auth: Auth, headers: Headers): Promise<SessionUser | null> {
   try {
-    const res = await auth.api.getSession({ headers });
+    // Extender la sesión acá dejaría la cookie del navegador con el vencimiento viejo: la renueva /api/auth/get-session.
+    const res = await auth.api.getSession({ headers, query: { disableRefresh: true } });
     return res?.user ? toSessionUser(res.user as unknown as AuthUserRow) : null;
   } catch (e) {
     console.error("[auth] getSession", e instanceof Error ? e.message : "error");

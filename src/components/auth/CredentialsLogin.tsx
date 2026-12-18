@@ -22,12 +22,13 @@ interface Props {
   justConfirmed?: boolean;
   /** Links de debajo del botón (registro, recuperar contraseña). */
   footer?: ReactNode;
-  /** Muestra la casilla «Mantener la sesión iniciada» (portal de clientes). */
+  /** Muestra la casilla para mantener la sesión iniciada. */
   rememberOption?: boolean;
+  rememberLabel?: string;
 }
 
 /** Formulario de email + contraseña con Turnstile en cada intento (salvo en la demo); lo comparten /login (personal) e /ingresar (clientes). */
-export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed = false, footer, rememberOption = false }: Props) {
+export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed = false, footer, rememberOption = false, rememberLabel = "Mantener la sesión iniciada" }: Props) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -177,7 +178,7 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
             onChange={(e) => setRemember(e.target.checked)}
             className="h-5 w-5 accent-brand-orange"
           />
-          Mantener la sesión iniciada
+          {rememberLabel}
         </label>
       )}
 
