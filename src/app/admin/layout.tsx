@@ -6,6 +6,7 @@ import { getUserRole } from "@/lib/auth/roles";
 import { STAFF_DEFAULT_REDIRECT, STAFF_LOGIN } from "@/lib/auth/login-paths";
 import { isSuperOwnerEmail, superOwnerEmailFrom } from "@/lib/auth/owner-rules";
 import { AdminShell } from "./_components/AdminShell";
+import { SessionKeepAlive } from "@/components/auth/SessionKeepAlive";
 import { LegalUpdateNotice } from "@/components/legal/LegalUpdateNotice";
 import { legalNoticeVersion } from "@/lib/legal/notice";
 
@@ -31,6 +32,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const noticeVersion = await legalNoticeVersion(user);
   return (
     <AdminShell access={access} superOwner={superOwner} userName={userName}>
+      <SessionKeepAlive />
       {noticeVersion && <LegalUpdateNotice version={noticeVersion} />}
       {children}
     </AdminShell>

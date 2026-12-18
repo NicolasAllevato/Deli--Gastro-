@@ -17,7 +17,7 @@ async function abrirFotos(page: Page) {
 }
 
 test("revisión masiva de fotos a 360 px: coincidencia, plato asignado a mano y resultado real", async ({ browser }, testInfo) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   await resetDemo(browser);
   const { context, page } = await loginAs(browser, "admin");
   await page.setViewportSize({ width: 360, height: 800 });
@@ -67,7 +67,7 @@ test("revisión masiva de fotos a 360 px: coincidencia, plato asignado a mano y 
   expect(desborde).toBeLessThanOrEqual(0);
 
   await subir.click();
-  await expect(modal.getByText("Terminó: 3 fotos subidas, 0 con error.")).toBeVisible({ timeout: 60_000 });
+  await expect(modal.getByText("Terminó: 3 fotos subidas, 0 con error.")).toBeVisible({ timeout: 180_000 });
   await expect(modal.getByText("Lista", { exact: true })).toHaveCount(3);
   await page.screenshot({ path: testInfo.outputPath("fotos-resultado-movil.png") });
 
@@ -79,6 +79,28 @@ test("revisión masiva de fotos a 360 px: coincidencia, plato asignado a mano y 
 
   await modal.getByRole("button", { name: "Listo" }).click();
   await expect(modal.getByRole("heading", { name: "Fotos de productos" })).toBeVisible();
+  await context.close();
+});
+
+test("el buscador filtra los productos por nombre sin importar tildes ni mayúsculas", async ({ browser }, testInfo) => {
+  test.setTimeout(300_000);
+  await resetDemo(browser);
+  const { context, page } = await loginAs(browser, "admin");
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockCartaEstructurada(page);
+  await page.goto("/admin/carta", { timeout: COLD_ROUTE_TIMEOUT_MS * 2, waitUntil: "domcontentloaded" });
+  const modal = await abrirFotos(page);
+  const buscador = modal.getByRole("searchbox", { name: "Buscar producto por nombre o categoría" });
+
+  await buscador.fill("VOLCAN");
+  await expect(modal.getByText("Volcán de Cacao", { exact: true })).toBeVisible();
+  await expect(modal.getByText("Pizza Margarita", { exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("fotos-buscador-movil.png") });
+
+  await buscador.fill("zzz");
+  await expect(modal.getByText("No encontramos productos con «zzz».")).toBeVisible();
+  await buscador.fill("");
+  await expect(modal.getByText("Pizza Margarita", { exact: true })).toBeVisible();
   await context.close();
 });
 

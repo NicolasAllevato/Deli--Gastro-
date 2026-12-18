@@ -5,12 +5,13 @@ import NextImage from "next/image";
 import { ImageIcon, Loader2, Upload } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import { duplicatedProducts, isUploadable, rowStatus } from "@/lib/catalog/photo-match";
+import { duplicatedProducts, isUploadable, normalizeName, rowStatus } from "@/lib/catalog/photo-match";
 import { summarize, type PhotoJob } from "@/lib/catalog/photo-queue";
 import type { Category, Product } from "@/types/catalog";
 import { PhotosReview } from "./PhotosReview";
 import { PhotosActions } from "./PhotosActions";
 import type { PhotoOption } from "./PhotoReviewRow";
+import { controlClass } from "./carta-ui";
 import { usePhotoQueue } from "./usePhotoQueue";
 import { usePhotoReview, type ReviewRow } from "./usePhotoReview";
 
@@ -28,6 +29,7 @@ const soloKey = (productId: string) => `solo-${productId}`;
 
 export function PhotosModal({ open, onClose, products, categories, onUpdated }: Props) {
   const [filter, setFilter] = useState<"todos" | "sin-foto">("todos");
+  const [search, setSearch] = useState("");
   const [mode, setMode] = useState<Mode>("grid");
   const [batchKeys, setBatchKeys] = useState<readonly string[]>([]);
   const [confirm, setConfirm] = useState<"close" | "cancel" | null>(null);
@@ -107,7 +109,11 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
     if (results[key]?.phase === "lista") queue.forget([key]);
   };
 
-  const list = filter === "sin-foto" ? products.filter((p) => !p.image_url) : products;
+  const categoryOf = useMemo(() => new Map(options.map((o) => [o.id, o.categoryName])), [options]);
+  const query = normalizeName(search);
+  const list = products.filter(
+    (p) => (filter === "todos" || !p.image_url) && normalizeName(`${p.name} ${categoryOf.get(p.id) ?? ""}`).includes(query),
+  );
   const lost = review.rows.length - summary.ok;
 
   return (
@@ -161,6 +167,15 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
               />
             </div>
 
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Buscar producto por nombre o categoría"
+              placeholder="Buscar por nombre…"
+              className={`${controlClass} !min-h-[44px]`}
+            />
+
             <ul className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[55vh] overflow-y-auto pr-1">
               {list.map((p) => {
                 const s = queue.states[soloKey(p.id)];
@@ -189,13 +204,13 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
                     </label>
                     <div className="px-1">
                       <p className="text-xs font-bold text-gray-800 truncate">{p.name}</p>
-                      <p className="text-[11px] text-gray-500 truncate">{options.find((o) => o.id === p.id)?.categoryName}</p>
+                      <p className="text-[11px] text-gray-500 truncate">{categoryOf.get(p.id)}</p>
                       {s?.phase === "error" && <p role="alert" className="text-[11px] font-bold text-red-600">{s.message}</p>}
                     </div>
                   </li>
                 );
               })}
-              {list.length === 0 && <li className="col-span-full text-center text-xs text-gray-500 py-6">Todos los productos tienen foto.</li>}
+              {list.length === 0 && <li className="col-span-full text-center text-xs text-gray-500 py-6">{query ? `No encontramos productos con «${search.trim()}».` : "Todos los productos tienen foto."}</li>}
             </ul>
           </>
         ) : (

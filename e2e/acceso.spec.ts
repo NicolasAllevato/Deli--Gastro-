@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loginAs } from "./helpers";
+import { addConsentCookie, loginAs } from "./helpers";
 
 // El guard de `src/proxy.ts` es la barrera de acceso por rol: se prueba desde el navegador.
 test.describe("control de acceso por rol", () => {
@@ -10,6 +10,18 @@ test.describe("control de acceso por rol", () => {
       await expect(page).toHaveURL(/\/login/);
     });
   }
+
+  test("el ingreso del personal ofrece recordar la cuenta, marcado por defecto", async ({ page }, testInfo) => {
+    await addConsentCookie(page.context());
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/login");
+    const casilla = page.getByRole("checkbox", { name: "Recordar cuenta y mantener la sesión iniciada" });
+    await casilla.scrollIntoViewIfNeeded();
+    await expect(casilla).toBeChecked();
+    await page.screenshot({ path: testInfo.outputPath("login-recordar.png") });
+    await casilla.uncheck();
+    await expect(casilla).not.toBeChecked();
+  });
 
   test("las APIs protegidas responden 401 sin sesión", async ({ request }) => {
     for (const ruta of ["/api/orders", "/api/whatsapp/config", "/api/couriers"]) {
