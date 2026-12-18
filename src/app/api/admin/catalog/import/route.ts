@@ -12,7 +12,7 @@ const PREVIEW_ROWS = 100;
  * Importa la carta desde Excel o CSV. Con `apply=true` guarda los cambios; sin eso solo
  * devuelve la vista previa (qué se crea, qué cambia y qué filas tienen errores).
  * Nunca borra productos: lo que no está en el archivo queda como está.
- * En productos con fudo_id ignora precio y activo (siempre salen de Fudo).
+ * En productos con fudo_id ignora nombre, categoría, precio y activo (siempre salen de Fudo).
  */
 export async function POST(req: NextRequest) {
   const denied = await guardAdmin(req, 10);

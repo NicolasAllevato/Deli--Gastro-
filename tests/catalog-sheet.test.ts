@@ -151,13 +151,39 @@ describe("productos de Fudo en la importación", () => {
     assert.deepEqual(plan.fudoIgnored.map((f) => [f.id, f.fields]), [[ID_F, ["precio", "activo"]]]);
   });
 
-  it("sigue aplicando nombre, descripción y categoría en productos de Fudo", () => {
+  it("ignora también nombre y categoría de un producto de Fudo y solo aplica la descripción", () => {
     const plan = planImport(parse([[ID_F, "Napo", "Con ajo", 99999, "Sí", "Postres"]]), fudoProducts, categories);
     assert.equal(plan.updates.length, 1);
-    assert.deepEqual(plan.updates[0].changes, ["nombre", "descripción", "categoría"]);
-    assert.equal(plan.updates[0].patch.price, undefined);
-    assert.equal(plan.updates[0].patch.is_active, undefined);
-    assert.deepEqual(plan.fudoIgnored.map((f) => f.fields), [["precio"]]);
+    assert.deepEqual(plan.updates[0].changes, ["descripción"]);
+    assert.deepEqual(plan.updates[0].patch, { description: "Con ajo" });
+    assert.deepEqual(plan.fudoIgnored.map((f) => f.fields), [["nombre", "precio", "categoría"]]);
+  });
+
+  it("una fila de Fudo que solo cambia nombre y categoría no cuenta como cambio ni crea categorías", () => {
+    const plan = planImport(parse([[ID_F, "Otro nombre", "", 11000, "Sí", "Categoría nueva"]]), fudoProducts, categories);
+    assert.equal(plan.updates.length, 0);
+    assert.equal(plan.unchanged, 1);
+    assert.deepEqual(plan.newCategories, []);
+    assert.deepEqual(plan.creates, []);
+    assert.deepEqual(plan.fudoIgnored.map((f) => f.fields), [["nombre", "categoría"]]);
+  });
+
+  it("con ID y otro nombre sigue siendo ese producto: no crea un duplicado", () => {
+    const plan = planImport(parse([[ID_F, "Napolitana especial", "", 11000, "Sí", "Pizzas"]]), fudoProducts, categories);
+    assert.equal(plan.creates.length, 0);
+    assert.equal(plan.errors.length, 0);
+  });
+
+  it("los puntos de un producto de Fudo se siguen pudiendo editar", () => {
+    const { rows } = parseCatalogRows([["ID", "Nombre", "Precio", "Puntos por $100"], [ID_F, "Napolitana", 11000, 3]]);
+    const plan = planImport(rows, fudoProducts, categories);
+    assert.deepEqual(plan.updates.map((u) => [u.changes, u.patch.points_per_100]), [[["puntos"], 3]]);
+  });
+
+  it("un producto sin fudo_id sigue renombrándose y cambiando de categoría con el ID", () => {
+    const plan = planImport(parse([[ID_A, "Muzza", "Clásica", 9000, "Sí", "Postres"]]), fudoProducts, categories);
+    assert.deepEqual(plan.updates[0].changes, ["nombre", "categoría"]);
+    assert.deepEqual(plan.fudoIgnored, []);
   });
 
   it("sin cambios de precio/activo no avisa nada", () => {

@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/lib/buttonClasses";
 import { formatMoney } from "@/lib/orders";
 import type { Category, Product } from "@/types/catalog";
+import { levelAtLeast } from "@/lib/auth/permissions";
+import { useSectionLevel } from "../_components/AdminAccess";
 import { PhotosModal } from "./PhotosModal";
 import { CartaEstructurada } from "./CartaEstructurada";
 import { CartaIdiomas } from "./CartaIdiomas";
@@ -26,6 +28,16 @@ interface Props {
   categories: Category[];
 }
 
+function excelIntro(canExport: boolean, canImport: boolean): string {
+  if (canExport && canImport) return "Exportá la carta, editala en Excel (descripciones y puntos, y productos nuevos) y volvé a subirla. ";
+  return canExport ? "Podés exportar la carta a Excel. " : "";
+}
+
+function toolsTitle(canExport: boolean, canImport: boolean): string {
+  if (canExport && canImport) return "Importar, exportar y fotos";
+  return canExport ? "Exportar y fotos" : "Fotos";
+}
+
 export default function CartaClient({ initialProducts, categories }: Props) {
   const [products, setProducts] = useState(initialProducts);
   const [file, setFile] = useState<File | null>(null);
@@ -35,6 +47,9 @@ export default function CartaClient({ initialProducts, categories }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [photosOpen, setPhotosOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const excelLevel = useSectionLevel("catalogo.productos");
+  const canExport = levelAtLeast(excelLevel, "view");
+  const canImport = levelAtLeast(excelLevel, "edit");
 
   const send = async (selected: File, apply: boolean) => {
     const form = new FormData();
@@ -95,7 +110,7 @@ export default function CartaClient({ initialProducts, categories }: Props) {
       <div>
         <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Carta</h2>
         <p className="text-gray-500 text-sm mt-1">
-          {products.length} productos · Exportá la carta, editala en Excel (nombres, descripciones, categorías y puntos) y volvé a subirla. Los precios y si un producto está activo vienen de Fudo.
+          {products.length} productos · {excelIntro(canExport, canImport)}El nombre, la categoría, el precio y si un producto está activo vienen de Fudo.
         </p>
       </div>
 
@@ -104,9 +119,9 @@ export default function CartaClient({ initialProducts, categories }: Props) {
       <CartaIdiomas />
       <CartaQr />
 
-      <h2 className="font-headline font-black text-base text-gray-800 pt-2">Importar, exportar y fotos</h2>
-      <div className="grid gap-4 md:grid-cols-3" role="group" aria-label="Herramientas de la carta">
-        <section className={`${blockClass} p-5 space-y-3`}>
+      <h2 className="font-headline font-black text-base text-gray-800 pt-2">{toolsTitle(canExport, canImport)}</h2>
+      <div className="grid gap-4 md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]" role="group" aria-label="Herramientas de la carta">
+        {canExport && <section className={`${blockClass} p-5 space-y-3`}>
           <h2 className="flex items-center gap-2 font-bold text-sm text-gray-800">
             <Download size={16} aria-hidden /> Exportar
           </h2>
@@ -115,14 +130,14 @@ export default function CartaClient({ initialProducts, categories }: Props) {
             <a href="/api/admin/catalog/export?format=xlsx" className={buttonClasses("primary", "sm")}>Excel (.xlsx)</a>
             <a href="/api/admin/catalog/export?format=csv" className={buttonClasses("secondary", "sm")}>CSV</a>
           </div>
-        </section>
+        </section>}
 
-        <section className={`${blockClass} p-5 space-y-3`}>
+        {canImport && <section className={`${blockClass} p-5 space-y-3`}>
           <h2 className="flex items-center gap-2 font-bold text-sm text-gray-800">
             <Upload size={16} aria-hidden /> Importar
           </h2>
           <p className="text-xs text-gray-500">
-            Subí un .xlsx o .csv. Se empareja por ID (o por nombre y categoría). Nunca se borra nada.
+            Subí un .xlsx o .csv. Se empareja por ID (o por nombre y categoría). Nunca se borra nada y los productos de Fudo no cambian de nombre, categoría ni precio. Las fotos no se cargan por planilla: usá «Cargar fotos».
           </p>
           <Button size="sm" variant="secondary" loading={busy && !preview} onClick={() => inputRef.current?.click()} leftIcon={<FileSpreadsheet size={14} aria-hidden />}>
             Elegir archivo
@@ -135,13 +150,13 @@ export default function CartaClient({ initialProducts, categories }: Props) {
             aria-label="Archivo de la carta"
             onChange={(e) => void choose(e.target.files?.[0])}
           />
-        </section>
+        </section>}
 
         <section className={`${blockClass} p-5 space-y-3`}>
           <h2 className="flex items-center gap-2 font-bold text-sm text-gray-800">
             <ImagePlus size={16} aria-hidden /> Fotos de productos
           </h2>
-          <p className="text-xs text-gray-500">Cargá la foto de cada producto o subí todas juntas: si el nombre del archivo coincide con un producto de la carta, se vincula solo.</p>
+          <p className="text-xs text-gray-500">Cargá la foto de cada producto o subí todas juntas: te sugerimos el plato según el nombre del archivo y antes de subir lo revisás.</p>
           <Button size="sm" variant="secondary" onClick={() => setPhotosOpen(true)}>Cargar fotos</Button>
         </section>
       </div>
@@ -166,9 +181,9 @@ export default function CartaClient({ initialProducts, categories }: Props) {
           </ul>
           {preview.fudoIgnored.length > 0 && (
             <div className="text-xs text-amber-700 space-y-1" role="status">
-              <p className="font-bold">Precio y activo vienen de Fudo: se ignoraron ({preview.totals.fudoIgnored} productos).</p>
+              <p className="font-bold">Nombre, categoría, precio y activo vienen de Fudo: se ignoraron ({preview.totals.fudoIgnored} productos).</p>
               <ul className="space-y-0.5">
-                {preview.fudoIgnored.map((f) => <li key={f.id}>Fila {f.line}: {f.name} ({f.fields.join(" y ")})</li>)}
+                {preview.fudoIgnored.map((f) => <li key={f.id}>Fila {f.line}: {f.name} ({f.fields.join(", ")})</li>)}
               </ul>
             </div>
           )}
