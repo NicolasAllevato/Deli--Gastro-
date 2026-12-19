@@ -74,7 +74,7 @@ export function deliveryTools(env: ToolEnv): AgentTool[] {
         const { zoneOf, zoneNames } = buildZoneResolver(exec.orders, exec.zones);
         const snap = buildExecutiveSnapshot({
           orders: exec.orders, reviews: toReviewInputs(exec.reviews), bounds: p.bounds, settings, zoneOf,
-          rangeKey: range, zoneNames, now, truncated: exec.truncated,
+          rangeKey: range === "previous_7_days" ? null : range, zoneNames, now, truncated: exec.truncated,
         });
         return {
           ...header(p),
