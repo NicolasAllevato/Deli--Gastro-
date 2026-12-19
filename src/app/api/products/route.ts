@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
-import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
+import { requireRole, isAuthorizationError, denyProductData } from "@/lib/auth/requireRole";
 import { stripFudoManaged } from "@/lib/fudo/catalog-lock";
 import { actorFromSession, dataFor, demoOrD1 } from "@/lib/data";
 import { type Outcome, isSuccess, respond, serverError } from "@/lib/catalog/outcome";
@@ -117,6 +117,8 @@ export async function POST(req: NextRequest) {
   if (!(await limited(req, 30))) return NextResponse.json({ error: "Demasiadas solicitudes." }, { status: 429 });
   const auth = await requireRole("admin", req);
   if (isAuthorizationError(auth)) return auth.error;
+  const denied = denyProductData(auth.user);
+  if (denied) return denied;
   const actor = actorFromSession({ userId: auth.user.id, role: auth.role });
 
   const parsed = productSchema.safeParse(await req.json().catch(() => null));
@@ -146,6 +148,8 @@ export async function PATCH(req: NextRequest) {
 
   const raw: unknown = await req.json().catch(() => null);
   if (raw && typeof raw === "object" && "ids" in raw) return patchMany(raw, actor);
+  const denied = denyProductData(auth.user);
+  if (denied) return denied;
 
   const parsed = updateSchema.safeParse(raw);
   if (!parsed.success) return fail(parsed.error);
@@ -210,6 +214,8 @@ export async function DELETE(req: NextRequest) {
   if (!(await limited(req, 30))) return NextResponse.json({ error: "Demasiadas solicitudes." }, { status: 429 });
   const auth = await requireRole("admin", req);
   if (isAuthorizationError(auth)) return auth.error;
+  const denied = denyProductData(auth.user);
+  if (denied) return denied;
   const actor = actorFromSession({ userId: auth.user.id, role: auth.role });
 
   const id = z.string().uuid().safeParse(req.nextUrl.searchParams.get("id"));

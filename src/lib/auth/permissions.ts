@@ -371,6 +371,15 @@ export const canRevealCourierPins = (access: StaffAccess): boolean =>
   (hasCapability(access, "ver_pin_repartidores") && levelAtLeast(access.permissions["pedidos.repartidores"], "edit"));
 
 /**
+ * Crear, borrar o cambiar los datos de un producto (/api/products): Productos o Carta en "editar". Promos del día comparte
+ * el endpoint pero solo cambia dónde se muestra (cambio masivo), así que su permiso no alcanza.
+ */
+export const canEditProductData = (access: StaffAccess): boolean =>
+  canManageUsers(access) ||
+  levelAtLeast(access.permissions["catalogo.productos"], "edit") ||
+  levelAtLeast(access.permissions["configuracion.carta"], "edit");
+
+/**
  * Teléfono y email completos de los clientes: solo quien puede editar Campañas. La pestaña Clientes no alcanza porque se hereda de
  * Comunicación y le abriría los contactos a quien tiene Campañas restringida.
  */

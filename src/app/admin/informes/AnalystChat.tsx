@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Eraser, SendHorizontal } from "lucide-react";
 import { clockTime } from "@/lib/reports/format";
+import { loadAnalystChat, saveAnalystChat } from "@/lib/reports/analyst-chat-storage";
+import { createClient } from "@/utils/db/client";
 
 interface Turn {
   role: "user" | "assistant";
@@ -45,7 +47,25 @@ export function AnalystChat() {
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [restoredFor, setRestoredFor] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+
+  // Se restaura después de montar (no en el estado inicial) para que el HTML del servidor y el del cliente coincidan.
+  useEffect(() => {
+    let alive = true;
+    void createClient().auth.getUser().then(({ data }) => {
+      const id = data.user?.id;
+      if (!alive || !id) return;
+      const stored = loadAnalystChat(id);
+      setTurns((current) => (current.length > 0 ? current : stored));
+      setRestoredFor(id);
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (restoredFor) saveAnalystChat(restoredFor, turns);
+  }, [turns, restoredFor]);
 
   useEffect(() => {
     const log = logRef.current;

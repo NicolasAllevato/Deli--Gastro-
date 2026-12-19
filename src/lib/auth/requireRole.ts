@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/utils/db/server";
 import { getUserRole, type UserRole } from "@/lib/auth/roles";
 import { isSameOriginRequest } from "@/lib/auth/origin-guard";
-import { configKeysDenial, staffAccessDenial } from "@/lib/auth/staff-guard";
+import { configKeysDenial, productDataDenial, staffAccessDenial } from "@/lib/auth/staff-guard";
 
 export interface AuthorizedRequest {
   user: User;
@@ -52,6 +52,12 @@ function denyOutsideStaffPermissions(user: Pick<User, "app_metadata">, req?: Req
  */
 export function denyConfigKeys(user: Pick<User, "app_metadata">, keys: readonly string[]): NextResponse | null {
   const message = configKeysDenial(user.app_metadata, keys);
+  return message ? NextResponse.json({ error: message }, { status: 403 }) : null;
+}
+
+/** Para /api/products: 403 si el usuario no puede crear, borrar ni editar los datos de un producto (solo Promos del día). */
+export function denyProductData(user: Pick<User, "app_metadata">): NextResponse | null {
+  const message = productDataDenial(user.app_metadata);
   return message ? NextResponse.json({ error: message }, { status: 403 }) : null;
 }
 

@@ -3,7 +3,7 @@
  * `requireRole` / `requireAnyRole` la llaman después de autenticar a un usuario con rol de panel y la
  * convierten en 403. Devuelven el mensaje de rechazo, o null si puede seguir.
  */
-import { canManageUsers, canRevealCourierPins, canWriteConfigKeys, evaluateAccess, firstAllowedHome, levelAtLeast, staffAccessOf } from "@/lib/auth/permissions";
+import { canEditProductData, canManageUsers, canRevealCourierPins, canWriteConfigKeys, evaluateAccess, firstAllowedHome, levelAtLeast, staffAccessOf } from "@/lib/auth/permissions";
 
 type AppMetadata = Readonly<Record<string, unknown>> | null | undefined;
 
@@ -33,6 +33,14 @@ export function staffAccessDenial(meta: AppMetadata, req?: { url: string; method
 /** PATCH /api/config: cada clave pertenece a una o más secciones; hace falta poder editar alguna de cada una. */
 export function configKeysDenial(meta: AppMetadata, keys: readonly string[]): string | null {
   return canWriteConfigKeys(staffAccessOf(meta), keys) ? null : CONFIG_FORBIDDEN_MESSAGE;
+}
+
+export const PRODUCT_DATA_FORBIDDEN_MESSAGE =
+  "Con tu permiso solo podés cambiar dónde se muestran los productos, no sus datos ni crearlos o borrarlos.";
+
+/** Crear, borrar o editar un producto: quien llega solo por Promos del día no puede (su pantalla usa el cambio masivo de visibilidad). */
+export function productDataDenial(meta: AppMetadata): string | null {
+  return canEditProductData(staffAccessOf(meta)) ? null : PRODUCT_DATA_FORBIDDEN_MESSAGE;
 }
 
 export type AdminPageDecision = { kind: "allow" } | { kind: "redirect"; to: string } | { kind: "login" };
