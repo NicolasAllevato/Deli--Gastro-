@@ -4,7 +4,7 @@
 
 **Hecho (no repetir):** app en Cloudflare (`opsyndely.la-gambeta.com`), bot en `bot.la-gambeta.com`, gateway Fudo en la cuenta
 "Opsyn-La gambeta Dely" (ver `docs/MIGRACION_CLOUDFLARE.md`). `dely.opsyn.app` (Vercel) redirige todo salvo `/api`. APK del
-repartidor 1.1 apunta al dominio nuevo. Upstash nuevo cargado (rate limit compartido). Supabase Auth con las URLs nuevas.
+repartidor 1.1 apunta al dominio nuevo. Rate limit compartido por Durable Object (Worker `limites`). Supabase Auth con las URLs nuevas.
 Ventas y clientes de Fudo importados (1382 pedidos, octubre y noviembre) con **canal** (PedidosYa/Rappi/Morfy/local, deducido del
 medio de pago), nombre real y medio de pago (migración 024 aplicada). Pedidos paginado y con etiqueta de canal.
 **Clientes por canal (migración 025 aplicada, PR #32 desplegado):** `clients.channel` (app/local/pedidosya/rappi/morfy) e `is_anonymous`;
@@ -72,7 +72,7 @@ v1.0, versionCode 1, firmada con esquema v2, en `public/descargas/`), gateway Fu
    `RESEND_API_KEY` y `RESUMEN_EMAIL_FROM`, `OPENAI_API_KEY`. Las `WHATSAPP_*` son opcionales si ya
    están en `integration_secrets` (el entorno gana). Si Conversaciones usa OpenWA en producción:
    `WHATSAPP_PROVIDER` y `OPENWA_URL`/`OPENWA_API_KEY`/`OPENWA_SESSION_ID`/`OPENWA_WEBHOOK_SECRET`.
-   Confirmar `UPSTASH_REDIS_REST_*` (sin ellas el rate limit cae a memoria y se debilita el tope del
+   Confirmar que el Worker `limites` esté desplegado (sin él el rate limit cae a memoria y se debilita el tope del
    PIN). Confirmar que `NEXT_PUBLIC_APP_URL` valga `https://dely.opsyn.app`. `NEXT_PUBLIC_DEMO_MODE` no
    debe estar definida (hoy no lo está).
 3. **`encuestas-cron`: HECHO el 2026-10-29.** `CRON_SECRET` generado y cargado en Vercel (producción) y

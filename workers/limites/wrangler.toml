@@ -1,0 +1,16 @@
+name = "limites"
+account_id = "e7351dd776e005da826ba6f2a5aae4c1"
+main = "src/index.ts"
+compatibility_date = "2026-08-27"
+# Solo lo usa la app por el binding RATE_LIMITER (wrangler.jsonc de la app); sin URL ni rutas.
+workers_dev = false
+
+[[durable_objects.bindings]]
+name = "RATE_LIMITER"
+class_name = "RateLimiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RateLimiter"]
+
+# Deploy: este Worker va ANTES que la app (la app declara la clase con script_name = "limites").
