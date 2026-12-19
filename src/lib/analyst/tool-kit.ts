@@ -5,11 +5,17 @@ import { TtlCache } from "./cache.ts";
 import { sanitize } from "./pii.ts";
 import type { AnalystSource } from "./types.ts";
 
-export const rangeSchema = z.enum(RANGE_KEYS as [RangeKey, ...RangeKey[]]);
+/** Períodos del panel más la semana previa completa, que el dueño pide al repreguntar («¿y la anterior?»). */
+export type AnalystRange = RangeKey | "previous_7_days";
+const ANALYST_RANGES: [AnalystRange, ...AnalystRange[]] = ["previous_7_days", ...RANGE_KEYS];
+const LABELS: Record<AnalystRange, string> = { ...RANGE_LABELS, previous_7_days: "Los 7 días anteriores a los últimos 7" };
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const rangeSchema = z.enum(ANALYST_RANGES);
 export const RANGE_PARAM = {
   type: "string",
-  enum: [...RANGE_KEYS],
-  description: "Período: today, yesterday, last_7_days, last_30_days, this_month, last_month",
+  enum: [...ANALYST_RANGES],
+  description: "Período: today, yesterday, last_7_days, last_30_days, this_month, last_month, previous_7_days (la semana completa anterior a last_7_days)",
 } as const;
 
 export interface ToolEnv {
@@ -21,16 +27,18 @@ export interface ToolEnv {
 }
 
 export interface Period {
-  range: RangeKey;
+  range: AnalystRange;
   bounds: Bounds;
   previous: Bounds;
+  /** Momento de la consulta: un período en curso llega solo hasta acá. */
+  now: Date;
 }
 
-export const periodOf = (range: RangeKey, now: Date): Period => ({
-  range,
-  bounds: rangeBounds(range, now),
-  previous: previousBounds(range, now),
-});
+export function periodOf(range: AnalystRange, now: Date): Period {
+  if (range !== "previous_7_days") return { range, bounds: rangeBounds(range, now), previous: previousBounds(range, now), now };
+  const weeksAgo = (n: number): Bounds => rangeBounds("last_7_days", new Date(now.getTime() - n * WEEK_MS));
+  return { range, bounds: weeksAgo(1), previous: weeksAgo(2), now };
+}
 
 /** Días de Buenos Aires incluidos en el período: el `to` de los cálculos es exclusivo y el modelo lo leía como «incluye mañana». */
 export const dayRange = (b: Bounds): { from: string; to: string } => ({
@@ -38,7 +46,10 @@ export const dayRange = (b: Bounds): { from: string; to: string } => ({
   to: localDateKey(new Date(new Date(b.to).getTime() - 1).toISOString()),
 });
 
-export const header = (p: Period) => ({ period: RANGE_LABELS[p.range], key: p.range, ...dayRange(p.bounds) });
+/** Tramo ya transcurrido: «este mes» termina hoy, no el último día del mes. */
+const elapsed = ({ bounds, now }: Period): Bounds => ({ from: bounds.from, to: new Date(Math.min(new Date(bounds.to).getTime(), now.getTime())).toISOString() });
+
+export const header = (p: Period) => ({ period: LABELS[p.range], key: p.range, ...dayRange(elapsed(p)), ...(p.now.getTime() < new Date(p.bounds.to).getTime() && { enCurso: true }) });
 
 const MAX_CHARS = 7000;
 

@@ -77,6 +77,8 @@ export function ventasTools(env: ToolEnv): AgentTool[] {
         const cur = salesSummary(orders, p.bounds, "none");
         const ind = buildIndicators(orders, p.bounds, p.previous, elapsedDays(p.bounds, now));
         const prev = ind.previous;
+        const whole = salesSummary(orders, { from: p.previous.from, to: p.bounds.from }, "none");
+        const cut = p.previous.to < p.bounds.from;
         return {
           ...header(p),
           previousFrom: dayRange(p.previous).from,
@@ -84,6 +86,10 @@ export function ventasTools(env: ToolEnv): AgentTool[] {
           hasPreviousData: prev.hasData,
           current: { orders: cur.orders, revenue: cur.revenue, avgTicket: cur.avgTicket, cancelled: cur.cancelled, avgDeliveryMinutes: deliveryTimes(orders, p.bounds).avgTotal },
           previous: { orders: prev.orders, revenue: prev.revenue, avgTicket: prev.avgTicket, cancelled: prev.cancelled, newCustomers: prev.newCustomers, avgDeliveryMinutes: prev.avgDeliveryMinutes },
+          ...(cut && {
+            nota: "El período actual sigue en curso: el anterior está cortado al mismo avance para comparar parejo. previousWhole es el anterior completo; si das las dos cifras, aclará cuál es cuál.",
+            previousWhole: { ...dayRange({ from: p.previous.from, to: p.bounds.from }), orders: whole.orders, revenue: whole.revenue, avgTicket: whole.avgTicket },
+          }),
           changePct: { orders: pct(cur.orders, prev.orders), revenue: pct(cur.revenue, prev.revenue), avgTicket: pct(cur.avgTicket, prev.avgTicket) },
           ordersPerDay: ind.ordersPerDay,
         };

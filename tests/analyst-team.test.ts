@@ -4,7 +4,8 @@ import type { AssistantMessage, ChatMessage, LLM, LLMResult, ToolSpec } from "..
 import { TtlCache } from "../src/lib/analyst/cache.ts";
 import { Budget, BudgetExceededError, TimeoutError, estimateCostUsd, withBudget } from "../src/lib/analyst/budget.ts";
 import { addUsage, checkDailyCap } from "../src/lib/analyst/dailyCap.ts";
-import { heuristicPlan, parsePlan, runAnalystTeam } from "../src/lib/analyst/orchestrator.ts";
+import { analystChatSchema } from "../src/lib/analyst/history.ts";
+import { heuristicPlan, parsePlan, questionInContext, runAnalystTeam } from "../src/lib/analyst/orchestrator.ts";
 import { sanitize, scrubText } from "../src/lib/analyst/pii.ts";
 import { analystSettingsFrom } from "../src/lib/analyst/settings.ts";
 import { SPECIALISTS, SPECIALIST_IDS } from "../src/lib/analyst/specialists.ts";
@@ -231,6 +232,54 @@ describe("equipo de análisis", () => {
     assert.equal(calls.length, 1);
     assert.equal(synthCalls.length, 1);
     assert.match(String(synthCalls[0][0].content), /hasta 8 líneas.*hasta 15/);
+  });
+
+  it("una repregunta llega con la conversación previa al plan y a la síntesis", async () => {
+    const calls: ChatMessage[][] = [];
+    await runAnalystTeam({
+      orchestratorLlm: scriptedOrchestrator('{"especialistas":[{"id":"ventas","tarea":"ventas de Rappi de los últimos 7 días"}]}', calls),
+      specialistLlm: scriptedSpecialist([], 0),
+      env: env(fakeSource(), 0),
+      settings: settings(),
+      history: [
+        { role: "user", content: "¿Cómo viene PedidosYa estos 7 días?" },
+        { role: "assistant", content: "PedidosYa vendió $100.000." },
+        { role: "user", content: "¿y Rappi?" },
+      ],
+      todayLabel: "hoy",
+    });
+    assert.match(String(calls[0][0].content), /NO ven la conversación/);
+    assert.equal(calls[0].length, 4);
+    const synthInput = String(calls[1][1].content);
+    assert.match(synthInput, /Dueño: ¿Cómo viene PedidosYa estos 7 días\?/);
+    assert.match(synthInput, /Vos: PedidosYa vendió \$100\.000\./);
+    assert.match(synthInput, /Pregunta del dueño: ¿y Rappi\?/);
+  });
+
+  it("un período en curso termina hoy y la comparación trae también el anterior completo", async () => {
+    const tools = SPECIALISTS.ventas.tools(env(fakeSource(), 0));
+    const run = async (name: string, range: string) => (await tools.find((t) => t.name === name)!.run({ range, group_by: "none" })) as Record<string, unknown>;
+    const now = fakeSource().now;
+    const today = new Date(now.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+    assert.equal((await run("get_sales_summary", "this_month")).to, today);
+    const compared = (await run("compare_periods", "last_7_days")).previousWhole as { from: string; to: string };
+    const week = await run("get_sales_summary", "previous_7_days");
+    assert.deepEqual([week.from, week.to], [compared.from, compared.to]);
+    assert.equal((await run("compare_periods", "last_month")).previousWhole, undefined);
+  });
+
+  it("sin modelo, la repregunta sin tema hereda el de la pregunta anterior", () => {
+    const user = (content: string): ChatMessage => ({ role: "user", content });
+    assert.equal(questionInContext([user("¿Hay reclamos?"), user("¿por qué?")]), "¿Hay reclamos? ¿por qué?");
+    assert.equal(questionInContext([user("¿Hay reclamos?"), user("¿y las ventas?")]), "¿y las ventas?");
+  });
+
+  it("una charla larga se recorta en vez de rechazarse", () => {
+    const turns = Array.from({ length: 41 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "x".repeat(5000) }));
+    const parsed = analystChatSchema.parse({ history: turns });
+    assert.equal(parsed.history.length, 12);
+    assert.equal(parsed.history.at(-1)?.role, "user");
+    assert.equal(parsed.history[0].content.length, 4000);
   });
 
   it("un saludo se responde sin consultar a nadie", async () => {

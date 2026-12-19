@@ -11,6 +11,7 @@ import { TtlCache } from "@/lib/analyst/cache";
 import { USAGE_KEY, addUsage, checkDailyCap, type UsageStore } from "@/lib/analyst/dailyCap";
 import { isAuthorizationError, requireRole } from "@/lib/auth/requireRole";
 import { rateLimit } from "@/utils/rate-limit";
+import { analystChatSchema } from "@/lib/analyst/history";
 import { runAnalystTeam } from "@/lib/analyst/orchestrator";
 import { createServerSource } from "@/lib/analyst/serverSource";
 import { analystSettingsFrom } from "@/lib/analyst/settings";
@@ -26,13 +27,6 @@ import { formatDateAR } from "@/lib/time-ar";
 
 const rangeSchema = z.enum(RANGE_KEYS as [RangeKey, ...RangeKey[]]);
 const TOP = 5;
-
-const chatSchema = z.object({
-  history: z
-    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(2000) }))
-    .min(1)
-    .max(30),
-});
 
 const QUESTIONS_PER_MINUTE = 5;
 
@@ -57,7 +51,7 @@ async function resolveLlms(db: ReturnType<typeof createAdminClient>) {
     return {
       demo: false,
       settings,
-      orchestrator: createOpenAI({ apiKey, model: settings.orchestratorModel, maxReplyTokens: ORCHESTRATOR_REPLY_TOKENS, reasoningEffort: "none" }),
+      orchestrator: createOpenAI({ apiKey, model: settings.orchestratorModel, maxReplyTokens: ORCHESTRATOR_REPLY_TOKENS, reasoningEffort: "none", jsonMode: true }),
       specialist: createOpenAI({ apiKey, model: settings.specialistModel, maxReplyTokens: SPECIALIST_REPLY_TOKENS, reasoningEffort: "none" }),
       synthesis: createOpenAI({
         apiKey,
@@ -117,7 +111,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Hiciste muchas preguntas seguidas. Esperá un minuto y volvé a probar." }, { status: 429 });
   }
 
-  const parsed = chatSchema.safeParse(await req.json().catch(() => null));
+  const parsed = analystChatSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success || parsed.data.history.at(-1)?.role !== "user") {
     return NextResponse.json({ error: "Escribí tu pregunta." }, { status: 400 });
   }
