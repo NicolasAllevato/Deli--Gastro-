@@ -6,6 +6,7 @@
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { classify, MIN_CONFIDENCE, type Intent } from "../ai/classifier.ts";
 import { respond } from "../ai/responder.ts";
+import { createTurnTimer, timedRun, type TurnTimer } from "../turn-timings.ts";
 import type { ChatMessage, RunModel } from "../ai/models.ts";
 import { audioPlaceholder } from "../batching.ts";
 import type { InboundTurn } from "../turn-types.ts";
@@ -40,7 +41,7 @@ export interface TurnDeps {
   repo: BotRepo;
   run: RunModel;
   /** Descarga y transcribe un audio de WhatsApp; null si no se pudo. */
-  transcribe: (mediaId: string) => Promise<string | null>;
+  transcribe: (mediaId: string, timer?: TurnTimer) => Promise<string | null>;
   /** Envía un texto por la Cloud API y devuelve el wamid. */
   send: (phone: string, text: string) => Promise<string>;
   /** URL pública de la app (links permitidos en las respuestas). */
@@ -56,6 +57,8 @@ export interface TurnDeps {
   complaintRetryDelaysMs?: readonly number[];
   /** BOT_INTERNAL_SECRET: firma el link de registro del tip. Sin él no se manda el tip. */
   signupLinkSecret?: string;
+  /** Medidor de tiempos del turno; `processTurn` crea uno si falta. */
+  timer?: TurnTimer;
   /** Interno: saludo retenido para unirlo a la respuesta del mismo turno (una sola burbuja de texto). */
   greetingHold?: GreetingHold;
 }
@@ -320,7 +323,7 @@ async function sendAndSave(deps: TurnDeps, conversation: BotConversation, text: 
 async function resolveAudios(turn: InboundTurn, deps: TurnDeps, settings: BotSettings): Promise<string | null> {
   let text = turn.text;
   for (const audio of turn.audios) {
-    const heard = settings.transcribeAudio ? await deps.transcribe(audio.mediaId).catch(() => null) : null;
+    const heard = settings.transcribeAudio ? await deps.transcribe(audio.mediaId, deps.timer).catch(() => null) : null;
     if (!heard) return null;
     await deps.repo.saveTranscript(audio.wamid, heard);
     text = text.replace(audioPlaceholder(audio.wamid), `[audio] ${heard}`);
@@ -504,7 +507,7 @@ async function answer(
 ${h}`).join("");
   const tools = suspicious ? [] : lookupFirst(toolsFor(intent, toolRepo, conversation, settings, Date.now, order, guard, deps.log));
   const ask = (extra?: string, forceToolFirst = false) =>
-    respond(deps.run, { system: extra ? `${system}\n\nCORRECCIÓN: ${extra}` : system, history: historyMessages(history, settings.ordersEnabled), userText: wrapUntrusted(turnText), tools, forceToolFirst });
+    respond(timedRun(deps.timer, "modelo", deps.run), { system: extra ? `${system}\n\nCORRECCIÓN: ${extra}` : system, history: historyMessages(history, settings.ordersEnabled), userText: wrapUntrusted(turnText), tools, forceToolFirst });
 
   let draft = await ask();
   let issue: DraftIssue | null = null;
@@ -674,12 +677,15 @@ function withFollowUp(base: string, text: string, op: "confirm" | "cancel", sett
 export async function processTurn(turn: InboundTurn, rawDeps: TurnDeps): Promise<TurnOutcome> {
   const hold: GreetingHold = { text: null };
   let outgoing = 0;
+  const timer = rawDeps.timer ?? createTurnTimer();
+  timer.start(turn.receivedAt, turn.flushedAt);
   const deps: TurnDeps = {
     ...rawDeps,
+    timer,
     greetingHold: hold,
     send: async (phone, text) => {
       outgoing++;
-      return rawDeps.send(phone, text);
+      return timer.time("envio", () => rawDeps.send(phone, text));
     },
   };
   try {
@@ -691,10 +697,23 @@ export async function processTurn(turn: InboundTurn, rawDeps: TurnDeps): Promise
       hold.text = null;
     }
     deps.log("[whatsapp-bot] flush", { messages: turn.wamids.length, outgoing, outcome });
+    logTimings(deps, timer);
     return outcome;
   } catch (error: unknown) {
-    if (error instanceof PausedMidTurn) return "takeover";
+    if (error instanceof PausedMidTurn) {
+      logTimings(deps, timer);
+      return "takeover";
+    }
     throw error;
+  }
+}
+
+/** Solo milisegundos y contadores: ni texto del cliente, ni teléfono, ni ids. Medir nunca rompe el turno. */
+function logTimings(deps: TurnDeps, timer: TurnTimer): void {
+  try {
+    deps.log("[whatsapp-bot] tiempos", timer.summary());
+  } catch {
+    /* un fallo de la medición no puede cambiar el resultado del turno */
   }
 }
 
@@ -836,7 +855,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
     }
   }
   // "Ya pagué" es siempre una consulta de estado: no se deja al clasificador (lo confundía con un saludo o un pedido).
-  const classified = saysPaid(text) ? { intent: "pedido_estado" as Intent, confidence: 1 } : await classify(deps.run, wrapUntrusted(text), lastBot);
+  const classified = saysPaid(text) ? { intent: "pedido_estado" as Intent, confidence: 1 } : await classify(timedRun(deps.timer, "clasificador", deps.run), wrapUntrusted(text), lastBot);
   const { intent, confidence } = classified;
 
   // «¿Tengo saldo a favor?» el clasificador lo toma por reclamo (humano): si no pide una persona no entra al flujo de reclamos y,

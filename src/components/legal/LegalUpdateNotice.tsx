@@ -59,8 +59,8 @@ export function LegalUpdateNotice({ version, className }: { version: string; cla
       <Info size={20} className="text-brand-orange shrink-0 mt-0.5" aria-hidden />
       <div className="flex-1 min-w-0 text-sm text-gray-600 leading-relaxed">
         <p>
-          Actualizamos nuestra Política de privacidad. Sumamos detalles sobre tus direcciones guardadas, las promociones,
-          los mapas y las reseñas en Google. No hace falta que hagas nada.
+          Actualizamos nuestra Política de privacidad. Aclaramos qué datos procesa OpenAI cuando usás el asistente o hacés un
+          reclamo. No hace falta que hagas nada.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-4">
           <Link href="/privacidad" className="text-sm font-bold text-gray-800 underline">

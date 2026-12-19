@@ -2,8 +2,6 @@ import type { AssistantMessage, ChatMessage, LLMResult, ToolSpec, VisionLLM, Vis
 
 const API_URL = "https://api.openai.com/v1";
 const CHAT_TIMEOUT_MS = 30_000;
-const TRANSCRIBE_TIMEOUT_MS = 60_000;
-const TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe";
 const MAX_REPLY_TOKENS = 500;
 const TEMPERATURE = 0.3;
 
@@ -65,10 +63,8 @@ interface ChatResponse extends ApiError {
   usage?: { total_tokens?: number; prompt_tokens?: number; completion_tokens?: number };
 }
 
-/** Cliente de OpenAI por `fetch` (sin SDK): chat con herramientas y transcripción de audio. */
-export function createOpenAI(config: OpenAIConfig, fetchImpl: typeof fetch = fetch): VisionLLM & {
-  transcribe(audio: ArrayBuffer, mimeType: string): Promise<string>;
-} {
+/** Cliente de OpenAI por `fetch` (sin SDK): chat con herramientas. */
+export function createOpenAI(config: OpenAIConfig, fetchImpl: typeof fetch = fetch): VisionLLM {
   const model = config.model ?? DEFAULT_MODEL;
   const auth = { Authorization: `Bearer ${config.apiKey}` };
 
@@ -108,19 +104,6 @@ export function createOpenAI(config: OpenAIConfig, fetchImpl: typeof fetch = fet
         tokens: json.usage?.total_tokens ?? 0,
         ...(promptTokens !== undefined && completionTokens !== undefined ? { usage: { promptTokens, completionTokens } } : {}),
       };
-    },
-
-    async transcribe(audio: ArrayBuffer, mimeType: string): Promise<string> {
-      const form = new FormData();
-      form.set("file", new Blob([audio], { type: mimeType }), "audio.ogg");
-      form.set("model", TRANSCRIBE_MODEL);
-      form.set("language", "es");
-      const json = await post<{ text?: string } & ApiError>(
-        "/audio/transcriptions",
-        { headers: auth, body: form },
-        TRANSCRIBE_TIMEOUT_MS,
-      );
-      return (json.text ?? "").trim();
     },
   };
 }

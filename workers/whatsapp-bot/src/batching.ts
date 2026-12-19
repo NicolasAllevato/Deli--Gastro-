@@ -116,6 +116,7 @@ export interface BufferedTurn {
   audios: CombinedTurn["audios"];
   images: CombinedTurn["images"];
   receivedAt: number;
+  flushedAt?: number;
 }
 
 const BATCH_KEY = "batch";
@@ -165,7 +166,7 @@ export class BufferCore {
     const turn = combineBatch(batch);
     // Se encola antes de borrar: si falla, la alarma reintenta y el lote no se pierde.
     if (turn.text.length > 0) {
-      await this.enqueue({ phone, text: turn.text, wamids: turn.wamids, audios: turn.audios, images: turn.images, receivedAt: batch.firstAt ?? now });
+      await this.enqueue({ phone, text: turn.text, wamids: turn.wamids, audios: turn.audios, images: turn.images, receivedAt: batch.firstAt ?? now, flushedAt: now });
       this.log("[whatsapp-bot] flush", { messages: turn.wamids.length, waitedMs: now - (batch.firstAt ?? now) });
     }
     // Solo se borra lo que se encoló: un mensaje que entró durante el envío queda para el próximo turno.

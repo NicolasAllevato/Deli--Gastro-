@@ -8,4 +8,6 @@ export interface InboundTurn {
   /** Fotos del turno (opcional: los turnos encolados antes de este cambio no lo traen). */
   images?: { wamid: string; mediaId: string }[];
   receivedAt: number;
+  /** Cuándo salió de la espera de ráfaga hacia la cola (los turnos encolados antes de medir tiempos no lo traen). */
+  flushedAt?: number;
 }

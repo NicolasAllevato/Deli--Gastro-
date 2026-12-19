@@ -70,7 +70,13 @@ export default function PrivacidadPage() {
               </p>
               <ul className="list-disc pl-5 flex flex-col gap-1">
                 <li>Cloudflare: alojamiento de la aplicación, base de datos, almacenamiento de archivos y modelos de inteligencia artificial.</li>
-                <li>OpenAI: procesa el texto de los mensajes del asistente de WhatsApp para generar las respuestas.</li>
+                <li>
+                  OpenAI: procesa el texto de tus mensajes al asistente de WhatsApp y al chat del portal para responderte.
+                  También puede recibir tu nombre, tu dirección de entrega guardada, datos de tus pedidos y, si hacés un
+                  reclamo, lo que escribiste y tus reclamos anteriores. No le enviamos tus fotos ni tus audios: los audios
+                  le llegan ya pasados a texto. Para mejorar el asistente se analizan conversaciones, ocultando antes
+                  nombres, teléfonos y direcciones.
+                </li>
                 <li>Meta (WhatsApp Business): envío y recepción de mensajes.</li>
                 <li>Fudo: sistema de gestión del comercio, al que se informan los pedidos.</li>
                 <li>OpenStreetMap y Georef (Estado argentino): ubicar direcciones y calcular envíos.</li>
