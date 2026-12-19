@@ -1,12 +1,13 @@
 /**
- * Adaptador OpenAI para el simulador: cualquier modelo del bot (Workers AI) se corre con GPT-4o mini.
+ * Adaptador OpenAI para el simulador: todas las llamadas van a SIM_MODEL (variable SIM_MODELO; por defecto, el modelo del bot).
  * La clave se lee de .env.local sin imprimirla y nunca se loguea.
  */
 import { existsSync, readFileSync } from "node:fs";
-import type { RunModel } from "../../workers/whatsapp-bot/src/ai/models.ts";
+import { MODELS, type RunModel } from "../../workers/whatsapp-bot/src/ai/models.ts";
+import { openAiChatBody } from "../../workers/whatsapp-bot/src/ai/openai.ts";
 import type { Budget } from "./presupuesto.ts";
 
-export const SIM_MODEL = "gpt-4o-mini";
+export const SIM_MODEL: string = process.env.SIM_MODELO?.trim() || MODELS.responder;
 const ENDPOINT = "https://api.openai.com/v1/chat/completions";
 
 /** Busca OPENAI_API_KEY en el entorno o en .env.local (worktree o repo principal). */
@@ -21,18 +22,12 @@ export function readOpenAiKey(candidates: readonly URL[]): string | null {
   return null;
 }
 
-/** OpenAI rechaza `name` en mensajes `tool`; el resto del formato del bot ya es compatible. */
-function cleanMessages(messages: unknown): unknown {
-  if (!Array.isArray(messages)) return messages;
-  return messages.map((m: Record<string, unknown>) => (m.role === "tool" ? { role: "tool", tool_call_id: m.tool_call_id, content: m.content } : m));
-}
-
 export function openAiRunner(apiKey: string, budget: Budget): RunModel {
   return async (_model, input) => {
     const res = await fetch(ENDPOINT, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, messages: cleanMessages(input.messages), model: SIM_MODEL }),
+      body: JSON.stringify(openAiChatBody(SIM_MODEL, input)),
     });
     const json = (await res.json().catch(() => null)) as { usage?: { prompt_tokens?: number; completion_tokens?: number }; error?: { message?: string } } | null;
     budget.add(json?.usage);

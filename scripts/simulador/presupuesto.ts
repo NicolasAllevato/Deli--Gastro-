@@ -1,5 +1,9 @@
-/** Tope de gasto del simulador. Precios de GPT-4o mini (USD por millón de tokens). */
-export const PRICE_PER_MTOK = { input: 0.15, output: 0.6 } as const;
+/** Tope de gasto del simulador. Precios en USD por millón de tokens. */
+const PRICES: Record<string, { input: number; output: number }> = {
+  "gpt-4o-mini": { input: 0.15, output: 0.6 },
+  "gpt-6-luna": { input: 0.1, output: 0.5 },
+};
+export const PRICE_PER_MTOK = PRICES["gpt-4o-mini"];
 
 export interface Usage {
   prompt_tokens?: number;
@@ -11,10 +15,12 @@ export class Budget {
   outputTokens = 0;
   calls = 0;
   readonly limitUsd: number;
+  private readonly price: { input: number; output: number };
 
-  constructor(limitUsd: number) {
+  constructor(limitUsd: number, model = "gpt-4o-mini") {
     if (!Number.isFinite(limitUsd) || limitUsd <= 0) throw new Error("El presupuesto tiene que ser un número positivo");
     this.limitUsd = limitUsd;
+    this.price = PRICES[model] ?? PRICE_PER_MTOK;
   }
 
   add(usage: Usage | undefined): void {
@@ -24,7 +30,7 @@ export class Budget {
   }
 
   get costUsd(): number {
-    return (this.inputTokens * PRICE_PER_MTOK.input + this.outputTokens * PRICE_PER_MTOK.output) / 1_000_000;
+    return (this.inputTokens * this.price.input + this.outputTokens * this.price.output) / 1_000_000;
   }
 
   get exceeded(): boolean {

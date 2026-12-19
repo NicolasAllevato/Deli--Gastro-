@@ -1,7 +1,7 @@
 /**
  * Simulador de clientes del bot de WhatsApp (solo demo local).
  *   npm run simular:bot -- --n 100 --budget 3 [--db reports/simulador/sim.db] [--regresion aprobados.json] [--concurrencia 4]
- * Usa el processTurn real del bot con SQLite local, pedidos falsos y GPT-4o mini. No toca Meta, Fudo ni la D1 remota.
+ * Usa el processTurn real del bot con SQLite local, pedidos falsos y el modelo del bot (o SIM_MODELO). No toca Meta, Fudo ni la D1 remota.
  * Lo aprendido queda PENDIENTE (base local + reports/simulador/pendientes.sql para cargar en la D1 que corresponda).
  */
 import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
@@ -16,7 +16,7 @@ import { generateScenarios, type RegressionCase, type Scenario } from "./escenar
 import { renderReport, type ConversationResult } from "./informe.ts";
 import { JUDGE_SYSTEM, buildJudgeInput, dedupeFailures, dedupeSuggestions, environmentSignals, inventedPrices, parseVerdict, type TranscriptLine } from "./juez.ts";
 import { fakeOrders, menuText, openSimDb, seedWorld } from "./mundo.ts";
-import { chatJson, openAiRunner, readOpenAiKey } from "./openai.ts";
+import { chatJson, openAiRunner, readOpenAiKey, SIM_MODEL } from "./openai.ts";
 import { Budget, estimatePerConversation } from "./presupuesto.ts";
 import { exportPendingSql } from "./sql-export.ts";
 
@@ -32,7 +32,7 @@ const { values } = parseArgs({
 });
 
 const n = Math.min(500, Math.max(1, Number(values.n) || 100));
-const budget = new Budget(Number(values.budget) || 3);
+const budget = new Budget(Number(values.budget) || 3, SIM_MODEL);
 const concurrency = Math.min(8, Math.max(1, Number(values.concurrencia) || 4));
 const actor = systemActor("simulador de clientes");
 
