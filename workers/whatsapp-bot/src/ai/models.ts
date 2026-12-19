@@ -1,13 +1,13 @@
 /**
  * Modelos del bot. Cambiarlos acá, no en la lógica.
  * - Los que empiezan con `@cf/` corren en Workers AI; el resto, en la API de OpenAI (secret OPENAI_API_KEY).
- * - Desde 2026-11-17 el clasificador y el respondedor van por OpenAI gpt-4o-mini (entiende mejor el
- *   rioplatense); los de Workers AI quedan como respaldo automático si OpenAI falla, tarda o falta la clave.
+ * - El clasificador y el respondedor van por OpenAI gpt-6-luna (gpt-4o-mini se apaga el 14/01/2027);
+ *   los de Workers AI quedan como respaldo automático si OpenAI falla, tarda o falta la clave.
  */
 export const MODELS = {
-  classifier: "gpt-4o-mini",
+  classifier: "gpt-6-luna",
   classifierFallback: "@cf/mistralai/mistral-small-3.1-24b-instruct",
-  responder: "gpt-4o-mini",
+  responder: "gpt-6-luna",
   responderFallback: "@cf/qwen/qwen3-30b-a3b-fp8",
   transcriber: "@cf/openai/whisper-large-v3-turbo",
 } as const;

@@ -20,7 +20,7 @@ export interface ResponderInput {
 }
 
 /** Vueltas máximas modelo → herramienta → modelo: corta bucles y acota el costo. */
-export const MAX_STEPS = 5;
+export const MAX_STEPS = 6;
 export const MAX_TOOL_RESULT_CHARS = 6000;
 /** Techo absoluto para cualquier herramienta (acota tokens aunque una herramienta pida más). */
 export const MAX_TOOL_RESULT_CAP = 24_000;

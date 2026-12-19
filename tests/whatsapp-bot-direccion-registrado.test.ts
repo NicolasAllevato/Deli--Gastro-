@@ -145,6 +145,17 @@ describe("turno: cliente registrado vs nuevo", () => {
     assert.ok(!sent.some((t) => t.includes("Te lo enviamos a")), sent.join(" | "));
   });
 
+  it("registrado y el modelo cotiza sin dirección: se le ofrece la suya y la opción de retirar", async () => {
+    const { deps, sent } = setup({ name: "Martina", orderCount: 1, topProducts: [], lastAddress: "Belgrano 456" }, "x");
+    const base = deps.run;
+    const args = JSON.stringify({ items: [{ product_id: "00000000-0000-4000-8000-000000000001", qty: 2 }] });
+    deps.run = async (model, input) => "response_format" in input ? base(model, input)
+      : (input.messages as { role: string }[]).some((m) => m.role === "tool") ? { response: "ok" }
+      : { tool_calls: [{ name: "quote_order", arguments: args }] };
+    await processTurn(turn, deps);
+    assert.ok(sent.some((t) => t === "¿Te lo enviamos a Belgrano 456? Si preferís retirarlo por el local, avisame."), sent.join(" | "));
+  });
+
   it("nuevo: se le pide la dirección como siempre", async () => {
     const { deps, sent } = setup(null, "¡Dale! ¿A qué dirección te lo enviamos?");
     await processTurn(turn, deps);

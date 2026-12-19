@@ -1,6 +1,6 @@
 /**
  * Simulacro de conversaciones, fase 1 (docs/PLAN_SIMULACRO_20.md): guiones fijos contra el `processTurn` real del bot,
- * con la base de simulación local, pedidos falsos y GPT-4o mini. No toca Meta, Fudo ni la D1 remota.
+ * con la base de simulación local, pedidos falsos y el modelo del bot (o SIM_MODELO). No toca Meta, Fudo ni la D1 remota.
  *   npm run simulacro:bot -- [--solo 1,5,8] [--budget 1] [--db reports/simulador/simulacro.db]
  * Cada guion corre en una conversación nueva. Reglas duras (todas las respuestas) + aserciones por paso (guiones.ts).
  */
@@ -14,7 +14,7 @@ import { GUIONES, type Guion } from "./guiones.ts";
 import { inventedPrices, type TranscriptLine } from "./juez.ts";
 import { cargarDatosReales, leerDatosReales } from "./datos-reales.ts";
 import { clearCarta, fakeOrders, openSimDb, seedCartaPizzas, seedWorld, type FakeOrders } from "./mundo.ts";
-import { conRegistroDeHerramientas, openAiRunner, readOpenAiKey } from "./openai.ts";
+import { conRegistroDeHerramientas, openAiRunner, readOpenAiKey, SIM_MODEL } from "./openai.ts";
 import { Budget } from "./presupuesto.ts";
 import { evaluarPaso, reglasDuras } from "./simulacro-reglas.ts";
 
@@ -27,7 +27,7 @@ const { values } = parseArgs({
 });
 const solo = values.solo ? new Set(values.solo.split(",").map((s) => Number(s.trim()))) : null;
 const datosReales = values["datos-reales"] === true;
-const budget = new Budget(Number(values.budget) || 1);
+const budget = new Budget(Number(values.budget) || 1, SIM_MODEL);
 
 const apiKey = readOpenAiKey([new URL(".env.local", ROOT), new URL("../../../.env.local", ROOT)]);
 if (!apiKey) {
@@ -35,8 +35,8 @@ if (!apiKey) {
   process.exit(2);
 }
 let toolSink: ((line: string) => void) | null = null;
-/** Con datos reales, cada llamada a una herramienta (argumentos y resultado) queda en el log del guion. */
-const run = datosReales ? conRegistroDeHerramientas(openAiRunner(apiKey, budget), (line) => toolSink?.(line)) : openAiRunner(apiKey, budget);
+/** Con datos reales o SIM_LOGS, cada llamada a una herramienta (argumentos y resultado) queda en el log del guion. */
+const run = datosReales || process.env.SIM_LOGS ? conRegistroDeHerramientas(openAiRunner(apiKey, budget), (line) => toolSink?.(line)) : openAiRunner(apiKey, budget);
 // Base limpia en cada corrida: una conversación vieja (saludo ya dado, pedido previo) cambia lo que responde el bot.
 const dbPath = fileURLToPath(new URL(values.db, ROOT));
 for (const suffix of ["", "-wal", "-shm"]) rmSync(`${dbPath}${suffix}`, { force: true });

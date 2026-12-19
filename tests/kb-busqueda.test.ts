@@ -215,6 +215,15 @@ describe("get_business_info: filtra por tema", () => {
     assert.match(out.knowledge_note ?? "", /handoff_to_human con motivo "consulta"/);
   });
 
+  it("la nota manda a responder con horario, zonas, pagos o la carta antes de derivar", async () => {
+    const out = (await tool(d1BotRepo(db)).run({ tema: "hacen envíos a Belgrano" })) as Info;
+    const note = out.knowledge_note ?? "";
+    assert.match(note, /^No hay ficha cargada sobre «hacen envíos a Belgrano»/);
+    assert.match(note, /horario, zonas, pagos, demora/);
+    assert.match(note, /carta si es un producto/);
+    assert.match(note, /Solo si no está en ninguno/);
+  });
+
   it("si el tema nombra algo que está en el menú (sin tacc), devuelve esos productos y no manda a derivar", async () => {
     const menu = [
       { id: "p1", name: "Pizza de harina de arroz (sin TACC)", description: null, price: 15000, category: "Pizzas" },

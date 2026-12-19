@@ -87,17 +87,25 @@ const NEGATIVE_SENTENCE = /\b(no|tampoco|fuera|lamentablemente|desafortunadament
 
 const normalizeName = (name: string): string => fold(name).replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
 
+/** Radio real de envío: si las zonas cargadas («Radio 10 km») llegan más lejos que el radio de la configuración, mandan las zonas (como al cotizar). */
+export function coverageKm(zones: readonly { name: string }[], radiusKm: number | null): number | null {
+  if (radiusKm === null) return null;
+  const fromZones = zones.flatMap((z) => [...z.name.matchAll(/(\d+(?:[.,]\d+)?)\s*km\b/gi)].map((m) => Number(m[1]!.replace(",", "."))));
+  return Math.max(radiusKm, ...fromZones);
+}
+
 /**
  * true si el borrador promete el envío a un lugar o a una distancia que no figura en los datos del local:
  *  - un barrio con nombre propio que no es ninguna zona cargada (solo si las zonas tienen nombre de lugar: con «Zona 1» o
  *    «Radio 3 km» no hay con qué comparar un barrio);
- *  - «hasta N km» con N mayor al radio de envío configurado.
+ *  - «hasta N km» con N mayor al radio de envío (`coverageKm`).
  * Sin zonas ni radio no marca nada. Las frases negativas («no llegamos a Quilmes») y las direcciones (Av. Rivadavia 5000) se ignoran.
  */
 export function zoneMismatch(draft: string, data: { zones: readonly { name: string }[]; radiusKm: number | null }): boolean {
   const names = data.zones.map((z) => normalizeName(z.name)).filter(Boolean);
   if (names.some((n) => !GENERIC_ZONE.test(n)) && promisesUnknownPlace(draft, names)) return true;
-  return data.radiusKm !== null && data.radiusKm > 0 && promisesFartherThan(draft, data.radiusKm);
+  const radiusKm = coverageKm(data.zones, data.radiusKm);
+  return radiusKm !== null && radiusKm > 0 && promisesFartherThan(draft, radiusKm);
 }
 
 function promisesUnknownPlace(draft: string, zoneNames: readonly string[]): boolean {

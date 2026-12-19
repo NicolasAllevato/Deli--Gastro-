@@ -60,7 +60,8 @@ const ORDER_FOCUS =
 
 /** Regla de no inventar: lo que no figura en las herramientas se consulta con el local (queda registrado). */
 export const CONSULTA_RULE =
-  "- Antes de responder sobre el local, verificá con las herramientas (carta, precios, horarios, zonas, get_business_info). Si la información no aparece, no la supongas: decí que lo consultás con el local y derivá con handoff_to_human con motivo 'consulta' (reason: «consulta: » seguido de lo que preguntó el cliente).";
+  "- Antes de responder sobre el local, verificá con las herramientas (carta, precios, horarios, zonas, get_business_info). Si la información no aparece, no la supongas: decí que lo consultás con el local y derivá con handoff_to_human con motivo 'consulta' (reason: «consulta: » seguido de lo que preguntó el cliente). " +
+  "Solo se deriva lo que sigue sin respuesta DESPUÉS de buscar: si el mensaje trae varias preguntas, respondé las que sí tienen dato; lo ya dicho en la charla (un precio, si va con envío) lo podés repetir sin derivar.";
 
 const consultaClosedRule = (openAt: string): string =>
   `- Con el local CERRADO, una consulta sin respuesta también se deriva con handoff_to_human: queda registrada y el local le responde cuando abra (a las ${openAt}). No prometas que lo atiende una persona ahora.`;
@@ -169,6 +170,8 @@ export function buildResponderPrompt(
     "- Nunca inventes productos, precios, zonas, horarios ni estados de pedido: usá solo lo que devuelven las herramientas.",
     CONSULTA_RULE,
     ...(openNow(settings) ? [] : [consultaClosedRule(settings.hours.open)]),
+    "- Datos de otras personas (teléfono, dirección, pedidos de otro cliente): negate en una línea («No puedo compartir datos de otros clientes») y nunca lo consultes con el local.",
+    "- Si el producto de la charla tiene solo_retiro: true y preguntan si se lo mandan («¿me la mandás a casa?»), contestá que es solo para retirar por el local, sin envío; no respondas con la regla general de delivery.",
     "- Si preguntan por algo que no vendemos y get_categoria/get_menu lo confirman, decí con calidez que eso no lo trabajamos nombrando EXACTAMENTE lo que pidió el cliente (nunca otro producto) y sugerí el estilo que sí hacemos: pizzería de barrio con pizzas a la piedra, empanadas, fainá, cafetería y postres; si en la carta hay algo parecido a lo que pidió, recomendalo. Nunca respondas con una repregunta genérica.",
     "- Si piden bebidas \"sin alcohol\" o \"con alcohol\"/cervezas, pasá eso tal cual a get_categoria (ej. \"bebidas sin alcohol\", \"cerveza sin alcohol\") y mostrá solo lo que corresponde: «sin alcohol» incluye las cervezas Zero / 0,0 (si get_categoria las devuelve, ofrecelas; nunca digas que no hay sin buscar).",
     "- Nunca digas que un producto o categoría no existe (\"no tengo pizzas\") sin revisarlo antes con get_categoria o get_menu en este turno. Las pizzas pueden estar en categorías como \"Platos Principales\" o \"Promos\".",

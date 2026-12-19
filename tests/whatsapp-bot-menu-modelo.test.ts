@@ -196,10 +196,10 @@ describe("clasificador: vocabulario rioplatense", () => {
   }
 });
 
-describe("modelo: OpenAI gpt-4o-mini con respaldo de Workers AI", () => {
-  it("clasificador y respondedor usan gpt-4o-mini; los respaldos son de Workers AI", () => {
-    assert.equal(MODELS.classifier, "gpt-4o-mini");
-    assert.equal(MODELS.responder, "gpt-4o-mini");
+describe("modelo: OpenAI gpt-6-luna con respaldo de Workers AI", () => {
+  it("clasificador y respondedor usan gpt-6-luna; los respaldos son de Workers AI", () => {
+    assert.equal(MODELS.classifier, "gpt-6-luna");
+    assert.equal(MODELS.responder, "gpt-6-luna");
     assert.match(MODELS.classifierFallback, /^@cf\//);
     assert.match(MODELS.responderFallback, /^@cf\//);
   });
@@ -222,6 +222,13 @@ describe("modelo: OpenAI gpt-4o-mini con respaldo de Workers AI", () => {
     assert.equal(body.max_tokens, 600);
     assert.equal(body.messages[1].name, undefined);
     assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "Bearer sk-test");
+  });
+
+  it("con gpt-6-luna el cuerpo va sin temperature ni max_tokens y con max_completion_tokens", () => {
+    const body = openAiChatBody(MODELS.responder, { messages: [], max_tokens: 600, temperature: 0.2 });
+    assert.equal(body.max_completion_tokens, 600);
+    assert.equal("max_tokens" in body, false);
+    assert.equal("temperature" in body, false);
   });
 
   it("si OpenAI falla, cae al modelo de Workers AI con la misma entrada", async () => {

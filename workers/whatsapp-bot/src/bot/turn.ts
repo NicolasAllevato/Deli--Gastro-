@@ -14,13 +14,14 @@ import type { BotConversation, BotRepo } from "../repo/types.ts";
 import { detectKeyword } from "../../../../src/lib/whatsapp/keywords.ts";
 import { LINK_REMINDER, parseLinkIntent } from "../../../../src/lib/clients/link-code.ts";
 import { decideInboundLimit } from "../../../../src/lib/agent/limits.ts";
-import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, CONSULTA_NO_TICKET_TRAINING_REPLY, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, fixedReply, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
+import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, CONSULTA_NO_TICKET_TRAINING_REPLY, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, savedAddressQuestion, fixedReply, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
 import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
 import { deniesExistingProduct, falsePickupOnly, hoursMismatch, repairPickupClaim, zoneMismatch } from "./draft-checks.ts";
 import { greetingName, isPureGreeting, promosForToday, renderGreeting, shouldGreetNow } from "./greeting.ts";
 import { cleanCustomerName } from "./customer-name.ts";
 import { asksFullMenu, cartaSectionsFor, completePizzaReply, formatCartaSeccion, menuLanguage, namesProducts, type MenuLanguage } from "./menu.ts";
 import { toolsFor } from "./tools.ts";
+import { lookupFirst } from "./lookup-first.ts";
 import { maybeSendSignupTip } from "./signup-tip.ts";
 import { sessionStart } from "./session.ts";
 import { PORTAL_LINE, portalReminderDue } from "./portal.ts";
@@ -29,7 +30,7 @@ import { attachPhotos, complaintUpdateReply, consultaReply, isComplaintReply, lo
 import { esQueja } from "../../../../src/lib/reclamos/categoria.ts";
 import { withPrivacy } from "../privacy.ts";
 import {
-  cancelAfterPrompt, claimsOrderState, confirmAfterSummary, disabledReply, imitatesTemplate, isAffirmation, isOutsidePilot, newOrderState, ORDER_REPLIES,
+  askFulfillmentAt, localAddressOf, cancelAfterPrompt, claimsOrderState, confirmAfterSummary, disabledReply, imitatesTemplate, isAffirmation, isOutsidePilot, newOrderState, ORDER_REPLIES,
   asksCancelConfirmation, CANCEL_PROMPT, PRICE_SAFE_REPLY, unknownPrices, promisesLater, trailingQuestion,
   QUOTE_MARKER, CASH_MARKER, PAYMENT_QUESTION, coversAll, paymentChoice, renderFinalSummary, pendingOperation, runCancel, saysPaid, isClosingMessage, type OrderTurn,
   pendingThread, pendingReminder, switchPayment, chosenPayment, THREAD_WINDOW,
@@ -501,7 +502,7 @@ async function answer(
   const system = buildResponderPrompt(settings, intent, cleanCustomerName(conversation.displayName) ?? cleanCustomerName(profile?.name) ?? null, suspicious, vocabulary, lessons, profile) + [numberHint, savedAddressAcceptedHint(turnText, lastBot, profile?.lastAddress), empanadaHint(turnText), flavorHint(turnText)].filter(Boolean).map((h) => `
 
 ${h}`).join("");
-  const tools = suspicious ? [] : toolsFor(intent, toolRepo, conversation, settings, Date.now, order, guard, deps.log);
+  const tools = suspicious ? [] : lookupFirst(toolsFor(intent, toolRepo, conversation, settings, Date.now, order, guard, deps.log));
   const ask = (extra?: string, forceToolFirst = false) =>
     respond(deps.run, { system: extra ? `${system}\n\nCORRECCIÓN: ${extra}` : system, history: historyMessages(history, settings.ordersEnabled), userText: wrapUntrusted(turnText), tools, forceToolFirst });
 
@@ -512,7 +513,7 @@ ${h}`).join("");
     if (ticketNow !== null) return ticketFlow(deps, conversation, settings, turnText, ticketNow, extras);
     // Pedidos: lo que ve el cliente (resumen, link de pago, errores) es una plantilla fija, no el texto del modelo.
     if (order?.state.fixedReply) {
-      await reply(deps, conversation, order.state.fixedReply, !order.state.handedOff && !handedOffNow);
+      await reply(deps, conversation, fixedOrSavedAddress(order.state.fixedReply, order, profile?.lastAddress, clientTexts, lastBot, turnText), !order.state.handedOff && !handedOffNow);
       if (order.state.confirmed) await maybeSendSignupTip(deps, conversation);
       return "answered";
     }
@@ -595,6 +596,14 @@ ${h}`).join("");
   return "answered";
 }
 
+/** «¿Retirás o te lo mandamos?» a un cliente registrado que no dio dirección: se le ofrece la suya, sin cerrar la opción de retirar. */
+function fixedOrSavedAddress(fixed: string, order: OrderTurn, saved: string | null | undefined, clientTexts: readonly string[], lastBot: string | null, turnText: string): string {
+  if (fixed !== askFulfillmentAt(localAddressOf(order)) || !saved?.trim()) return fixed;
+  const question = savedAddressQuestion(saved);
+  if (lastBot?.includes(question) || namesAddress([...clientTexts, turnText])) return fixed;
+  return `${question} Si preferís retirarlo por el local, avisame.`;
+}
+
 /** Estado real del pedido según el servidor (estado de la app, o pago pendiente con Mercado Pago); null si no se pudo leer. */
 async function realStatusReply(order: OrderTurn, conversationId: string, settings: BotSettings): Promise<string | null> {
   const st = await order.client.status({ conversationId, inboundWamid: order.inboundWamid }).catch(() => null);
@@ -620,11 +629,24 @@ export function paymentStep(text: string, outNewestFirst: readonly string[]): st
 /** "Sí" sin ningún resumen ni pregunta pendiente. */
 export const NOTHING_PENDING_REPLY = "¡Dale! 😊 ¿Qué te gustaría pedir? Decime los productos y la dirección y te armo el resumen.";
 
+/** Emojis que suenan a «dale»: un mensaje que sea solo de estos no confirma (confirmar exige un SÍ escrito) pero tampoco se manda al modelo. */
+const AFFIRMATIVE_EMOJIS: ReadonlySet<string> = new Set(["👍", "👌", "✅", "🙌", "👏", "🤝", "🙂", "😊", "😁"]);
+
+/** Solo emojis afirmativos (con tono de piel o selector de variante), sin letras ni números. */
+export function isAffirmativeEmojiOnly(text: string): boolean {
+  const emojis = [...text.replace(/[\s\uFE0F\u200D]|\p{Emoji_Modifier}/gu, "")];
+  return emojis.length > 0 && emojis.every((e) => AFFIRMATIVE_EMOJIS.has(e));
+}
+
+/** Debe nombrar el «resumen» con un SÍ: así `pendingThread` no la cuenta como otro tema y el SÍ que sigue confirma. */
+export const EMOJI_CONFIRM_REPLY = "¡Dale! Respondé SÍ al resumen para confirmar tu pedido.";
+
 /**
  * Pasos fijos del hilo del pedido (antes del clasificador):
  * - resumen final + otra forma de pago ("Mercado", "mejor efectivo", "con mp") → resumen final con la nueva;
  * - resumen final (o pregunta de cancelar) + SÍ, pero con otro tema en el medio → se vuelve a mandar ese mensaje
  *   para que el SÍ siguiente sea sobre lo que el cliente tiene a la vista;
+ * - resumen final (o pregunta de cancelar) + solo un emoji afirmativo (👍) → no confirma: se pide el SÍ;
  * - primer resumen → el paso de la forma de pago de siempre (`paymentStep`).
  */
 export function threadStep(text: string, thread: { decisive: string | null; sideReplies: number }, pending: ReturnType<typeof pendingOperation>, outNewestFirst: readonly string[] = []): string | null {
@@ -635,6 +657,7 @@ export function threadStep(text: string, thread: { decisive: string | null; side
     if (method && method !== chosenPayment(decisive)) return switchPayment(decisive, method);
   }
   if (thread.sideReplies > 0 && (pending === "confirm" || pending === "cancel") && isAffirmation(text, pending)) return decisive;
+  if ((pending === "confirm" || pending === "cancel") && isAffirmativeEmojiOnly(text)) return pending === "confirm" && thread.sideReplies === 0 ? EMOJI_CONFIRM_REPLY : decisive;
   if (pending === "pay") return paymentStep(text, [decisive, ...outNewestFirst]);
   return null;
 }

@@ -112,8 +112,9 @@ describe("turno: consulta sin respuesta", () => {
     };
     const run: TurnDeps["run"] = async (_m, input) => {
       if ("response_format" in input) return { response: JSON.stringify({ intent: "consulta_local", confidence: 0.95 }) };
-      const used = (input.messages as { role: string }[]).some((m) => m.role === "tool");
-      return used ? { response: "Perdón, no sé." } : { tool_calls: [{ name: "handoff_to_human", arguments: { reason } }] };
+      // Deriva dos veces: la primera derivación de una consulta vuelve para que revise (bot/lookup-first.ts).
+      const used = (input.messages as { role: string }[]).filter((m) => m.role === "tool").length;
+      return used < 2 ? { tool_calls: [{ name: "handoff_to_human", arguments: { reason } }] } : { response: "Perdón, no sé." };
     };
     let n = 0;
     const deps: TurnDeps = { repo, run, transcribe: async () => null, send: async () => `o-${++n}`, appUrl: "https://opsyndely.la-gambeta.com", log: (m, d) => logs.push([m, d]) };

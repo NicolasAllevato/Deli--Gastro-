@@ -280,7 +280,9 @@ export function optionQuestion(error: string): string {
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
 /** Plantilla fija del resumen desde los datos del servidor; null si la respuesta no tiene la forma esperada. */
-export function renderQuoteSummary(data: Record<string, unknown>, typedAddress?: string, pickupMinutes?: number | null, localAddress: string = DEFAULT_LOCAL_ADDRESS): string | null {
+export function renderQuoteSummary(
+  data: Record<string, unknown>, typedAddress?: string, pickupMinutes?: number | null, localAddress: string = DEFAULT_LOCAL_ADDRESS, notAvailable: readonly string[] = [],
+): string | null {
   const { lines, subtotal, delivery_fee: fee, total, resolved_address: address, points, credit_applied: credit, free_zone_available: freeZone } = data;
   const pickup = data.fulfillment === "pickup";
   if (!Array.isArray(lines) || lines.length === 0 || !isNum(subtotal) || !isNum(fee) || !isNum(total) || (!pickup && typeof address !== "string")) return null;
@@ -309,6 +311,7 @@ export function renderQuoteSummary(data: Record<string, unknown>, typedAddress?:
       pickupLine(localAddress),
       ...scheduledLine(data.scheduled_text),
       ...(pickupMinutes && !data.scheduled_text ? [`Demora estimada: unos ${pickupMinutes} minutos.`] : []),
+      ...notAvailableLine(notAvailable),
       ...noteLine(data.notes),
       "",
       total === 0 && isNum(credit) && credit > 0 ? COVERED_PROMPT : PAYMENT_QUESTION,
@@ -329,6 +332,7 @@ export function renderQuoteSummary(data: Record<string, unknown>, typedAddress?:
     "",
     `Dirección: ${shortAddress(address as string, typedAddress)}`,
     ...scheduledLine(data.scheduled_text),
+    ...notAvailableLine(notAvailable),
     ...noteLine(data.notes),
     "",
     total === 0 && isNum(credit) && credit > 0 ? COVERED_PROMPT : PAYMENT_QUESTION,
@@ -338,6 +342,12 @@ export function renderQuoteSummary(data: Record<string, unknown>, typedAddress?:
 /** Pedido programado: la hora exacta que el servidor validó («mañana a las 13:00»); el cliente la ve antes de confirmar. */
 export function scheduledLine(text: unknown): string[] {
   return typeof text === "string" && text.trim() ? [`Programado para: ${oneLine(text, 60)}`] : [];
+}
+
+/** Lo que el cliente pidió y no está en la carta (lo declara el modelo; no viaja al servidor): sin esta línea el pedido saldría sin ese producto y sin aviso. */
+export function notAvailableLine(items: readonly string[]): string[] {
+  const names = items.map((i) => oneLine(i, 60)).filter(Boolean);
+  return names.length > 0 ? [`No lo trabajamos: ${names.join(", ")}`] : [];
 }
 
 /** Indicaciones del cliente que el servidor guardó en el borrador: se muestran para que vea que quedaron. */
@@ -727,7 +737,11 @@ interface QuoteArgs {
   notes?: string;
   /** Pedido programado: «YYYY-MM-DDTHH:mm» en hora de Argentina. El servidor lo valida. Ausente = lo antes posible. */
   scheduled_for?: string;
+  /** Productos pedidos que no están en la carta: solo para avisarle al cliente en el resumen, no se manda al servidor. */
+  not_available?: string[];
 }
+const MAX_NOT_AVAILABLE = 5;
+const MAX_NOT_AVAILABLE_CHARS = 60;
 
 const MAX_LINE_OPTIONS = 30;
 /** Tope de una línea (el servidor valida lo mismo): las empanadas sueltas de un gusto pueden pasar 100. */
@@ -746,9 +760,21 @@ function parseLineOptions(value: unknown): { option_id: number; qty: number }[] 
   return out;
 }
 
+/** `not_available`: hasta 5 textos, recortados a 60 caracteres; null si no cumple (el vacío o ausente es lista vacía). */
+function parseNotAvailable(value: unknown): string[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_NOT_AVAILABLE) return null;
+  const out: string[] = [];
+  for (const v of value as unknown[]) {
+    if (typeof v !== "string") return null;
+    if (v.trim()) out.push(v.trim().slice(0, MAX_NOT_AVAILABLE_CHARS));
+  }
+  return out;
+}
+
 /** Esquema estricto: ni precios, ni totales, ni cliente, ni canje. */
 export function parseQuoteArgs(args: unknown): QuoteArgs | null {
-  if (!ownKeys(args, ["items", "address", "fulfillment", "notes", "scheduled_for"]) || !Array.isArray(args.items)) return null;
+  if (!ownKeys(args, ["items", "address", "fulfillment", "notes", "scheduled_for", "not_available"]) || !Array.isArray(args.items)) return null;
   if (args.scheduled_for !== undefined && (typeof args.scheduled_for !== "string" || args.scheduled_for.trim().length < 10 || args.scheduled_for.length > 40)) return null;
   const scheduled = typeof args.scheduled_for === "string" ? { scheduled_for: args.scheduled_for.trim() } : {};
   const raw = args.fulfillment;
@@ -758,7 +784,9 @@ export function parseQuoteArgs(args: unknown): QuoteArgs | null {
   if (args.address !== undefined && typeof args.address !== "string") return null;
   const address = typeof args.address === "string" ? args.address.trim() : "";
   if (address.length > 200 || (address.length > 0 && address.length < 5) || args.items.length < 1 || args.items.length > 30) return null;
-  const head = { ...(address ? { address } : {}), ...(fulfillment ? { fulfillment } : {}), ...scheduled };
+  const missing = parseNotAvailable(args.not_available);
+  if (missing === null) return null;
+  const head = { ...(address ? { address } : {}), ...(fulfillment ? { fulfillment } : {}), ...scheduled, ...(missing.length > 0 ? { not_available: missing } : {}) };
   const items: QuoteArgs["items"] = [];
   for (const item of args.items as unknown[]) {
     if (!ownKeys(item, ["product_id", "qty", "options"])) return null;
@@ -922,7 +950,7 @@ export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown>
   const mismatch = await quoteMismatch(t, parsed.items);
   if (mismatch) return { ok: false, error: mismatch };
   t.state.quoted = true;
-  const { address, notes, items, scheduled_for: scheduledFor } = parsed;
+  const { address, notes, items, scheduled_for: scheduledFor, not_available: notAvailable } = parsed;
   const when = scheduledFor ? { scheduled_for: scheduledFor } : {};
   const body = pickup
     ? { ...common(t), items, fulfillment: "pickup" as const, ...(notes ? { notes } : {}), ...when }
@@ -934,7 +962,7 @@ export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown>
     t.state.fixedReply = NO_METHODS_MESSAGE;
     return SENT;
   }
-  const rendered = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null, localAddressOf(t));
+  const rendered = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null, localAddressOf(t), notAvailable);
   const [only] = methods ?? [];
   const single = methods?.length === 1 ? only : undefined;
   // «efectivo» dicho antes del primer resumen: no se le vuelve a preguntar.

@@ -5,11 +5,15 @@
  * que `responseText` / `responseToolCalls` ya saben leer.
  * La clave nunca se loguea y los errores no incluyen el cuerpo de la respuesta.
  */
+import { parametrosModelo, razona } from "../../../../src/lib/agent/openai.ts";
 import { isWorkersAiModel, type RunModel } from "./models.ts";
 
 const API_URL = "https://api.openai.com/v1/chat/completions";
 /** Si OpenAI tarda más que esto, se corta y entra el respaldo de Workers AI. */
 export const OPENAI_TIMEOUT_MS = 15_000;
+
+/** Tope de salida si quien llama no indica uno. */
+const DEFAULT_MAX_TOKENS = 600;
 
 const PASSTHROUGH = ["tools", "tool_choice", "response_format", "max_tokens", "temperature"] as const;
 
@@ -28,7 +32,10 @@ function cleanMessages(messages: unknown): unknown[] {
 export function openAiChatBody(model: string, input: Record<string, unknown>): Record<string, unknown> {
   const body: Record<string, unknown> = { model, messages: cleanMessages(input.messages) };
   for (const key of PASSTHROUGH) if (input[key] !== undefined) body[key] = input[key];
-  return body;
+  if (!razona(model)) return body;
+  const { max_tokens, temperature: _temperature, ...rest } = body;
+  void _temperature;
+  return { ...rest, ...parametrosModelo(model, { maxTokens: Number(max_tokens ?? DEFAULT_MAX_TOKENS), conHerramientas: true }) };
 }
 
 export function openAiRunModel(apiKey: string, fetchFn: typeof fetch = fetch, timeoutMs = OPENAI_TIMEOUT_MS): RunModel {

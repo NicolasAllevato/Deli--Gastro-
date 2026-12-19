@@ -5,6 +5,7 @@ import { describeSchedule } from "../../../../src/lib/agent/hours.ts";
 import { openNow, type BotSettings } from "./settings.ts";
 import { respuestaText } from "../../../../src/lib/agent/bot-respuestas.ts";
 import { customerFirstName } from "./customer-name.ts";
+import { coverageKm } from "./draft-checks.ts";
 import { promosForModel, promosForToday } from "./greeting.ts";
 import { cartaCategoryForModel, cartaMenuForModel, categoryForModel, menuForModel, MENU_RESULT_CHARS, optionGroupsForModel } from "./menu.ts";
 import { availableMethods } from "../../../../src/lib/payments/methods.ts";
@@ -104,6 +105,7 @@ export function orderTools(order: OrderTurn, guard?: AddressGuard): BotTool[] {
         "Nunca rechaces ni cambies la cantidad porque no sea múltiplo de 12; si la herramienta falla, corregí los argumentos y volvé a llamarla sin inventar un motivo. " +
         "PEDIDO PROGRAMADO: si el cliente pide para una hora puntual («para las 21:30», «mañana a las 13», «el sábado al mediodía»), mandá `scheduled_for` = \"AAAA-MM-DDTHH:mm\" en hora de Argentina, armada con la fecha y hora de «Ahora» del prompt (hoy, mañana o el próximo día de semana nombrado). Si dijo la hora sin el día, es hoy; si esa hora de hoy ya pasó, preguntale para qué día. Si no entendés la hora, preguntala: nunca la inventes. El sistema valida el horario del local, la anticipación mínima y el máximo de días; si la rechaza, el cliente ve el motivo y elige otra hora. El resumen muestra «Programado para» con la hora exacta: no la repitas vos. Si pide «lo antes posible» o no dice hora, NO mandes scheduled_for. " +
         "INDICACIONES: si el cliente pidió algo para el pedido («sin cebolla», «tocar timbre», «nota: ...», «PRUEBA»), mandalo textual en `notes` (sin la palabra «nota:»); llega al local y el resumen lo muestra. No lo omitas ni lo pongas en la dirección. " +
+        "PRODUCTO QUE NO ESTÁ EN LA CARTA: si el cliente pidió algo que no existe (revisalo con get_categoria/get_menu), cotizá igual lo que sí hay y anotalo en `not_available` con sus palabras (ej. «sprite de litro y medio»): el resumen se lo avisa. Nunca lo omitas en silencio. Si hay un parecido (Pepsi, Seven Up), podés ofrecérselo preguntando ANTES de cotizar; nunca lo cambies sin que lo elija. " +
         "Productos con `grupos` en get_menu (ej. promos con bebida): preguntale al cliente qué elige y mandá `options` en esa línea con los option_id de `grupos_de_opciones` y su qty (por unidad de la línea; respetá el min/max del grupo).",
       parameters: OBJECT_NO_EXTRA(
         {
@@ -121,6 +123,7 @@ export function orderTools(order: OrderTurn, guard?: AddressGuard): BotTool[] {
           fulfillment: { type: "string", enum: ["delivery", "pickup"] },
           address: { type: "string", minLength: 5, maxLength: 200 },
           notes: { type: "string", maxLength: 300 },
+          not_available: { type: "array", maxItems: 5, items: { type: "string", maxLength: 60 }, description: "Productos que el cliente pidió y no están en la carta, con sus palabras; obligatorio si alguno falta. No se cotizan: el resumen le avisa al cliente." },
           scheduled_for: { type: "string", minLength: 10, maxLength: 40, description: "Hora pedida en hora de Argentina, formato AAAA-MM-DDTHH:mm (ej.: 2026-12-02T21:30). Solo si el cliente pide una hora puntual." },
         },
         ["items"],
@@ -215,6 +218,8 @@ function allTools(
       run: async (args) => {
         const tema = typeof (args as { tema?: unknown })?.tema === "string" ? (args as { tema: string }).tema.slice(0, 200) : "";
         const found = await searchKnowledge(repo, tema, log);
+        const zones = await repo.zones();
+        const radiusKm = coverageKm(zones, settings.deliveryRadiusKm);
         const menuMatches = tema.trim() ? menuMatchesForTema(await repo.menu().catch(() => []), tema) : [];
         return {
           business: settings.businessName,
@@ -222,7 +227,7 @@ function allTools(
           schedule: describeSchedule(settings.hours),
           open_now: openNow(settings, new Date(now())),
           estimated_minutes: settings.estimatedMinutes,
-          zones: (await repo.zones()).map((z) => ({ name: z.name, delivery_fee: z.fee, delivery_fee_text: money(z.fee), min_order: z.minOrder, min_order_text: money(z.minOrder) })),
+          zones: zones.map((z) => ({ name: z.name, delivery_fee: z.fee, delivery_fee_text: money(z.fee), min_order: z.minOrder, min_order_text: money(z.minOrder) })),
           payment_methods: availableMethods(settings.paymentMethods, true),
           ...customerInfoForModel(settings),
           menu_url: settings.cartaUrl,
@@ -230,14 +235,14 @@ function allTools(
           // Pedidos para una hora puntual: las reglas que aplica el servidor, para que el modelo las pueda explicar.
           ...(order ? { scheduled_orders: { min_lead_minutes: settings.schedule.minLeadMin, max_days_ahead: settings.schedule.maxDays, note: "Se pueden programar pedidos para una hora dentro del horario de atención, aunque el local esté cerrado ahora." } } : {}),
           // Cobertura por distancia (si el local la cargó): el bot no puede prometer envíos más lejos ni otra tarifa por km.
-          ...(settings.deliveryRadiusKm !== null ? { delivery_radius_km: settings.deliveryRadiusKm } : {}),
+          ...(radiusKm !== null ? { delivery_radius_km: radiusKm } : {}),
           ...(settings.deliveryCostPerKm !== null ? { delivery_cost_per_km_text: money(settings.deliveryCostPerKm) } : {}),
           // Cargado por el dueño en /admin/conocimiento: solo lo relacionado con `tema` (el vocabulario va al prompt, no acá).
           knowledge: found.map(({ category, topic, content }) => ({ category, topic, content })),
           // Productos del menú que nombran el tema (ej. «sin tacc»): precio vivo; el modelo los ofrece en vez de derivar.
           ...(menuMatches.length > 0 ? { menu_matches: menuMatches } : {}),
           ...(tema.trim() && found.length === 0 && menuMatches.length === 0
-            ? { knowledge_note: `No hay nada cargado sobre «${tema.replace(/\s+/g, " ").trim().slice(0, 80)}». Si tampoco está en los datos de arriba, no lo inventes: decile que lo consultás con el local y derivá con handoff_to_human con motivo "consulta".` }
+            ? { knowledge_note: `No hay ficha cargada sobre «${tema.replace(/\s+/g, " ").trim().slice(0, 80)}». Respondé con los demás datos de este resultado (horario, zonas, pagos, demora) o con la carta si es un producto. Solo si no está en ninguno, no lo inventes: derivá con handoff_to_human con motivo "consulta".` }
             : {}),
         };
       },

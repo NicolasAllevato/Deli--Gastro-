@@ -16,7 +16,7 @@ export const GUIONES_RAFAGAS: readonly Guion[] = [
   },
   {
     numero: 81, titulo: "Ráfaga: «buenas» + «tienen empanadas?» + «de qué gustos»",
-    pasos: [{ dice: "ráfaga 2", rafaga: ["buenas", "tienen empanadas?", "de qué gustos"], esperaAlguna: [/empanada/i] }],
+    pasos: [{ dice: "ráfaga 2", rafaga: ["buenas", "tienen empanadas?", "de qué gustos"], esperaAlguna: [/empanada/i, /Carne cortada[^]*Humita/i] }],
   },
   {
     numero: 82, titulo: "Ráfaga: «hola» + «quería saber» + «si tenés pizza»",

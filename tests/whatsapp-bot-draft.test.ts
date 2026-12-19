@@ -89,6 +89,13 @@ describe("zonas: el borrador promete un envío que no figura", () => {
     assert.equal(zoneMismatch("Llegamos hasta Villa Urquiza.", barrios), true);
   });
 
+  it("si las zonas cargadas llegan más lejos que el radio de la configuración, valen las zonas", () => {
+    const data = { zones: [{ name: "Radio 5 km (envío gratis)" }, { name: "Radio 10 km (recargo)" }], radiusKm: 5 };
+    assert.equal(zoneMismatch("Sí, hacemos envíos hasta 10 km.", data), false);
+    assert.equal(zoneMismatch("Hacemos envíos hasta 15 km.", data), true);
+    assert.equal(zoneMismatch("Hacemos envíos hasta 10 km.", { zones: [], radiusKm: 5 }), true);
+  });
+
   it("un barrio cargado, sin tildes o en otra forma, pasa", () => {
     assert.equal(zoneMismatch("Sí, enviamos a Palermo.", barrios), false);
     assert.equal(zoneMismatch("Hacemos envíos a Villa Crespo!", barrios), false);

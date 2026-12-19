@@ -8,7 +8,7 @@ import { dirname } from "node:path";
 import type { SqlDatabase, SqlStatement, SqlValue, SqlRunResult } from "../../src/lib/data/sql.ts";
 import type { OrdersClient, OrderResponse } from "../../workers/whatsapp-bot/src/orders/client.ts";
 import { buildPackContext, packEmpanadas } from "../../src/lib/agent/empanadas.ts";
-import type { ModifierOptionRow } from "../../src/lib/order-options.ts";
+import { buildModifierCatalog, validateLineOptions, type ModifierCatalog, type ModifierGroupRow, type ModifierOptionRow, type ProductGroupRow } from "../../src/lib/order-options.ts";
 
 const ROOT = new URL("../../", import.meta.url);
 
@@ -132,6 +132,9 @@ export function seedWorld(db: { raw: DatabaseSync }): void {
     horario_cierre: "23:59",
     tiempo_entrega_min: 40,
     modo_pausa: false,
+    // Los de producción: sin ellos rige el tope por defecto (12 unidades) y toda empanada en cantidad deriva a una persona.
+    bot_max_units: 100,
+    bot_max_total: 300_000,
   };
   for (const [key, value] of Object.entries(config)) cfg.run(key, JSON.stringify(value));
 
@@ -262,6 +265,16 @@ function packContextFor(db: { raw: DatabaseSync }) {
   return buildPackContext({ ...cfg, products, docenaOptions });
 }
 
+/** Catálogo de opciones de la base del simulador: lo mismo que `loadModifierCatalog` lee en producción. */
+function modifierCatalogFor(db: { raw: DatabaseSync }): ModifierCatalog {
+  const all = <T>(sql: string): T[] => db.raw.prepare(sql).all() as unknown as T[];
+  return buildModifierCatalog({
+    groups: all<ModifierGroupRow>("SELECT fudo_id, name, min_qty, max_qty FROM fudo_modifier_groups"),
+    options: all<ModifierOptionRow>("SELECT fudo_id, group_fudo_id, product_fudo_id, name, price_cents, position, is_active FROM fudo_modifier_options"),
+    productGroups: all<ProductGroupRow>("SELECT product_fudo_id, group_fudo_id FROM fudo_product_groups"),
+  });
+}
+
 /**
  * Pedidos en memoria por conversación: cotiza con los precios del menú local, nunca escribe pedidos.
  * Códigos y mensajes iguales a los del servidor real (src/lib/bot-internal + order-actions): así el bot ve lo mismo.
@@ -292,17 +305,27 @@ export function fakeOrders(db: { raw: DatabaseSync }): FakeOrders {
       const items = packEmpanadas(body.items ?? [], packContextFor(db));
       const lines = [];
       const soloRetiro: string[] = [];
+      const catalog = modifierCatalogFor(db);
+      const docena = db.raw.prepare("SELECT key, value FROM global_config WHERE key IN ('docena_fudo_id', 'docena_unidades')").all() as { key: string; value: string }[];
+      const docenaFudoId = Number(JSON.parse(docena.find((r) => r.key === "docena_fudo_id")?.value ?? "null"));
+      const docenaUnits = Number(JSON.parse(docena.find((r) => r.key === "docena_unidades")?.value ?? "0"));
       for (const item of items) {
-        const p = db.raw.prepare("SELECT name, price_cents, solo_retiro FROM products WHERE id = ? AND is_active = 1").get(item.product_id) as
-          | { name: string; price_cents: number; solo_retiro: number }
+        const p = db.raw.prepare("SELECT name, price_cents, solo_retiro, fudo_id FROM products WHERE id = ? AND is_active = 1").get(item.product_id) as
+          | { name: string; price_cents: number; solo_retiro: number; fudo_id: number | null }
           | undefined;
         if (!p) return fail(409, "product_unavailable", "Ese producto no está disponible.");
+        // Igual que priceOrder: las opciones de cada línea se validan contra el catálogo y el servidor rechaza con «rejected» (sin código propio).
+        const checked = validateLineOptions(
+          { productName: p.name, productFudoId: p.fudo_id, isDocena: p.fudo_id !== null && p.fudo_id === docenaFudoId, docenaUnits, options: item.options },
+          catalog,
+        );
+        if (!checked.ok) return fail(422, "rejected", checked.message);
         if (!pickup && p.solo_retiro === 1) soloRetiro.push(p.name);
         const options = (item.options ?? []).map((o) => ({
           name: (db.raw.prepare("SELECT name FROM fudo_modifier_options WHERE fudo_id = ?").get(o.option_id) as { name: string } | undefined)?.name ?? "opción " + o.option_id,
           qty: o.qty,
         }));
-        lines.push({ name: p.name, qty: item.qty, price: p.price_cents / 100, ...(options.length ? { options } : {}) });
+        lines.push({ name: p.name, qty: item.qty, price: p.price_cents / 100 + checked.unitExtra, ...(options.length ? { options } : {}) });
       }
       if (lines.length === 0) return fail(400, "invalid", "El pedido está vacío.");
       if (soloRetiro.length > 0) return fail(422, "pickup_only", `${soloRetiro.join(" y ")} ${soloRetiro.length > 1 ? "son solo para retirar por el local: no van" : "es solo para retirar por el local: no va"} con envío.`);
