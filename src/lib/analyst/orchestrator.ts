@@ -10,7 +10,7 @@ import type { SpecialistId } from "./types.ts";
 
 const SPECIALIST_STEPS = 5;
 const POOL_SHARE = 0.75;
-const MAX_HISTORY_FOR_PLAN = 6;
+const MAX_HISTORY_FOR_PLAN = 8;
 const SYNTH_RESERVE_MS = 15_000;
 
 export interface PlannedTask {
@@ -40,6 +40,9 @@ export function planPrompt(todayLabel: string, maxSpecialists: number): string {
     team,
     "",
     `Elegí solo los necesarios (máximo ${maxSpecialists}); para una revisión general del negocio podés elegir varios. A cada uno dale una tarea concreta, con el período si la pregunta lo indica.`,
+    "La conversación puede venir de antes: la última pregunta suele apoyarse en lo anterior («¿y la semana pasada?», «¿por qué?», «¿y en Rappi?», «sí, dale»). Completá lo que falta con el tema, el producto, el canal y el período de los mensajes previos. Si el dueño acepta algo que le ofreciste, hacé eso.",
+    "Los especialistas NO ven la conversación: cada tarea tiene que entenderse sola, con tema y período escritos (con fechas si ya se nombraron). Nunca escribas «lo anterior» ni «ese producto».",
+    "Si pide aclarar, resumir o explicar algo que ya respondiste y alcanza con las cifras de la conversación, contestá en \"respuesta_directa\" usando solo esas cifras.",
     'Si la pregunta es un saludo o no requiere datos, no elijas a nadie y respondé en "respuesta_directa".',
     "Respondé SOLO con JSON, sin texto extra: {\"especialistas\":[{\"id\":\"ventas\",\"tarea\":\"...\"}],\"respuesta_directa\":null}",
   ].join("\n");
@@ -113,8 +116,26 @@ const lastUserText = (history: readonly ChatMessage[]): string => {
   return last && typeof last.content === "string" ? last.content : "";
 };
 
+/** Pregunta para las reglas de respaldo: una repregunta sin tema propio («¿y ayer?») hereda el tema de la anterior. */
+export function questionInContext(history: readonly ChatMessage[]): string {
+  const asked = history.flatMap((m) => (m.role === "user" && typeof m.content === "string" ? [m.content] : []));
+  const last = asked.at(-1) ?? "";
+  const hasTopic = ALL_RE.test(last) || SPECIALIST_IDS.some((id) => SPECIALISTS[id].keywords.test(last));
+  const previous = asked.at(-2);
+  return hasTopic || !previous ? last : `${previous} ${last}`;
+}
+
+/** Conversación previa a la última pregunta, como texto para la síntesis. */
+function previousTalk(history: readonly ChatMessage[]): string {
+  return history
+    .slice(0, -1)
+    .slice(-MAX_HISTORY_FOR_PLAN)
+    .flatMap((m) => (typeof m.content === "string" && m.content ? [`${m.role === "user" ? "Dueño" : "Vos"}: ${m.content}`] : []))
+    .join("\n\n");
+}
+
 async function planStep(run: TeamRun, budget: Budget): Promise<Plan> {
-  const question = lastUserText(run.history);
+  const question = questionInContext(run.history);
   const recent = run.history.slice(-MAX_HISTORY_FOR_PLAN);
   try {
     const { message } = await withBudget(run.orchestratorLlm, budget).chat(
@@ -166,6 +187,7 @@ export function synthesisPrompt(todayLabel: string): string {
     "Reglas:",
     "- Usá solo las cifras de los informes; nunca inventes números. Si falta un dato o un especialista falló, decilo.",
     "- Texto plano (sin markdown ni tablas): frases cortas y listas con guiones. Montos como $12.500.",
+    "- Es una conversación: seguí el hilo. Respondé la última pregunta teniendo en cuenta lo que ya hablaron, sin saludar ni repetir lo que ya dijiste. Las cifras de respuestas anteriores sirven para comparar si aclarás su período.",
     "- Primero lo que se preguntó, después hallazgos que conecten áreas y 2 o 3 recomendaciones accionables y concretas.",
     "- Aclará el período usado. No repitas los informes: sintetizá. Respaldá cada conclusión con su cifra (pesos, cantidad o porcentaje) y escribí cada cifra una sola vez.",
     "- Largo máximo: hasta 8 líneas para una pregunta puntual y hasta 15 para un panorama general.",
@@ -206,13 +228,14 @@ export async function runAnalystTeam(run: TeamRun): Promise<TeamResult> {
   }
   if (global.exceeded()) return finish(fallbackReply(usable), reports, plan.routedBy);
 
+  const talk = previousTalk(run.history);
   const material = reports.map((r) => `## ${r.label} (${r.status})\n${r.report}`).join("\n\n");
   try {
     const { message } = await withTimeout(
       withBudget(run.synthesisLlm ?? run.orchestratorLlm, global, { at: started + totalMs, clock }).chat(
         [
           { role: "system", content: synthesisPrompt(run.todayLabel) },
-          { role: "user", content: `Pregunta del dueño: ${lastUserText(run.history)}\n\nInformes de los especialistas:\n\n${material}` },
+          { role: "user", content: `${talk ? `Conversación previa:\n\n${talk}\n\n` : ""}Pregunta del dueño: ${lastUserText(run.history)}\n\nInformes de los especialistas:\n\n${material}` },
         ],
         [],
       ),
