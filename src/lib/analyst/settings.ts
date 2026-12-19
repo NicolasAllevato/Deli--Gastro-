@@ -1,4 +1,4 @@
-import { DEFAULT_MODEL } from "../agent/openai.ts";
+import { DEFAULT_MODEL, modeloVigente } from "../agent/openai.ts";
 
 export interface AnalystSettings {
   orchestratorModel: string;
@@ -23,7 +23,7 @@ const clamp = (value: unknown, min: number, max: number, fallback: number): numb
   return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
 };
 const model = (value: unknown, fallback: string): string =>
-  typeof value === "string" && /^[\w.:-]{1,60}$/.test(value.trim()) ? value.trim() : fallback;
+  typeof value === "string" && /^[\w.:-]{1,60}$/.test(value.trim()) ? modeloVigente(value.trim()) : fallback;
 
 /** Ajustes del analista en `global_config` (claves analista_*); sin ellas usa el modelo del agente. */
 export function analystSettingsFrom(config: Record<string, unknown>): AnalystSettings {

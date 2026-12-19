@@ -5,7 +5,7 @@ import {
 } from "../reports/analytics.ts";
 import { byChannel } from "../reports/executive.ts";
 import { elapsedDays, inBounds, localDateKey } from "../reports/range.ts";
-import { RANGE_ONLY_PROPS, defineTool, header, pct, periodOf, rangeOnly, rangeSchema, type ToolEnv } from "./tool-kit.ts";
+import { RANGE_ONLY_PROPS, dayRange, defineTool, header, pct, periodOf, rangeOnly, rangeSchema, type ToolEnv } from "./tool-kit.ts";
 
 const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] as const;
 
@@ -79,8 +79,8 @@ export function ventasTools(env: ToolEnv): AgentTool[] {
         const prev = ind.previous;
         return {
           ...header(p),
-          previousFrom: p.previous.from,
-          previousTo: p.previous.to,
+          previousFrom: dayRange(p.previous).from,
+          previousTo: dayRange(p.previous).to,
           hasPreviousData: prev.hasData,
           current: { orders: cur.orders, revenue: cur.revenue, avgTicket: cur.avgTicket, cancelled: cur.cancelled, avgDeliveryMinutes: deliveryTimes(orders, p.bounds).avgTotal },
           previous: { orders: prev.orders, revenue: prev.revenue, avgTicket: prev.avgTicket, cancelled: prev.cancelled, newCustomers: prev.newCustomers, avgDeliveryMinutes: prev.avgDeliveryMinutes },

@@ -7,7 +7,30 @@ const TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe";
 const MAX_REPLY_TOKENS = 500;
 const TEMPERATURE = 0.3;
 
-export const DEFAULT_MODEL = "gpt-4o-mini";
+export const DEFAULT_MODEL = "gpt-6-luna";
+
+/** La familia gpt-6 razona por defecto y no acepta `temperature` ni `max_tokens`. */
+export const razona = (modelo: string): boolean => /^gpt-6/.test(modelo);
+
+/** `gpt-4o-mini` (se apaga el 14/01/2027) puede seguir guardado en la base: se lee como el modelo vigente. */
+export const modeloVigente = (modelo: string): string => (modelo === "gpt-4o-mini" ? DEFAULT_MODEL : modelo);
+
+export type EsfuerzoRazonamiento = "none" | "low" | "medium" | "high";
+
+export interface OpcionesModelo {
+  maxTokens: number;
+  temperature?: number;
+  reasoningEffort?: EsfuerzoRazonamiento;
+  /** Con herramientas, Chat Completions solo admite `reasoning_effort: "none"` en gpt-6. */
+  conHerramientas?: boolean;
+}
+
+/** Parámetros de la llamada que dependen del modelo: razonamiento y tope de salida o temperatura y `max_tokens`. */
+export function parametrosModelo(modelo: string, opciones: OpcionesModelo): Record<string, unknown> {
+  if (!razona(modelo)) return { temperature: opciones.temperature ?? TEMPERATURE, max_tokens: opciones.maxTokens };
+  const esfuerzo = opciones.conHerramientas ? "none" : (opciones.reasoningEffort ?? "none");
+  return { reasoning_effort: esfuerzo, max_completion_tokens: opciones.maxTokens };
+}
 
 export class OpenAIError extends Error {
   readonly status: number;
@@ -27,10 +50,10 @@ export interface OpenAIConfig {
   /** Pide al modelo que responda un objeto JSON válido (el prompt tiene que mencionar JSON). */
   jsonMode?: boolean;
   /**
-   * Modelos que razonan (familia gpt-6): se pide ese nivel de razonamiento y el tope va en `max_completion_tokens`
-   * (cuenta también los tokens de razonamiento); no aceptan `temperature` ni `max_tokens`. Sin esto, la llamada no cambia.
+   * Solo para modelos que razonan (gpt-6): nivel de razonamiento; el tope va en `max_completion_tokens`
+   * (cuenta también los tokens de razonamiento). Sin esto usan "none"; los demás modelos lo ignoran.
    */
-  reasoningEffort?: "low" | "medium" | "high";
+  reasoningEffort?: EsfuerzoRazonamiento;
 }
 
 interface ApiError {
@@ -59,9 +82,11 @@ export function createOpenAI(config: OpenAIConfig, fetchImpl: typeof fetch = fet
   return {
     async chat(messages: readonly (ChatMessage | VisionUserMessage)[], tools: readonly ToolSpec[]): Promise<LLMResult> {
       const maxReply = config.maxReplyTokens ?? MAX_REPLY_TOKENS;
-      const body: Record<string, unknown> = config.reasoningEffort
-        ? { model, messages, reasoning_effort: config.reasoningEffort, max_completion_tokens: maxReply }
-        : { model, messages, temperature: TEMPERATURE, max_tokens: maxReply };
+      const body: Record<string, unknown> = {
+        model,
+        messages,
+        ...parametrosModelo(model, { maxTokens: maxReply, reasoningEffort: config.reasoningEffort, conHerramientas: tools.length > 0 }),
+      };
       if (config.jsonMode) body.response_format = { type: "json_object" };
       if (tools.length > 0) {
         body.tools = tools.map((t) => ({

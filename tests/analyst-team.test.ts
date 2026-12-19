@@ -214,6 +214,25 @@ describe("equipo de análisis", () => {
     assert.match(synthInput, /Salud del sistema/);
   });
 
+  it("la síntesis usa synthesisLlm si se pasa y pide respuestas cortas", async () => {
+    const calls: ChatMessage[][] = [];
+    const synthCalls: ChatMessage[][] = [];
+    const synthesis: LLM = { chat: async (m) => { synthCalls.push([...m]); return text("Listo.", 100); } };
+    const result = await runAnalystTeam({
+      orchestratorLlm: scriptedOrchestrator('{"especialistas":[{"id":"ventas","tarea":"ventas"}]}', calls),
+      synthesisLlm: synthesis,
+      specialistLlm: scriptedSpecialist([], 0),
+      env: env(fakeSource(), 0),
+      settings: settings(),
+      history: [{ role: "user", content: "¿Ventas?" }],
+      todayLabel: "hoy",
+    });
+    assert.equal(result.reply, "Listo.");
+    assert.equal(calls.length, 1);
+    assert.equal(synthCalls.length, 1);
+    assert.match(String(synthCalls[0][0].content), /hasta 8 líneas.*hasta 15/);
+  });
+
   it("un saludo se responde sin consultar a nadie", async () => {
     const log: Array<{ tools: string[]; started: number }> = [];
     const result = await runAnalystTeam({
@@ -293,11 +312,24 @@ describe("presupuesto y ajustes", () => {
   it("estima costo por modelo y usa el precio más alto para modelos desconocidos", () => {
     assert.equal(estimateCostUsd({ "gpt-4o-mini": 1_000_000 }), 0.25);
     assert.equal(estimateCostUsd({ "modelo-nuevo": 1_000_000 }), 5);
+    assert.equal(estimateCostUsd({ "gpt-6-luna": 1_000_000 }), 0.16);
+    assert.equal(estimateCostUsd({ "gpt-6.1-terra": 1_000_000, "gpt-6.2-sol": 1_000_000 }), 4.8);
+  });
+
+  it("las fechas que ve el modelo son días de Buenos Aires con el último día incluido", async () => {
+    const e = env(fakeSource(), 0);
+    const compare = SPECIALISTS.ventas.tools(e).find((t) => t.name === "compare_periods")!;
+    const semana = (await compare.run(compare.validate({ range: "last_7_days" }))) as Record<string, string>;
+    assert.deepEqual([semana.from, semana.to, semana.previousFrom, semana.previousTo], ["2026-10-05", "2026-10-11", "2026-09-28", "2026-10-04"]);
+    const mes = (await compare.run(compare.validate({ range: "last_month" }))) as Record<string, string>;
+    assert.deepEqual([mes.from, mes.to], ["2026-09-01", "2026-09-30"]);
   });
 
   it("los ajustes salen de global_config con límites y modelo del agente por defecto", () => {
     const d = analystSettingsFrom({});
-    assert.deepEqual([d.orchestratorModel, d.specialistModel, d.maxTokens, d.maxSeconds, d.maxSpecialists, d.cacheSeconds], ["gpt-4o-mini", "gpt-4o-mini", 40000, 50, 5, 90]);
+    assert.deepEqual([d.orchestratorModel, d.specialistModel, d.maxTokens, d.maxSeconds, d.maxSpecialists, d.cacheSeconds], ["gpt-6-luna", "gpt-6-luna", 40000, 50, 5, 90]);
+    const viejo = analystSettingsFrom({ agente_modelo: "gpt-4o-mini", analista_modelo_orquestador: "gpt-4o-mini" });
+    assert.deepEqual([viejo.orchestratorModel, viejo.specialistModel], ["gpt-6-luna", "gpt-6-luna"]);
     const c = analystSettingsFrom({ agente_modelo: "gpt-4.1-mini", analista_modelo_orquestador: "gpt-4o", analista_max_tokens: 999999, analista_max_segundos: 1, analista_max_especialistas: 3, analista_cache_segundos: 0, analista_modelo_especialistas: "mal modelo!" });
     assert.equal(c.orchestratorModel, "gpt-4o");
     assert.equal(c.specialistModel, "gpt-4.1-mini");

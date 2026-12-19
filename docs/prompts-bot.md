@@ -133,7 +133,7 @@ Nota: el flujo de reclamos (`bot/complaints.ts`) reemplaza la respuesta del mode
 
 ## 3. Agente de reclamos (nuevo)
 
-- **Origen:** `src/lib/reclamos/agente.ts`, constante `AGENTE_SYSTEM` (con `systemPrompt(topes)`) y `userPrompt(contexto)`, usados por `sugerirResolucion()` / `ejecutarAgente()`. Corre en la app (OpenAI `gpt-4o-mini`, `response_format: json_object`, `temperature 0.3`, timeout de 20 s) cuando el bot avisa un reclamo nuevo o actualizado, y desde el botón «Sugerir resolución» del panel.
+- **Origen:** `src/lib/reclamos/agente.ts`, constante `AGENTE_SYSTEM` (con `systemPrompt(topes)`) y `userPrompt(contexto)`, usados por `sugerirResolucion()` / `ejecutarAgente()`. Corre en la app (OpenAI `gpt-6-luna` sin razonamiento (`reasoning_effort: none`, `max_completion_tokens 600`), `response_format: json_object`, timeout de 20 s) cuando el bot avisa un reclamo nuevo o actualizado, y desde el botón «Sugerir resolución» del panel.
 - **Variables:** `{{MAX_PUNTOS}}` = `global_config.reclamo_max_puntos` (500 por defecto) y `{{MAX_DESCUENTO}}` = `reclamo_max_descuento_pct` (20 por defecto). La salida se valida con zod y el valor se recorta a esos topes igual (`normalizarSugerencia`).
 - **Mensaje de usuario** (`userPrompt`): número, categoría, fecha y cliente del reclamo; si hay fotos («fotos adjuntas: sí (N)», nunca las imágenes); lo que escribió el cliente entre `<<<` y `>>>`; el pedido vinculado (código, estado, total, ítems y los minutos hasta la entrega); y el historial del cliente: cantidad de pedidos, los últimos 5 y los reclamos anteriores con su compensación.
 

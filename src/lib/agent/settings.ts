@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/utils/db/admin";
 import { readConfig } from "@/lib/orders-server";
-import { DEFAULT_MODEL } from "./openai.ts";
+import { DEFAULT_MODEL, modeloVigente } from "./openai.ts";
 import { usesD1, type IntegrationSettingsDb as SqlDatabase } from "@/lib/data";
 import { localAddressFrom } from "@/lib/fulfillment";
 import { OPEN_DAYS_KEY, parseOpenDays } from "./hours.ts";
@@ -54,7 +54,7 @@ export async function loadAgentSettings(db: Db): Promise<AgentSettings> {
     },
     estimatedMinutes: Number.isFinite(minutes) && minutes > 0 ? minutes : 30,
     paused: config.modo_pausa === true || config.tienda_activa === false,
-    model: text(config.agente_modelo, DEFAULT_MODEL, 60),
+    model: modeloVigente(text(config.agente_modelo, DEFAULT_MODEL, 60)),
     localAddress: localAddressFrom(config),
     schedule: scheduleSettingsFrom(config),
   };

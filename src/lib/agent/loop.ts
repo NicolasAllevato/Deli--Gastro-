@@ -19,6 +19,8 @@ export interface AgentRun {
   maxSteps?: number;
   /** Texto que se envía si el modelo no logra una respuesta válida. */
   fallbackReply?: string;
+  /** El último paso va sin herramientas: obliga a responder con lo ya reunido en vez de agotar los pasos. */
+  closeWithText?: boolean;
 }
 
 export interface AgentResult {
@@ -69,7 +71,7 @@ export async function runAgent(run: AgentRun): Promise<AgentResult> {
   let toolCalls = 0;
 
   for (let step = 0; step < maxSteps; step++) {
-    const result = await run.llm.chat(messages, run.tools);
+    const result = await run.llm.chat(messages, run.closeWithText && step === maxSteps - 1 ? [] : run.tools);
     tokens += result.tokens;
     const { message } = result;
 

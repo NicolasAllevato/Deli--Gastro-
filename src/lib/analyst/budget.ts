@@ -63,7 +63,10 @@ export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 /** USD por millón de tokens (mezcla típica entrada/salida); un modelo desconocido se estima con el precio más alto. */
-const BLENDED_USD_PER_M: Record<string, number> = { "gpt-4o-mini": 0.25, "gpt-4.1-mini": 0.8, "gpt-4o": 4.5, "gpt-4.1": 4 };
+const BLENDED_USD_PER_M: Record<string, number> = {
+  "gpt-4o-mini": 0.25, "gpt-4.1-mini": 0.8, "gpt-4o": 4.5, "gpt-4.1": 4,
+  "gpt-6-luna": 0.16, "gpt-6.1-terra": 1.6, "gpt-6.2-sol": 3.2,
+};
 const UNKNOWN_USD_PER_M = 5;
 
 export function estimateCostUsd(tokensByModel: Readonly<Record<string, number>>): number {
