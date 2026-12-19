@@ -278,7 +278,7 @@ describe("topes y reglas de la v1", () => {
 
   it("pedidos activos: con uno en curso no cotiza otro", async () => {
     const demo = newDemo();
-    const cash = (id: string) => ({ db: demo.db, conversationId: CONV, messageId: id, dryRun: false, now: () => T0, geocode: async () => [NEAR], gateway: () => fakeGateway });
+    const cash = (id: string) => ({ db: demo.db, conversationId: CONV, messageId: id, now: () => T0, geocode: async () => [NEAR], gateway: () => fakeGateway });
     await quoteOrder(cash("w1"), { items: [{ product_id: productId(demo), qty: 1 }], address: "Av. Corrientes 1234" });
     const made = await confirmOrder(cash("w2"), { payment_method: "Efectivo" });
     assert.equal("order_code" in made, true);
@@ -365,7 +365,7 @@ describe("flujo cotizar y confirmar", () => {
 describe("cancel", () => {
   async function withCashOrder(): Promise<DemoDb> {
     const demo = newDemo();
-    const deps = (id: string) => ({ db: demo.db, conversationId: CONV, messageId: id, dryRun: false, now: () => T0, geocode: async () => [NEAR], gateway: () => fakeGateway });
+    const deps = (id: string) => ({ db: demo.db, conversationId: CONV, messageId: id, now: () => T0, geocode: async () => [NEAR], gateway: () => fakeGateway });
     await quoteOrder(deps("w1"), { items: [{ product_id: productId(demo), qty: 1 }], address: "Av. Corrientes 1234" });
     await confirmOrder(deps("w2"), { payment_method: "Efectivo" });
     return demo;
@@ -403,7 +403,7 @@ describe("cancel", () => {
 
 describe("order-actions endurecido", () => {
   const deps = (demo: DemoDb, id: string, extra = {}) => ({
-    db: demo.db, conversationId: CONV, messageId: id, dryRun: false, now: () => T0, geocode: async () => [NEAR], gateway: () => fakeGateway, ...extra,
+    db: demo.db, conversationId: CONV, messageId: id, now: () => T0, geocode: async () => [NEAR], gateway: () => fakeGateway, ...extra,
   });
 
   it("reloadConversation devuelve error si no hay fila o la lectura falla (no cae al valor viejo)", async () => {

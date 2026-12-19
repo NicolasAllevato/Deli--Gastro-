@@ -4,46 +4,26 @@
  * (`src/lib/bot-internal/signature.ts`) pero en sentido contrario: la app firma y este Worker verifica, con una clave derivada
  * del secreto (`deriveWebChatKey`) para que las firmas de un sentido no valgan en el otro.
  */
-import { BOT_NONCE_HEADER, BOT_SIGNATURE_HEADER, BOT_TIMESTAMP_HEADER, MAX_BODY_BYTES, deriveWebChatKey, isUsableSecret, verifyBotRequest } from "./internal-signature.ts";
+import { MAX_BODY_BYTES, deriveWebChatKey } from "./internal-signature.ts";
+import { INTERNAL_HOST, failJson, readSignedBody, type SignedCallDeps } from "./internal-call.ts";
 import type { WebChatResult } from "./bot/web-chat.ts";
 
 export const WEB_CHAT_PATH = "/internal/web-chat";
 export const WEB_CHAT_MAX_MESSAGE = 2000;
-/** Host del service binding `WHATSAPP_BOT`: la ruta no se atiende desde el dominio público del bot. */
-export const WEB_CHAT_HOST = "whatsapp-bot";
+export const WEB_CHAT_HOST = INTERNAL_HOST;
 export const isWebChatRequest = (url: URL): boolean => url.pathname === WEB_CHAT_PATH && url.hostname === WEB_CHAT_HOST;
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-export interface WebChatRouteDeps {
-  secrets: readonly string[];
-  /** true si el nonce es nuevo; false si ya se usó (repetición). */
-  claimNonce: (nonce: string, nowMs: number) => Promise<boolean>;
+export interface WebChatRouteDeps extends SignedCallDeps {
   run: (clientId: string, message: string) => Promise<WebChatResult>;
-  nowMs: number;
 }
 
-const fail = (status: number, code: string): Response => Response.json({ ok: false, code }, { status });
+const fail = failJson;
 
 export async function handleWebChat(req: Request, deps: WebChatRouteDeps): Promise<Response> {
-  if (req.method !== "POST") return fail(405, "method_not_allowed");
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return fail(413, "too_large");
-  const raw = await req.text();
-  if (raw.length > MAX_BODY_BYTES) return fail(413, "too_large");
-
-  const nonce = req.headers.get(BOT_NONCE_HEADER);
-  const check = verifyBotRequest({
-    secrets: deps.secrets.filter(isUsableSecret).map(deriveWebChatKey),
-    method: req.method,
-    path: new URL(req.url).pathname,
-    body: raw,
-    timestamp: req.headers.get(BOT_TIMESTAMP_HEADER),
-    signature: req.headers.get(BOT_SIGNATURE_HEADER),
-    nonce,
-    nowMs: deps.nowMs,
-  });
-  if (!check.ok || !nonce) return fail(401, "unauthorized");
-  // Se reclama recién con la firma válida: nadie sin el secreto llena la tabla de nonces.
-  if (!(await deps.claimNonce(nonce, deps.nowMs))) return fail(401, "unauthorized");
+  const signed = await readSignedBody(req, deps, { deriveKey: deriveWebChatKey, maxBytes: MAX_BODY_BYTES });
+  if ("fail" in signed) return signed.fail;
+  const raw = signed.raw;
 
   let body: unknown;
   try {

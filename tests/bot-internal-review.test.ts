@@ -78,7 +78,7 @@ const confirmBody = (extra: Record<string, unknown> = {}) => ({ conversationId: 
 const statusBody = { conversationId: CONV, inboundWamid: "w1" };
 const cancelBody = { conversationId: CONV, inboundWamid: "w3", confirmed: true };
 const actionDeps = (demo: DemoDb, id: string, extra = {}) => ({
-  db: demo.db, conversationId: CONV, messageId: id, dryRun: false, now: () => T0, geocode: async () => [NEAR], gateway: () => fakeGateway, ...extra,
+  db: demo.db, conversationId: CONV, messageId: id, now: () => T0, geocode: async () => [NEAR], gateway: () => fakeGateway, ...extra,
 });
 
 describe("allowlist fail-closed", () => {

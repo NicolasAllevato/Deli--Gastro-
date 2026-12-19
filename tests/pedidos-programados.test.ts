@@ -206,7 +206,7 @@ function newDemo(open: string, close: string): DemoDb {
 }
 
 const depsFor = (demo: DemoDb, messageId: string): OrderActionDeps => ({
-  db: demo.db, conversation: demo.store.wa_conversations[0] as never, messageId, dryRun: false, now: () => NOW,
+  db: demo.db, conversation: demo.store.wa_conversations[0] as never, messageId, now: () => NOW,
   geocode: async () => [NEAR], gateway: () => fakeGateway,
 });
 

@@ -30,6 +30,11 @@ export function deriveWebChatKey(secret: string): string {
   return createHmac("sha256", secret).update("app->bot:web-chat").digest("hex");
 }
 
+/** Clave del probador del admin (app→bot): propia, para que una firma del chat web no valga acá ni al revés. */
+export function deriveTestChatKey(secret: string): string {
+  return createHmac("sha256", secret).update("app->bot:test-chat").digest("hex");
+}
+
 export const isUsableSecret = (secret: string): boolean => secret.length >= MIN_SECRET_LENGTH;
 
 export type SignatureFailure = "missing_headers" | "bad_timestamp" | "stale" | "future" | "bad_signature";

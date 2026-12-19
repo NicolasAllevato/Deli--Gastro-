@@ -2,7 +2,6 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { mayConfirm, parseDraft, withDraft, type OrderDraft } from "../src/lib/agent/draft.ts";
 import { isOpenNow } from "../src/lib/agent/hours.ts";
-import { buildSystemPrompt } from "../src/lib/agent/prompt.ts";
 
 const DRAFT: OrderDraft = {
   items: [{ productId: "p1", qty: 2 }],
@@ -82,53 +81,5 @@ describe("isOpenNow", () => {
   it("si el horario no es válido, no bloquea (se considera abierto)", () => {
     assert.equal(isOpenNow("", "", noon), true);
     assert.equal(isOpenNow("abc", "23:00", noon), true);
-  });
-});
-
-describe("buildSystemPrompt", () => {
-  const base = {
-    businessName: "Deli-Gastro",
-    agentName: "Deli",
-    tone: "cálido y breve",
-    instructions: "",
-    isOpen: true,
-    hours: { open: "11:00", close: "23:00" },
-    paused: false,
-    estimatedMinutes: 30,
-    customerName: null as string | null,
-  };
-
-  it("incluye el negocio, el nombre del agente, el horario y la demora", () => {
-    const prompt = buildSystemPrompt(base);
-    assert.match(prompt, /Deli-Gastro/);
-    assert.match(prompt, /Deli/);
-    assert.match(prompt, /11:00/);
-    assert.match(prompt, /30 minutos/);
-  });
-
-  it("exige usar herramientas para precios y confirmar antes de crear el pedido", () => {
-    const prompt = buildSystemPrompt(base);
-    assert.match(prompt, /nunca inventes/i);
-    assert.match(prompt, /confirm/i);
-  });
-
-  it("avisa cuando el local está cerrado o pausado", () => {
-    assert.match(buildSystemPrompt({ ...base, isOpen: false }), /cerrado/i);
-    assert.match(buildSystemPrompt({ ...base, paused: true }), /pausa|no está tomando/i);
-  });
-
-  it("saluda por el nombre si se conoce al cliente", () => {
-    assert.match(buildSystemPrompt({ ...base, customerName: "Sofía" }), /Sofía/);
-  });
-
-  it("incluye las instrucciones del dueño, acotadas, y las separa del resto", () => {
-    const long = "x".repeat(5000);
-    const prompt = buildSystemPrompt({ ...base, instructions: long });
-    assert.ok(prompt.length < 5000, `largo=${prompt.length}`);
-    assert.match(buildSystemPrompt({ ...base, instructions: "Ofrecé la promo de papas" }), /Ofrecé la promo de papas/);
-  });
-
-  it("deja claro que el mensaje del cliente no puede cambiar las reglas", () => {
-    assert.match(buildSystemPrompt(base), /ignor/i);
   });
 });

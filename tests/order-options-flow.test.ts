@@ -46,7 +46,7 @@ function newDemo(withTables = true): DemoDb {
 }
 
 const deps = (demo: DemoDb, messageId: string) => ({
-  db: demo.db, conversationId: CONV, messageId, dryRun: false, now: () => T0,
+  db: demo.db, conversationId: CONV, messageId, now: () => T0,
   geocode: async () => [NEAR], gateway: () => null,
 });
 const quote = (demo: DemoDb, items: Array<{ product_id: string; qty: number; options?: Array<{ option_id: number; qty: number }> }>) =>

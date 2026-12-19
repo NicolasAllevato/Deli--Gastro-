@@ -7,7 +7,7 @@ Decidido el 2026-11-04: todo lo del cliente pasa a la cuenta **Opsyn-La gambeta 
 |---|---|---|
 | App Next.js | Vercel, `dely.opsyn.app` | Worker OpenNext, `opsyndely.la-gambeta.com` |
 | Bot de WhatsApp | `whatsapp-bot` en Opsyn Dely, vía `dely-proxy` (`bot-dely.opsyn.app`, cuenta Opsyn wallet) | `whatsapp-bot` en la cuenta nueva, `bot.la-gambeta.com` |
-| Pasarela Fudo | `fudo-gateway` en Opsyn Dely | `fudo-gateway` en la cuenta nueva (workers.dev, sin dominio propio) |
+| Pasarela Fudo | `fudo-gateway` en Opsyn Dely | `fudo-gateway` en la cuenta nueva (`fudo.la-gambeta.com`) |
 | Uploads, encuestas-cron, finanzas-sync, pedidos-webhook | Proyectos OPSYN | Fase posterior (no bloquean) |
 
 Supabase no cambia.
@@ -39,7 +39,7 @@ Secretos cargados: `SUPABASE_SERVICE_ROLE_KEY`, `UPLOADS_WORKER_TOKEN`, `UPLOADS
 
 **Faltan en el Worker** (Vercel no deja descifrar las "sensitive"):
 - Rate limit: ya no usa Upstash ni variables; ver "Límite de intentos (Worker `limites`)" abajo.
-- `FUDO_GATEWAY_URL` (= `https://fudo-gateway.opsyn-la-gambeta-dely.workers.dev`) y `FUDO_GATEWAY_SECRET`: al final, cuando se active el envío de pedidos a Fudo.
+- `FUDO_GATEWAY_URL` (= `https://fudo.la-gambeta.com`) y `FUDO_GATEWAY_SECRET`: al final, cuando se active el envío de pedidos a Fudo.
 - `OPENAI_API_KEY`, Mercado Pago y Resend: diferidos como en Vercel.
 
 Pasos originales:
