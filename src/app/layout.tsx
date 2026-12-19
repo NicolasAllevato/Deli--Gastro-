@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Manrope, Inter } from "next/font/google";
 import { headers } from "next/headers";
 import "./globals.css";
+import { ScrollKeys } from "@/components/ui/ScrollKeys";
 import { DemoBanner } from "@/components/demo/DemoBanner";
 import { CookieNotice } from "@/components/site/CookieNotice";
 import { DEFAULT_THEME, themeInitScript } from "@/lib/theme/themeConfig";
@@ -47,6 +48,7 @@ export default async function RootLayout({
       </head>
       <body className={`${manrope.variable} ${inter.variable} antialiased`}>
         {children}
+        <ScrollKeys />
         <CookieNotice />
         <DemoBanner />
       </body>

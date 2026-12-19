@@ -18,6 +18,7 @@ export interface PhotoOption {
 
 const STATUS_TEXT: Record<Exclude<RowStatus, "ok">, string> = {
   sugerida: "Sugerida, revisala",
+  "sugerida-ia": "Sugerida por IA, revisala",
   "sin-plato": "Sin plato",
   repetido: "Nombre repetido",
   duplicada: "Dos fotos para el mismo plato",
@@ -28,7 +29,7 @@ const optionLabel = (o: PhotoOption) => `${o.name} · ${o.categoryName}`;
 function Thumb({ src, label, size = 56 }: { src: string; label: string; size?: number }) {
   return (
     <span className="relative block shrink-0 overflow-hidden rounded-lg neumorphic-inset" style={{ width: size, height: size }}>
-      {src ? <NextImage src={src} alt={label} fill sizes={`${size}px`} unoptimized className="object-cover" /> : (
+      {src ? <NextImage src={src} alt={label} fill sizes={`${size}px`} unoptimized loading="lazy" decoding="async" className="object-cover" /> : (
         <span className="absolute inset-0 flex items-center justify-center text-gray-300"><ImageIcon size={20} aria-hidden /></span>
       )}
     </span>
@@ -95,9 +96,13 @@ interface Props {
 
 export function PhotoReviewRow({ row, status, options, selected, state, locked, onPick, onRemove }: Props) {
   const blocked = !isUploadable(status);
+  const byId = new Map(options.map((o) => [o.id, o]));
+  const ai = row.ai;
+  const warnTone = status === "sugerida" || status === "sugerida-ia";
+  const alternatives = !row.productId && ai ? ai.alternativas.flatMap((id) => byId.get(id) ?? []) : [];
   const replaces = Boolean(selected?.imageUrl) && !blocked && state?.phase !== "lista";
   return (
-    <li className={`rounded-2xl border bg-[var(--app-surface)] p-3 ${blocked ? "border-[var(--app-warn)]" : "border-[var(--app-border)]"}`}>
+    <li className={`rounded-2xl border bg-[var(--app-surface)] p-3 [content-visibility:auto] [contain-intrinsic-size:auto_190px] ${blocked ? "border-[var(--app-warn)]" : "border-[var(--app-border)]"}`}>
       <div className="flex items-start gap-3">
         <Thumb src={row.previewUrl} label={`Foto ${row.file.name}`} size={64} />
         <div className="min-w-0 flex-1 space-y-2">
@@ -113,9 +118,22 @@ export function PhotoReviewRow({ row, status, options, selected, state, locked, 
           </p>
         )}
         {status !== "ok" && (
-          <p className={`flex items-start gap-1.5 text-xs font-bold ${status === "sugerida" ? "text-[var(--app-warn)]" : "text-[var(--app-bad)]"}`}>
+          <p className={`flex items-start gap-1.5 text-xs font-bold ${warnTone ? "text-[var(--app-warn)]" : "text-[var(--app-bad)]"}`}>
             <TriangleAlert size={14} className="mt-px shrink-0" aria-hidden /> {STATUS_TEXT[status]}
           </p>
+        )}
+        {ai && !row.manual && <p className="break-words text-xs text-gray-600">Agente: {ai.motivo}</p>}
+        {alternatives.length > 0 && (
+          <div className="space-y-1.5" role="group" aria-label={`Platos posibles para ${row.file.name}`}>
+            <p className="text-xs font-bold text-gray-700">Podría ser:</p>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              {alternatives.map((o) => (
+                <Button key={o.id} size="sm" variant="secondary" className="min-h-[44px] justify-start text-left" disabled={locked} onClick={() => onPick(o.id)}>
+                  {o.name}
+                </Button>
+              ))}
+            </div>
+          </div>
         )}
         {replaces && selected && (
           <div className="flex items-center gap-3 text-[11px] text-gray-600">

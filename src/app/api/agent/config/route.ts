@@ -7,6 +7,9 @@ import { isDemoMode } from "@/lib/demo/mode";
 import { loadAgentSettings, loadOpenAIKey, saveOpenAIKey } from "@/lib/agent/settings";
 import { maskSecret } from "@/lib/whatsapp/mask";
 import { readConfig } from "@/lib/orders-server";
+import { fotosSettingsFrom } from "@/lib/agente-fotos/settings";
+import { almacenUsoFotos } from "@/lib/agente-fotos/server";
+import { checkDailyCap } from "@/lib/analyst/dailyCap";
 import { readBotSettings } from "@/lib/agent/bot-config";
 import { BOT_RESPUESTAS_KEY, botRespuestasSchema, respuestasFromConfig } from "@/lib/agent/bot-respuestas";
 import { actorFromSession, dataFor, demoOrD1 } from "@/lib/data";
@@ -24,8 +27,11 @@ const putSchema = z
 async function currentState() {
   const db = createAdminClient();
   const [settings, key, config] = await Promise.all([loadAgentSettings(db), loadOpenAIKey(db), readConfig(db)]);
+  const fotos = fotosSettingsFrom(config);
+  const { usedUsd } = await checkDailyCap(almacenUsoFotos(db), fotos.capUsd, new Date()).catch(() => ({ usedUsd: 0 }));
   return {
     settings,
+    fotos: { active: fotos.active, capUsd: fotos.capUsd, usedUsd },
     keyHint: maskSecret(key),
     bot: readBotSettings(config),
     respuestas: respuestasFromConfig(config),

@@ -1,4 +1,4 @@
-import type { AssistantMessage, ChatMessage, LLM, LLMResult, ToolSpec } from "./types.ts";
+import type { AssistantMessage, ChatMessage, LLMResult, ToolSpec, VisionLLM, VisionUserMessage } from "./types.ts";
 
 const API_URL = "https://api.openai.com/v1";
 const CHAT_TIMEOUT_MS = 30_000;
@@ -24,6 +24,13 @@ export interface OpenAIConfig {
   model?: string;
   /** Tope de tokens de la respuesta (500 por defecto: alcanza para un mensaje de WhatsApp). */
   maxReplyTokens?: number;
+  /** Pide al modelo que responda un objeto JSON válido (el prompt tiene que mencionar JSON). */
+  jsonMode?: boolean;
+  /**
+   * Modelos que razonan (familia gpt-6): se pide ese nivel de razonamiento y el tope va en `max_completion_tokens`
+   * (cuenta también los tokens de razonamiento); no aceptan `temperature` ni `max_tokens`. Sin esto, la llamada no cambia.
+   */
+  reasoningEffort?: "low" | "medium" | "high";
 }
 
 interface ApiError {
@@ -32,11 +39,11 @@ interface ApiError {
 
 interface ChatResponse extends ApiError {
   choices?: Array<{ message?: AssistantMessage }>;
-  usage?: { total_tokens?: number };
+  usage?: { total_tokens?: number; prompt_tokens?: number; completion_tokens?: number };
 }
 
 /** Cliente de OpenAI por `fetch` (sin SDK): chat con herramientas y transcripción de audio. */
-export function createOpenAI(config: OpenAIConfig, fetchImpl: typeof fetch = fetch): LLM & {
+export function createOpenAI(config: OpenAIConfig, fetchImpl: typeof fetch = fetch): VisionLLM & {
   transcribe(audio: ArrayBuffer, mimeType: string): Promise<string>;
 } {
   const model = config.model ?? DEFAULT_MODEL;
@@ -50,13 +57,12 @@ export function createOpenAI(config: OpenAIConfig, fetchImpl: typeof fetch = fet
   }
 
   return {
-    async chat(messages: readonly ChatMessage[], tools: readonly ToolSpec[]): Promise<LLMResult> {
-      const body: Record<string, unknown> = {
-        model,
-        messages,
-        temperature: TEMPERATURE,
-        max_tokens: config.maxReplyTokens ?? MAX_REPLY_TOKENS,
-      };
+    async chat(messages: readonly (ChatMessage | VisionUserMessage)[], tools: readonly ToolSpec[]): Promise<LLMResult> {
+      const maxReply = config.maxReplyTokens ?? MAX_REPLY_TOKENS;
+      const body: Record<string, unknown> = config.reasoningEffort
+        ? { model, messages, reasoning_effort: config.reasoningEffort, max_completion_tokens: maxReply }
+        : { model, messages, temperature: TEMPERATURE, max_tokens: maxReply };
+      if (config.jsonMode) body.response_format = { type: "json_object" };
       if (tools.length > 0) {
         body.tools = tools.map((t) => ({
           type: "function",
@@ -71,7 +77,12 @@ export function createOpenAI(config: OpenAIConfig, fetchImpl: typeof fetch = fet
       );
       const message = json.choices?.[0]?.message;
       if (!message) throw new OpenAIError(502, "OpenAI no devolvió ninguna respuesta.");
-      return { message: { ...message, role: "assistant" }, tokens: json.usage?.total_tokens ?? 0 };
+      const { prompt_tokens: promptTokens, completion_tokens: completionTokens } = json.usage ?? {};
+      return {
+        message: { ...message, role: "assistant" },
+        tokens: json.usage?.total_tokens ?? 0,
+        ...(promptTokens !== undefined && completionTokens !== undefined ? { usage: { promptTokens, completionTokens } } : {}),
+      };
     },
 
     async transcribe(audio: ArrayBuffer, mimeType: string): Promise<string> {

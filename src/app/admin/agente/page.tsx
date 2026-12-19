@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/Switch";
 import type { AgentSettings } from "@/lib/agent/settings";
 import type { BotOrdersSettings } from "@/lib/agent/bot-config";
 import type { Respuestas } from "@/lib/agent/bot-respuestas";
+import { AgenteFotos, type FotosAgentState } from "./AgenteFotos";
 import { BotPedidos } from "./BotPedidos";
 import { BotRespuestas } from "./BotRespuestas";
 import { OpenDaysField } from "./OpenDaysField";
@@ -21,6 +22,7 @@ interface State {
   keyHint: string;
   mode: Mode;
   bot: BotOrdersSettings;
+  fotos: FotosAgentState;
   respuestas: Respuestas;
 }
 
@@ -110,6 +112,12 @@ function AgentePageContent() {
       apply(await request<State>("/api/agent/config"));
     }, "Pedidos por WhatsApp guardados.");
 
+  const saveFotos = (patch: Record<string, unknown>) =>
+    void run(async () => {
+      await request("/api/config", send("PATCH", patch));
+      apply(await request<State>("/api/agent/config"));
+    }, "Agente de fotos guardado.");
+
   const saveRespuestas = (botRespuestas: Partial<Respuestas>) =>
     void run(async () => {
       apply(await request<State>("/api/agent/config", send("PUT", { botRespuestas })));
@@ -192,6 +200,8 @@ function AgentePageContent() {
       </section>
 
       <BotPedidos key={JSON.stringify(state.bot)} bot={state.bot} busy={busy} onSave={saveBot} />
+
+      <AgenteFotos key={JSON.stringify(state.fotos)} fotos={state.fotos} busy={busy} onSave={saveFotos} />
 
       <BotRespuestas key={JSON.stringify(state.respuestas)} respuestas={state.respuestas} busy={busy} onSave={saveRespuestas} />
 

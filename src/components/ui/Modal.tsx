@@ -19,6 +19,8 @@ interface ModalProps {
   closeOnBackdrop?: boolean;
   children: ReactNode;
   footer?: ReactNode;
+  /** Clases extra del cuerpo con scroll (por ejemplo `scroll-wide` para una barra más ancha). */
+  bodyClassName?: string;
 }
 
 const SIZE_CLASSES: Record<ModalSize, string> = {
@@ -36,6 +38,7 @@ export function Modal({
   closeOnBackdrop = true,
   children,
   footer,
+  bodyClassName,
 }: ModalProps) {
   const portalFonts = usePortalFontClasses();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -124,7 +127,7 @@ export function Modal({
           </button>
         </div>
 
-        <div className="overflow-y-auto min-h-0 flex-1">{children}</div>
+        <div data-modal-body className={cn("overflow-y-auto min-h-0 flex-1", bodyClassName)}>{children}</div>
 
         {footer !== undefined && (
           <div className="border-t border-gray-200/50 mt-6 pt-6 flex justify-end gap-3 shrink-0">

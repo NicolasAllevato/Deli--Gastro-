@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ImagePlus, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { MAX_PHOTOS_PER_GROUP, addPhoto, movePhoto, removePhoto, type BrandPhotos, type PhotoGroup } from "@/lib/gambeta/brand-media";
+import { MAX_PHOTOS_PER_GROUP, movePhoto, removePhoto, type BrandPhotos, type PhotoGroup } from "@/lib/gambeta/brand-media";
 import { compressImage } from "@/lib/gambeta/imagen-comprimir";
+import { appendUploaded, droppedMessage, failuresMessage, planUploads, uploadInOrder, type UploadFailure } from "@/lib/gambeta/subida-multiple";
 
 interface PhotosState extends BrandPhotos {
   hasKey: boolean;
@@ -33,11 +34,18 @@ interface FailedChange {
   run: () => Promise<void>;
 }
 
+interface PendingRetry {
+  group: PhotoGroup;
+  failures: UploadFailure<File>[];
+}
+
 export function FotosSection() {
   const [state, setState] = useState<PhotosState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState<FailedChange | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [retry, setRetry] = useState<PendingRetry | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
   const load = useCallback(async () => {
@@ -79,24 +87,33 @@ export function FotosSection() {
     return queue.current;
   }, []);
 
-  const upload = useCallback(async (group: PhotoGroup, file: File) => {
-    setBusy("Subiendo foto…");
+  const uploadOne = useCallback(async (file: File): Promise<string> => {
+    const small = await compressImage(file);
+    const form = new FormData();
+    form.append("file", small);
+    return (await call<{ url: string }>("/api/admin/sitio/fotos/subir", { method: "POST", body: form })).url;
+  }, []);
+
+  /** Sube de a una (las que fallan no frenan al resto) y guarda la lista del sitio una sola vez, con todas las que salieron bien. */
+  const uploadMany = useCallback(async (group: PhotoGroup, files: File[], currentCount: number) => {
+    const plan = planUploads(files, currentCount);
     setError(null);
     setFailed(null);
-    let url: string;
-    try {
-      const small = await compressImage(file);
-      const form = new FormData();
-      form.append("file", small);
-      url = (await call<{ url: string }>("/api/admin/sitio/fotos/subir", { method: "POST", body: form })).url;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo subir la foto.");
-      setBusy(null);
-      return;
-    }
+    setRetry(null);
+    setNotice(droppedMessage(plan.dropped));
+    if (plan.accepted.length === 0) return;
+    const outcome = await uploadInOrder(plan.accepted, uploadOne, (n, total) => setBusy(`Subiendo ${n} de ${total}`));
     setBusy(null);
-    await apply(group, "Guardando…", (cur) => addPhoto(cur, url));
-  }, [apply]);
+    if (outcome.failures.length > 0) setRetry({ group, failures: outcome.failures });
+    if (outcome.urls.length === 0) return;
+    let left = 0;
+    await apply(group, "Guardando…", (cur) => {
+      const next = appendUploaded(cur, outcome.urls);
+      left = next.left;
+      return next.list;
+    });
+    if (left > 0) setNotice(droppedMessage(left));
+  }, [apply, uploadOne]);
 
   const locked = busy !== null;
 
@@ -116,6 +133,13 @@ export function FotosSection() {
           {!failed && !state && <Button variant="secondary" size="sm" onClick={() => void load()}>Reintentar</Button>}
         </div>
       )}
+      {retry && (
+        <div role="alert" className="badge-red text-xs font-bold px-3 py-2 rounded-lg flex flex-wrap items-center gap-3">
+          <span className="flex-1 break-words">{failuresMessage(retry.failures)}</span>
+          {retry && <Button variant="secondary" size="sm" className="min-h-[44px]" onClick={() => void uploadMany(retry.group, retry.failures.map((f) => f.file), state?.[retry.group].length ?? 0)} disabled={locked}>Reintentar las que fallaron</Button>}
+        </div>
+      )}
+      {notice && <p role="status" className="text-xs font-bold text-gray-700">{notice}</p>}
       {busy && <p role="status" className="text-xs text-gray-600 flex items-center gap-2"><Loader2 size={14} className="animate-spin" aria-hidden /> {busy}</p>}
       {!state && !error && <p className="text-sm text-gray-500 flex items-center gap-2"><Loader2 size={14} className="animate-spin" aria-hidden /> Cargando…</p>}
       {state && !state.hasKey && (
@@ -156,11 +180,11 @@ export function FotosSection() {
             </ul>
             <div>
               <label
-                className={`inline-flex items-center gap-2 text-sm font-bold rounded-xl px-4 py-2 neumorphic ${full || locked ? "opacity-50 cursor-not-allowed text-gray-500" : "cursor-pointer neumorphic-hover text-gray-700"}`}>
+                className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-bold rounded-xl px-4 py-2 neumorphic ${full || locked ? "opacity-50 cursor-not-allowed text-gray-500" : "cursor-pointer neumorphic-hover text-gray-700"}`}>
                 <ImagePlus size={14} aria-hidden />
-                Agregar foto
-                <input type="file" accept="image/*" className="sr-only" disabled={full || locked}
-                  onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(g.id, f); }} />
+                Agregar fotos
+                <input type="file" accept="image/*" multiple className="sr-only" disabled={full || locked}
+                  onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length > 0) void uploadMany(g.id, files, list.length); }} />
               </label>
               {full && <span className="ml-3 text-xs text-gray-500">Llegaste al máximo de {MAX_PHOTOS_PER_GROUP} fotos.</span>}
             </div>

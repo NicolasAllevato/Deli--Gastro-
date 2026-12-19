@@ -39,7 +39,7 @@ async function fetchCarta(): Promise<AdminVista> {
 }
 
 /** Editor de la carta estructurada: secciones, líneas, productos vinculados, vista previa del PDF y descarga. */
-export function CartaEstructurada({ products }: { products: readonly PickerProduct[] }) {
+export function CartaEstructurada({ products, pdfVersion }: { products: readonly PickerProduct[]; pdfVersion: number }) {
   const [secciones, setSecciones] = useState<SeccionDraft[]>([]);
   const [sinVincular, setSinVincular] = useState<AdminVista["sinVincular"]>([]);
   const [loading, setLoading] = useState(true);
@@ -47,7 +47,7 @@ export function CartaEstructurada({ products }: { products: readonly PickerProdu
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [version, setVersion] = useState(() => Date.now());
+  const [version, setVersion] = useState(pdfVersion);
   const [panel, setPanel] = useState<Panel>("editar");
   const [abiertas, setAbiertas] = useState<ReadonlySet<string>>(new Set());
   const [bloqueAbierto, setBloqueAbierto] = useState(true);
