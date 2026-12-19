@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AgentTool } from "../agent/loop.ts";
-import { RANGE_KEYS, RANGE_LABELS, previousBounds, rangeBounds, type Bounds, type RangeKey } from "../reports/range.ts";
+import { RANGE_KEYS, RANGE_LABELS, localDateKey, previousBounds, rangeBounds, type Bounds, type RangeKey } from "../reports/range.ts";
 import { TtlCache } from "./cache.ts";
 import { sanitize } from "./pii.ts";
 import type { AnalystSource } from "./types.ts";
@@ -32,7 +32,13 @@ export const periodOf = (range: RangeKey, now: Date): Period => ({
   previous: previousBounds(range, now),
 });
 
-export const header = (p: Period) => ({ period: RANGE_LABELS[p.range], key: p.range, from: p.bounds.from, to: p.bounds.to });
+/** Días de Buenos Aires incluidos en el período: el `to` de los cálculos es exclusivo y el modelo lo leía como «incluye mañana». */
+export const dayRange = (b: Bounds): { from: string; to: string } => ({
+  from: localDateKey(b.from),
+  to: localDateKey(new Date(new Date(b.to).getTime() - 1).toISOString()),
+});
+
+export const header = (p: Period) => ({ period: RANGE_LABELS[p.range], key: p.range, ...dayRange(p.bounds) });
 
 const MAX_CHARS = 7000;
 

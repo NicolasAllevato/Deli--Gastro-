@@ -1,17 +1,18 @@
 /**
  * Agente de reclamos: con el ticket, el pedido vinculado y el historial del cliente, sugiere al local un diagnóstico,
  * una resolución (disculpa / reenvío / puntos / saldo a favor en pesos) y un borrador del mensaje al cliente.
- * OpenAI gpt-4o-mini por fetch (mismo patrón que src/lib/agent/openai.ts), salida JSON validada con zod y topes
+ * OpenAI (DEFAULT_MODEL) por fetch (mismo patrón que src/lib/agent/openai.ts), salida JSON validada con zod y topes
  * de compensación de global_config. Nunca decide solo: el local revisa, edita y resuelve.
  */
 import { z } from "zod";
+import { DEFAULT_MODEL, parametrosModelo } from "../agent/openai.ts";
 import { CATEGORIA_LABEL, esConsulta, type Categoria } from "./categoria.ts";
 import { descuentoASaldoPesos } from "./saldo.ts";
 
 /** Respuesta del agente (y de la API) cuando el ticket es una consulta sin respuesta y no un reclamo. */
 export const ES_CONSULTA_ERROR = "Es una consulta, no un reclamo: no lleva sugerencia de compensación.";
 
-export const AGENTE_MODEL = "gpt-4o-mini";
+export const AGENTE_MODEL = DEFAULT_MODEL;
 export const AGENTE_TIMEOUT_MS = 20_000;
 export const DEFAULT_MAX_PUNTOS = 500;
 export { DEFAULT_MAX_SALDO } from "./saldo.ts";
@@ -144,15 +145,15 @@ export interface AgenteDeps {
 export async function sugerirResolucion(c: ContextoAgente, deps: AgenteDeps): Promise<Sugerencia> {
   if (!deps.apiKey.trim()) throw new AgenteError("Falta la clave de OpenAI (Agente IA → Clave de OpenAI).");
   const doFetch = deps.fetchImpl ?? fetch;
+  const model = deps.model ?? AGENTE_MODEL;
   let res: Response;
   try {
     res = await doFetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${deps.apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: deps.model ?? AGENTE_MODEL,
-        temperature: 0.3,
-        max_tokens: 600,
+        model,
+        ...parametrosModelo(model, { maxTokens: 600, temperature: 0.3 }),
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: systemPrompt(c.topes) },

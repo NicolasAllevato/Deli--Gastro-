@@ -4,7 +4,7 @@ import { createAdminClient } from "@/utils/db/admin";
 import { guardAdmin } from "@/lib/auth/adminGuard";
 import { isDemoMode } from "@/lib/demo/mode";
 import { runAgent } from "@/lib/agent/loop";
-import { createOpenAI } from "@/lib/agent/openai";
+import { createOpenAI, razona } from "@/lib/agent/openai";
 import { loadOpenAIKey } from "@/lib/agent/settings";
 import { readConfig } from "@/lib/orders-server";
 import { TtlCache } from "@/lib/analyst/cache";
@@ -57,13 +57,19 @@ async function resolveLlms(db: ReturnType<typeof createAdminClient>) {
     return {
       demo: false,
       settings,
-      orchestrator: createOpenAI({ apiKey, model: settings.orchestratorModel, maxReplyTokens: ORCHESTRATOR_REPLY_TOKENS }),
-      specialist: createOpenAI({ apiKey, model: settings.specialistModel, maxReplyTokens: SPECIALIST_REPLY_TOKENS }),
+      orchestrator: createOpenAI({ apiKey, model: settings.orchestratorModel, maxReplyTokens: ORCHESTRATOR_REPLY_TOKENS, reasoningEffort: "none" }),
+      specialist: createOpenAI({ apiKey, model: settings.specialistModel, maxReplyTokens: SPECIALIST_REPLY_TOKENS, reasoningEffort: "none" }),
+      synthesis: createOpenAI({
+        apiKey,
+        model: settings.orchestratorModel,
+        maxReplyTokens: razona(settings.orchestratorModel) ? ORCHESTRATOR_REPLY_TOKENS * 3 : ORCHESTRATOR_REPLY_TOKENS,
+        reasoningEffort: "low",
+      }),
     };
   }
   if (!isDemoMode()) return null;
   const demo = createDemoReportsLlm();
-  return { demo: true, settings, orchestrator: demo, specialist: demo };
+  return { demo: true, settings, orchestrator: demo, specialist: demo, synthesis: demo };
 }
 
 // Un caché por instancia del Worker: la misma consulta repetida en unos segundos no vuelve a leer la base.
@@ -147,6 +153,7 @@ export async function POST(req: NextRequest) {
 
     const team = await runAnalystTeam({
       orchestratorLlm: llms.orchestrator,
+      synthesisLlm: llms.synthesis,
       specialistLlm: llms.specialist,
       env: { source: createServerSource(now), cache: toolCache, cacheMs: llms.settings.cacheSeconds * 1000 },
       settings: llms.settings,

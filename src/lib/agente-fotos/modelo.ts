@@ -1,12 +1,11 @@
 import type { VisionLLM } from "../agent/types.ts";
-import { createOpenAI, type OpenAIConfig } from "../agent/openai.ts";
+import { createOpenAI, razona, type OpenAIConfig } from "../agent/openai.ts";
 import { FOTOS_MAX_TOKENS_RAZONANDO, FOTOS_MAX_TOKENS_RESPUESTA } from "./prompt.ts";
 
 /** Arma el cliente de visión para un modelo y una clave. Es el único punto que conoce al proveedor: otro (Gemini, Claude) se enchufa acá. */
 export type ProveedorFotos = (opciones: { apiKey: string; model: string }, fetchImpl?: typeof fetch) => VisionLLM;
 
-/** La familia gpt-6 razona por defecto: se le pide poco razonamiento y se le deja margen de salida. */
-export const razona = (modelo: string): boolean => /^gpt-6/.test(modelo);
+export { razona };
 
 /** Parámetros de la llamada según el modelo; los modelos sin razonamiento (p. ej. gpt-4o-mini) quedan como siempre. */
 export function configOpenAIFotos(opciones: { apiKey: string; model: string }): OpenAIConfig {

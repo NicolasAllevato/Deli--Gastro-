@@ -374,7 +374,11 @@ describe("agente de reclamos", () => {
     });
     assert.deepEqual(r.resolucion, { tipo: "saldo", valor: 1500, motivo: "Demora grave" });
     const msgs = calls[0].messages as { role: string; content: string }[];
-    assert.equal(calls[0].model, "gpt-4o-mini");
+    assert.equal(calls[0].model, "gpt-6-luna");
+    assert.equal(calls[0].reasoning_effort, "none");
+    assert.equal(calls[0].max_completion_tokens, 600);
+    assert.equal("temperature" in calls[0], false);
+    assert.equal("max_tokens" in calls[0], false);
     assert.deepEqual(calls[0].response_format, { type: "json_object" });
     assert.match(msgs[0].content, /como máximo 300; saldo como máximo 1500 pesos/);
     assert.match(msgs[1].content, /entregado a los 120 min/);

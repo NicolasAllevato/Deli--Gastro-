@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { AgentTool } from "../agent/loop.ts";
 import { productSales, normalizeProductName, type SalesRow } from "../reports/product-sales.ts";
 import { PROMO_SCHEDULE_KEY, parsePromoSchedule } from "../promos-schedule.ts";
-import { RANGE_ONLY_PROPS, defineTool, header, pct, periodOf, rangeOnly, rangeSchema, type ToolEnv } from "./tool-kit.ts";
+import { RANGE_ONLY_PROPS, dayRange, defineTool, header, pct, periodOf, rangeOnly, rangeSchema, type ToolEnv } from "./tool-kit.ts";
 
 const BIG = 1000;
 
@@ -59,7 +59,7 @@ export function productosTools(env: ToolEnv): AgentTool[] {
         const d = await env.source.report();
         const cur = productSales(d.orders, p.bounds, d.priceByName, BIG, d.comboRules);
         const prev = productSales(d.orders, p.previous, d.priceByName, BIG, d.comboRules);
-        return { ...header(p), previousFrom: p.previous.from, combos: trends(cur.combos, prev.combos, limit), products: trends(cur.products, prev.products, limit) };
+        return { ...header(p), previousFrom: dayRange(p.previous).from, combos: trends(cur.combos, prev.combos, limit), products: trends(cur.products, prev.products, limit) };
       },
     }),
 

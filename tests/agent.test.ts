@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { createOpenAI, OpenAIError } from "../src/lib/agent/openai.ts";
+import { DEFAULT_MODEL, createOpenAI, modeloVigente, OpenAIError, parametrosModelo } from "../src/lib/agent/openai.ts";
 import { MAX_TOOL_CALLS_PER_TURN, runAgent, type AgentTool } from "../src/lib/agent/loop.ts";
 import type { AssistantMessage, ChatMessage, LLM } from "../src/lib/agent/types.ts";
 
@@ -33,6 +33,42 @@ describe("createOpenAI.chat", () => {
     assert.equal(body.model, "gpt-4o-mini");
     assert.equal(body.tools[0].function.name, "get_menu");
     assert.equal(body.messages[0].content, "hola");
+  });
+
+  it("gpt-6-luna: sin razonamiento, max_completion_tokens y sin temperature ni max_tokens", async () => {
+    const { impl, calls } = fakeFetch({ choices: [{ message: { content: "ok" } }] });
+    await createOpenAI({ apiKey: "K", model: "gpt-6-luna" }, impl).chat([{ role: "user", content: "x" }], []);
+    const body = JSON.parse(String(calls[0]!.init?.body));
+    assert.equal(body.reasoning_effort, "none");
+    assert.equal(body.max_completion_tokens, 500);
+    assert.equal("temperature" in body, false);
+    assert.equal("max_tokens" in body, false);
+  });
+
+  it("gpt-4.1-mini sigue enviando temperature y max_tokens, aunque se pida razonamiento", async () => {
+    const { impl, calls } = fakeFetch({ choices: [{ message: { content: "ok" } }] });
+    await createOpenAI({ apiKey: "K", model: "gpt-4.1-mini", reasoningEffort: "low" }, impl).chat([{ role: "user", content: "x" }], []);
+    const body = JSON.parse(String(calls[0]!.init?.body));
+    assert.equal(body.temperature, 0.3);
+    assert.equal(body.max_tokens, 500);
+    assert.equal("reasoning_effort" in body, false);
+    assert.equal("max_completion_tokens" in body, false);
+  });
+
+  it("con herramientas el esfuerzo es none aunque se pida low", async () => {
+    const { impl, calls } = fakeFetch({ choices: [{ message: { content: "ok" } }] });
+    const llm = createOpenAI({ apiKey: "K", model: "gpt-6-luna", reasoningEffort: "low" }, impl);
+    await llm.chat([{ role: "user", content: "x" }], [{ name: "t", description: "d", parameters: { type: "object", properties: {} } }]);
+    await llm.chat([{ role: "user", content: "x" }], []);
+    assert.equal(JSON.parse(String(calls[0]!.init?.body)).reasoning_effort, "none");
+    assert.equal(JSON.parse(String(calls[1]!.init?.body)).reasoning_effort, "low");
+  });
+
+  it("parametrosModelo y modeloVigente", () => {
+    assert.deepEqual(parametrosModelo("gpt-6-luna", { maxTokens: 10, temperature: 0.9, reasoningEffort: "high" }), { reasoning_effort: "high", max_completion_tokens: 10 });
+    assert.deepEqual(parametrosModelo("gpt-4o", { maxTokens: 10, temperature: 0.5 }), { temperature: 0.5, max_tokens: 10 });
+    assert.equal(modeloVigente("gpt-4o-mini"), DEFAULT_MODEL);
+    assert.equal(modeloVigente("gpt-4.1-mini"), "gpt-4.1-mini");
   });
 
   it("no manda `tools` si no hay herramientas", async () => {
@@ -194,6 +230,23 @@ describe("runAgent", () => {
     });
     assert.equal(result.reply, "Te paso con una persona");
     assert.equal(result.hitStepLimit, true);
+  });
+
+  it("con closeWithText el último paso va sin herramientas y cierra con lo reunido", async () => {
+    const ofrecidas: number[] = [];
+    const llm: LLM = {
+      async chat(_messages, tools) {
+        ofrecidas.push(tools.length);
+        return tools.length === 0
+          ? { message: { role: "assistant", content: "Ventas: $100" }, tokens: 1 }
+          : { message: { role: "assistant", content: null, tool_calls: [{ id: "c", type: "function", function: { name: "ver", arguments: "{}" } }] }, tokens: 1 };
+      },
+    };
+    const ver = { name: "ver", description: "", parameters: {}, validate: (x: unknown) => x, run: async () => 1 };
+    const result = await runAgent({ llm, system: "s", history: [], tools: [ver], maxSteps: 3, closeWithText: true });
+    assert.deepEqual(ofrecidas, [1, 1, 0]);
+    assert.equal(result.reply, "Ventas: $100");
+    assert.equal(result.hitStepLimit, false);
   });
 
   it("no deja pasar una respuesta vacía", async () => {

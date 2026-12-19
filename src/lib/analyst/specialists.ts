@@ -71,7 +71,7 @@ export function specialistPrompt(spec: Specialist, todayLabel: string): string {
     "",
     "Reglas:",
     "- Usá SOLO tus herramientas para obtener cifras; nunca inventes ni estimes números.",
-    "- Pedí lo mínimo necesario (idealmente 1 a 3 herramientas). Si el período no está claro, usá los últimos 7 días y decilo.",
+    "- Pedí lo mínimo necesario (idealmente 1 a 3 herramientas). Si el período no está claro, usá los últimos 7 días y decilo. No repitas una consulta que ya hiciste: usá el resultado que tenés.",
     "- Devolvé un informe corto para el orquestador: cifras clave con su período, comparaciones útiles y cualquier alerta. Máximo 12 líneas.",
     "- Si no hay datos o una herramienta no está disponible, decilo en vez de rellenar.",
     "- Nunca incluyas nombres, teléfonos, direcciones ni textos de clientes: solo agregados.",
