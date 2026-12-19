@@ -38,7 +38,7 @@ Secretos cargados: `SUPABASE_SERVICE_ROLE_KEY`, `UPLOADS_WORKER_TOKEN`, `UPLOADS
 `NEXT_PUBLIC_APP_URL=https://opsyndely.la-gambeta.com`, y correr `env -u CLOUDFLARE_API_TOKEN npm run cf:deploy`.
 
 **Faltan en el Worker** (Vercel no deja descifrar las "sensitive"):
-- `UPSTASH_REDIS_REST_URL`/`_TOKEN`: sin ellas el rate limit queda en memoria por instancia (debilita el tope del PIN). Las pasa el usuario o se crea una base nueva.
+- Rate limit: ya no usa Upstash ni variables; ver "Límite de intentos (Worker `limites`)" abajo.
 - `FUDO_GATEWAY_URL` (= `https://fudo-gateway.opsyn-la-gambeta-dely.workers.dev`) y `FUDO_GATEWAY_SECRET`: al final, cuando se active el envío de pedidos a Fudo.
 - `OPENAI_API_KEY`, Mercado Pago y Resend: diferidos como en Vercel.
 
@@ -70,3 +70,14 @@ Redirect de `dely.opsyn.app` listo en `next.config.ts` (commit 074a574), **falta
 - `FUDO_API_KEY` / `FUDO_API_SECRET` (usuario `crm-dely@lagambeta`).
 - Secretos de `whatsapp-bot` (Meta, OpenAI, etc.).
 - Aprobar Workers Paid en la cuenta nueva si el bundle no entra en Free.
+
+## Límite de intentos (Worker `limites`)
+
+Reemplaza a Upstash. Un Durable Object `RateLimiter` (SQLite) por clave `IP|max|ventana`, en `workers/limites`.
+La app lo toma por el binding `RATE_LIMITER` (`wrangler.jsonc`, `script_name = "limites"`).
+
+**Orden del deploy (obligatorio):**
+1. `wrangler deploy --config <ruta absoluta>/workers/limites/wrangler.toml` (comprobar `Uploaded limites`; sin recursos previos ni secretos).
+2. Después la app (`bash scripts/cf-deploy.sh`). Si va primero, el deploy de la app falla por la clase `RateLimiter` inexistente.
+
+Sin binding (dev, build, tests, demo) o si el objeto falla o tarda más de 1,5 s, la app limita en memoria por instancia.

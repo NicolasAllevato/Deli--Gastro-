@@ -110,7 +110,7 @@ Queda por hacer (medio/bajo): `cancel_order` sin paso de confirmación; estado d
 serializar entre mensajes simultáneos; vinculación cliente-teléfono por escaneo de hasta 2000 filas
 (conviene una columna normalizada e indexada); sin tope global de mensajes de IA (hay por conversación: ver arriba); `global_config` es de lectura pública y guarda
 `notif_webhook`, `notif_template` y `agente_instrucciones` (mover a `integration_secrets`); rate limit
-en memoria si falta Upstash (en producción debe haber Upstash);
+en memoria si falta el Worker `limites` (en producción debe estar desplegado);
 campañas con posible doble envío si dos ejecuciones se solapan y campañas largas sin `maxDuration`; el horario del local solo lo aplica el agente, no el checkout web; informes leen
 todas las filas en cada consulta; funciones largas (`buildTools`, `PATCH /api/orders`) y pequeñas
 duplicaciones (`guardAdmin`, `firstName`, `resolveLlm`); polling sin pausar con la pestaña oculta;
