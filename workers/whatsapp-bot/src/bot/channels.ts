@@ -1,5 +1,6 @@
 import { createWhatsAppClient, type WhatsAppClient } from "../../../../src/lib/whatsapp/client.ts";
 import { MODELS } from "../ai/models.ts";
+import type { TurnTimer } from "../turn-timings.ts";
 
 /** Audios de WhatsApp: tope para no transcribir archivos enormes (≈ 3–4 minutos de nota de voz). */
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
@@ -18,9 +19,11 @@ function toBase64(data: ArrayBuffer): string {
 
 /** Descarga el audio de Meta y lo transcribe con Whisper en Workers AI; null si algo falla. */
 export function audioTranscriber(ai: Ai, wa: WhatsAppClient) {
-  return async (mediaId: string): Promise<string | null> => {
-    const media = await wa.downloadMedia(mediaId, MAX_AUDIO_BYTES);
-    const out = (await ai.run(MODELS.transcriber as Parameters<Ai["run"]>[0], { audio: toBase64(media.data) } as never)) as { text?: string };
+  return async (mediaId: string, timer?: TurnTimer): Promise<string | null> => {
+    const download = () => wa.downloadMedia(mediaId, MAX_AUDIO_BYTES);
+    const media = await (timer ? timer.time("descarga", download) : download());
+    const transcribe = () => ai.run(MODELS.transcriber as Parameters<Ai["run"]>[0], { audio: toBase64(media.data) } as never) as Promise<{ text?: string }>;
+    const out = await (timer ? timer.time("transcripcion", transcribe) : transcribe());
     const text = out.text?.trim();
     return text ? text.slice(0, MAX_TRANSCRIPT_CHARS) : null;
   };

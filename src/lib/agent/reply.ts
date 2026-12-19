@@ -13,34 +13,13 @@ import type { ChatMessage, LLM } from "./types.ts";
 type Db = ReturnType<typeof createAdminClient>;
 type Conversation = Database["public"]["Tables"]["wa_conversations"]["Row"];
 
-export type AgentLlm = LLM & { transcribe?: (audio: ArrayBuffer, mimeType: string) => Promise<string> };
-
-const HISTORY_MESSAGES = 20;
 const FALLBACK_REPLY = "Perdón, tuve un problema para responderte. Si querés, escribime de nuevo o te paso con una persona del local.";
 
 /** OpenAI si hay clave; en el demo, el modelo de juguete; sin ninguno, null. */
-export async function resolveLlm(db: Db, settings: AgentSettings): Promise<AgentLlm | null> {
+export async function resolveLlm(db: Db, settings: AgentSettings): Promise<LLM | null> {
   const apiKey = await loadOpenAIKey(db);
   if (apiKey) return createOpenAI({ apiKey, model: settings.model });
   return isDemoMode() ? createDemoLlm() : null;
-}
-
-/** Últimos mensajes de la conversación en formato de chat (los del cliente van como `user`). */
-export async function loadHistory(db: Db, conversationId: string): Promise<ChatMessage[]> {
-  const { data } = await db
-    .from("wa_messages")
-    .select("direction, body, type, created_at")
-    .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: false })
-    .limit(HISTORY_MESSAGES);
-
-  return [...(data ?? [])]
-    .reverse()
-    .filter((m) => m.body)
-    .map((m): ChatMessage => ({
-      role: m.direction === "in" ? "user" : "assistant",
-      content: m.type === "audio" && m.direction === "in" ? `[audio] ${m.body}` : (m.body ?? ""),
-    }));
 }
 
 export interface ReplyParams {

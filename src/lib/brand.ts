@@ -7,8 +7,8 @@ export const BRAND = {
   tagline: "Delivery inteligente: pedidos, WhatsApp con IA y fidelización en una sola plataforma.",
   contactEmail: "contacto@la-gambeta.com",
   legalUpdated: "22 de noviembre de 2026",
-  /** Solo la Política de privacidad cambió el 13/12/2026; Términos y Cookies conservan `legalUpdated`. */
-  privacyUpdated: "13 de diciembre de 2026",
+  /** Solo la Política de privacidad cambió el 19/12/2026; Términos y Cookies conservan `legalUpdated`. */
+  privacyUpdated: "19 de diciembre de 2026",
   /** Titular del servicio, tal como figura en la constancia de ARCA (lo pide Meta para verificar). */
   legal: {
     holder: "Nicolás Hernán Allevato",

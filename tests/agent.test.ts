@@ -101,20 +101,6 @@ describe("createOpenAI.chat", () => {
   });
 });
 
-describe("createOpenAI.transcribe", () => {
-  it("sube el audio como multipart y devuelve el texto", async () => {
-    const { impl, calls } = fakeFetch({ text: "quiero una pizza" });
-    const text = await createOpenAI({ apiKey: "K", model: "m" }, impl).transcribe(new Uint8Array([1, 2, 3]).buffer, "audio/ogg; codecs=opus");
-
-    assert.equal(text, "quiero una pizza");
-    assert.match(calls[0]!.url, /\/v1\/audio\/transcriptions$/);
-    const form = calls[0]!.init?.body as FormData;
-    assert.equal(form.get("model"), "gpt-4o-mini-transcribe");
-    assert.equal(form.get("language"), "es");
-    assert.ok(form.get("file") instanceof Blob);
-  });
-});
-
 /** LLM de guion: devuelve las respuestas en orden y registra lo que recibió. */
 function scriptedLlm(script: AssistantMessage[]): { llm: LLM; seen: ChatMessage[][] } {
   const seen: ChatMessage[][] = [];

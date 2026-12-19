@@ -56,6 +56,7 @@ describe("documentos legales", () => {
   it("la privacidad anterior sigue valiendo: acepta la vigente o la declarada todavía válida", () => {
     const privacidad = LEGAL_DOCUMENTS.find((d) => d.id === "privacidad")!;
     assert.ok(privacidad.stillValid.includes("2026-10-14"));
+    assert.ok(privacidad.stillValid.includes("2026-12-13"));
     const s = legalStatus([
       { document: "terminos", version: v("terminos"), accepted_at: "2026-10-14T10:00:00Z" },
       { document: "privacidad", version: "2026-10-14", accepted_at: "2026-10-14T10:01:00Z" },
@@ -109,6 +110,10 @@ describe("marca legal de la sesión", () => {
   it("la marca anterior (privacidad todavía válida) deja entrar pero queda como outdated", () => {
     assert.equal(legalMarkState(vieja), "outdated");
     assert.equal(isLegalMarkValid(vieja), true);
+  });
+
+  it("la marca con la privacidad del 13/12 sigue valiendo y solo muestra el aviso", () => {
+    assert.equal(legalMarkState("terminos@2026-10-14|privacidad@2026-12-13"), "outdated");
   });
 
   it("ausente, desconocida, incompleta o con un documento vencido no deja entrar", () => {

@@ -4,7 +4,7 @@
  */
 export const LEGAL_DOCUMENTS = [
   { id: "terminos", version: "2026-10-14", stillValid: [], title: "Términos y condiciones", href: "/terminos", cta: "Acepto los Términos y condiciones" },
-  { id: "privacidad", version: "2026-12-13", stillValid: ["2026-10-14"], title: "Política de privacidad", href: "/privacidad", cta: "Acepto la Política de privacidad" },
+  { id: "privacidad", version: "2026-12-19", stillValid: ["2026-10-14", "2026-12-13"], title: "Política de privacidad", href: "/privacidad", cta: "Acepto la Política de privacidad" },
 ] as const;
 
 export type LegalDocumentId = (typeof LEGAL_DOCUMENTS)[number]["id"];
