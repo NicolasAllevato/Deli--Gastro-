@@ -6,6 +6,15 @@
 .custom-scrollbar::-webkit-scrollbar { width:4px; height:4px; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--app-scroll); border-radius:10px; }
 
+/* Barra ancha (14 px) para cuadros largos: se agarra fácil con el mouse y el dedo. Pista y manija con tokens de los dos temas. */
+.scroll-wide::-webkit-scrollbar { width:14px; height:14px; }
+.scroll-wide::-webkit-scrollbar-track { background: var(--app-inset); border-radius:10px; border-left:1px solid var(--app-border); }
+.scroll-wide::-webkit-scrollbar-thumb { background: var(--app-text-muted); border-radius:10px; border:3px solid var(--app-inset); min-height:44px; }
+.scroll-wide::-webkit-scrollbar-thumb:hover { background: var(--app-text); }
+@supports not selector(::-webkit-scrollbar) {
+  .scroll-wide { scrollbar-width:auto; scrollbar-color: var(--app-text-muted) var(--app-inset); }
+}
+
 /* ── Entrance animations (page content only, not nav) ── */
 @keyframes fade-up {
   from { opacity:0; transform:translateY(16px); }

@@ -6,7 +6,8 @@ export interface MatchProduct {
   categoryName: string | null;
 }
 
-export type MatchKind = "exacta" | "id" | "sugerida" | "repetido" | "ninguno";
+/** `ia`: la eligió el agente de fotos (siempre se revisa a mano). */
+export type MatchKind = "exacta" | "id" | "sugerida" | "repetido" | "ninguno" | "ia";
 
 export interface MatchResult {
   kind: MatchKind;
@@ -78,7 +79,7 @@ export function matchPhoto(fileName: string, products: readonly MatchProduct[]):
   return matchById(base, products) ?? matchExact(base, products) ?? matchTolerant(base, products) ?? none;
 }
 
-export type RowStatus = "ok" | "sugerida" | "sin-plato" | "repetido" | "duplicada";
+export type RowStatus = "ok" | "sugerida" | "sugerida-ia" | "sin-plato" | "repetido" | "duplicada";
 
 export interface ReviewEntry {
   productId: string | null;
@@ -102,8 +103,9 @@ export function duplicatedProducts(entries: readonly Pick<ReviewEntry, "productI
 export function rowStatus(entry: ReviewEntry, dups: ReadonlySet<string>): RowStatus {
   if (!entry.productId) return entry.match === "repetido" && !entry.manual ? "repetido" : "sin-plato";
   if (dups.has(entry.productId)) return "duplicada";
-  return entry.match === "sugerida" && !entry.manual ? "sugerida" : "ok";
+  if (entry.manual) return "ok";
+  return entry.match === "sugerida" ? "sugerida" : entry.match === "ia" ? "sugerida-ia" : "ok";
 }
 
 /** Una foto se puede subir si tiene plato y no choca con otra del mismo plato. */
-export const isUploadable = (status: RowStatus): boolean => status === "ok" || status === "sugerida";
+export const isUploadable = (status: RowStatus): boolean => status === "ok" || status === "sugerida" || status === "sugerida-ia";

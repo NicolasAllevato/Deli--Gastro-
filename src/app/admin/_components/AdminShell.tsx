@@ -217,7 +217,7 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
 
         {/* Content: en móvil reserva el alto de la barra inferior */}
         <div className="flex-1 min-h-0 px-3 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8">
-          <div className="neumorphic-inset rounded-2xl p-2 md:p-3 h-full overflow-y-auto overflow-x-hidden">
+          <div data-scroll-main className="neumorphic-inset rounded-2xl p-2 md:p-3 h-full overflow-y-auto overflow-x-hidden">
             {activeSection && activeSection.tabs.length > 0 && (
               <SectionTabs
                 label={`Secciones de ${activeSection.label}`}

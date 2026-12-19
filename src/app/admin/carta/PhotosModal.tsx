@@ -1,17 +1,19 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import NextImage from "next/image";
-import { ImageIcon, Loader2, Upload } from "lucide-react";
+import { FolderOpen, ImageIcon, Loader2, Upload } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { duplicatedProducts, isUploadable, normalizeName, rowStatus } from "@/lib/catalog/photo-match";
 import { summarize, type PhotoJob } from "@/lib/catalog/photo-queue";
+import { MAX_FOLDER_PHOTOS, pickNotice, selectPhotos } from "@/lib/catalog/photo-folder";
 import type { Category, Product } from "@/types/catalog";
 import { PhotosReview } from "./PhotosReview";
 import { PhotosActions } from "./PhotosActions";
 import type { PhotoOption } from "./PhotoReviewRow";
 import { controlClass } from "./carta-ui";
+import { usePhotoAgent } from "./usePhotoAgent";
 import { usePhotoQueue } from "./usePhotoQueue";
 import { usePhotoReview, type ReviewRow } from "./usePhotoReview";
 
@@ -25,6 +27,9 @@ interface Props {
   onUpdated: (id: string, url: string) => void;
 }
 
+const noopSubscribe = () => () => {};
+const canPickFolder = () => "webkitdirectory" in document.createElement("input") && window.matchMedia("(any-pointer: fine)").matches;
+
 const soloKey = (productId: string) => `solo-${productId}`;
 
 export function PhotosModal({ open, onClose, products, categories, onUpdated }: Props) {
@@ -33,9 +38,15 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
   const [mode, setMode] = useState<Mode>("grid");
   const [batchKeys, setBatchKeys] = useState<readonly string[]>([]);
   const [confirm, setConfirm] = useState<"close" | "cancel" | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const bulkRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
   const queue = usePhotoQueue(onUpdated);
   const review = usePhotoReview();
+  const agent = usePhotoAgent(review.rows, review.applyAi);
+
+  // Elegir una carpeta solo sirve con mouse y un navegador que lo soporte; en el celular el selector no la ofrece.
+  const folderOk = useSyncExternalStore(noopSubscribe, canPickFolder, () => false);
 
   const options = useMemo<PhotoOption[]>(() => {
     const names = new Map(categories.map((c) => [c.id, c.name]));
@@ -80,6 +91,9 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
     review.clear();
     setBatchKeys([]);
     setConfirm(null);
+    setNotice(null);
+    agent.cancel();
+    agent.dismiss();
     setMode("grid");
   };
 
@@ -95,12 +109,16 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
     else setConfirm("cancel");
   };
 
-  const pickFiles = (files: FileList | null) => {
+  const pickFiles = (files: FileList | null, input: HTMLInputElement | null) => {
     if (files && files.length > 0) {
-      review.add(Array.from(files), options);
-      setMode("revision");
+      const outcome = selectPhotos(Array.from(files), MAX_FOLDER_PHOTOS - review.rows.length);
+      setNotice(pickNotice(outcome));
+      if (outcome.accepted.length > 0) {
+        review.add(outcome.accepted, options);
+        setMode("revision");
+      }
     }
-    if (bulkRef.current) bulkRef.current.value = "";
+    if (input) input.value = "";
   };
 
   const uploadSolo = async (product: Product, file: File) => {
@@ -123,6 +141,7 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
       title={mode === "grid" ? "Fotos de productos" : "Revisá las fotos antes de subir"}
       description={mode === "grid" ? "Se muestran en el menú del cliente. Subí una por producto o varias juntas: antes de subirlas vas a poder revisar a qué plato va cada una." : undefined}
       size="lg"
+      bodyClassName="scroll-wide pr-1"
     >
       <div className="space-y-4">
         {confirm && (
@@ -139,44 +158,63 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
 
         {mode === "grid" ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex gap-2" role="group" aria-label="Filtrar">
-                {(["todos", "sin-foto"] as const).map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    aria-pressed={filter === f}
-                    onClick={() => setFilter(f)}
-                    className={`min-h-[44px] lg:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-bold ${filter === f ? "bg-brand-orange text-white" : "neumorphic text-gray-600"}`}
-                  >
-                    {f === "todos" ? "Todos" : "Sin foto"}
-                  </button>
-                ))}
+            <div className="sticky top-0 z-10 -mt-px space-y-3 bg-[var(--app-surface)] pb-3 pt-px">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex gap-2" role="group" aria-label="Filtrar">
+                  {(["todos", "sin-foto"] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={filter === f}
+                      onClick={() => setFilter(f)}
+                      className={`min-h-[44px] lg:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-bold ${filter === f ? "bg-brand-orange text-white" : "neumorphic text-gray-600"}`}
+                    >
+                      {f === "todos" ? "Todos" : "Sin foto"}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {folderOk && (
+                    <Button size="sm" variant="secondary" className="min-h-[44px]" leftIcon={<FolderOpen size={14} aria-hidden />} onClick={() => folderRef.current?.click()}>
+                      Elegir carpeta
+                    </Button>
+                  )}
+                  <Button size="sm" variant="secondary" className="min-h-[44px]" leftIcon={<Upload size={14} aria-hidden />} onClick={() => bulkRef.current?.click()}>
+                    Subir todas juntas
+                  </Button>
+                </div>
+                <input
+                  ref={bulkRef}
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  aria-label="Fotos para asignar por nombre de archivo"
+                  onChange={(e) => pickFiles(e.target.files, e.target)}
+                />
+                <input
+                  ref={folderRef}
+                  type="file"
+                  // @ts-expect-error -- atributo no estándar que el tipo de React no declara
+                  webkitdirectory=""
+                  className="hidden"
+                  aria-label="Carpeta de fotos para asignar por nombre de archivo"
+                  onChange={(e) => pickFiles(e.target.files, e.target)}
+                />
               </div>
-              <Button size="sm" variant="secondary" leftIcon={<Upload size={14} aria-hidden />} onClick={() => bulkRef.current?.click()}>
-                Subir todas juntas
-              </Button>
+
               <input
-                ref={bulkRef}
-                type="file"
-                multiple
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                aria-label="Fotos para asignar por nombre de archivo"
-                onChange={(e) => pickFiles(e.target.files)}
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Buscar producto por nombre o categoría"
+                placeholder="Buscar por nombre…"
+                className={`${controlClass} !min-h-[44px]`}
               />
+              {notice && <p role="status" className="break-words rounded-xl border border-[var(--app-warn)] bg-[var(--app-inset)] p-3 text-xs font-bold text-gray-800">{notice}</p>}
             </div>
 
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label="Buscar producto por nombre o categoría"
-              placeholder="Buscar por nombre…"
-              className={`${controlClass} !min-h-[44px]`}
-            />
-
-            <ul className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[55vh] overflow-y-auto pr-1">
+            <ul className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {list.map((p) => {
                 const s = queue.states[soloKey(p.id)];
                 const busy = s?.phase === "subiendo" || s?.phase === "espera";
@@ -223,6 +261,8 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
               uploading={uploading}
               summary={summary}
               skipped={mode === "subiendo" ? skipped : 0}
+              notice={notice}
+              agent={agent}
               onPick={review.setProduct}
               onRemove={(key) => review.remove([key])}
             />

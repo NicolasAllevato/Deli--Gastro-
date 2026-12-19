@@ -618,6 +618,9 @@ const CONFIG_KEY_TABS: Readonly<Record<string, readonly TabId[]>> = {
   agente_tono: AGENT_KEY_TABS,
   agente_instrucciones: AGENT_KEY_TABS,
   negocio_nombre: AGENT_KEY_TABS,
+  agente_fotos_activo: AGENT_KEY_TABS,
+  agente_fotos_tope_usd: AGENT_KEY_TABS,
+  agente_fotos_modelo: AGENT_KEY_TABS,
   // Datos del local (dirección, teléfono, horarios para el sitio): van junto al nombre y horarios del negocio.
   local_direccion: AGENT_KEY_TABS,
   local_telefono: AGENT_KEY_TABS,

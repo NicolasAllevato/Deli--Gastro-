@@ -22,11 +22,17 @@ export function scaledSize(width: number, height: number, max = MAX_SIDE_PX): { 
   return { width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)) };
 }
 
-function toBlob(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
-  return new Promise((resolve) => canvas.toBlob(resolve, type, QUALITY));
+function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 }
 
-export async function compressImage(file: File): Promise<File> {
+export interface CompressOptions {
+  maxSide?: number;
+  quality?: number;
+  maxBytes?: number;
+}
+
+export async function compressImage(file: File, { maxSide = MAX_SIDE_PX, quality = QUALITY, maxBytes = MAX_UPLOAD_BYTES }: CompressOptions = {}): Promise<File> {
   if (!file.type.startsWith("image/")) throw new CompressError("El archivo no es una imagen.");
   let bitmap: ImageBitmap;
   try {
@@ -35,17 +41,17 @@ export async function compressImage(file: File): Promise<File> {
     throw new CompressError("No se pudo leer la imagen. Probá con otra foto (JPG, PNG o WEBP).");
   }
   try {
-    const { width, height } = scaledSize(bitmap.width, bitmap.height);
+    const { width, height } = scaledSize(bitmap.width, bitmap.height, maxSide);
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new CompressError("Tu navegador no pudo procesar la imagen.");
     ctx.drawImage(bitmap, 0, 0, width, height);
-    let blob = await toBlob(canvas, "image/webp");
-    if (!blob || blob.type !== "image/webp") blob = await toBlob(canvas, "image/jpeg");
+    let blob = await toBlob(canvas, "image/webp", quality);
+    if (!blob || blob.type !== "image/webp") blob = await toBlob(canvas, "image/jpeg", quality);
     if (!blob) throw new CompressError("No se pudo comprimir la imagen.");
-    if (blob.size > MAX_UPLOAD_BYTES) throw new CompressError("La foto sigue pesando más de 5 MB después de comprimirla.");
+    if (blob.size > maxBytes) throw new CompressError(`La foto sigue pesando más de ${maxBytes === MAX_UPLOAD_BYTES ? "5 MB" : `${Math.round(maxBytes / 1024)} KB`} después de comprimirla.`);
     const ext = blob.type === "image/webp" ? "webp" : "jpg";
     const base = file.name.replace(/\.[^.]+$/, "") || "foto";
     return new File([blob], `${base}.${ext}`, { type: blob.type });

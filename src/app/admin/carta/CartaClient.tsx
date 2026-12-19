@@ -26,6 +26,8 @@ interface Preview {
 interface Props {
   initialProducts: Product[];
   categories: Category[];
+  /** Versión del enlace del PDF al abrir la página; cambia solo al guardar la carta. */
+  pdfVersion: number;
 }
 
 function excelIntro(canExport: boolean, canImport: boolean): string {
@@ -38,7 +40,7 @@ function toolsTitle(canExport: boolean, canImport: boolean): string {
   return canExport ? "Exportar y fotos" : "Fotos";
 }
 
-export default function CartaClient({ initialProducts, categories }: Props) {
+export default function CartaClient({ initialProducts, categories, pdfVersion }: Props) {
   const [products, setProducts] = useState(initialProducts);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -114,7 +116,7 @@ export default function CartaClient({ initialProducts, categories }: Props) {
         </p>
       </div>
 
-      <CartaEstructurada products={[...products].sort((a, b) => a.name.localeCompare(b.name, "es"))} />
+      <CartaEstructurada products={[...products].sort((a, b) => a.name.localeCompare(b.name, "es"))} pdfVersion={pdfVersion} />
 
       <CartaIdiomas />
       <CartaQr />

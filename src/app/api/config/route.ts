@@ -23,6 +23,7 @@ import { botConfigFields } from "@/lib/agent/bot-config";
 import { isOpenWAConfigured } from "@/lib/whatsapp/openwa";
 import { OPENWA_NOT_CONFIGURED } from "@/lib/whatsapp/manual-sender";
 import { WHATSAPP_PROVIDERS, WHATSAPP_PROVIDER_KEY } from "@/lib/whatsapp/provider";
+import { FOTOS_ACTIVO_KEY, FOTOS_MODELO_KEY, FOTOS_MODELO_PATRON, FOTOS_TOPE_KEY, FOTOS_TOPE_MAX, FOTOS_TOPE_MIN } from "@/lib/agente-fotos/settings";
 import { PLACE_ID_KEY } from "@/lib/google-reviews/types";
 
 // Sólo estas keys pueden escribirse — evita que un PATCH inyecte filas
@@ -51,6 +52,9 @@ const configPatchSchema = z.object({
   agente_nombre: z.string().trim().min(1).max(40).optional(),
   agente_tono: z.string().trim().min(1).max(200).optional(),
   agente_instrucciones: z.string().trim().max(1000).optional(),
+  [FOTOS_ACTIVO_KEY]: z.boolean().optional(),
+  [FOTOS_TOPE_KEY]: z.number().finite().min(FOTOS_TOPE_MIN).max(FOTOS_TOPE_MAX).optional(),
+  [FOTOS_MODELO_KEY]: z.string().trim().regex(FOTOS_MODELO_PATRON, "Modelo inválido").optional(),
   puntos_por_100: z.number().finite().nonnegative().optional(),
   puntos_minimos: z.number().finite().nonnegative().optional(),
   puntos_vencimiento_dias: z.number().finite().nonnegative().optional(),
