@@ -1,5 +1,5 @@
 // Levanta la plataforma en modo demo: datos de ejemplo en memoria, sin
-// Supabase, Cloudflare R2 ni Upstash. Nada se guarda.
+// Supabase ni Cloudflare R2. Nada se guarda.
 //
 //   npm run demo            -> http://localhost:5178 (modo desarrollo: compila cada pantalla al abrirla)
 //   npm run demo:rapido     -> compila todo una vez y sirve la versión optimizada (pantallas al instante)
@@ -18,8 +18,6 @@ const DIST_DIR = ".next-demo";
 // Variables de servicios externos en blanco: Next no pisa las que ya existen en
 // el proceso, así que `.env.local` no puede reactivar ninguna conexión cloud.
 const EXTERNAL = [
-  "UPSTASH_REDIS_REST_URL",
-  "UPSTASH_REDIS_REST_TOKEN",
   "R2_ENDPOINT",
   "R2_ACCESS_KEY_ID",
   "R2_SECRET_ACCESS_KEY",

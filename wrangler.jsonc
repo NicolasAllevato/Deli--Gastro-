@@ -15,6 +15,8 @@
     // Chat del portal: /api/chat le pregunta al agente del bot (POST /internal/web-chat, firmado con BOT_INTERNAL_SECRET).
     { "binding": "WHATSAPP_BOT", "service": "whatsapp-bot" }
   ],
+  // Límite de intentos: la clase RateLimiter vive en el Worker "limites" (workers/limites); desplegarlo ANTES que la app.
+  "durable_objects": { "bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiter", "script_name": "limites" }] },
   "workers_dev": false,
   "routes": [
     { "pattern": "opsyndely.la-gambeta.com", "custom_domain": true },

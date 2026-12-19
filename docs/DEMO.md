@@ -1,7 +1,7 @@
 # Modo demo — probar toda la plataforma en local
 
 El modo demo corre **toda** la plataforma con datos de ejemplo en memoria. No usa
-Supabase, Cloudflare R2 ni Upstash, y **no guarda nada**: al reiniciar el
+Supabase ni Cloudflare R2, y **no guarda nada**: al reiniciar el
 servidor (o con el botón **Reiniciar** de la cinta inferior) vuelven los datos
 originales.
 
