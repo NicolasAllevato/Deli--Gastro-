@@ -44,8 +44,6 @@ export interface OrderActionDeps {
   actor?: string;
   /** Mensaje entrante que se está respondiendo (para la guardia de confirmación). */
   messageId: string;
-  /** Prueba del panel: lee todo pero no crea ni cancela pedidos ni deriva la conversación. */
-  dryRun: boolean;
   /** Reloj inyectable. Por defecto, la hora actual. */
   now?: () => Date;
   /** Búsqueda de direcciones. Por defecto: ejemplos en demo, geocodificador real si no. */
@@ -134,12 +132,11 @@ export interface ConfirmInput {
 
 export type ConfirmResult =
   | ActionError
-  | { ok: true; dry_run: true; note: string }
   | { ok: true; awaiting_payment: true; payment_url: string; total: number; note: string; scheduled_text?: string }
   | { ok: true; order_code: string; total: number; payment_method: OrderPaymentMethod; fulfillment: Fulfillment; scheduled_text?: string };
 
 /** `paid`: el pedido cancelado tenía un pago online acreditado (Mercado Pago aprobado); efectivo o sin pago = false. */
-export type CancelResult = ActionError | { ok: true; dry_run?: true; note?: string; paid?: boolean };
+export type CancelResult = ActionError | { ok: true; note?: string; paid?: boolean };
 
 export type OrderStatusResult =
   | { found: false }
@@ -244,11 +241,7 @@ export async function customerInfo(deps: OrderActionDeps): Promise<CustomerResul
   return { known: true, name: client?.name ?? conversation.contact_name, saved_address: client?.address ?? null, recent_orders: orders ?? [] };
 }
 
-/**
- * Cotiza y guarda el borrador en la conversación. OJO: escribe el borrador AUN con `dryRun`
- * (la prueba del panel necesita ese borrador para probar la confirmación); `dryRun` solo
- * evita crear/cancelar pedidos en `confirmOrder`/`cancelOrder`.
- */
+/** Cotiza y guarda el borrador en la conversación. */
 export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Promise<QuoteResult | ActionError> {
   const { db } = deps;
   // Pedido programado: se valida la hora (anticipación, máximo y horario de atención) y el local puede estar cerrado ahora.
@@ -378,7 +371,6 @@ export async function confirmOrder(deps: OrderActionDeps, input: ConfirmInput): 
   // Sobre el borrador que se va a reclamar (recién releído), no sobre uno leído antes.
   const rejected = await deps.checkDraft?.(check.draft);
   if (rejected) return rejected;
-  if (deps.dryRun) return { ok: true, dry_run: true, note: "Prueba: el pedido no se creó." };
 
   const { draft } = check;
 
@@ -504,14 +496,12 @@ export async function cancelOrder(deps: OrderActionDeps): Promise<CancelResult> 
   if (isActionError(conversation)) return conversation;
   const pending = conversation.client_id ? await latestPendingIntent(db, conversation.client_id, clock(deps)) : null;
   if (pending && conversation.client_id) {
-    if (deps.dryRun) return { ok: true, dry_run: true, note: "Prueba: el pago no se canceló." };
     return (await cancelPendingIntent(db, pending.id, conversation.client_id))
       ? { ok: true, note: "Se canceló el pago pendiente. No se cobró nada." }
       : { error: "Ese pago ya no se puede cancelar." };
   }
   const order = await latestOrder(deps, conversation.client_id);
   if (!order || !conversation.client_id) return { error: "No encontré un pedido para cancelar." };
-  if (deps.dryRun) return { ok: true, dry_run: true, note: "Prueba: el pedido no se canceló." };
 
   // Se mira ANTES de cancelar: al reembolsar, el pago pasa de "approved" a "refunded".
   const paid = await hasApprovedPayment(db, order.id);

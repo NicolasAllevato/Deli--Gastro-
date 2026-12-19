@@ -3,7 +3,7 @@
 import { EditableArea, useAdminAccess } from "../_components/AdminAccess";
 import { canManageUsers } from "@/lib/auth/permissions";
 import { useCallback, useEffect, useState } from "react";
-import { Bot, Send } from "lucide-react";
+import { Bot, Info, Send } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Switch } from "@/components/ui/Switch";
@@ -14,28 +14,15 @@ import { AgenteFotos, type FotosAgentState } from "./AgenteFotos";
 import { BotPedidos } from "./BotPedidos";
 import { BotRespuestas } from "./BotRespuestas";
 import { OpenDaysField } from "./OpenDaysField";
-
-type Mode = "openai" | "demo" | "none";
+import { avisosOf, historyOf, type Item, type TestResult } from "./avisos";
 
 interface State {
   settings: AgentSettings;
   keyHint: string;
-  mode: Mode;
   bot: BotOrdersSettings;
   fotos: FotosAgentState;
   respuestas: Respuestas;
 }
-
-interface Turn {
-  role: "user" | "assistant";
-  content: string;
-}
-
-const MODE_LABEL: Record<Mode, string> = {
-  openai: "Prueba rápida de esta pantalla: conectada a OpenAI",
-  demo: "Prueba rápida de esta pantalla: respuestas de ejemplo",
-  none: "Prueba rápida de esta pantalla: sin clave propia (el bot de WhatsApp usa su propia configuración)",
-};
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init });
@@ -59,7 +46,7 @@ function AgentePageContent() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
 
@@ -132,14 +119,15 @@ function AgentePageContent() {
   const ask = async () => {
     const text = draft.trim();
     if (!text || thinking) return;
-    const history: Turn[] = [...turns, { role: "user", content: text }];
-    setTurns(history);
+    const sent: Item[] = [...items, { kind: "msg", role: "user", content: text }];
+    setItems(sent);
     setDraft("");
     setThinking(true);
     setError(null);
     try {
-      const { reply } = await request<{ reply: string }>("/api/agent/test", send("POST", { history }));
-      setTurns([...history, { role: "assistant", content: reply }]);
+      const result = await request<TestResult>("/api/agent/test", send("POST", { history: historyOf(sent) }));
+      const answered: Item[] = result.replies.map((content) => ({ kind: "msg", role: "assistant", content }));
+      setItems([...sent, ...answered, ...avisosOf(result).map((aviso): Item => ({ kind: "aviso", text: aviso }))]);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "El agente no pudo responder.");
     } finally {
@@ -159,7 +147,7 @@ function AgentePageContent() {
         </div>
         <div>
           <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Agente de pedidos</h2>
-          <p className="text-gray-500 text-xs mt-0.5 font-medium">{MODE_LABEL[state.mode]}</p>
+          <p className="text-gray-500 text-xs mt-0.5 font-medium">Configurá el agente de WhatsApp y probalo acá mismo</p>
         </div>
       </div>
 
@@ -205,23 +193,30 @@ function AgentePageContent() {
 
       <BotRespuestas key={JSON.stringify(state.respuestas)} respuestas={state.respuestas} busy={busy} onSave={saveRespuestas} />
 
-      <section className="neumorphic rounded-2xl p-5 space-y-3" aria-label="Simulación rápida">
-        <h2 className="font-headline font-bold text-sm uppercase tracking-widest text-gray-700">Simulación rápida (puede responder distinto al bot real)</h2>
+      <section className="neumorphic rounded-2xl p-5 space-y-3" aria-label="Probar el agente">
+        <h2 className="font-headline font-bold text-sm uppercase tracking-widest text-gray-700">Probar el agente</h2>
         <p className="text-xs text-gray-500">
-          Hace consultas reales (menú, horarios, cotización) pero no crea pedidos ni manda mensajes por WhatsApp.
+          Conversás con el mismo agente que atiende WhatsApp, con el menú, las zonas y el conocimiento reales. No guarda nada, no arma pedidos y no manda mensajes.
         </p>
-        <div className="neumorphic-inset rounded-xl p-3 space-y-2 min-h-[140px] max-h-[320px] overflow-y-auto" role="log" aria-live="polite">
-          {turns.length === 0 && <p className="text-xs text-gray-500">Escribí como lo haría un cliente. Ej: “¿qué tienen para comer?”</p>}
-          {turns.map((turn, i) => (
-            <p
-              key={`${i}-${turn.role}`}
-              className={`text-sm px-3 py-2 rounded-xl max-w-[85%] whitespace-pre-wrap ${
-                turn.role === "user" ? "ml-auto bg-brand-orange text-white" : "neumorphic text-gray-700"
-              }`}
-            >
-              {turn.content}
-            </p>
-          ))}
+        <div className="neumorphic-inset rounded-xl p-3 space-y-2 min-h-[140px] max-h-[320px] overflow-y-auto" role="log" aria-live="polite" aria-busy={thinking}>
+          {items.length === 0 && <p className="text-xs text-gray-500">Escribí como lo haría un cliente. Ej: “¿qué tienen para comer?”</p>}
+          {items.map((item, i) =>
+            item.kind === "aviso" ? (
+              <p key={`${i}-aviso`} className="flex items-start gap-2 text-xs font-bold text-yellow-800 px-3 py-2 rounded-lg bg-yellow-50 border border-yellow-200">
+                <Info size={14} className="mt-0.5 shrink-0" aria-hidden />
+                <span>{item.text}</span>
+              </p>
+            ) : (
+              <p
+                key={`${i}-${item.role}`}
+                className={`text-sm px-3 py-2 rounded-xl max-w-[85%] whitespace-pre-wrap ${
+                  item.role === "user" ? "ml-auto bg-brand-orange text-white" : "neumorphic text-gray-700"
+                }`}
+              >
+                {item.content}
+              </p>
+            ),
+          )}
           {thinking && <p className="text-xs text-gray-500 animate-pulse">Escribiendo...</p>}
         </div>
         <form onSubmit={(e) => { e.preventDefault(); void ask(); }} className="flex gap-2">
@@ -236,17 +231,17 @@ function AgentePageContent() {
           <Button type="submit" size="sm" aria-label="Enviar mensaje de prueba" disabled={thinking || !draft.trim()} leftIcon={<Send size={14} aria-hidden />}>
             Enviar
           </Button>
-          <Button type="button" size="sm" variant="secondary" onClick={() => setTurns([])} disabled={turns.length === 0}>Limpiar</Button>
+          <Button type="button" size="sm" variant="secondary" onClick={() => setItems([])} disabled={items.length === 0 || thinking}>Limpiar</Button>
         </form>
       </section>
 
       <details className="neumorphic rounded-2xl p-5">
-        <summary className="cursor-pointer font-headline font-bold text-sm uppercase tracking-widest text-gray-700">Avanzado / Probar en la app</summary>
+        <summary className="cursor-pointer font-headline font-bold text-sm uppercase tracking-widest text-gray-700">Avanzado</summary>
         <div className="mt-4">
       {canEditKey && (
         <div className="space-y-3" aria-label="Clave de OpenAI">
           <h3 className="font-headline font-bold text-xs uppercase tracking-widest text-gray-700">Clave de OpenAI</h3>
-          <p className="text-xs text-gray-500">Esta clave solo la usa la prueba rápida de esta pantalla. El bot de WhatsApp usa su propia configuración.</p>
+          <p className="text-xs text-gray-500">Esta clave la usan los informes, las traducciones y fotos de la carta y los reclamos. El agente de WhatsApp y el probador usan la configuración propia del bot.</p>
           <div className="flex items-end gap-3">
             <div className="flex-1">
               <Field

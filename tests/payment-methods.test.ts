@@ -144,7 +144,7 @@ function newDemo(mutate?: (s: DemoDb["store"]) => void): DemoDb {
 }
 
 const deps = (demo: DemoDb, messageId: string): OrderActionDeps => ({
-  db: demo.db, conversation: demo.store.wa_conversations[0] as never, messageId, dryRun: false,
+  db: demo.db, conversation: demo.store.wa_conversations[0] as never, messageId,
   now: () => T0, geocode: async () => [NEAR], gateway: withGateway,
 });
 const draftOf = (demo: DemoDb) => (demo.store.wa_conversations[0]!.state as { draft?: unknown }).draft;

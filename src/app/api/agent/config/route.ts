@@ -3,7 +3,6 @@ import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
 import { guardAdmin, guardAdminUser } from "@/lib/auth/adminGuard";
 import { canManageUsers, staffAccessOf } from "@/lib/auth/permissions";
-import { isDemoMode } from "@/lib/demo/mode";
 import { loadAgentSettings, loadOpenAIKey, saveOpenAIKey } from "@/lib/agent/settings";
 import { maskSecret } from "@/lib/whatsapp/mask";
 import { readConfig } from "@/lib/orders-server";
@@ -35,8 +34,6 @@ async function currentState() {
     keyHint: maskSecret(key),
     bot: readBotSettings(config),
     respuestas: respuestasFromConfig(config),
-    // openai: responde con el modelo real; demo: modelo de juguete; none: no puede responder.
-    mode: key ? "openai" : isDemoMode() ? "demo" : "none",
   } as const;
 }
 

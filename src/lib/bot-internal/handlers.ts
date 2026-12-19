@@ -280,7 +280,6 @@ function actionDeps(ctx: Context, inboundWamid: string): OrderActionDeps {
     db: ctx.deps.db,
     conversationId: ctx.conversation.id,
     messageId: inboundWamid,
-    dryRun: false,
     actor: "bot",
     now: () => ctx.now,
     geocode: ctx.deps.geocode,

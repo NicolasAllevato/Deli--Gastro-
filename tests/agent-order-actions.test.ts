@@ -44,7 +44,6 @@ function depsFor(
     db: demo.db,
     conversation: demo.store.wa_conversations[0] as never,
     messageId,
-    dryRun: false,
     now: () => T0,
     geocode: async () => [NEAR],
     gateway: () => fakeGateway,
@@ -306,16 +305,6 @@ describe("confirmOrder", () => {
     assert.ok(draftOf(demo));
   });
 
-  it("dry run: valida pero no crea ni reclama el borrador", async () => {
-    const demo = newDemo();
-    await quoted(demo, "m1");
-    const before = demo.store.orders.length;
-    const out = await confirmOrder(depsFor(demo, "m2", { dryRun: true }), { payment_method: "Efectivo" });
-    assert.deepEqual(out, { ok: true, dry_run: true, note: "Prueba: el pedido no se creó." });
-    assert.equal(demo.store.orders.length, before);
-    assert.ok(draftOf(demo));
-  });
-
   it("local cerrado: no confirma", async () => {
     const demo = newDemo();
     await quoted(demo, "m1");
@@ -340,10 +329,6 @@ describe("orderStatus / cancelOrder", () => {
     assert.equal((status as { found?: boolean }).found, true);
     assert.equal((status as { status?: string }).status, "Recibidos");
     assert.equal((status as { total?: number }).total, 9100);
-
-    const dry = await cancelOrder(depsFor(demo, "m4", { dryRun: true }));
-    assert.deepEqual(dry, { ok: true, dry_run: true, note: "Prueba: el pedido no se canceló." });
-    assert.equal(demo.store.orders.at(-1)!.status !== "Cancelado", true);
 
     assert.deepEqual(await cancelOrder(depsFor(demo, "m5")), { ok: true, paid: false });
     assert.equal(demo.store.orders.find((o) => o.client_id === demo.store.wa_conversations[0]!.client_id && o.status === "Cancelado") !== undefined, true);
@@ -375,10 +360,6 @@ describe("orderStatus / cancelOrder", () => {
 
     const status = await orderStatus(depsFor(demo, "m3"));
     assert.deepEqual([(status as { awaiting_payment?: boolean }).awaiting_payment, (status as { total?: number }).total], [true, 9100]);
-
-    const dry = await cancelOrder(depsFor(demo, "m4", { dryRun: true }));
-    assert.deepEqual(dry, { ok: true, dry_run: true, note: "Prueba: el pago no se canceló." });
-    assert.equal(demo.store.payment_intents[0]!.status, "pending");
 
     const out = await cancelOrder(depsFor(demo, "m5"));
     assert.deepEqual(out, { ok: true, note: "Se canceló el pago pendiente. No se cobró nada." });

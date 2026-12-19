@@ -35,7 +35,7 @@ function newDemo(): DemoDb {
 const productId = (demo: DemoDb) => String(demo.store.products.find((p) => p.name === "Hamburguesa Clásica")!.id);
 const stateOf = (demo: DemoDb) => demo.store.wa_conversations[0]!.state as Record<string, unknown>;
 const actionDeps = (demo: DemoDb, id: string, extra = {}) => ({
-  db: demo.db, conversationId: CONV, messageId: id, dryRun: false, now: () => T0, geocode: async () => [NEAR], gateway: () => fakeGateway, ...extra,
+  db: demo.db, conversationId: CONV, messageId: id, now: () => T0, geocode: async () => [NEAR], gateway: () => fakeGateway, ...extra,
 });
 
 async function call(demo: DemoDb, op: BotOperation, body: Record<string, unknown>, opts: { db?: DemoDb["db"]; shift?: number } = {}): Promise<BotResponse> {

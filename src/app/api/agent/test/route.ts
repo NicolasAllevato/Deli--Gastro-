@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createAdminClient } from "@/utils/db/admin";
 import { guardAdmin } from "@/lib/auth/adminGuard";
-import { generateReply, loadAgentSettings, resolveLlm } from "@/lib/agent/reply";
-import { TEST_PHONE } from "@/lib/agent/settings";
-import type { ChatMessage } from "@/lib/agent/types";
+import { isDemoMode } from "@/lib/demo/mode";
+import { askTestAgent, type TestAgentFailure } from "@/lib/chat/test-agent";
+import { webAgentDepsFromEnv } from "@/lib/chat/web-agent";
 
 const bodySchema = z.object({
   /** Conversación hasta ahora, terminando en el mensaje del cliente a responder. */
@@ -14,9 +13,25 @@ const bodySchema = z.object({
     .max(40),
 });
 
+const NO_BINDING = "El probador usa el agente de WhatsApp y solo funciona en la app publicada.";
+
+const FAILURES: Record<TestAgentFailure, { status: number; error: string }> = {
+  no_binding: { status: 503, error: NO_BINDING },
+  no_secret: { status: 503, error: "El probador no está configurado: falta el secreto interno del bot en la app." },
+  timeout: { status: 504, error: "El agente tardó demasiado en responder. Probá de nuevo." },
+  failed: { status: 502, error: "El agente no pudo responder. Probá de nuevo en un momento." },
+};
+
+/** Respuesta de ejemplo del modo demo, donde no existe el agente real. */
+const DEMO_RESULT = {
+  replies: ["Esto es una respuesta de ejemplo del modo demo. El agente real de WhatsApp responde acá, con tu menú y tus zonas, solo en la app publicada."],
+  outcome: "demo",
+  handoff: null,
+} as const;
+
 /**
- * Prueba el agente sin WhatsApp. Lee el menú y cotiza con datos reales, pero no crea
- * pedidos, no cancela ni deriva conversaciones (dryRun), y no gasta mensajes de Meta.
+ * Prueba el agente de WhatsApp sin WhatsApp: el Worker del bot corre el mismo turno que un cliente real, leyendo el
+ * menú, las zonas y el conocimiento reales, pero sin guardar nada, sin armar pedidos y sin mandar mensajes.
  */
 export async function POST(req: NextRequest) {
   const denied = await guardAdmin(req, 20);
@@ -27,31 +42,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Escribí un mensaje para probar." }, { status: 400 });
   }
 
-  const db = createAdminClient();
-  const settings = await loadAgentSettings(db);
-  const llm = await resolveLlm(db, settings);
-  if (!llm) {
-    return NextResponse.json({ error: "Cargá la clave de OpenAI para probar el agente." }, { status: 400 });
-  }
+  // Antes de mirar el binding: `next dev` expone uno aunque el Worker del bot no esté corriendo.
+  if (isDemoMode()) return NextResponse.json(DEMO_RESULT);
 
-  const { data: existing } = await db.from("wa_conversations").select("*").eq("client_phone", TEST_PHONE).maybeSingle();
-  const conversation =
-    existing ??
-    (await db.from("wa_conversations").insert({ client_phone: TEST_PHONE, contact_name: "Prueba" }).select().single()).data;
-  if (!conversation) return NextResponse.json({ error: "No se pudo preparar la prueba." }, { status: 500 });
-
-  try {
-    const reply = await generateReply({
-      db,
-      llm,
-      settings,
-      conversation,
-      messageId: crypto.randomUUID(),
-      history: parsed.data.history as ChatMessage[],
-      dryRun: true,
-    });
-    return NextResponse.json({ reply: reply.text, tokens: reply.tokens });
-  } catch {
-    return NextResponse.json({ error: "El agente no pudo responder. Revisá la clave de OpenAI." }, { status: 502 });
+  const out = await askTestAgent(parsed.data.history, await webAgentDepsFromEnv());
+  if (!out.ok) {
+    const { status, error } = FAILURES[out.failure];
+    return NextResponse.json({ error }, { status });
   }
+  return NextResponse.json(out.result);
 }
