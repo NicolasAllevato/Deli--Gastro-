@@ -49,8 +49,9 @@ function setup(reason: string, userText: string) {
     db.raw.prepare("INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body) VALUES (?, 'c1', ?, 'in', 'text', ?)").run(crypto.randomUUID(), wamid, userText);
     const run = async (_m: string, input: Record<string, unknown>) => {
       if ("response_format" in input) return { response: JSON.stringify({ intent: "consulta_local", confidence: 0.95 }) };
-      const used = (input.messages as { role: string }[]).some((m) => m.role === "tool");
-      return used ? { response: "Perdón, no sé." } : { tool_calls: [{ name: "handoff_to_human", arguments: { reason } }] };
+      // Deriva dos veces: la primera derivación de una consulta vuelve para que revise (bot/lookup-first.ts).
+      const used = (input.messages as { role: string }[]).filter((m) => m.role === "tool").length;
+      return used < 2 ? { tool_calls: [{ name: "handoff_to_human", arguments: { reason } }] } : { response: "Perdón, no sé." };
     };
     return processTurn(
       { phone: PHONE, text: userText, wamids: [wamid], audios: [], images: [], receivedAt: 0 },

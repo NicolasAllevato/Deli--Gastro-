@@ -35,8 +35,8 @@ if (!apiKey) {
   process.exit(2);
 }
 let toolSink: ((line: string) => void) | null = null;
-/** Con datos reales, cada llamada a una herramienta (argumentos y resultado) queda en el log del guion. */
-const run = datosReales ? conRegistroDeHerramientas(openAiRunner(apiKey, budget), (line) => toolSink?.(line)) : openAiRunner(apiKey, budget);
+/** Con datos reales o SIM_LOGS, cada llamada a una herramienta (argumentos y resultado) queda en el log del guion. */
+const run = datosReales || process.env.SIM_LOGS ? conRegistroDeHerramientas(openAiRunner(apiKey, budget), (line) => toolSink?.(line)) : openAiRunner(apiKey, budget);
 // Base limpia en cada corrida: una conversación vieja (saludo ya dado, pedido previo) cambia lo que responde el bot.
 const dbPath = fileURLToPath(new URL(values.db, ROOT));
 for (const suffix of ["", "-wal", "-shm"]) rmSync(`${dbPath}${suffix}`, { force: true });

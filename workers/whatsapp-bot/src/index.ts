@@ -47,7 +47,7 @@ export interface Env extends OpenWAEnv {
   SETTINGS_ENC_KEY?: string;
   /** Secret (wrangler secret put BOT_INTERNAL_SECRET, >= 32 caracteres, igual al de la app en Cloudflare). Sin él los pedidos quedan apagados. */
   BOT_INTERNAL_SECRET?: string;
-  /** Secret (wrangler secret put OPENAI_API_KEY). Clasificador y respondedor (gpt-4o-mini) y aprendizaje nocturno; sin él el bot usa Workers AI. */
+  /** Secret (wrangler secret put OPENAI_API_KEY). Clasificador y respondedor (gpt-6-luna) y aprendizaje nocturno; sin él el bot usa Workers AI. */
   OPENAI_API_KEY?: string;
   /** Bucket privado de fotos de reclamos (deli-gastro-reclamos). Sin él las fotos no se guardan; el reclamo sí. */
   RECLAMOS?: R2Bucket;

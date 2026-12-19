@@ -1,6 +1,6 @@
 /**
  * Control puro de una cotización contra lo que el cliente escribió en ESTE mensaje (sin red ni base).
- * El modelo (gpt-4o-mini) a veces elige el id de un producto parecido («Agua con gas» por «sin gas», «Porción Fugazzeta» por
+ * El modelo a veces elige el id de un producto parecido («Agua con gas» por «sin gas», «Porción Fugazzeta» por
  * «una grande de jamón y morrón») o repite una cantidad (12 de carne cuando pidió 6). Si algo no cuadra, `quote_order` no cotiza
  * y le devuelve al modelo qué corregir. Heurístico y conservador: ante la duda (texto ambiguo, docenas, sin menú) no marca nada.
  */

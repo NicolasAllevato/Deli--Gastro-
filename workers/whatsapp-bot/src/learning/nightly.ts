@@ -12,6 +12,7 @@ import { recordError, recordSugerencia, type ErrorInput, type SugerenciaInput } 
 import { buildRealJudgeInput, dedupeFailures, dedupeSuggestions, JUDGE_REAL_SYSTEM, parseRealVerdict } from "../../../../src/lib/data/kb-juez.ts";
 import { maskTranscriptPii, type MaskContext } from "../../../../src/lib/whatsapp/privacy.ts";
 import { fromCents } from "../../../../src/lib/data/money.ts";
+import { parametrosModelo } from "../../../../src/lib/agent/openai.ts";
 
 export interface JudgeResult {
   content: string;
@@ -182,7 +183,7 @@ export async function runNightlyLearning(deps: LearningDeps): Promise<LearningSu
   return summary;
 }
 
-export const LEARNING_MODEL = "gpt-4o-mini";
+export const LEARNING_MODEL = "gpt-6-luna";
 
 /** Juez sobre OpenAI. La clave nunca se loguea; los errores no incluyen el cuerpo de la respuesta. */
 export function openAiJudge(apiKey: string, fetchFn: typeof fetch = fetch): JudgeFn {
@@ -194,8 +195,7 @@ export function openAiJudge(apiKey: string, fetchFn: typeof fetch = fetch): Judg
         model: LEARNING_MODEL,
         messages: [{ role: "system", content: system }, { role: "user", content: user }],
         response_format: { type: "json_object" },
-        max_tokens: 1200,
-        temperature: 0.2,
+        ...parametrosModelo(LEARNING_MODEL, { maxTokens: 1200, temperature: 0.2 }),
       }),
     });
     if (!res.ok) throw new Error(`OpenAI ${res.status}`);

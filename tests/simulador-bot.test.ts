@@ -289,6 +289,50 @@ describe("mundo local + processTurn real (modelo falso, sin OpenAI)", () => {
   });
 });
 
+describe("mundo local: fidelidad con el servidor real", () => {
+  const body = (items: { product_id: string; qty: number; options?: { option_id: number; qty: number }[] }[]) => ({ conversationId: "c", inboundWamid: "w", items, address: "Palermo 123" });
+  const idOf = (db: ReturnType<typeof openSimDb>, like: string) => (db.raw.prepare("SELECT id FROM products WHERE name LIKE ?").get(like) as { id: string }).id;
+
+  it("carga los topes de producción (100 unidades y $300.000), no el de 12 por defecto", () => {
+    const db = openSimDb(":memory:");
+    seedWorld(db);
+    const cfg = (key: string) => JSON.parse((db.raw.prepare("SELECT value FROM global_config WHERE key = ?").get(key) as { value: string }).value);
+    assert.equal(cfg("bot_max_units"), 100);
+    assert.equal(cfg("bot_max_total"), 300_000);
+    const settings = settingsFromConfig({ bot_max_units: cfg("bot_max_units") });
+    assert.equal(settings.maxUnits, 100);
+  });
+
+  it("promo sin bebidas elegidas se rechaza como el servidor (422 rejected con el motivo), y con las dos bebidas cotiza", async () => {
+    const db = openSimDb(":memory:");
+    seedWorld(db);
+    const orders = fakeOrders(db);
+    const promo = idOf(db, "Baila Ahora%");
+    const sin = await orders.quote(body([{ product_id: promo, qty: 1 }]));
+    assert.ok(!sin.ok);
+    if (!sin.ok && sin.kind === "api") {
+      assert.equal(sin.status, 422);
+      assert.equal(sin.code, "rejected");
+      assert.match(sin.error, /Para «Baila Ahora.*elegí 2 de «bebidas promo»/);
+    }
+    const con = await orders.quote(body([{ product_id: promo, qty: 1, options: [{ option_id: 14, qty: 1 }, { option_id: 16, qty: 1 }] }]));
+    assert.ok(con.ok);
+    const ajena = await orders.quote(body([{ product_id: promo, qty: 1, options: [{ option_id: 1, qty: 2 }] }]));
+    assert.ok(!ajena.ok);
+    const sinOpciones = await orders.quote(body([{ product_id: simProductId(0), qty: 1, options: [{ option_id: 14, qty: 1 }] }]));
+    assert.ok(!sinOpciones.ok);
+  });
+
+  it("las docenas empaquetadas por el servidor pasan la validación de gustos", async () => {
+    const db = openSimDb(":memory:");
+    seedWorld(db);
+    const orders = fakeOrders(db);
+    const carne = idOf(db, "Empanada de carne cortada%");
+    const r = await orders.quote(body([{ product_id: carne, qty: 31 }]));
+    assert.ok(r.ok, JSON.stringify(r));
+  });
+});
+
 describe("lecciones en el prompt", () => {
   it("máximo 20, una línea, debajo de las reglas fijas", () => {
     const many = Array.from({ length: 25 }, (_, i) => `Lección\n${i} """`);

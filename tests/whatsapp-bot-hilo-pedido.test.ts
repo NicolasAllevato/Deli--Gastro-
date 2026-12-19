@@ -2,9 +2,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 import {
-  QUOTE_MARKER, PAYMENT_QUESTION, wantsPickup, renderFinalSummary, renderQuoteSummary, paymentChoice, pendingThread, switchPayment, pendingReminder,
+  QUOTE_MARKER, PAYMENT_QUESTION, CANCEL_PROMPT, wantsPickup, renderFinalSummary, renderQuoteSummary, paymentChoice, pendingThread, switchPayment, pendingReminder,
 } from "../workers/whatsapp-bot/src/orders/flow.ts";
-import { processTurn, NOTHING_PENDING_REPLY, type TurnDeps } from "../workers/whatsapp-bot/src/bot/turn.ts";
+import { processTurn, NOTHING_PENDING_REPLY, EMOJI_CONFIRM_REPLY, isAffirmativeEmojiOnly, threadStep, type TurnDeps } from "../workers/whatsapp-bot/src/bot/turn.ts";
 import { addMessage, combineBatch, emptyBatch, flushAt, BATCH_POLICY } from "../workers/whatsapp-bot/src/batching.ts";
 import type { OrdersClient, OrderResponse } from "../workers/whatsapp-bot/src/orders/client.ts";
 import type { BotRepo, HistoryItem } from "../workers/whatsapp-bot/src/repo/types.ts";
@@ -214,5 +214,47 @@ describe("puntos en el resumen", () => {
     assert.doesNotMatch(renderQuoteSummary({ ...base, points: 0 })!, /puntos/);
     assert.doesNotMatch(renderQuoteSummary(base)!, /puntos/);
     assert.match(renderQuoteSummary({ ...base, points: 45.7 })!, /Sumás 45 puntos/);
+  });
+});
+
+describe("emoji afirmativo después del resumen final", () => {
+  it("solo cuentan los emojis afirmativos, sin letras ni números", () => {
+    for (const ok of ["👍", "👍🏽", "🙌🙌", "👌 ✅", "👍️"]) assert.equal(isAffirmativeEmojiOnly(ok), true, ok);
+    for (const no of ["😡", "❓", "👍😡", "👍 ok", "1️⃣", "", "sí"]) assert.equal(isAffirmativeEmojiOnly(no), false, no);
+  });
+
+  it("👍 tras el resumen final no confirma ni cotiza de nuevo: pide el SÍ y el SÍ siguiente confirma (un solo SÍ)", async () => {
+    const w = world("pedido_nuevo", "NO DEBERÍA SALIR", { history: [{ direction: "out", body: CASH_FINAL }] });
+    await w.send("👍");
+    assert.equal(w.sent.at(-1), EMOJI_CONFIRM_REPLY);
+    assert.deepEqual(w.calls, []);
+    assert.equal(w.classifiedCount(), 0);
+    await w.send("sí");
+    assert.deepEqual(w.calls, ["confirm"]);
+    assert.match(w.sent.at(-1)!, /^¡Listo! Tu pedido quedó confirmado/);
+  });
+
+  it("con otro tema en el medio se reenvía el resumen y el SÍ siguiente confirma", async () => {
+    const w = world("consulta_local", "Cerramos a las 23:59.", { history: [{ direction: "out", body: CASH_FINAL }] });
+    await w.send("¿a qué hora cierran?");
+    await w.send("👍");
+    assert.equal(w.sent.at(-1), CASH_FINAL);
+    await w.send("sí");
+    assert.deepEqual(w.calls, ["confirm"]);
+  });
+
+  it("👍 tras la pregunta de cancelar reenvía la pregunta; el SÍ siguiente cancela", async () => {
+    const w = world("otro", "NO DEBERÍA SALIR", { history: [{ direction: "out", body: CANCEL_PROMPT }] });
+    await w.send("👍");
+    assert.equal(w.sent.at(-1), CANCEL_PROMPT);
+    await w.send("sí");
+    assert.deepEqual(w.calls, ["cancel"]);
+  });
+
+  it("un emoji negativo o dudoso sigue su camino normal (no recibe la respuesta fija)", () => {
+    const thread = { decisive: CASH_FINAL, sideReplies: 0 };
+    assert.equal(threadStep("😡", thread, "confirm"), null);
+    assert.equal(threadStep("❓", thread, "confirm"), null);
+    assert.equal(threadStep("👍", { decisive: FIRST, sideReplies: 0 }, "pay"), null, "sin forma de pago elegida el emoji no tiene respuesta fija");
   });
 });

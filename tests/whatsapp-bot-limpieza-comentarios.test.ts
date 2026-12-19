@@ -199,7 +199,7 @@ describe("local cerrado: el aviso no afirma un registro que no existe", () => {
   it("consulta sin ticket, entrenamiento y local abierto: no promete respuesta", async () => {
     const w = world({
       intent: "consulta_local", config: { bot_modo_entrenamiento: true }, createComplaint: async () => null,
-      toolCalls: [{ name: "handoff_to_human", arguments: { reason: "consulta: ¿hacen sin gluten?" } }],
+      toolCalls: [{ name: "handoff_to_human", arguments: { reason: "consulta: ¿hacen sin gluten?" } }, { name: "handoff_to_human", arguments: { reason: "consulta: ¿hacen sin gluten?" } }],
     });
     await w.send("¿hacen pizza sin gluten?");
     const text = w.sent.at(-1)!;
@@ -210,7 +210,7 @@ describe("local cerrado: el aviso no afirma un registro que no existe", () => {
   it("consulta con ticket en entrenamiento: sin cambios", async () => {
     const w = world({
       intent: "consulta_local", config: { bot_modo_entrenamiento: true }, createComplaint: async () => ({ ...w.ticket }),
-      toolCalls: [{ name: "handoff_to_human", arguments: { reason: "consulta: ¿hacen sin gluten?" } }],
+      toolCalls: [{ name: "handoff_to_human", arguments: { reason: "consulta: ¿hacen sin gluten?" } }, { name: "handoff_to_human", arguments: { reason: "consulta: ¿hacen sin gluten?" } }],
     });
     await w.send("¿hacen pizza sin gluten?");
     assert.doesNotMatch(w.sent.at(-1)!, /no pude registrarla/);
