@@ -1,5 +1,6 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
+import { clearAnalystChats } from "@/lib/reports/analyst-chat-storage";
 import { createFakeClient, type DemoTransport } from "@/lib/demo/fake-client";
 import { rejectTableAccess } from "@/lib/session-no-tables";
 import { CAPTCHA_REQUIRED, LOGIN_BLOCKED_MESSAGE } from "@/lib/auth/login-blocked";
@@ -51,6 +52,7 @@ export function createD1BrowserClient(): SupabaseClient<Database> {
       return { error: { message: notVerified ? EMAIL_NOT_VERIFIED : "Credenciales inválidas" } };
     },
     async signOut() {
+      clearAnalystChats();
       await post("/sign-out", {});
     },
   };

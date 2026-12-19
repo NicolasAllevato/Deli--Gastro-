@@ -12,7 +12,8 @@ import { isDemoMode } from "@/lib/demo/mode";
 
 // Ingreso del repartidor solo con su PIN de 6 dígitos, con Turnstile verificado antes de gastar un intento.
 // Los límites cortan la prueba de PIN por fuerza bruta: por IP, por dispositivo y global.
-const PER_IP = { max: 5, windowMs: 15 * 60_000 };
+// Cuenta también los ingresos correctos: con menos, los repartidores que entran desde el mismo wifi del local se bloquean.
+const PER_IP = { max: 15, windowMs: 15 * 60_000 };
 const PER_DEVICE = { max: 5, windowMs: 15 * 60_000 };
 const GLOBAL = { max: 60, windowMs: 15 * 60_000 };
 

@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { AddToCartButton } from "./AddToCartButton";
+import { CarouselRow } from "./CarouselRow";
 import type { MenuProduct } from "./MenuSection";
 
 interface Props {
@@ -23,7 +24,7 @@ export function FeaturedHero({ label, featured, firstName, paused }: Props) {
             {label}
           </span>
         </div>
-        <ul className="mt-4 flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 px-5">
+        <CarouselRow className="mt-4 flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 px-5" arrowsClassName="px-5 -mb-1">
           {featured.map((product, index) => (
             <li key={product.id} className="snap-start shrink-0 w-[85%] sm:w-[48%] neumorphic rounded-2xl overflow-hidden flex flex-col">
               {product.image_url && (
@@ -40,7 +41,7 @@ export function FeaturedHero({ label, featured, firstName, paused }: Props) {
               </div>
             </li>
           ))}
-        </ul>
+        </CarouselRow>
       </section>
     );
   }

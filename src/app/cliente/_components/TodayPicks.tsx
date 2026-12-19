@@ -3,6 +3,7 @@ import { ImageIcon, Lightbulb, Tag } from "lucide-react";
 import { formatMoney } from "@/lib/orders";
 import type { Promo } from "@/lib/promos";
 import { AddToCartButton } from "./AddToCartButton";
+import { CarouselRow } from "./CarouselRow";
 import type { MenuProduct } from "./MenuSection";
 
 /** Promo de Fudo vigente ahora para el portal: el producto (nombre y precio de Fudo) y su texto. */
@@ -33,7 +34,7 @@ export function TodayPicks({ promos, fudoPromos = [], products, paused }: Props)
       <h3 id="hoy-title" className="font-headline text-2xl font-bold uppercase text-gray-800 mb-4">Hoy en La Gambeta</h3>
 
       {(promociones.length > 0 || fudoPromos.length > 0) && (
-        <ul className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 -mx-1 px-1" aria-label="Promociones del día">
+        <CarouselRow className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 -mx-1 px-1" aria-label="Promociones del día" arrowsClassName="-mt-1 mb-2">
           {fudoPromos.map(({ product, descripcion }) => (
             <li key={product.id} className="snap-start shrink-0 w-[85%] sm:w-[48%] promo-banner rounded-2xl p-5 text-white flex flex-col gap-3">
               <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-white/20 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest">
@@ -66,7 +67,7 @@ export function TodayPicks({ promos, fudoPromos = [], products, paused }: Props)
               )}
             </li>
           ))}
-        </ul>
+        </CarouselRow>
       )}
 
       {sugerencias.length > 0 && (

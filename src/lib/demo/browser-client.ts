@@ -1,5 +1,6 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
+import { clearAnalystChats } from "@/lib/reports/analyst-chat-storage";
 import { createFakeClient, type DemoTransport } from "@/lib/demo/fake-client";
 import type { QueryResult } from "@/lib/demo/query";
 
@@ -30,6 +31,7 @@ export function createDemoBrowserClient(): SupabaseClient<Database> {
       return res.ok ? { error: null } : { error: { message: "Credenciales inválidas" } };
     },
     async signOut() {
+      clearAnalystChats();
       await fetch("/api/demo/session", { method: "DELETE" });
     },
   };
