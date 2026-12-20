@@ -8,7 +8,8 @@ import { argentineMobile } from "./phone.ts";
 import { PROMO_TEMPLATE, preparePromo } from "./promo-campaign.ts";
 import { activeClientIds } from "./winback-activity.ts";
 import { readWinbackEnabled } from "./winback-switch.ts";
-import { headerImageUrl, sanitizeParam, templateByName, type TemplateDef } from "./templates.ts";
+import { resolveTemplate } from "./custom-templates-db.ts";
+import { headerImageUrl, sanitizeParam, type TemplateDef } from "./templates.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -203,7 +204,7 @@ async function settleCampaign(db: Db, campaignId: string): Promise<{ counts: Inv
  * Si el proceso muere entre el reclamo y la respuesta, el destinatario queda «sin confirmar» y NO se reenvía.
  */
 export async function runInviteBatch(db: Db, campaignId: string, wa: Sender, size: number = BATCH_SIZE): Promise<BatchResult> {
-  const campaign = (await db.from("wa_campaigns").select("id, kind, status, stopped_at, stop_reason, message, segment").eq("id", campaignId).maybeSingle());
+  const campaign = (await db.from("wa_campaigns").select("id, kind, status, stopped_at, stop_reason, message, segment, template_name").eq("id", campaignId).maybeSingle());
   if (campaign.error) throw new Error("No se pudo leer la campaña.");
   const kind = campaign.data?.kind;
   if (!campaign.data || (kind !== "invite" && kind !== "promo")) throw new Error("Campaña no encontrada.");
@@ -216,7 +217,7 @@ export async function runInviteBatch(db: Db, campaignId: string, wa: Sender, siz
     return done("stopped", 0, await inviteCounts(db, campaignId), (campaign.data.stop_reason as StopReason | null) ?? "manual");
   }
 
-  const template = templateByName(kind === "invite" ? INVITE_TEMPLATE : PROMO_TEMPLATE);
+  const template = await resolveTemplate(db, kind === "invite" ? INVITE_TEMPLATE : (campaign.data.template_name ?? PROMO_TEMPLATE));
   if (!template) throw new Error("Falta la plantilla de la campaña.");
   const promo = preparePromo(db, wa, template, campaign.data.message);
   const winback = (campaign.data.segment as { kind?: unknown } | null)?.kind === "winback";

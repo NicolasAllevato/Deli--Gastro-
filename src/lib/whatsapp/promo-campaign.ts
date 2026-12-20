@@ -6,7 +6,7 @@ import type { Prepared } from "./invite-campaign.ts";
 import { normalizePhone, phoneKey } from "./phone.ts";
 import { safeError } from "./privacy.ts";
 import type { Recipient, Segment } from "./segments.ts";
-import { renderPreview, sanitizeParam, type TemplateDef } from "./templates.ts";
+import { paramCount, renderPreview, sanitizeParam, type TemplateDef } from "./templates.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
 type Sender = Pick<WhatsAppClient, "sendTemplate">;
@@ -24,7 +24,7 @@ export interface CreatedPromo {
  */
 export async function createPromoCampaign(
   db: Db,
-  input: { name: string; message: string; segment: Segment; recipients: readonly Recipient[] },
+  input: { name: string; message: string; segment: Segment; recipients: readonly Recipient[]; templateName?: string },
 ): Promise<CreatedPromo | null> {
   const byKey = new Map<string, string>();
   for (const r of input.recipients) {
@@ -35,7 +35,7 @@ export async function createPromoCampaign(
 
   const { data: campaign, error } = await db
     .from("wa_campaigns")
-    .insert({ name: input.name, message: input.message, segment: input.segment as Json, recipients: byKey.size, kind: "promo" })
+    .insert({ name: input.name, message: input.message, segment: input.segment as Json, recipients: byKey.size, kind: "promo", template_name: input.templateName ?? null })
     .select("id")
     .single();
   if (error || !campaign) throw new Error("No se pudo crear la campaña.");
@@ -69,7 +69,9 @@ export function preparePromo(db: Db, wa: Sender, template: TemplateDef, message:
     if (!conversation) return { skip: "telefono" };
 
     const to = normalizePhone(conversation.client_phone);
-    const params = [templateFirstName(client.data.name), sanitizeParam(message)];
+    // Una plantilla propia solo lleva el nombre; la de promoción también el mensaje libre.
+    const name = sanitizeParam(templateFirstName(client.data.name));
+    const params = paramCount(template.body) === 1 ? [name] : [name, sanitizeParam(message)];
     return {
       reserve: false,
       send: async () => {

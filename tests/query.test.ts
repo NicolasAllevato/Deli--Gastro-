@@ -21,7 +21,7 @@ function emptyStore(): Tables {
     integration_secrets: [],
     wa_conversations: [],
     wa_messages: [],
-    wa_campaigns: [], wa_campaign_recipients: [], wa_invites: [],
+    wa_campaigns: [], wa_campaign_recipients: [], wa_invites: [], wa_templates: [],
   };
 }
 

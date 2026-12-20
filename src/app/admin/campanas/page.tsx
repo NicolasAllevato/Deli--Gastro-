@@ -10,6 +10,7 @@ import { TOPIC_WA_CAMPAIGNS } from "@/lib/live-refresh";
 import { useLiveRefresh } from "@/lib/useLiveRefresh";
 import { formatDateTimeAR } from "@/lib/time-ar";
 import { ClientesPermisoPanel, InvitePanel } from "./InvitePanel";
+import { FormattedText } from "../conversaciones/_components/FormattedText";
 import { RecipientNames } from "./RecipientNames";
 import type { InviteResult } from "./invite-shared";
 import { useInviteRunner } from "./useInviteRunner";
@@ -43,6 +44,14 @@ interface Campaign {
 }
 
 type Mode = "promo" | "invite";
+
+interface OwnTemplate {
+  name: string;
+  label: string;
+  preview: string;
+  footer: string | null;
+  category: "UTILITY" | "MARKETING";
+}
 
 const KINDS: ReadonlyArray<{ value: Kind; label: string }> = [
   { value: "all", label: "Todos los que aceptaron promociones" },
@@ -125,6 +134,8 @@ function CampanasPageContent() {
   const [days, setDays] = useState("30");
   const [minOrders, setMinOrders] = useState("3");
   const [tier, setTier] = useState<(typeof TIERS)[number]>("Oro");
+  const [template, setTemplate] = useState("");
+  const [ownTemplates, setOwnTemplates] = useState<OwnTemplate[]>([]);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [history, setHistory] = useState<Campaign[]>([]);
   const [busy, setBusy] = useState(false);
@@ -154,6 +165,13 @@ function CampanasPageContent() {
     void loadHistory();
   }, [loadHistory]);
 
+  useEffect(() => {
+    // Las propias aprobadas por Meta; si falla la lectura, queda solo la promoción de texto libre.
+    request<{ templates: Array<OwnTemplate & { custom?: boolean; status: string }> }>("/api/whatsapp/templates")
+      .then((res) => setOwnTemplates(res.templates.filter((t) => t.custom && t.category === "MARKETING" && t.status === "APPROVED")))
+      .catch(() => setOwnTemplates([]));
+  }, []);
+
   // Avance de envío en vivo; en demo se consulta cada 5 s.
   useLiveRefresh({ topic: TOPIC_WA_CAMPAIGNS, refresh: loadHistory, demoPollMs: 5000 });
 
@@ -180,17 +198,19 @@ function CampanasPageContent() {
   const launch = () => {
     if (!preview || !confirm(`¿Enviar la campaña a ${preview.count} clientes?`)) return;
     void run(async () => {
-      const created = await request<{ id: string }>("/api/whatsapp/campaigns", post({ name, message, segment: segment() }));
+      const created = await request<{ id: string }>("/api/whatsapp/campaigns", post({ name, segment: segment(), ...(template ? { template } : { message }) }));
       setNotice("Campaña en marcha. Los envíos se van registrando abajo; dejá esta pantalla abierta hasta que termine.");
       setPreview(null);
       setName("");
       setMessage("");
+      setTemplate("");
       await loadHistory();
       void runner.start(created.id, false);
     });
   };
 
-  const canLaunch = Boolean(preview && preview.count > 0 && preview.campaignsLeftToday > 0 && name.trim() && message.trim());
+  const canLaunch = Boolean(preview && preview.count > 0 && preview.campaignsLeftToday > 0 && name.trim() && (template || message.trim()));
+  const chosen = ownTemplates.find((t) => t.name === template);
 
   return (
     <div className="space-y-5 max-w-5xl pb-10">
@@ -234,15 +254,36 @@ function CampanasPageContent() {
 
       {mode === "promo" && <section className="neumorphic rounded-2xl p-5 space-y-4" aria-label="Nueva campaña">
         <Field label="Nombre (solo para vos)" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-        <Field
-          as="textarea"
-          rows={3}
-          label="Mensaje de la promoción"
-          value={message}
-          maxLength={300}
-          onChange={(e) => setMessage(e.target.value)}
-          hint="Se manda como “¡Hola {nombre}! {tu mensaje} Pedí por WhatsApp o desde nuestra web.” Sin saltos de línea."
-        />
+        {ownTemplates.length > 0 && (
+          <div>
+            <label htmlFor="plantilla" className="block text-xs font-bold text-gray-600 ml-4 mb-2 uppercase tracking-widest">Plantilla</label>
+            <select
+              id="plantilla"
+              value={template}
+              onChange={(e) => setTemplate(e.target.value)}
+              className="w-full px-6 py-4 rounded-2xl neumorphic-inset text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 font-bold bg-transparent"
+            >
+              <option value="">Promoción (texto libre)</option>
+              {ownTemplates.map((t) => <option key={t.name} value={t.name}>{t.label}</option>)}
+            </select>
+          </div>
+        )}
+        {chosen ? (
+          <div role="group" className="text-sm text-gray-700 neumorphic-inset rounded-xl p-3 space-y-2" aria-label="Vista previa de la plantilla">
+            <p className="whitespace-pre-wrap"><FormattedText text={chosen.preview} /></p>
+            {chosen.footer && <p className="text-[11px] text-gray-500">{chosen.footer}</p>}
+          </div>
+        ) : (
+          <Field
+            as="textarea"
+            rows={3}
+            label="Mensaje de la promoción"
+            value={message}
+            maxLength={300}
+            onChange={(e) => setMessage(e.target.value)}
+            hint="Se manda como “¡Hola {nombre}! {tu mensaje} Pedí por WhatsApp o desde nuestra web.” Sin saltos de línea."
+          />
+        )}
 
         <div>
           <label htmlFor="segment" className="block text-xs font-bold text-gray-600 ml-4 mb-2 uppercase tracking-widest">A quién</label>

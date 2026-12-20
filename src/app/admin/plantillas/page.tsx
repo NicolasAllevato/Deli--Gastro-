@@ -7,6 +7,7 @@ import { ExternalLink, FileText } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { FormattedText } from "../conversaciones/_components/FormattedText";
+import { NuevaPlantilla } from "./NuevaPlantilla";
 
 interface TemplateItem {
   name: string;
@@ -18,6 +19,7 @@ interface TemplateItem {
   buttons: string[];
   preview: string;
   status: string;
+  custom?: boolean;
 }
 
 interface Payload {
@@ -36,10 +38,20 @@ const STATUS: Record<string, { label: string; tone: "green" | "yellow" | "red" |
   NOT_CREATED: { label: "Sin crear", tone: "blue" },
 };
 
+/** Error de la API con el detalle por regla (`details`) cuando el servidor lo informa. */
+class ApiError extends Error {
+  readonly details: string[];
+
+  constructor(message: string, details: string[]) {
+    super(message);
+    this.details = details;
+  }
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init });
-  const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(json.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.");
+  const json = (await res.json().catch(() => ({}))) as T & { error?: string; details?: string[] };
+  if (!res.ok) throw new ApiError(json.error ?? "No se pudo completar la operación. Revisá tu conexión y probá de nuevo.", json.details ?? []);
   return json;
 }
 
@@ -108,6 +120,8 @@ function PlantillasPageContent() {
         Solo se avisa por WhatsApp a quienes ya le escribieron al local. Las promociones, únicamente a quienes aceptaron recibirlas.
       </p>
 
+      <NuevaPlantilla connected={data?.connected ?? false} onCreated={() => void load()} request={request} />
+
       <ul className="space-y-3">
         {data?.templates.map((t) => {
           const status = STATUS[t.status] ?? { label: t.status, tone: "blue" as const };
@@ -115,6 +129,7 @@ function PlantillasPageContent() {
             <li key={t.name} className="neumorphic rounded-2xl p-5 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-headline font-bold text-sm text-gray-800">{t.label}</h2>
+                {t.custom && <Badge tone="green">Propia</Badge>}
                 <Badge tone={t.category === "MARKETING" ? "orange" : "blue"}>
                   {t.category === "MARKETING" ? "Marketing" : "Utilidad"}
                 </Badge>

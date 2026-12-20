@@ -141,3 +141,61 @@ describe("pedidos que lee el segmento", () => {
     assert.deepEqual(ids, ["c1", "c2"]);
   });
 });
+
+describe("promoción con plantilla propia", () => {
+  const insertOwn = () =>
+    sqlite.raw.prepare(`INSERT INTO wa_templates (id, name, label, category, body, footer, example_name) VALUES ('t1', 'promo_martes', 'Promo martes', 'MARKETING', '¡Hola {{1}}! Los martes hay 2x1 en pizzas grandes.', 'Respondé BAJA para no recibir más promociones.', 'Juan')`).run();
+
+  const ownMeta = (status: string) => {
+    const calls: Array<{ name: string; params: string[] }> = [];
+    return {
+      calls,
+      wa: {
+        listTemplates: async () => [{ name: "promo_martes", status, category: "MARKETING", language: "es_AR" }],
+        sendTemplate: async (_to: string, name: string, _lang: string, params: string[]) => {
+          calls.push({ name, params });
+          return `wamid.own${calls.length}`;
+        },
+      },
+    };
+  };
+
+  it("guarda template_name, manda solo el nombre y registra el cuerpo renderizado", async () => {
+    seed(3);
+    insertOwn();
+    const recipients = await campaigns.resolveRecipients(db as never, { kind: "all" });
+    const created = (await promo.createPromoCampaign(db as never, { name: "P", message: "Plantilla: Promo martes", segment: { kind: "all" }, recipients, templateName: "promo_martes" }))!;
+    assert.equal((sqlite.raw.prepare(`SELECT template_name FROM wa_campaigns WHERE id = ?`).get(created.id) as { template_name: string }).template_name, "promo_martes");
+
+    const m = ownMeta("APPROVED");
+    while ((await invite.runInviteBatch(db as never, created.id, m.wa as never)).state === "running") { /* hasta terminar */ }
+    assert.equal(m.calls.length, 3);
+    for (const c of m.calls) {
+      assert.equal(c.name, "promo_martes");
+      assert.equal(c.params.length, 1);
+      assert.match(c.params[0], /^Cliente$/);
+    }
+    const bodies = sqlite.raw.prepare(`SELECT body FROM wa_messages WHERE type = 'template'`).all() as Array<{ body: string }>;
+    assert.equal(bodies.length, 3);
+    assert.match(bodies[0].body, /^¡Hola Cliente! Los martes hay 2x1/);
+  });
+
+  it("frena la campaña si la plantilla propia no está aprobada", async () => {
+    seed(2);
+    insertOwn();
+    const recipients = await campaigns.resolveRecipients(db as never, { kind: "all" });
+    const created = (await promo.createPromoCampaign(db as never, { name: "P", message: "Plantilla: Promo martes", segment: { kind: "all" }, recipients, templateName: "promo_martes" }))!;
+    const m = ownMeta("PENDING");
+    const r = await invite.runInviteBatch(db as never, created.id, m.wa as never);
+    assert.deepEqual({ state: r.state, stopReason: r.stopReason }, { state: "stopped", stopReason: "plantilla" });
+    assert.equal(m.calls.length, 0);
+  });
+
+  it("sin template_name sigue usando la promoción de texto libre", async () => {
+    seed(1);
+    const created = await create(1);
+    const m = meta();
+    await invite.runInviteBatch(db as never, created.id, m.wa as never);
+    assert.equal(m.sent.length, 1);
+  });
+});
