@@ -56,7 +56,7 @@ const chunk = <T,>(items: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 const MERGE_MIN = { prefer: "return=minimal,resolution=merge-duplicates" };
 
-async function logRun(env: DbEnv, kind: "sales" | "customers", created: number, updated: number, error: string | null): Promise<void> {
+export async function logRun(env: DbEnv, kind: "sales" | "customers", created: number, updated: number, error: string | null): Promise<void> {
   try {
     await rest(env, "fudo_sync_runs", {
       method: "POST",
