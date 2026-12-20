@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
   const db = createAdminClient();
   const { data } = await db
     .from("wa_campaigns")
-    .select("id, name, message, status, recipients, sent, failed, created_at, finished_at, kind, stopped_at, stop_reason")
+    .select("id, name, message, status, recipients, sent, failed, created_at, finished_at, kind, stopped_at, stop_reason, segment")
     .order("created_at", { ascending: false })
     .limit(HISTORY_LIMIT);
   const campaigns = data ?? [];

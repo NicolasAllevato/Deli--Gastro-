@@ -558,13 +558,15 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
       if (tail.length !== 10) return 0;
       // El número del remitente lo verifica Meta: la baja (BAJA, STOP, "no quiero recibir más") marca la baja de marketing de las fichas con ese
       // teléfono exacto (sin promociones ni encuestas), y el ALTA, que es consentimiento explícito, la levanta (migración 0021).
+      // La BAJA alcanza además a las fichas atadas a una conversación de ese mismo número (la cuenta vinculada puede tener otro teléfono cargado).
+      const byConversation = optIn ? "" : " OR id IN (SELECT client_id FROM wa_conversations WHERE client_id IS NOT NULL AND substr(client_phone, -10) = ?)";
       const r = await db
         .prepare(
           `UPDATE clients SET wa_marketing_opt_in = ?,
              unsubscribed_at = CASE WHEN ? = 1 THEN NULL ELSE COALESCE(unsubscribed_at, strftime('%Y-%m-%dT%H:%M:%fZ','now')) END
-           WHERE phone_digits = ?`,
+           WHERE phone_digits = ?${byConversation}`,
         )
-        .bind(optIn ? 1 : 0, optIn ? 1 : 0, tail)
+        .bind(optIn ? 1 : 0, optIn ? 1 : 0, tail, ...(optIn ? [] : [tail]))
         .run();
       return r.meta.changes;
     },

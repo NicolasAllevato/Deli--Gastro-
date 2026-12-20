@@ -33,9 +33,9 @@ describe("applyReward · producto gratis", () => {
     assert.deepEqual(applyReward(reward("postre"), lines, 16800), { ok: true, discount: 5600 });
   });
 
-  it("la bebida gratis respeta el tope de $2.000", () => {
-    const lines = [{ qty: 1, price: 2600, categoria: "Bebidas" }];
-    assert.deepEqual(applyReward(reward("bebida"), lines, 2600), { ok: true, discount: 2000 });
+  it("la bebida gratis respeta el tope de $4.000", () => {
+    const lines = [{ qty: 1, price: 4600, categoria: "Bebidas" }];
+    assert.deepEqual(applyReward(reward("bebida"), lines, 4600), { ok: true, discount: 4000 });
   });
 
   it("la bebida más barata que el tope sale completa", () => {
@@ -62,8 +62,8 @@ describe("applyReward · producto gratis", () => {
 
 describe("rewardNote", () => {
   it("deja en la aclaración qué canje se aplicó y por cuánto", () => {
-    const note = rewardNote(reward("bebida"), 2000);
+    const note = rewardNote(reward("bebida"), 4000);
     assert.match(note, /Bebida gratis/);
-    assert.match(note, /2\.000/);
+    assert.match(note, /4\.000/);
   });
 });

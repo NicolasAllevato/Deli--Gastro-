@@ -375,8 +375,12 @@ export async function cancelLink(db: SqlDatabase, actor: Actor, opts: MergeOptio
 }
 
 /** Limpia la verificación y suelta las conversaciones de la cuenta. No devuelve los puntos ya unidos: eso lo hace el admin con revertLink (client-link-revert.ts). */
-async function releaseWhatsapp(db: SqlDatabase, clientId: string, actorId: string | null, via: "portal" | "whatsapp", now: Date): Promise<void> {
+async function releaseWhatsapp(
+  db: SqlDatabase, clientId: string, actorId: string | null, via: "portal" | "whatsapp" | "vencimiento", now: Date, expectVerifiedAt?: string,
+): Promise<void> {
   await db.batch([
+    // Si la vinculación cambió desde que se leyó, el lote entero falla y no pisa la nueva.
+    ...(expectVerifiedAt === undefined ? [] : [db.prepare(GUARD("(SELECT phone_verified_at FROM clients WHERE id = ?) = ?")).bind(clientId, expectVerifiedAt)]),
     db.prepare("UPDATE client_link_codes SET used_at = ?, outcome = 'rejected' WHERE client_id = ? AND used_at IS NULL").bind(iso(now), clientId),
     db.prepare("UPDATE wa_conversations SET client_id = NULL WHERE client_id = ?").bind(clientId),
     db.prepare("UPDATE clients SET phone_verified_at = NULL WHERE id = ?").bind(clientId),
@@ -392,6 +396,20 @@ export async function unlinkAccount(db: SqlDatabase, actor: Actor, opts: MergeOp
   if (!client || actor.kind !== "cliente") return { ok: false };
   try {
     await releaseWhatsapp(db, client.id, actor.userId, "portal", (opts.now ?? (() => new Date()))());
+    return { ok: true };
+  } catch (error: unknown) {
+    if (isMissingLinkSchema(error)) return { ok: false };
+    throw error;
+  }
+}
+
+/**
+ * Desvincula una cuenta cuyo WhatsApp lleva más de 180 días sin movimientos (el número pudo pasar a otra persona). Solo actúa si
+ * `phone_verified_at` sigue siendo `verifiedAt`; los puntos y el saldo quedan en la cuenta.
+ */
+export async function expireStaleLink(db: SqlDatabase, clientId: string, verifiedAt: string, opts: MergeOptions = {}): Promise<{ ok: boolean }> {
+  try {
+    await releaseWhatsapp(db, clientId, null, "vencimiento", (opts.now ?? (() => new Date()))(), verifiedAt);
     return { ok: true };
   } catch (error: unknown) {
     if (isMissingLinkSchema(error)) return { ok: false };

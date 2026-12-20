@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/utils/db/admin";
 import { isCronAuthorized } from "@/lib/whatsapp/cron-auth";
 import { runDailySummaryIfDue } from "@/lib/daily-summary/send";
-import { creditAdminApp, usesD1, dataFor, systemActor } from "@/lib/data";
+import { clientLinkSweepApp, creditAdminApp, usesD1, dataFor, systemActor } from "@/lib/data";
 
 export const maxDuration = 60;
 
@@ -25,6 +25,12 @@ export async function GET(req: NextRequest) {
     await creditAdminApp
       .expireAll(systemActor("cron-saldo-vencido"))
       .catch((e: unknown) => console.error("[cron] vencimiento de saldo", e instanceof Error ? e.message : e));
+  }
+  if (usesD1()) {
+    // Suelta las vinculaciones de WhatsApp sin continuidad (número posiblemente reasignado). Un fallo no frena el resumen.
+    await clientLinkSweepApp
+      .sweepOncePerDay(createAdminClient())
+      .catch((e: unknown) => console.error("[cron] vencimiento de vinculaciones", e instanceof Error ? e.message : e));
   }
   try {
     return NextResponse.json(await runDailySummaryIfDue(createAdminClient()));

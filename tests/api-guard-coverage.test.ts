@@ -27,6 +27,7 @@ const EXCEPCIONES: Readonly<Record<string, Exception>> = {
   "/api/cron/daily-summary:GET": { motivo: "con secreto: CRON_SECRET", prueba: /isCronAuthorized/ },
   "/api/cron/sitio-publish:GET": { motivo: "con secreto: CRON_SECRET", prueba: /isCronAuthorized/ },
   "/api/cron/surveys:GET": { motivo: "con secreto: CRON_SECRET", prueba: /isCronAuthorized/ },
+  "/api/cron/volver:GET": { motivo: "con secreto: CRON_SECRET", prueba: /isCronAuthorized/ },
   "/api/demo/fudo/change:POST": { motivo: "solo modo demo (404 en producción)", prueba: /isDemoMode\(\)/ },
   "/api/demo/payments/[id]:POST": { motivo: "solo modo demo (404 en producción)", prueba: /isDemoMode\(\)/ },
   "/api/demo/query:POST": { motivo: "solo modo demo (404 en producción)", prueba: /isDemoMode\(\)/ },

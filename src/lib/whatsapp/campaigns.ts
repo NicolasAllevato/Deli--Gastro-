@@ -50,9 +50,9 @@ export async function countOptedInWithoutWhatsapp(db: Db): Promise<number> {
   return (clients ?? []).filter((c) => !c.unsubscribed_at && !linked.has(c.id)).length;
 }
 
-/** Campañas creadas en las últimas 24 h (las fallidas no cuentan). */
+/** Campañas manuales creadas en las últimas 24 h (las fallidas y el envío automático «te extrañamos» no cuentan). */
 export async function campaignsToday(db: Db, now: Date = new Date()): Promise<number> {
   const since = new Date(now.getTime() - DAY_MS).toISOString();
-  const { data } = await db.from("wa_campaigns").select("id, status").gte("created_at", since);
-  return (data ?? []).filter((c) => c.status !== "failed").length;
+  const { data } = await db.from("wa_campaigns").select("id, status, segment").gte("created_at", since);
+  return (data ?? []).filter((c) => c.status !== "failed" && (c.segment as { kind?: unknown } | null)?.kind !== "winback").length;
 }

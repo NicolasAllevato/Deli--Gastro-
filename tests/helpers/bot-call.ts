@@ -4,7 +4,7 @@ import { createDemoDb, setConfig, type DemoDb } from "./demo-db.ts";
 // Llamada firmada a los endpoints internos del bot, para tests que ejercitan `handleBot` de punta a punta.
 const { handleBot } = await import("../../src/lib/bot-internal/handlers.ts");
 const { signBotRequest } = await import("../../src/lib/bot-internal/signature.ts");
-import type { BotResponse } from "../../src/lib/bot-internal/handlers.ts";
+import type { BotDeps, BotResponse } from "../../src/lib/bot-internal/handlers.ts";
 import type { BotOperation } from "../../src/lib/bot-internal/schemas.ts";
 
 const T0 = new Date("2026-10-20T15:00:00.000Z");
@@ -32,7 +32,7 @@ function newDemo(): DemoDb {
   });
 }
 
-async function call(demo: DemoDb, op: BotOperation, body: Record<string, unknown>): Promise<BotResponse> {
+async function call(demo: DemoDb, op: BotOperation, body: Record<string, unknown>, extraDeps: Partial<BotDeps> = {}): Promise<BotResponse> {
   const path = `/api/internal/bot/${op}`;
   const rawBody = JSON.stringify(body);
   const timestamp = String(Math.floor(T0.getTime() / 1000));
@@ -50,6 +50,7 @@ async function call(demo: DemoDb, op: BotOperation, body: Record<string, unknown
       geocode: async () => [NEAR],
       gateway: () => fakeGateway,
       log: () => undefined,
+      ...extraDeps,
     },
   );
 }

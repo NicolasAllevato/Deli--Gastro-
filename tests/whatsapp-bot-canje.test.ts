@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 import { createOrdersClient, type OrderResponse, type OrdersClient } from "../workers/whatsapp-bot/src/orders/client.ts";
 import {
-  accountRequiredReply, chosenPayment, claimsPointsBalance, coveredBy, coversAll, errorReply, imitatesTemplate, newOrderState, parseQuoteArgs, pendingOperation, pendingThread,
+  accountRequiredReply, relinkRequiredReply, chosenPayment, claimsPointsBalance, coveredBy, coversAll, errorReply, imitatesTemplate, newOrderState, parseQuoteArgs, pendingOperation, pendingThread,
   renderCashConfirmation, renderPoints, renderQuoteSummary, rewardFailedReply, runPoints, runQuote, type OrderTurn,
 } from "../workers/whatsapp-bot/src/orders/flow.ts";
 import { toolsFor } from "../workers/whatsapp-bot/src/bot/tools.ts";
@@ -20,7 +20,7 @@ const POINTS_DATA = {
   tier: "Plata",
   rewards: [
     { id: "postre", name: "Postre gratis", description: "Cualquier postre del menú", points_cost: 200, affordable: false },
-    { id: "bebida", name: "Bebida gratis", description: "Bebida de hasta $2.000", points_cost: 150, affordable: true },
+    { id: "bebida", name: "Bebida gratis", description: "Bebida de hasta $4.000", points_cost: 150, affordable: true },
     { id: "descuento", name: "10% de descuento", description: "En tu próximo pedido", points_cost: 100, affordable: true },
   ],
 };
@@ -144,6 +144,23 @@ describe("get_points", () => {
     assert.match(t.state.fixedReply!, /https:\/\/pedidos\.test\/registro\?wa=TOKEN/);
     assert.match(t.state.fixedReply!, /Vincular mi cuenta: CÓDIGO/);
     assert.doesNotMatch(t.state.fixedReply!, /\d+ puntos/);
+  });
+
+  it("relink_required: plantilla fija con el ingreso al perfil (no el registro), puntos guardados y el código de vinculación", async () => {
+    const { t } = turn({ points: async () => ({ ok: false, kind: "api", status: 403, code: "relink_required", error: "x" }) });
+    await runPoints(t);
+    assert.match(t.state.fixedReply!, /180 días/);
+    assert.match(t.state.fixedReply!, /https:\/\/pedidos\.test\/cliente\/perfil/);
+    assert.doesNotMatch(t.state.fixedReply!, /registro/);
+    assert.match(t.state.fixedReply!, /puntos siguen guardados/);
+    assert.match(t.state.fixedReply!, /Vincular mi cuenta: CÓDIGO/);
+    assert.equal(t.state.fixedReply, relinkRequiredReply(t));
+  });
+
+  it("al cotizar con canje vencido, el cliente recibe la misma plantilla", async () => {
+    const { t } = turn({ quote: async () => ({ ok: false, kind: "api", status: 403, code: "relink_required", error: "x" }) });
+    await runQuote(t, { items: [{ product_id: PID, qty: 1 }], address: "Corrientes 1234", reward_id: "descuento" });
+    assert.match(t.state.fixedReply!, /volver a vincular/);
   });
 
   it("sin link firmado cae al registro del portal", async () => {

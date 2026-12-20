@@ -6,6 +6,8 @@ import { MAX_RECIPIENTS } from "./campaigns.ts";
 import { loadInviteAudience } from "./invite-audience.ts";
 import { argentineMobile } from "./phone.ts";
 import { PROMO_TEMPLATE, preparePromo } from "./promo-campaign.ts";
+import { activeClientIds } from "./winback-activity.ts";
+import { readWinbackEnabled } from "./winback-switch.ts";
 import { headerImageUrl, sanitizeParam, templateByName, type TemplateDef } from "./templates.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -14,7 +16,7 @@ type Db = ReturnType<typeof createAdminClient>;
  * Qué hacer con un destinatario justo antes de enviar: saltearlo (con un motivo corto) o mandarlo. `reserve` pide además reservar el
  * teléfono en `wa_invites` (una sola invitación por teléfono). `send` devuelve el wamid.
  */
-export type Prepared = { skip: string } | { reserve: boolean; send: () => Promise<string> };
+export type Prepared = { skip: string } | { halt: StopReason } | { reserve: boolean; send: () => Promise<string> };
 type PrepareRow = (row: { client_id: string | null; phone_digits: string }) => Promise<Prepared>;
 
 export const INVITE_TEMPLATE = "invitacion_portal";
@@ -164,6 +166,18 @@ function prepareInvite(db: Db, wa: Sender, template: TemplateDef): PrepareRow {
   };
 }
 
+/**
+ * «Te extrañamos»: antes de cada envío relee el interruptor (apagado o ilegible frena la campaña y deja al destinatario pendiente) y,
+ * si desde que se armó la lista el cliente volvió a pedir o a escribir, ya no se le manda.
+ */
+function stillInactive(db: Db, inner: PrepareRow): PrepareRow {
+  return async (row) => {
+    if (!(await readWinbackEnabled(db).catch(() => false))) return { halt: "manual" };
+    if (row.client_id && (await activeClientIds(db, [row.client_id], new Date())).has(row.client_id)) return { skip: "con_actividad" };
+    return inner(row);
+  };
+}
+
 async function stopCampaign(db: Db, campaignId: string, reason: StopReason): Promise<void> {
   await db.from("wa_campaigns").update({ stopped_at: nowIso(), stop_reason: reason }).eq("id", campaignId).is("stopped_at", null);
 }
@@ -189,7 +203,7 @@ async function settleCampaign(db: Db, campaignId: string): Promise<{ counts: Inv
  * Si el proceso muere entre el reclamo y la respuesta, el destinatario queda «sin confirmar» y NO se reenvía.
  */
 export async function runInviteBatch(db: Db, campaignId: string, wa: Sender, size: number = BATCH_SIZE): Promise<BatchResult> {
-  const campaign = (await db.from("wa_campaigns").select("id, kind, status, stopped_at, stop_reason, message").eq("id", campaignId).maybeSingle());
+  const campaign = (await db.from("wa_campaigns").select("id, kind, status, stopped_at, stop_reason, message, segment").eq("id", campaignId).maybeSingle());
   if (campaign.error) throw new Error("No se pudo leer la campaña.");
   const kind = campaign.data?.kind;
   if (!campaign.data || (kind !== "invite" && kind !== "promo")) throw new Error("Campaña no encontrada.");
@@ -204,7 +218,9 @@ export async function runInviteBatch(db: Db, campaignId: string, wa: Sender, siz
 
   const template = templateByName(kind === "invite" ? INVITE_TEMPLATE : PROMO_TEMPLATE);
   if (!template) throw new Error("Falta la plantilla de la campaña.");
-  const prepare = kind === "invite" ? prepareInvite(db, wa, template) : preparePromo(db, wa, template, campaign.data.message);
+  const promo = preparePromo(db, wa, template, campaign.data.message);
+  const winback = (campaign.data.segment as { kind?: unknown } | null)?.kind === "winback";
+  const prepare = kind === "invite" ? prepareInvite(db, wa, template) : winback ? stillInactive(db, promo) : promo;
   const approved = (await wa.listTemplates()).find((t) => t.name === template.name)?.status === "APPROVED";
   if (!approved) {
     await stopCampaign(db, campaignId, "plantilla");
@@ -242,6 +258,12 @@ export async function runInviteBatch(db: Db, campaignId: string, wa: Sender, siz
     } catch (error: unknown) {
       await setRecipient({ status: "pending", claimed_at: null });
       throw error;
+    }
+    if ("halt" in prepared) {
+      await setRecipient({ status: "pending", claimed_at: null });
+      await stopCampaign(db, campaignId, prepared.halt);
+      stopReason = prepared.halt;
+      break;
     }
     if ("skip" in prepared) { await setRecipient({ status: "skipped", error_code: prepared.skip }); continue; }
 
