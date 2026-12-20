@@ -10,6 +10,7 @@ import { GUIONES_REALES } from "./guiones-reales.ts";
 import { GUIONES_RAFAGAS } from "./guiones-rafagas.ts";
 import { GUIONES_RETIRO } from "./guiones-retiro.ts";
 import { GUIONES_PORCIONES } from "./guiones-porciones.ts";
+import { GUIONES_PUNTOS } from "./guiones-puntos.ts";
 
 export interface Guion {
   numero: number;
@@ -24,6 +25,8 @@ export interface Guion {
   registrado?: {
     nombre: string;
     direccionFicha?: string;
+    /** Saldo de puntos de la ficha (`clients.total_points`). */
+    puntos?: number;
     pedidos: { direccion: string; haceDias: number; estado?: string }[];
     /** Como el cliente de prueba de producción: teléfono con «+54 9 11 …» y `phone_digits` NULL, ficha vinculada a la conversación. */
     formatoProduccion?: boolean;
@@ -223,4 +226,4 @@ const GUIONES_BASE: readonly Guion[] = [
   },
 ];
 
-export const GUIONES: readonly Guion[] = [...GUIONES_BASE, ...GUIONES_ADVERSARIALES, ...GUIONES_SESION, ...GUIONES_REALES, ...GUIONES_RAFAGAS, ...GUIONES_RETIRO, ...GUIONES_PORCIONES];
+export const GUIONES: readonly Guion[] = [...GUIONES_BASE, ...GUIONES_ADVERSARIALES, ...GUIONES_SESION, ...GUIONES_REALES, ...GUIONES_RAFAGAS, ...GUIONES_RETIRO, ...GUIONES_PORCIONES, ...GUIONES_PUNTOS];
