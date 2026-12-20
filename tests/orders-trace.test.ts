@@ -17,6 +17,9 @@ const D1_ONLY = new Set([
   "fulfillment",
   // Pedido programado (migración D1 0036).
   "scheduled_for",
+  // Descuento de las ventas de Fudo (migración D1 0050).
+  "discount",
+  "discount_label",
   // Confianza de la ubicación (migración D1 0044).
   "address_verified",
   "address_map_label",

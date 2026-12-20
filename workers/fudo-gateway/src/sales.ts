@@ -8,6 +8,7 @@
  * Ver docs/FUDO_INTEGRACION.md.
  */
 
+import type { SaleDiscount } from "./discounts.ts";
 import { buildSaleLines, saleItemsDesc, type FudoCatalogIndex, type OrderLineInsert } from "./sale-lines.ts";
 import type { CourierRef } from "../../../src/lib/courier-assign.ts";
 
@@ -30,6 +31,8 @@ export interface FudoSale {
   comment: string | null;
   itemIds: number[];
   paymentIds: number[];
+  /** Descuentos de la venta (con `include=discounts`); sin el include no hay forma de saber si hubo. */
+  discountIds?: number[];
 }
 
 /** Canal de venta de un pedido de Fudo. Fudo no lo informa: se deduce del medio de pago. */
@@ -125,9 +128,15 @@ export function parseFudoSales(raw: unknown): FudoSale[] {
       comment: str(a.comment),
       itemIds: relIds(e, "items"),
       paymentIds: relIds(e, "payments"),
+      discountIds: relIds(e, "discounts"),
     });
   }
   return out;
+}
+
+/** Una venta por id: la paginación por offset de Fudo puede repetir una en el borde de dos páginas. */
+export function uniqueSalesById<T extends { id: number }>(sales: readonly T[]): T[] {
+  return [...new Map(sales.map((s) => [s.id, s])).values()];
 }
 
 /** `included` de Fudo: id de pago → id de medio de pago. */
@@ -304,6 +313,9 @@ export interface SaleOrderInsert {
   fudo_source: FudoSource;
   fudo_payment: string | null;
   fudo_payments: FudoPaymentLine[] | null;
+  /** Descuento de la venta en pesos (el total ya lo trae aplicado) y su etiqueta («20 %»). */
+  discount: number;
+  discount_label: string | null;
   /** Solo si Fudo ya la marca "Enviado" y hay un único repartidor habilitado hoy; siempre va junto con `courier_user_id`. */
   courier_name?: string;
   courier_user_id?: string;
@@ -316,6 +328,9 @@ export interface SaleOrderUpdate {
   fudo_sale_state: string;
   /** Solo si cambió: una venta abierta puede sumar ítems después de importarse. */
   total?: number;
+  /** Solo si cambió el descuento (nunca se escribe un 0 sin saberlo: ver `discountBySale`). */
+  discount?: number;
+  discount_label?: string | null;
   /** Solo al detectar el cambio: la marca queda con la hora en que se vio, no se pisa después. */
   ready_at?: string;
   picked_up_at?: string;
@@ -332,6 +347,8 @@ export interface ExistingOrder {
   fudo_source?: string | null;
   fudo_payments?: unknown;
   total?: number | string | null;
+  discount?: number | string | null;
+  discount_label?: string | null;
   picked_up_at?: string | null;
   courier_name?: string | null;
   courier_user_id?: string | null;
@@ -396,6 +413,11 @@ export interface SalesPlanInput {
   clientAddressById?: ReadonlyMap<string, string>;
   /** Ids de los clientes anónimos: un pedido vinculado a uno sin nombre se re-vincula cuando Fudo informa el nombre. */
   anonymousClientIds?: ReadonlySet<string>;
+  /**
+   * Descuento de cada venta. Sin entrada = no se pudo leer (Fudo rechazó `discounts`): el pedido nuevo entra sin descuento
+   * y uno guardado no se toca (desconocido no es cero).
+   */
+  discountBySale?: ReadonlyMap<number, SaleDiscount>;
   /** Pagos de cada venta con su monto. */
   paymentLinesBySale?: ReadonlyMap<number, FudoPaymentLine[]>;
   /** Hora de esta corrida (ISO), para fechar los cambios de estado detectados. */
@@ -570,8 +592,16 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
       const status = target === "Cancelado" ? "Cancelado" : nextStatus(existing.status as BoardStatus, target);
       // Una venta anulada conserva el último total conocido. Sin dato previo no se compara.
       const totalChanged = sale.saleState !== "CANCELED" && existing.total != null && Math.abs(Number(existing.total) - sale.total) >= 0.01;
-      if (status !== existing.status || sale.saleState !== existing.fudo_sale_state || totalChanged) {
-        plan.updates.push({ id: existing.id, status, fudo_sale_state: sale.saleState, ...stageStamps(sale, existing, status, now), ...(totalChanged ? { total: sale.total } : {}) });
+      const knownDiscount = input.discountBySale?.get(sale.id);
+      const discountChanged =
+        sale.saleState !== "CANCELED" && knownDiscount !== undefined &&
+        (Math.round(Number(existing.discount ?? 0) * 100) !== Math.round(knownDiscount.discount * 100) || (existing.discount_label ?? null) !== knownDiscount.label);
+      if (status !== existing.status || sale.saleState !== existing.fudo_sale_state || totalChanged || discountChanged) {
+        plan.updates.push({
+          id: existing.id, status, fudo_sale_state: sale.saleState, ...stageStamps(sale, existing, status, now),
+          ...(totalChanged ? { total: sale.total } : {}),
+          ...(discountChanged && knownDiscount ? { discount: knownDiscount.discount, discount_label: knownDiscount.label } : {}),
+        });
       }
       // En una venta ya registrada la auto-asignación ocurre al detectar la transición a «Enviado» (una venta nueva que ya llega
       // DELIVERY-SENT se asigna al insertarla); no es retroactiva: si el
@@ -612,6 +642,8 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
       fudo_sale_state: sale.saleState,
       client_id: clientId,
       ...saleMeta(sale, input),
+      discount: input.discountBySale?.get(sale.id)?.discount ?? 0,
+      discount_label: input.discountBySale?.get(sale.id)?.label ?? null,
       // Sin pagos todavía (venta abierta) queda null, para completarlo cuando se cobre.
       fudo_payments: input.paymentLinesBySale?.get(sale.id)?.length ? input.paymentLinesBySale.get(sale.id) ?? null : null,
       ...withCourier(sale.saleType === "DELIVERY" && sale.saleState === "DELIVERY-SENT" ? courierFor(input) : null),

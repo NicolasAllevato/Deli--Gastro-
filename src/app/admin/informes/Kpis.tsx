@@ -57,6 +57,9 @@ export function Kpis({ snap }: { snap: Snapshot }) {
         delta={hasPrev && hasOrders ? percentDelta(pctChange(sales.avgTicket, prev.avgTicket)) : null}
       />
       <Kpi label="Envíos cobrados" value={formatMoney(sales.deliveryFees)} hint={`${ind.mix.delivery} pedidos con envío`} />
+      {sales.discountedOrders > 0 && (
+        <Kpi label="Descuentos" value={formatMoney(sales.discounts)} hint={`${sales.discountedOrders} ${sales.discountedOrders === 1 ? "pedido" : "pedidos"} con descuento`} />
+      )}
       <Kpi label="Delivery / Take away" value={mix.value} hint={mix.hint} />
       <Kpi
         label="Clientes nuevos"

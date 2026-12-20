@@ -28,8 +28,10 @@ export function ordersNeedingLines<T extends RepairOrder>(
   saleIds: ReadonlySet<number>,
   max: number = MAX_LINE_REPAIRS_PER_RUN,
   rotation = 0,
+  /** Ventas con ítems que están todos anulados: no hay nada que reparar y no deben ocupar cupo cada corrida. */
+  emptiedSaleIds: ReadonlySet<number> = new Set(),
 ): T[] {
-  const pending = existing.filter((o) => !orderIdsWithLines.has(o.id) && saleIds.has(o.fudo_order_id));
+  const pending = existing.filter((o) => !orderIdsWithLines.has(o.id) && saleIds.has(o.fudo_order_id) && !emptiedSaleIds.has(o.fudo_order_id));
   if (pending.length <= max) return pending;
   const start = ((rotation % pending.length) + pending.length) % pending.length;
   return [...pending.slice(start), ...pending.slice(0, start)].slice(0, max);
@@ -45,27 +47,36 @@ export function repairLineRows(
   return buildSaleLines(items, mapped, catalog).map((l) => ({ ...l, order_id: orderId }));
 }
 
-const INSERT_IF_EMPTY = `INSERT INTO order_items (id, order_id, product_id, name, qty, unit_price_cents, fudo_product_id, fudo_comment, fudo_options, is_combo)
+/** Líneas como las lee `json_each` en los INSERT de order_items (parámetro `?` con este JSON). */
+export function linesPayload(rows: readonly OrderLineInsert[]): string {
+  return JSON.stringify(
+    rows.map((l) => ({
+      product_id: l.product_id,
+      name: l.name,
+      qty: l.qty,
+      unit_price_cents: Math.round(l.unit_price * 100),
+      fudo_product_id: l.fudo_product_id,
+      fudo_comment: l.fudo_comment,
+      fudo_options: l.fudo_options,
+      is_combo: l.is_combo ? 1 : 0,
+    })),
+  );
+}
+
+/** Parámetros: order_id, JSON de `linesPayload`. */
+export const INSERT_LINES_FROM_JSON = `INSERT INTO order_items (id, order_id, product_id, name, qty, unit_price_cents, fudo_product_id, fudo_comment, fudo_options, is_combo)
 SELECT lower(hex(randomblob(16))), ?, json_extract(j.value, '$.product_id'), json_extract(j.value, '$.name'), json_extract(j.value, '$.qty'),
        json_extract(j.value, '$.unit_price_cents'), json_extract(j.value, '$.fudo_product_id'), json_extract(j.value, '$.fudo_comment'),
        json_extract(j.value, '$.fudo_options'), json_extract(j.value, '$.is_combo')
-  FROM json_each(?) j
+  FROM json_each(?) j`;
+
+const INSERT_IF_EMPTY = `${INSERT_LINES_FROM_JSON}
  WHERE NOT EXISTS (SELECT 1 FROM order_items WHERE order_id = ?)`;
 
 /** Inserta las líneas solo si el pedido sigue sin ninguna (atómico). Devuelve cuántas filas entraron. */
 export async function insertLinesIfEmpty(db: SqlDatabase, orderId: string, rows: readonly OrderLineInsert[]): Promise<number> {
   if (rows.length === 0) return 0;
-  const payload = rows.map((l) => ({
-    product_id: l.product_id,
-    name: l.name,
-    qty: l.qty,
-    unit_price_cents: Math.round(l.unit_price * 100),
-    fudo_product_id: l.fudo_product_id,
-    fudo_comment: l.fudo_comment,
-    fudo_options: l.fudo_options,
-    is_combo: l.is_combo ? 1 : 0,
-  }));
-  const r = await db.prepare(INSERT_IF_EMPTY).bind(orderId, JSON.stringify(payload), orderId).run();
+  const r = await db.prepare(INSERT_IF_EMPTY).bind(orderId, linesPayload(rows), orderId).run();
   return r.meta.changes;
 }
 
