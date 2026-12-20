@@ -14,6 +14,7 @@ const WORKER = "encuestas-cron";
 const ENDPOINT = "/api/cron/surveys";
 const DAILY_SUMMARY_ENDPOINT = "/api/cron/daily-summary";
 const SITE_PUBLISH_ENDPOINT = "/api/cron/sitio-publish";
+const WINBACK_ENDPOINT = "/api/cron/volver";
 const TIMEOUT_MS = 50_000;
 
 /** Arma la URL de un endpoint; lanza si la variable falta o no es https (el secreto no viaja en claro). */
@@ -29,6 +30,12 @@ export const surveysUrl = (baseUrl: string | undefined): string => endpointUrl(b
 export const dailySummaryUrl = (baseUrl: string | undefined): string => endpointUrl(baseUrl, DAILY_SUMMARY_ENDPOINT);
 
 export const sitePublishUrl = (baseUrl: string | undefined): string => endpointUrl(baseUrl, SITE_PUBLISH_ENDPOINT);
+export const winbackUrl = (baseUrl: string | undefined): string => endpointUrl(baseUrl, WINBACK_ENDPOINT);
+
+/** «Te extrañamos»: la app decide interruptor, horario, una vez por día y tope; este Worker solo es el reloj. */
+export async function triggerWinback(env: Env, fetchImpl: typeof fetch = fetch): Promise<unknown> {
+  return callApp(env, winbackUrl(env.BASE_URL), fetchImpl);
+}
 
 /** Publica al sitio web los cambios de la app (precios, ocultos y fotos). */
 export async function triggerSitePublish(env: Env, fetchImpl: typeof fetch = fetch): Promise<unknown> {
@@ -76,8 +83,8 @@ export function statusOf(message: string): number | null {
 }
 
 /**
- * Worker cron (cada 15 min): dispara en la app tres tareas: encuestas post-entrega, resumen diario
- * y publicación al sitio. La app decide qué corresponde, la ventana horaria y evita los envíos dobles;
+ * Worker cron (cada 15 min): dispara en la app cuatro tareas: encuestas post-entrega, resumen diario,
+ * publicación al sitio y «te extrañamos». La app decide qué corresponde, la ventana horaria y evita los envíos dobles;
  * este Worker solo es el reloj.
  *
  * Deploy: ver README.md de este directorio.
@@ -97,6 +104,6 @@ export default {
           await recordCronRun(env.DB, { worker: WORKER, job: name, ok: false, error: message, detail: { status: statusOf(message) } });
         },
       );
-    ctx.waitUntil(Promise.all([run("encuestas", triggerSurveys(env)), run("resumen-diario", triggerDailySummary(env)), run("sitio-publish", triggerSitePublish(env))]));
+    ctx.waitUntil(Promise.all([run("encuestas", triggerSurveys(env)), run("resumen-diario", triggerDailySummary(env)), run("sitio-publish", triggerSitePublish(env)), run("te-extranamos", triggerWinback(env))]));
   },
 };

@@ -1,5 +1,7 @@
 # Plan: bot de WhatsApp en un Worker de Cloudflare con Hyperdrive
 
+> **Documento histórico.** Desde el corte a Cloudflare D1 (2026-11-15) ni la app ni los Workers usan Supabase ni Hyperdrive. Lo vigente está en `docs/MIGRACIONES_D1.md` y en la sección de Cloudflare de `AGENTS.md`.
+
 ## Objetivo
 Sacar el bot de Next/Vercel y correrlo en un Worker de Cloudflare (cuenta `53d56863…`):
 - **Respuesta más rápida:** sin cold start de la función de Vercel; Meta recibe el 200 en milisegundos.

@@ -179,12 +179,13 @@ describe("createDeliveryOrder con canje de puntos", () => {
 
   it("la bebida gratis descuenta la bebida con su tope", async () => {
     const demo = createDemoDb();
+    demo.store.products.find((p) => p.name === "Limonada con Menta")!.price = 4500;
     const result = await createDeliveryOrder(
       demo.db,
       base(demo, [{ productId: productId(demo, "Limonada con Menta"), qty: 1 }], "bebida"),
     );
     assert.ok(result.ok);
-    assert.equal(result.value.total, 2600 - 2000 + 600);
+    assert.equal(result.value.total, 4500 - 4000 + 600);
     assert.equal(saldo(demo), 30);
   });
 

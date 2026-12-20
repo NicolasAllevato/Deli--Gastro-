@@ -43,7 +43,7 @@ const CANAL_LABEL: Record<string, string> = { app: "App", local: "Fudo · Local"
 const PROMOS = [
   { id: "p1", nombre: "Postre Gratis",  descripcion: "Cualquier postre del menú sin cargo",   puntosRequeridos: 200, activa: true },
   { id: "p2", nombre: "10% Descuento",  descripcion: "Descuento en el próximo pedido",          puntosRequeridos: 100, activa: true },
-  { id: "p3", nombre: "Bebida Gratis",  descripcion: "Bebida de hasta $2.500",                  puntosRequeridos: 150, activa: true },
+  { id: "p3", nombre: "Bebida Gratis",  descripcion: "Bebida de hasta $4.000",                  puntosRequeridos: 150, activa: true },
   { id: "p4", nombre: "Envío Gratis",   descripcion: "Sin costo de envío en el próximo pedido", puntosRequeridos: 80,  activa: true },
   { id: "p5", nombre: "Menú Completo",  descripcion: "Plato + bebida + postre sin cargo",       puntosRequeridos: 500, activa: false },
 ];

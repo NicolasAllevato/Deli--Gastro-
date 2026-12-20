@@ -21,8 +21,8 @@ export const REWARDS: readonly Reward[] = [
   },
   {
     id: "bebida", nombre: "Bebida gratis", puntosRequeridos: 150,
-    descripcion: "Bebida de hasta $2.000",
-    efecto: { tipo: "producto", categoria: "Bebidas", tope: 2000 },
+    descripcion: "Bebida de hasta $4.000",
+    efecto: { tipo: "producto", categoria: "Bebidas", tope: 4000 },
   },
   {
     id: "descuento", nombre: "10% de descuento", puntosRequeridos: 100,

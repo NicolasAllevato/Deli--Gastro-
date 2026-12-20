@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import worker, { dailySummaryUrl, sitePublishUrl, surveysUrl, triggerDailySummary, triggerSitePublish, triggerSurveys } from "./index.ts";
+import worker, { dailySummaryUrl, sitePublishUrl, surveysUrl, triggerDailySummary, triggerSitePublish, triggerSurveys, triggerWinback, winbackUrl } from "./index.ts";
 
 describe("surveysUrl", () => {
   it("normaliza la barra final", () => {
@@ -104,8 +104,58 @@ describe("publicación al sitio", () => {
       console.error = origError;
       console.log = origLog;
     }
-    assert.deepEqual(calls.sort(), ["/api/cron/daily-summary", "/api/cron/sitio-publish", "/api/cron/surveys"]);
+    assert.deepEqual(calls.sort(), ["/api/cron/daily-summary", "/api/cron/sitio-publish", "/api/cron/surveys", "/api/cron/volver"]);
     assert.equal(errors.length, 1);
     assert.match(String(errors[0][0]), /sitio-publish/);
+  });
+});
+
+describe("te extrañamos", () => {
+  const env = { BASE_URL: "https://app.example.com/", CRON_SECRET: "s3cret" };
+
+  it("arma la URL del endpoint", () => {
+    assert.equal(winbackUrl(env.BASE_URL), "https://app.example.com/api/cron/volver");
+    assert.throws(() => winbackUrl(undefined), /BASE_URL/);
+  });
+
+  it("llama al endpoint con el Bearer", async () => {
+    let seen: { url: string; auth: string | null } | null = null;
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      seen = { url, auth: new Headers(init.headers).get("authorization") };
+      return new Response(JSON.stringify({ sent: 3 }), { status: 200 });
+    }) as unknown as typeof fetch;
+    assert.deepEqual(await triggerWinback(env, fetchImpl), { sent: 3 });
+    assert.deepEqual(seen, { url: "https://app.example.com/api/cron/volver", auth: "Bearer s3cret" });
+  });
+
+  it("lanza si la app responde distinto de 2xx", async () => {
+    const fetchImpl = (async () => new Response("boom", { status: 500 })) as unknown as typeof fetch;
+    await assert.rejects(() => triggerWinback(env, fetchImpl), /500/);
+  });
+
+  it("scheduled: un fallo de «te extrañamos» no frena las otras tareas y queda registrado con su nombre", async () => {
+    const calls: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => {
+      calls.push(String(url).replace("https://app.example.com", ""));
+      return String(url).includes("volver") ? new Response("x", { status: 500 }) : new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    const errors: unknown[][] = [];
+    const origError = console.error;
+    const origLog = console.log;
+    console.error = (...a: unknown[]) => { errors.push(a); };
+    console.log = () => {};
+    let pending: Promise<unknown> = Promise.resolve();
+    try {
+      await worker.scheduled({} as ScheduledEvent, env, { waitUntil: (p: Promise<unknown>) => { pending = p; } } as unknown as ExecutionContext);
+      await pending;
+    } finally {
+      globalThis.fetch = original;
+      console.error = origError;
+      console.log = origLog;
+    }
+    assert.equal(calls.length, 4);
+    assert.equal(errors.length, 1);
+    assert.match(String(errors[0][0]), /te-extranamos/);
   });
 });

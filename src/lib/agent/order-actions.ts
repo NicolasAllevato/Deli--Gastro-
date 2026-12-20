@@ -15,7 +15,7 @@ import { ensureClientForConversation } from "@/lib/whatsapp/clients";
 import { loadDeliverySettings } from "@/lib/zones-server";
 import { updateConversationState } from "./conversation-state.ts";
 import { draftTotal, mayConfirm, parseDraft, withDraft, type OrderDraft } from "./draft.ts";
-import { pointsAccess } from "./points-account.ts";
+import { pointsAccess, type RelinkTarget } from "./points-account.ts";
 import type { Fulfillment } from "@/lib/fulfillment";
 import { describeScheduleInline, isOpenDayToday, isOpenNow } from "./hours.ts";
 import { splitAddressExtra } from "../address-extra.ts";
@@ -78,6 +78,7 @@ export type ActionErrorCode =
   | "schedule_invalid"
   | "account_required"
   | "points_unavailable"
+  | "relink_required"
   | "reward_invalid"
   | "unavailable";
 
@@ -86,6 +87,8 @@ export interface ActionError {
   code?: ActionErrorCode;
   /** Solo con `payment_not_supported`: los medios que sí se pueden usar ahora. */
   payment_methods?: CheckoutMethod[];
+  /** Solo con `relink_required`: la cuenta vencida, para que quien llama la desvincule. */
+  relink?: RelinkTarget;
 }
 
 export interface QuoteInput {
@@ -298,8 +301,8 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
   if (rejected) return rejected;
   let applied: AppliedReward | null = null;
   if (input.reward_id) {
-    const access = await pointsAccess(db, conversation);
-    if (!access.ok) return { error: access.error, code: access.code };
+    const access = await pointsAccess(db, conversation, { now: () => clock(deps) });
+    if (!access.ok) return { error: access.error, code: access.code, ...("relink" in access ? { relink: access.relink } : {}) };
     const resolved = await resolveReward(db, access.clientId, input.reward_id, priced.value, { detailed: true });
     if (!resolved.ok) return failure(resolved);
     applied = resolved.value;
@@ -378,8 +381,8 @@ export async function confirmOrder(deps: OrderActionDeps, input: ConfirmInput): 
   if (methodError) return methodError;
   // El canje se valida otra vez con la identidad de ahora (la vinculación pudo deshacerse desde la cotización); el borrador queda para reintentar.
   if (check.draft.rewardId) {
-    const access = await pointsAccess(db, conversation);
-    if (!access.ok) return { error: access.error, code: access.code };
+    const access = await pointsAccess(db, conversation, { now: () => clock(deps) });
+    if (!access.ok) return { error: access.error, code: access.code, ...("relink" in access ? { relink: access.relink } : {}) };
   }
   // El reloj siguió corriendo desde la cotización: la hora programada tiene que seguir siendo válida.
   if (check.draft.scheduledFor) {

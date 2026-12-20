@@ -227,7 +227,7 @@ export async function courierSessionCookies(userId: string): Promise<string[] | 
 export { staffUsersApp, type StaffUsersApp } from "./staff-users-app.ts";
 export { clientAddressesApp, type AddressesApp } from "./client-addresses-app.ts";
 export { clientSignupApp } from "./client-signup-app.ts";
-export { clientLinkBotApp, linkSecret, linkPortalUrl, LinkSecretError } from "./client-link-app.ts";
+export { clientLinkBotApp, clientLinkSweepApp, linkSecret, linkPortalUrl, LinkSecretError } from "./client-link-app.ts";
 export type { StaffUser, CourierUser, CreateStaffInput, UpdateStaffInput, UserResult, UserFailure } from "./staff-users.ts";
 
 export { dataDeletionApp, type DataDeletionApp } from "./data-deletion-app.ts";

@@ -35,8 +35,8 @@ Código: `workers/uploads/src/{index,validate}.ts`, `src/lib/storage/uploads-wor
 
 Secretos de Workers (nunca en `wrangler.toml`):
 - `uploads`: `UPLOADS_TOKEN` (= `UPLOADS_WORKER_TOKEN` de Next)
-- `pedidos-webhook`: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `WEBHOOK_SECRET`
-- `finanzas-sync`: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`
+- `pedidos-webhook`: `WEBHOOK_SECRET`
+- `finanzas-sync`: ninguno (usa el binding D1 `DB`)
 
 ## Desplegar / rotar secretos
 

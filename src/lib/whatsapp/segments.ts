@@ -19,7 +19,9 @@ export type Segment =
   | { kind: "all" }
   | { kind: "inactive"; days: number }
   | { kind: "frequent"; minOrders: number }
-  | { kind: "tier"; tier: string };
+  | { kind: "tier"; tier: string }
+  /** Solo lo crea el envío automático «te extrañamos» (no lo acepta la API manual). */
+  | { kind: "winback"; days: number };
 
 export interface Recipient {
   id: string;
@@ -69,6 +71,8 @@ export function selectRecipients(
         const last = times.length > 0 ? Math.max(...times) : -Infinity;
         return now.getTime() - last > segment.days * DAY_MS;
       }
+      case "winback":
+        return false;
       case "frequent": {
         const since = now.getTime() - FREQUENT_WINDOW_DAYS * DAY_MS;
         return times.filter((t) => t >= since).length >= segment.minOrders;

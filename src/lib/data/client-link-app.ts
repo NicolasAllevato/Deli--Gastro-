@@ -1,5 +1,8 @@
 /** Vinculación del WhatsApp para la ruta interna del bot: binding D1 único (getDb) y el secreto del entorno. Las rutas no tocan el binding. */
-import { answerLink, askLink, unlinkByConversation, type AnswerResult, type AskResult, type UnlinkByConversationResult } from "./client-link.ts";
+import { expireStaleLinks, sweepIncomplete, SWEEP_DAY_KEY_PREFIX, type SweepResult } from "./client-link-sweep.ts";
+import { runOncePerDay, type OncePerDay } from "../daily-claim.ts";
+import type { createAdminClient } from "@/utils/db/admin";
+import { answerLink, askLink, expireStaleLink, unlinkByConversation, type AnswerResult, type AskResult, type UnlinkByConversationResult } from "./client-link.ts";
 
 const MIN_SECRET_LENGTH = 32;
 
@@ -36,6 +39,16 @@ export const clientLinkBotApp = {
     answerLink(await appDb(), { conversationId, answer }, { now, portalUrl: linkPortalUrl() }),
   unlink: async (conversationId: string, now?: () => Date): Promise<UnlinkByConversationResult> =>
     unlinkByConversation(await appDb(), conversationId, { now }),
+  expire: async (clientId: string, verifiedAt: string, now?: () => Date): Promise<{ ok: boolean }> =>
+    expireStaleLink(await appDb(), clientId, verifiedAt, { now }),
+};
+
+/** Barrido diario de vinculaciones sin continuidad (lo llama el cron del resumen diario). */
+export const clientLinkSweepApp = {
+  sweep: async (now?: Date): Promise<SweepResult> => expireStaleLinks(await appDb(), now),
+  /** El cron pasa cada 15 minutos: el barrido corre una sola vez por día (reclamo de clave única) y se reintenta si algo falló. */
+  sweepOncePerDay: async (claims: ReturnType<typeof createAdminClient>, now: Date = new Date()): Promise<OncePerDay<SweepResult>> =>
+    runOncePerDay(claims, SWEEP_DAY_KEY_PREFIX, now, async () => expireStaleLinks(await appDb(), now), sweepIncomplete),
 };
 
 export type ClientLinkBotApp = typeof clientLinkBotApp;

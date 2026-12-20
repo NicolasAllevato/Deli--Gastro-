@@ -7,8 +7,8 @@ llevan `CLOUDFLARE_ACCOUNT_ID=e7351dd776e005da826ba6f2a5aae4c1` y `unset CLOUDFL
 
 Hasta la 0033 las migraciones se aplicaron a mano con `execute --file`, sin tabla de control. Desde la 0035 existe
 `d1_migrations` (el mismo esquema que crea wrangler: `id`, `name` UNIQUE, `applied_at`) y el `wrangler.jsonc` de la app
-apunta `migrations_dir` a `d1/migrations`. `0001_inicial.sql` sigue en `d1/schema/` (no se mueve: lo leen el simulador,
-los tests y `scripts/archivo/migrar-datos-d1.mjs`); se registra por nombre y wrangler no la necesita en el directorio.
+apunta `migrations_dir` a `d1/migrations`. `0001_inicial.sql` sigue en `d1/schema/` (no se mueve: lo leen el simulador
+y los tests); se registra por nombre y wrangler no la necesita en el directorio.
 
 ### Primera vez (UNA sola vez, a mano, en este orden)
 

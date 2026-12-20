@@ -766,6 +766,10 @@ async function fail(t: OrderTurn, response: OrderFailure, op: "quote" | "confirm
     t.state.fixedReply = await accountRequiredReply(t);
     return SENT;
   }
+  if (response.code === "relink_required") {
+    t.state.fixedReply = relinkRequiredReply(t);
+    return SENT;
+  }
   const message = errorReply(response, { appUrl: t.appUrl, hours: t.hours, op, localAddress: localAddressOf(t) });
   // Pedido por encima del tope: el mensaje promete una persona, así que se deriva de verdad.
   if (response.code === "limit_exceeded") return handOff(t, message);
@@ -1184,6 +1188,16 @@ export async function accountRequiredReply(t: OrderTurn): Promise<string> {
   ].join("\n");
 }
 
+/** Cuenta vinculada sin movimientos hace más de 180 días: hay que volver a vincular (el número pudo cambiar de dueño). Plantilla fija, con el ingreso al perfil y no el registro. */
+export function relinkRequiredReply(t: OrderTurn): string {
+  return [
+    "Por seguridad, como pasaron más de 180 días sin movimientos en tu cuenta, tenés que volver a vincular este WhatsApp para usar tus puntos.",
+    "Tus puntos siguen guardados.",
+    `Entrá a tu perfil: ${t.appUrl.replace(/\/+$/, "")}/cliente/perfil, generá el código de vinculación y mandámelo así: «Vincular mi cuenta: CÓDIGO».`,
+    "Mientras tanto, si querés, armamos tu pedido sin canje.",
+  ].join("\n");
+}
+
 /** Respuesta de `get_points`: saldo y recompensas tal como las informa la app; null si la respuesta no tiene la forma esperada. */
 export function renderPoints(data: Record<string, unknown>): string | null {
   const { points, tier, rewards, reserved } = data;
@@ -1209,6 +1223,10 @@ export async function runPoints(t: OrderTurn): Promise<unknown> {
   if (!response.ok) {
     if (response.code === "account_required") {
       t.state.fixedReply = await accountRequiredReply(t);
+      return SENT;
+    }
+    if (response.code === "relink_required") {
+      t.state.fixedReply = relinkRequiredReply(t);
       return SENT;
     }
     return fail(t, response, "status");

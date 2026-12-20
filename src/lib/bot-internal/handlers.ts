@@ -8,7 +8,7 @@ import { latestPendingIntent } from "@/lib/payments/intents";
 import { samePhone, normalizePhone } from "@/lib/whatsapp/phone";
 import { parseDraft, type OrderDraft } from "@/lib/agent/draft";
 import { updateConversationState } from "@/lib/agent/conversation-state";
-import { pointsAccess, pointsSummary } from "@/lib/agent/points-account";
+import { pointsAccess, pointsSummary, type RelinkTarget } from "@/lib/agent/points-account";
 import {
   cancelOrder,
   confirmOrder,
@@ -76,6 +76,8 @@ export interface BotDeps {
     ask: (conversationId: string, code: string) => Promise<{ kind: string; reply: string }>;
     answer: (conversationId: string, answer: "yes" | "no") => Promise<{ kind: string; reply?: string }>;
     unlink: (conversationId: string) => Promise<{ kind: string; reply: string }>;
+    /** Desvincula una cuenta con más de 180 días sin movimientos; solo si `verifiedAt` sigue siendo la vinculación leída. */
+    expire?: (clientId: string, verifiedAt: string) => Promise<{ ok: boolean }>;
   };
 }
 
@@ -102,9 +104,31 @@ const STATUS_BY_CODE: Record<ActionErrorCode, number> = {
   schedule_invalid: 422,
   account_required: 403,
   points_unavailable: 409,
+  relink_required: 403,
   reward_invalid: 422,
   unavailable: 503,
 };
+
+/**
+ * Cuenta vencida (más de 180 días sin movimientos): se desvincula para que el flujo normal de VINCULAR sirva. Si falla, el cliente igual recibe
+ * `relink_required`; el error se registra sin datos personales.
+ */
+async function expireStaleLink(ctx: Context, relink: RelinkTarget | undefined): Promise<void> {
+  const expire = ctx.deps.linkAccount?.expire;
+  if (!expire || !relink) return;
+  const log = ctx.deps.log ?? ((event) => console.info("[bot-internal]", JSON.stringify(event)));
+  try {
+    const result = await expire(relink.clientId, relink.verifiedAt);
+    if (!result.ok) log({ event: "relink_expire_failed", reason: "not_applied" });
+  } catch (error: unknown) {
+    log({ event: "relink_expire_failed", reason: error instanceof Error ? error.name : "unknown" });
+  }
+}
+
+async function actionFailure(ctx: Context, err: ActionError, fallback: number): Promise<BotResponse> {
+  if (err.code === "relink_required") await expireStaleLink(ctx, err.relink);
+  return fromActionError(err, fallback);
+}
 
 function fromActionError(err: ActionError, fallback: number): BotResponse {
   const status = err.code ? STATUS_BY_CODE[err.code] : fallback;
@@ -308,7 +332,7 @@ async function runQuote(ctx: Context, body: Parsed<"quote">): Promise<BotRespons
   const checkQuote: OrderActionDeps["checkQuote"] = (q) =>
     q.units > config.maxUnits || q.total > config.maxTotal ? { error: LIMIT_MESSAGE, code: "limit_exceeded" } : null;
   const result = await quoteOrder({ ...actionDeps(ctx, body.inboundWamid), checkQuote }, { items: body.items, address: body.address, fulfillment: body.fulfillment, notes: body.notes || undefined, scheduled_for: body.scheduled_for, reward_id: body.reward_id });
-  if (isActionError(result)) return fromActionError(result, 422);
+  if (isActionError(result)) return actionFailure(ctx, result, 422);
   return reply(200, { ...result, ok: true });
 }
 
@@ -371,7 +395,7 @@ async function runConfirm(ctx: Context, body: Parsed<"confirm">): Promise<BotRes
     // Mercado Pago: se abre el pago y el pedido se crea cuando se acredita.
     { payment_method: method, notes: body.notes || undefined },
   );
-  if (isActionError(result)) return fromActionError(result, 409);
+  if (isActionError(result)) return actionFailure(ctx, result, 409);
   const response = reply(200, { ...result, ok: true });
   await saveIdem(ctx, "confirm", ctx.idempotencyKey ?? body.inboundWamid, response);
   return response;
@@ -403,7 +427,10 @@ async function runPoints(ctx: Context): Promise<BotResponse> {
   const gate = allowlistGate(ctx.config, ctx.conversation);
   if (gate) return gate;
   const access = await pointsAccess(ctx.deps.db, ctx.conversation);
-  if (!access.ok) return refuse(STATUS_BY_CODE[access.code], access.code, access.error);
+  if (!access.ok) {
+    if (access.code === "relink_required") await expireStaleLink(ctx, access.relink);
+    return refuse(STATUS_BY_CODE[access.code], access.code, access.error);
+  }
   return reply(200, { ...(await pointsSummary(ctx.deps.db, access)), ok: true });
 }
 
