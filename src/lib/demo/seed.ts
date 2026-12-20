@@ -415,6 +415,9 @@ function buildFudoOrders(base: number, firstIndex: number): Row[] {
       items_desc: "1x Hamburguesa Clásica · 1x Cerveza Artesanal IPA",
       total,
       delivery_fee: 0,
+      // Una venta con 20 % de descuento: el total ya viene con el descuento aplicado (18 500 + 1 200 = 19 700 = 80 %).
+      discount: i === 1 ? 4_925 : 0,
+      discount_label: i === 1 ? "20 %" : null,
       delivery_address: located ? `Calle Demo ${100 + i * 37}, ${zone.name}` : null,
       delivery_lat: located ? round6(minLat + share * (maxLat - minLat)) : null,
       delivery_lng: located ? round6(minLng + share * (maxLng - minLng)) : null,

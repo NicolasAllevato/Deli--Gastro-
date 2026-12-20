@@ -44,7 +44,7 @@ export function buildReportTools(data: ReportData, now: Date = new Date()): Agen
   return [
     tool({
       name: "get_sales_summary",
-      description: "Ventas del período: ingresos, cantidad de pedidos, ticket promedio, envíos y cancelaciones; opcionalmente agrupadas por día, canal o forma de pago.",
+      description: "Ventas del período: ingresos, cantidad de pedidos, ticket promedio, envíos, descuentos (discounts: importe ya descontado del total cobrado; discountedOrders: cantidad) y cancelaciones; opcionalmente agrupadas por día, canal o forma de pago.",
       properties: {
         range: RANGE_PARAM,
         group_by: { type: "string", enum: ["none", "day", "channel", "payment"] },

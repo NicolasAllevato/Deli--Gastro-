@@ -114,6 +114,9 @@ export interface Database {
           items_desc: string
           total: number
           delivery_fee: number
+          /** Descuento de la venta de Fudo en pesos (migración 0050); el `total` ya lo trae aplicado. */
+          discount?: number
+          discount_label?: string | null
           delivery_address: string | null
           delivery_lat: number | null
           delivery_lng: number | null

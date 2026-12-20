@@ -237,3 +237,10 @@ Probado ese día con un usuario Admin y una mesa de la zona «Delivery app»: 40
 - Una venta anulada en Fudo (`CANCELED`) pasa el pedido a «Cancelado» aunque ya estuviera «Finalizados».
 - Las ventas que la app creó en Fudo (`orders.fudo_sale_id`) no se vuelven a importar.
 - Sin cambios no se escribe nada en `orders` (los triggers de `live_versions` avisan en vivo ante cualquier UPDATE).
+
+### Líneas refrescadas y descuentos (migración 0050)
+
+- Cada corrida compara los ítems que Fudo informa con las líneas guardadas de los pedidos ya importados (producto, cantidad e importe de línea, solo ítems a precio mayor que 0). Si difieren (ítem agregado, anulado o cambiado por otro), un único batch D1 borra las líneas, inserta las nuevas y actualiza `items_desc`; hasta 15 pedidos por corrida. No refresca ventas anuladas ni respuestas incompletas (falta algún ítem): nunca se borra con datos parciales. Si se anulan todos los ítems quedan cero líneas y `items_desc` vuelve a `Venta Fudo #<id>`.
+- El descuento sale de `include=...,discounts.discountTemplate` (monto fijo o porcentaje sobre el ítem o sobre los ítems no anulados, con tope `maxAmount`; un descuento anulado no cuenta). Se guarda en `orders.discount_cents` y `discount_label` («20 %»). El `total` ya viene con el descuento aplicado: los ingresos no cambian. Si Fudo rechaza `discounts` con 400, la sync sigue sin ese dato y no pisa con 0 un descuento ya guardado.
+- Completado histórico: `scripts/backfill-fudo-descuentos.mjs --desde= --hasta= --salida=archivo.sql [--ventas=id,id]` no escribe en D1; genera el .sql para correr con `wrangler d1 execute deli-gastro --remote --file=…` (cuenta Opsyn-La gambeta Dely).
+- Orden de publicación: **migración 0050 → Worker `fudo-gateway` → app**. El Worker nuevo lee y escribe las columnas nuevas y la app las pide en sus consultas: sin la migración fallan.

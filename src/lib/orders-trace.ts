@@ -33,6 +33,8 @@ export const ORDER_TRACE_SECTIONS: readonly TraceSection[] = [
       { key: "items_desc", label: "Productos", kind: "text" },
       { key: "total", label: "Total", kind: "money" },
       { key: "delivery_fee", label: "Envío", kind: "money" },
+      { key: "discount", label: "Descuento (venta de Fudo)", kind: "money" },
+      { key: "discount_label", label: "Descuento aplicado", kind: "text" },
       { key: "payment_method", label: "Medio de pago", kind: "text" },
       { key: "notes", label: "Notas", kind: "text" },
       { key: "points_earned", label: "Puntos acreditados", kind: "number" },

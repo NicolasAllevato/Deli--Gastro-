@@ -10,6 +10,8 @@ export interface ReportOrder {
   status: string;
   total: number;
   delivery_fee: number;
+  /** Descuento de la venta de Fudo en pesos (migración 0050); el `total` ya lo trae aplicado. */
+  discount?: number | null;
   channel: string;
   /** Canal dentro de Fudo (pedidosya, rappi, morfy, local); solo en pedidos con channel = 'fudo'. */
   fudo_source?: string | null;
@@ -48,6 +50,9 @@ export interface SalesSummary {
   revenue: number;
   avgTicket: number;
   deliveryFees: number;
+  /** Importe descontado en las ventas (informativo: los ingresos siguen siendo el total cobrado). */
+  discounts: number;
+  discountedOrders: number;
   cancelled: number;
   cancellationRate: number;
   groups: SalesGroup[];
@@ -99,6 +104,8 @@ export function salesSummary(orders: readonly ReportOrder[], bounds: Bounds, gro
     revenue,
     avgTicket: sold.length > 0 ? round(revenue / sold.length) : 0,
     deliveryFees: sold.reduce((sum, o) => sum + Number(o.delivery_fee), 0),
+    discounts: sold.reduce((sum, o) => sum + Number(o.discount ?? 0), 0),
+    discountedOrders: sold.filter((o) => Number(o.discount ?? 0) > 0).length,
     cancelled,
     cancellationRate: inRange.length > 0 ? round(cancelled / inRange.length, 3) : 0,
     groups: [...buckets.values()].sort((a, b) => (groupBy === "channel" ? compareChannels(a.key, b.key) : a.key.localeCompare(b.key))),

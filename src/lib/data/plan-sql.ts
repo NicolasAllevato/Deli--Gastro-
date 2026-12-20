@@ -68,7 +68,7 @@ const PK: Record<string, string> = {
 
 /** Pesos (nombre de la app) → centavos (nombre en D1), por tabla. */
 const MONEY: Record<string, Record<string, string>> = {
-  orders: { total: "total_cents", delivery_fee: "delivery_fee_cents", credit_applied: "credit_applied_cents" },
+  orders: { total: "total_cents", delivery_fee: "delivery_fee_cents", credit_applied: "credit_applied_cents", discount: "discount_cents" },
   clients: { credit: "credit_cents" },
   credit_ledger: { delta: "delta_cents" },
   order_items: { unit_price: "unit_price_cents" },

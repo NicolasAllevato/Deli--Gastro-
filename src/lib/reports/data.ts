@@ -12,7 +12,7 @@ type Db = ReturnType<typeof createAdminClient>;
 const MAX_PAGES = 20;
 
 const ORDER_COLUMNS =
-  "id, client_id, status, total, delivery_fee, channel, payment_method, fulfillment, fudo_source, fudo_sale_type, fudo_payment, fudo_payments, items_desc, created_at, accepted_at, ready_at, picked_up_at, delivered_at";
+  "id, client_id, status, total, delivery_fee, discount, channel, payment_method, fulfillment, fudo_source, fudo_sale_type, fudo_payment, fudo_payments, items_desc, created_at, accepted_at, ready_at, picked_up_at, delivered_at";
 
 const cursorFilter = (c: PageCursor) => `created_at.lt."${c.created_at}",and(created_at.eq."${c.created_at}",id.lt."${c.id}")`;
 
@@ -67,7 +67,7 @@ export async function loadClientExportData(db: Db): Promise<{ clients: ExportCli
   ]);
   return {
     clients,
-    orders: orders.map((o) => ({ ...o, total: Number(o.total), delivery_fee: Number(o.delivery_fee) })),
+    orders: orders.map((o) => ({ ...o, total: Number(o.total), delivery_fee: Number(o.delivery_fee), discount: Number(o.discount ?? 0) })),
   };
 }
 
@@ -110,7 +110,7 @@ export async function loadReportData(db: Db, now: Date = new Date()): Promise<Re
     loadProductCatalog(db),
   ]);
 
-  const toReportOrder = (o: ReportOrder): ReportOrder => ({ ...o, total: Number(o.total), delivery_fee: Number(o.delivery_fee) });
+  const toReportOrder = (o: ReportOrder): ReportOrder => ({ ...o, total: Number(o.total), delivery_fee: Number(o.delivery_fee), discount: Number(o.discount ?? 0) });
   return {
     orders: reportableOnly(orders.rows).map(toReportOrder),
     history: reportableOnly(history.rows).map(toReportOrder),

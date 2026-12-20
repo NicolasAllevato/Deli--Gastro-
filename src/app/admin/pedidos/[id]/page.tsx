@@ -4,7 +4,7 @@ import { PICKUP_LABEL, isPickupOrder, localAddressFrom } from "@/lib/fulfillment
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { ArrowLeft, User, MapPin, Receipt, AlertTriangle, Phone, Bike, CreditCard, Star, Timer, CalendarClock } from "lucide-react";
+import { ArrowLeft, User, MapPin, Receipt, AlertTriangle, Phone, Bike, CreditCard, Star, Timer, CalendarClock, Tag } from "lucide-react";
 import { createAdminClient } from "@/utils/db/admin";
 import { createClient } from "@/utils/db/server";
 import { getUserRole } from "@/lib/auth/roles";
@@ -78,7 +78,8 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
   const review = reviewRes.data?.[0];
   const hasTicket = review !== undefined && review.rating <= TICKET_MAX_RATING;
   const lines = detailLines(itemsRes.data ?? [], parseItems(pedido.items_desc));
-  const subtotal = pedido.total - pedido.delivery_fee;
+  // El total de Fudo ya viene con el descuento: se suma de vuelta para que la cuenta cierre a la vista.
+  const subtotal = pedido.total - pedido.delivery_fee + pedido.discount;
   const pickup = isPickupOrder(pedido);
   const address = pickup ? `${PICKUP_LABEL} (${localAddressFrom(config)})` : (pedido.delivery_address ?? clientRes.data?.address ?? "Sin dirección registrada");
 
@@ -197,6 +198,15 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
           </ul>
           <div className="pt-3.5 border-t border-gray-200 space-y-1.5 text-sm">
             <div className="flex justify-between text-gray-600"><span>Productos</span><span>{formatMoney(subtotal)}</span></div>
+            {pedido.discount > 0 && (
+              <div className="flex justify-between text-gray-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5" aria-hidden />
+                  {pedido.discount_label ? `Descuento (${pedido.discount_label})` : "Descuento"}
+                </span>
+                <span>-{formatMoney(pedido.discount)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-gray-600"><span>Envío</span><span>{formatMoney(pedido.delivery_fee)}</span></div>
             <div className="flex justify-between items-center pt-1.5">
               <span className="font-bold text-sm text-gray-800">Total</span>

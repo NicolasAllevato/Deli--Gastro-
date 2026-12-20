@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { Eye } from "lucide-react";
+import { Eye, Tag } from "lucide-react";
 import { createAdminClient } from "@/utils/db/admin";
 import { listOrdersPage, type EnrichedOrder } from "@/lib/orders-server";
 import { fudoOriginLabel, fudoSourceBadge } from "@/lib/fudo/origin";
@@ -52,6 +52,20 @@ function ChannelTag({ order }: { order: EnrichedOrder }) {
   return (
     <span className={cn(cls, "inline-block px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap")} title={order.fudo_payment ?? undefined}>
       {label}
+    </span>
+  );
+}
+
+/** Marca discreta junto al total cuando la venta tuvo descuento. */
+function DiscountMark({ order }: { order: EnrichedOrder }) {
+  if (order.discount <= 0) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1 text-[11px] font-bold text-gray-500 whitespace-nowrap"
+      title={order.discount_label ? `Descuento ${order.discount_label}` : "Descuento"}
+    >
+      <Tag className="w-3 h-3" aria-hidden />
+      Desc. -{formatMoney(order.discount)}
     </span>
   );
 }
@@ -162,7 +176,10 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
                 <ChannelTag order={pedido} />
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold text-brand-orange">{formatMoney(pedido.total)}</span>
+                <span className="flex flex-wrap items-center gap-x-2">
+                  <span className="text-sm font-bold text-brand-orange">{formatMoney(pedido.total)}</span>
+                  <DiscountMark order={pedido} />
+                </span>
                 <Link
                   href={`/admin/pedidos/${pedido.id}`}
                   aria-label={`Ver pedido ${formatOrderId(pedido.id)}`}
@@ -219,6 +236,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
                     </td>
                     <td className="px-5 py-2.5 text-sm font-bold text-brand-orange">
                       {formatMoney(pedido.total)}
+                      {pedido.discount > 0 && <span className="block font-normal"><DiscountMark order={pedido} /></span>}
                     </td>
                     <td className="px-5 py-2.5">
                       <Badge tone={STATUS_TONE[pedido.status] ?? "blue"}>

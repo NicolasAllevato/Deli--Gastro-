@@ -3,13 +3,15 @@ import { parseFudoCustomers, planCustomersImport, type ExistingClient } from "./
 import { rest, type DbEnv } from "./db";
 import { geocodeNewOrders } from "./geocode.ts";
 import { loadCatalogIndex } from "./catalog-index.ts";
-import { ordersNeedingLines, repairOrderLines } from "./line-repair.ts";
+import { computeSaleDiscount, parseFudoDiscounts, type FudoDiscount, type SaleDiscount } from "./discounts.ts";
+import { MAX_LINE_REPAIRS_PER_RUN, ordersNeedingLines, repairOrderLines } from "./line-repair.ts";
+import { ordersNeedingRefresh, refreshOrderLines, type StoredLine } from "./line-refresh.ts";
 import { shiftDay, soleCourier } from "../../../src/lib/courier-shift-day.ts";
 import { COURIER_ASSIGN_MODE_KEY, buildCandidates, courierPicker, parseAssignMode, type CourierRef } from "../../../src/lib/courier-assign.ts";
 import { QUICK_SALES_WINDOW_HOURS } from "./cron-schedule.ts";
 import { FudoError, listPublicResource, publicGet, type FudoEnv } from "./fudo";
 import { creditFudoSalePoints, loadVerifiedAccounts } from "./sales-points.ts";
-import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, clientsByAttributableFudoId, clientsByUnownedPhone, clientsByVerifiedPhone, planSalesImport, salePaymentLines, type AnonRelink, type ExistingOrder, type FudoItem, type SalesRange } from "./sales.ts";
+import { parseFudoItem, parseFudoSales, parsePaymentMethods, parsePaymentRows, paymentMethodIds, clientsByAttributableFudoId, clientsByUnownedPhone, clientsByVerifiedPhone, planSalesImport, salePaymentLines, uniqueSalesById, type AnonRelink, type ExistingOrder, type FudoItem, type FudoSale, type SalesRange } from "./sales.ts";
 
 /**
  * Importa ventas (delivery y take away) y clientes de Fudo a la app. Usa los planes puros de `sales.ts` y
@@ -24,6 +26,8 @@ export interface SalesSyncSummary {
   ordersEnriched?: number;
   /** Pedidos que habían entrado sin líneas y se completaron en esta corrida. */
   linesRepaired?: number;
+  /** Pedidos con líneas que cambiaron en Fudo (ítem agregado, anulado o cambiado) y se reemplazaron. */
+  linesRefreshed?: number;
   dryRun: boolean;
 }
 
@@ -115,17 +119,44 @@ async function staleOpenSaleIds(env: DbEnv, windowStart: Date, alreadyRead: Read
   return rows.map((r) => r.fudo_order_id).filter((id) => !alreadyRead.has(id));
 }
 
-/** Una venta por id con sus pagos; null si Fudo no la devuelve (no frena a las demás). */
-async function readSaleById(env: FudoEnv, id: number): Promise<{ sale: ReturnType<typeof parseFudoSales>[number]; included: unknown[] } | null> {
+/**
+ * Variantes del `include` del listado de ventas, de la más completa a la más pobre: si Fudo rechaza con 400 algo no
+ * documentado (`customer`, `discounts`), se sigue sin eso para no frenar la sync. `discounts` dice si la variante trae descuentos.
+ */
+const SALE_INCLUDES: ReadonlyArray<{ include: string; discounts: boolean }> = [
+  { include: "items,payments,customer,discounts.discountTemplate", discounts: true },
+  { include: "items,payments,discounts.discountTemplate", discounts: true },
+  { include: "items,payments,customer", discounts: false },
+  { include: "items,payments", discounts: false },
+];
+
+async function listSalesPage(env: FudoEnv, query: string): Promise<{ page: Awaited<ReturnType<typeof listPublicResource>>; discounts: boolean }> {
+  for (const [i, variant] of SALE_INCLUDES.entries()) {
+    try {
+      return { page: await listPublicResource(env, "sales", `${query}&include=${variant.include}`), discounts: variant.discounts };
+    } catch (err) {
+      if (!(err instanceof FudoError && err.status === 400) || i === SALE_INCLUDES.length - 1) throw err;
+    }
+  }
+  throw new Error("sin variantes de include");
+}
+
+/** Una venta por id con sus pagos y descuentos; null si Fudo no la devuelve (no frena a las demás). */
+async function readSaleById(env: FudoEnv, id: number): Promise<{ sale: ReturnType<typeof parseFudoSales>[number]; included: unknown[]; discounts: boolean } | null> {
   try {
-    const res = await publicGet(env, `sales/${id}?include=items,payments`);
+    let discounts = true;
+    let res = await publicGet(env, `sales/${id}?include=items,payments,discounts.discountTemplate`);
+    if (res.status === 400) {
+      discounts = false;
+      res = await publicGet(env, `sales/${id}?include=items,payments`);
+    }
     if (!res.ok) {
       console.error("[sales-sync] venta abierta vieja", id, res.status);
       return null;
     }
     const body = (await res.json()) as { data?: unknown; included?: unknown };
     const [sale] = parseFudoSales({ data: [body.data] });
-    return sale ? { sale, included: Array.isArray(body.included) ? body.included : [] } : null;
+    return sale ? { sale, included: Array.isArray(body.included) ? body.included : [], discounts } : null;
   } catch (e) {
     console.error("[sales-sync] venta abierta vieja", id, e instanceof Error ? e.message : e);
     return null;
@@ -164,18 +195,21 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
     // Fudo solo acepta `filter[saleType]=eq.<TIPO>` (rechaza `in.(...)` con 400): una consulta por tipo.
     // `include=items` trae los ítems en la misma respuesta: leerlos uno por uno agota los subrequests del Worker.
     // `payments` da el medio de pago, del que sale el canal (PedidosYa, Rappi, Morfy o local).
-    const sales = [];
+    let listedWithoutDiscounts = false;
+    const listed: FudoSale[] = [];
     const itemsById = new Map<number, FudoItem>();
+    const discountsById = new Map<number, FudoDiscount>();
+    const discountsRead = new Set<number>();
     const methodByPayment = new Map<number, number>();
     const paymentRows = new Map<number, ReturnType<typeof parsePaymentRows> extends Map<number, infer R> ? R : never>();
     for (const type of IMPORTED_SALE_TYPES) {
       const query = `${range}&filter[saleType]=eq.${type}`;
-      // `customer` no está documentado en la API pública: si Fudo lo rechaza con 400, se sigue sin él para no frenar la sync.
-      const page = await listPublicResource(env, "sales", `${query}&include=items,payments,customer`).catch((err: unknown) => {
-        if (err instanceof FudoError && err.status === 400) return listPublicResource(env, "sales", `${query}&include=items,payments`);
-        throw err;
-      });
-      sales.push(...parseFudoSales(page));
+      const { page, discounts } = await listSalesPage(env, query);
+      const parsed = parseFudoSales(page);
+      listed.push(...parsed);
+      if (discounts) for (const s of parsed) discountsRead.add(s.id);
+      else listedWithoutDiscounts = true;
+      for (const [id, d] of parseFudoDiscounts(page.included)) discountsById.set(id, d);
       for (const raw of page.included) {
         if ((raw as { type?: unknown }).type !== "Item") continue;
         const item = parseFudoItem(raw);
@@ -184,12 +218,15 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       for (const [payment, method] of paymentMethodIds(page.included)) methodByPayment.set(payment, method);
       for (const [payment, row] of parsePaymentRows(page.included)) paymentRows.set(payment, row);
     }
+    if (listedWithoutDiscounts) console.warn("[sales-sync] Fudo rechazó incluir descuentos: las ventas de esta corrida no actualizan el descuento");
     if (!window && !opts.quick) {
-      const read = new Set(sales.map((s) => s.id));
+      const read = new Set(listed.map((s) => s.id));
       for (const id of await staleOpenSaleIds(env, from, read)) {
         const found = await readSaleById(env, id);
         if (!found) continue;
-        sales.push(found.sale);
+        listed.push(found.sale);
+        if (found.discounts) discountsRead.add(found.sale.id);
+        for (const [did, d] of parseFudoDiscounts(found.included)) discountsById.set(did, d);
         for (const raw of found.included) {
           if ((raw as { type?: unknown }).type !== "Item") continue;
           const item = parseFudoItem(raw);
@@ -199,11 +236,12 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
         for (const [payment, row] of parsePaymentRows(found.included)) paymentRows.set(payment, row);
       }
     }
+    const sales = uniqueSalesById(listed);
     if (sales.length === 0) return { salesSeen: 0, ordersCreated: 0, ordersUpdated: 0, dryRun };
 
     const existing: ExistingOrder[] = [];
     for (const ids of chunk(sales.map((s) => s.id), ID_BATCH)) {
-      existing.push(...(await rest<ExistingOrder[]>(env, `orders?fudo_order_id=in.(${ids.join(",")})&select=id,fudo_order_id,channel,status,fudo_sale_state,client_id,fudo_source,fudo_payments,total,picked_up_at,courier_name,courier_user_id,customer_name,delivery_address`)));
+      existing.push(...(await rest<ExistingOrder[]>(env, `orders?fudo_order_id=in.(${ids.join(",")})&select=id,fudo_order_id,channel,status,fudo_sale_state,client_id,fudo_source,fudo_payments,total,discount,discount_label,picked_up_at,courier_name,courier_user_id,customer_name,delivery_address`)));
     }
     const known = new Set(existing.map((o) => o.fudo_order_id));
 
@@ -228,15 +266,26 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
 
     // Pedidos ya importados que quedaron sin líneas (la venta entró vacía y se completó después).
     const saleIds = new Set(sales.map((s) => s.id));
-    const orderIdsWithLines = new Set<string>();
+    const storedByOrder = new Map<string, StoredLine[]>();
     for (const ids of chunk(existing.map((o) => o.id), ID_BATCH)) {
-      const rows = await rest<Array<{ order_id: string }>>(env, `order_items?order_id=in.(${ids.join(",")})&select=order_id`);
-      for (const r of rows) orderIdsWithLines.add(r.order_id);
+      const rows = await rest<Array<StoredLine & { order_id: string }>>(env, `order_items?order_id=in.(${ids.join(",")})&select=order_id,qty,unit_price,fudo_product_id`);
+      for (const { order_id, ...line } of rows) storedByOrder.set(order_id, [...(storedByOrder.get(order_id) ?? []), line]);
     }
+    const orderIdsWithLines = new Set(storedByOrder.keys());
     // La franja de 10 minutos rota los cupos: los que siguen vacíos en Fudo no ocupan siempre los mismos.
-    const repairs = ordersNeedingLines(existing, orderIdsWithLines, saleIds, undefined, Math.floor(Date.now() / 600_000));
+    const rotation = Math.floor(Date.now() / 600_000);
+    const emptiedSaleIds = new Set(
+      sales.filter((s) => s.itemIds.length > 0 && s.itemIds.every((id) => itemsById.get(id)?.canceled === true)).map((s) => s.id),
+    );
+    const repairs = ordersNeedingLines(existing, orderIdsWithLines, saleIds, MAX_LINE_REPAIRS_PER_RUN, rotation, emptiedSaleIds);
 
-    const needsLines = itemsBySale.size > 0 || repairs.length > 0;
+    const refreshInput = { existing, sales: new Map(sales.map((s) => [s.id, s])), itemsById, storedByOrder };
+    // `differing` = todos los que cambiaron en Fudo; `refreshes` = los que entran en el cupo de esta corrida.
+    const differing = ordersNeedingRefresh({ ...refreshInput, max: Number.POSITIVE_INFINITY });
+    const refreshes = ordersNeedingRefresh({ ...refreshInput, rotation });
+    const discountBySale = saleDiscounts(sales, discountsRead, itemsById, discountsById);
+
+    const needsLines = itemsBySale.size > 0 || repairs.length > 0 || refreshes.length > 0;
     const [productMap, clients, catalog] = await Promise.all([
       rest<Array<{ fudo_product_id: number; product_id: string; products: { name: string } | null }>>(
         env,
@@ -284,11 +333,13 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       verifiedSince: new Map(verified.map((v) => [v.id, v.phone_verified_at])),
       paymentNamesBySale,
       paymentLinesBySale,
+      discountBySale,
       anonymousClientIds: new Set(clients.filter((c) => c.is_anonymous === true || c.is_anonymous === 1).map((c) => c.id)),
       clientAddressById: new Map(clients.filter((c) => c.address).map((c) => [c.id, c.address as string])),
     });
 
     let linesRepaired = 0;
+    let linesRefreshed = 0;
     let repairRequests = 0;
     let pointsWrites = 0;
     if (!dryRun) {
@@ -389,18 +440,58 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
         : { repaired: 0, subrequests: 0 };
       linesRepaired = repair.repaired;
       repairRequests = repair.subrequests;
-      pointsWrites = await creditSalePoints(env, sales.map((x) => x.id));
+      let refreshedIds = new Set<string>();
+      if (refreshes.length) {
+        const refreshCatalog = catalog ?? (await loadCatalogIndex(env));
+        // Con el catálogo vacío (Fudo falló) los nombres saldrían degradados: no se reemplaza nada y queda para la próxima.
+        if (refreshCatalog.products.size === 0) {
+          console.warn("[sales-sync] catálogo de Fudo vacío: no se refrescan líneas en esta corrida");
+        } else {
+          const refresh = await refreshOrderLines({
+            db: env.DB, orders: refreshes, mapped: mappedProducts, catalog: refreshCatalog,
+            onError: (o, e) => console.error("[sales-sync] refrescar líneas", o.fudo_order_id, e instanceof Error ? e.message : e),
+          });
+          linesRefreshed = refresh.refreshed;
+          repairRequests += refresh.subrequests;
+          refreshedIds = new Set(refresh.refreshedIds);
+        }
+      }
+      // Con líneas viejas el cálculo de puntos saldría mal: se acreditan cuando converjan (la próxima corrida las vuelve a tomar).
+      const staleSaleIds = new Set(differing.filter((c) => !refreshedIds.has(c.id)).map((c) => c.fudo_order_id));
+      pointsWrites = await creditSalePoints(env, sales.filter((x) => !staleSaleIds.has(x.id)).map((x) => x.id));
       const relinked = plan.relinks.reduce((n, r) => n + r.orderIds.length, 0);
       if (plan.inserts.length || plan.updates.length || relinked) await logRun(env, "sales", plan.inserts.length, plan.updates.length + relinked, null);
       const priorWrites = Math.ceil(existing.length / ID_BATCH) + repairRequests + plan.updates.length + plan.relinks.length + groups.size + Math.min(plan.paymentFills.length, MAX_PAYMENT_FILLS_PER_RUN) + chunk(plan.inserts, ID_BATCH).length * 2 + pointsWrites;
       await geocodeNewOrders(env, priorWrites);
     }
     const ordersRelinked = plan.relinks.reduce((n, r) => n + r.orderIds.length, 0);
-    return { salesSeen: sales.length, ordersCreated: plan.inserts.length, ordersUpdated: plan.updates.length, ordersRelinked, ordersEnriched: plan.enrich.length, linesRepaired, dryRun };
+    return { salesSeen: sales.length, ordersCreated: plan.inserts.length, ordersUpdated: plan.updates.length, ordersRelinked, ordersEnriched: plan.enrich.length, linesRepaired, linesRefreshed, dryRun };
   } catch (e) {
     if (!dryRun) await logRun(env, "sales", 0, 0, e instanceof Error ? e.message : String(e));
     throw e;
   }
+}
+
+/**
+ * Descuento de cada venta cuyos descuentos se pidieron a Fudo. Sin entrada = desconocido: faltan ítems o descuentos en la
+ * respuesta (nunca se calcula con datos parciales) o Fudo no aceptó el `include`.
+ */
+function saleDiscounts(
+  sales: readonly FudoSale[],
+  discountsRead: ReadonlySet<number>,
+  itemsById: ReadonlyMap<number, FudoItem>,
+  discountsById: ReadonlyMap<number, FudoDiscount>,
+): Map<number, SaleDiscount> {
+  const out = new Map<number, SaleDiscount>();
+  for (const sale of sales) {
+    const discountIds = sale.discountIds ?? [];
+    if (!discountsRead.has(sale.id) || (sale.itemIds.length === 0 && discountIds.length > 0)) continue;
+    const items = sale.itemIds.map((id) => itemsById.get(id));
+    const discounts = discountIds.map((id) => discountsById.get(id));
+    if (items.some((i) => i === undefined) || discounts.some((d) => d === undefined)) continue;
+    out.set(sale.id, computeSaleDiscount(items as FudoItem[], discounts as FudoDiscount[]));
+  }
+  return out;
 }
 
 /** Puntos de las ventas Finalizadas/anuladas de esta corrida. Un fallo se registra y no frena la sync: la próxima corrida lo reintenta. */
