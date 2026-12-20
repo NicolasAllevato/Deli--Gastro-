@@ -236,8 +236,10 @@ async function settleSale(db: SqlDatabase, actor: Actor, gw: FudoWriteGateway, o
   const s = await loadSaleState(db, orderId);
   if (!s?.fudo_sale_id || s.status !== "Finalizados") return;
   const saleId = s.fudo_sale_id;
+  // Un pedido de $0 (saldo a favor o canje) no tiene pago que registrar: se cierra la venta sin error.
+  const free = s.payment_method === null && s.total_cents === 0;
   if (s.fudo_payment_method_id === null) {
-    await noteError(db, orderId, `Medio de pago sin mapear a Fudo: ${s.payment_method ?? "sin medio"}`);
+    if (!free) await noteError(db, orderId, `Medio de pago sin mapear a Fudo: ${s.payment_method ?? "sin medio"}`);
   } else {
     const claim = await db.prepare("UPDATE orders SET fudo_sale_paid_at = ? WHERE id = ? AND fudo_sale_paid_at IS NULL").bind(nowIso(), orderId).run();
     if (claim.meta.changes === 1) {

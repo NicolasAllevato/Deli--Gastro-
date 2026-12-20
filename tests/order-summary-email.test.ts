@@ -51,6 +51,9 @@ describe("resumen de pedido", () => {
   it("forma de pago: saldo a favor y sin dato", () => {
     assert.equal(paymentLabel(null, 0, 5000), "Saldo a favor");
     assert.equal(paymentLabel(null, 1000), "No informada");
+    assert.equal(paymentLabel(null, 0, 0, true), "Canje de puntos");
+    assert.equal(paymentLabel(null, 0, 5000, true), "Canje de puntos y saldo a favor");
+    assert.equal(paymentLabel(null, 0), "No informada");
     assert.equal(paymentLabel("Efectivo", 1000), "Efectivo");
   });
 });

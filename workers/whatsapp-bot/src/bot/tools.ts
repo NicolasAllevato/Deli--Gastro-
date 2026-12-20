@@ -10,7 +10,8 @@ import { promosForModel, promosForToday } from "./greeting.ts";
 import { cartaCategoryForModel, cartaMenuForModel, categoryForModel, menuForModel, MENU_RESULT_CHARS, optionGroupsForModel } from "./menu.ts";
 import { availableMethods } from "../../../../src/lib/payments/methods.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
-import { LEGACY_STATUS, MAX_LINE_QTY, money, runCancel, runConfirm, runQuote, runStatus, type OrderTurn } from "../orders/flow.ts";
+import { REWARDS } from "../../../../src/lib/rewards-catalog.ts";
+import { LEGACY_STATUS, MAX_LINE_QTY, money, runCancel, runConfirm, runPoints, runQuote, runStatus, type OrderTurn } from "../orders/flow.ts";
 
 const EMPTY = { type: "object", properties: {} };
 
@@ -106,6 +107,7 @@ export function orderTools(order: OrderTurn, guard?: AddressGuard): BotTool[] {
         "PEDIDO PROGRAMADO: si el cliente pide para una hora puntual («para las 21:30», «mañana a las 13», «el sábado al mediodía»), mandá `scheduled_for` = \"AAAA-MM-DDTHH:mm\" en hora de Argentina, armada con la fecha y hora de «Ahora» del prompt (hoy, mañana o el próximo día de semana nombrado). Si dijo la hora sin el día, es hoy; si esa hora de hoy ya pasó, preguntale para qué día. Si no entendés la hora, preguntala: nunca la inventes. El sistema valida el horario del local, la anticipación mínima y el máximo de días; si la rechaza, el cliente ve el motivo y elige otra hora. El resumen muestra «Programado para» con la hora exacta: no la repitas vos. Si pide «lo antes posible» o no dice hora, NO mandes scheduled_for. " +
         "INDICACIONES: si el cliente pidió algo para el pedido («sin cebolla», «tocar timbre», «nota: ...», «PRUEBA»), mandalo textual en `notes` (sin la palabra «nota:»); llega al local y el resumen lo muestra. No lo omitas ni lo pongas en la dirección. " +
         "PRODUCTO QUE NO ESTÁ EN LA CARTA: si el cliente pidió algo que no existe (revisalo con get_categoria/get_menu), cotizá igual lo que sí hay y anotalo en `not_available` con sus palabras (ej. «sprite de litro y medio»): el resumen se lo avisa. Nunca lo omitas en silencio. Si hay un parecido (Pepsi, Seven Up), podés ofrecérselo preguntando ANTES de cotizar; nunca lo cambies sin que lo elija. " +
+        "CANJE DE PUNTOS: `reward_id` solo si el cliente pide canjear puntos (postre gratis, bebida gratis o 10% de descuento); si el resumen anterior ya tenía un canje y el cliente solo cambia otra cosa, volvé a mandarlo. Nunca inventes saldos ni recompensas: para eso está get_points. " +
         "Productos con `grupos` en get_menu (ej. promos con bebida): preguntale al cliente qué elige y mandá `options` en esa línea con los option_id de `grupos_de_opciones` y su qty (por unidad de la línea; respetá el min/max del grupo).",
       parameters: OBJECT_NO_EXTRA(
         {
@@ -124,6 +126,7 @@ export function orderTools(order: OrderTurn, guard?: AddressGuard): BotTool[] {
           address: { type: "string", minLength: 5, maxLength: 200 },
           notes: { type: "string", maxLength: 300 },
           not_available: { type: "array", maxItems: 5, items: { type: "string", maxLength: 60 }, description: "Productos que el cliente pidió y no están en la carta, con sus palabras; obligatorio si alguno falta. No se cotizan: el resumen le avisa al cliente." },
+          reward_id: { type: "string", enum: REWARDS.map((r) => r.id), description: "Recompensa que el cliente pide canjear con sus puntos. Solo si la pide; el sistema valida sus puntos." },
           scheduled_for: { type: "string", minLength: 10, maxLength: 40, description: "Hora pedida en hora de Argentina, formato AAAA-MM-DDTHH:mm (ej.: 2026-12-02T21:30). Solo si el cliente pide una hora puntual." },
         },
         ["items"],
@@ -134,6 +137,12 @@ export function orderTools(order: OrderTurn, guard?: AddressGuard): BotTool[] {
         if (guard && address && !pickup && guard(address)) return UNCONFIRMED_ADDRESS;
         return runQuote(order, args);
       },
+    },
+    {
+      name: "get_points",
+      description: "Saldo de puntos del cliente y recompensas que puede canjear. Usala si pregunta cuántos puntos tiene o qué puede canjear (no es el saldo a favor en pesos). El texto con los números se le envía solo: no lo repitas ni escribas saldos.",
+      parameters: EMPTY,
+      run: () => runPoints(order),
     },
     {
       name: "confirm_order",

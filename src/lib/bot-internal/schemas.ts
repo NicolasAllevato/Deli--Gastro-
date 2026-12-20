@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FULFILLMENTS } from "../fulfillment.ts";
+import { REWARDS } from "../rewards-catalog.ts";
 
 /** Topes del borde. Los precios, totales y el cliente NUNCA vienen del Worker: se derivan en el servidor. */
 export const MAX_LINES = 30;
@@ -28,6 +29,8 @@ const quoteLine = z
   .object({ product_id: z.string().uuid(), qty: z.number().int().min(1).max(MAX_QTY), options: z.array(quoteOption).min(1).max(40).optional() })
   .strict();
 
+const REWARD_IDS = REWARDS.map((r) => r.id) as [string, ...string[]];
+
 // `.strict()`: un campo de más (clientId, price, total, rewardId…) es un 400, no se ignora en silencio.
 export const quoteSchema = z
   .object({
@@ -40,6 +43,8 @@ export const quoteSchema = z
     notes: z.string().max(600).transform(cleanNotes).pipe(z.string().max(300)).optional(),
     /** Pedido programado: «YYYY-MM-DDTHH:mm» en hora de Argentina. El servidor lo valida (horario, anticipación, máximo). */
     scheduled_for: z.string().trim().min(10).max(40).optional(),
+    /** Canje de puntos: solo el id de la recompensa. Quién es el cliente y cuántos puntos tiene lo decide el servidor. */
+    reward_id: z.enum(REWARD_IDS).optional(),
   })
   .strict()
   .refine((q) => q.fulfillment === "pickup" || q.address !== undefined, { message: "Falta la dirección de entrega.", path: ["address"] });
@@ -56,6 +61,9 @@ export const cancelSchema = z.object({ ...base, confirmed: z.boolean().optional(
 
 export const statusSchema = z.object(base).strict();
 
+/** Puntos de la cuenta de esta conversación: solo los campos comunes, el teléfono sale de la conversación. */
+export const pointsSchema = z.object(base).strict();
+
 /** Reclamo nuevo creado por el bot: la app avisa al local por mail. Solo el id; el resto se lee de la base. */
 export const reclamoSchema = z.object({ ...base, reclamoId: z.string().uuid() }).strict();
 
@@ -69,6 +77,6 @@ export const linkSchema = z.discriminatedUnion("step", [
   z.object({ ...base, step: z.literal("unlink") }).strict(),
 ]);
 
-export type BotOperation = "quote" | "confirm" | "cancel" | "status" | "reclamo" | "link";
+export type BotOperation = "quote" | "confirm" | "cancel" | "status" | "points" | "reclamo" | "link";
 
-export const SCHEMAS = { quote: quoteSchema, confirm: confirmSchema, cancel: cancelSchema, status: statusSchema, reclamo: reclamoSchema, link: linkSchema } as const;
+export const SCHEMAS = { quote: quoteSchema, confirm: confirmSchema, cancel: cancelSchema, status: statusSchema, points: pointsSchema, reclamo: reclamoSchema, link: linkSchema } as const;

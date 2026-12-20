@@ -177,10 +177,10 @@ Cada fase termina con tests en verde y se puede desplegar sola; hasta la fase 6 
 ## Fase 5: endpoints internos del tomador de pedidos
 El Worker **no escribe pedidos por SQL**: llama a endpoints internos firmados de la app, que usan
 `src/lib/agent/order-actions.ts` (las mismas reglas que el agente de Next y la web). Código en
-`src/lib/bot-internal/` (firma, esquemas, handlers testeables) y `src/app/api/internal/bot/{quote,confirm,cancel,status}/route.ts` (finos).
+`src/lib/bot-internal/` (firma, esquemas, handlers testeables) y `src/app/api/internal/bot/{quote,confirm,cancel,status,points}/route.ts` (finos).
 
 ### Decisiones de la v1
-Pago en **efectivo** (el pedido se crea al confirmar) o con **Mercado Pago** (se crea al acreditarse el pago); **sin canje de puntos**; el bot solo cancela pedidos en `Recibidos` y con confirmación explícita del cliente.
+Pago en **efectivo** (el pedido se crea al confirmar) o con **Mercado Pago** (se crea al acreditarse el pago); el canje de puntos se agregó después (ver «Puntos y canje»); el bot solo cancela pedidos en `Recibidos` y con confirmación explícita del cliente.
 
 ### Autenticación
 `POST` con headers `x-bot-timestamp` (segundos Unix) y `x-bot-signature` = HMAC-SHA256 hex, con `BOT_INTERNAL_SECRET`, de
@@ -325,7 +325,7 @@ Dos formas, de la más rápida a la más fina: (1) borrar `BOT_INTERNAL_SECRET` 
 (2) `bot_orders_enabled = false` en `global_config` (efecto inmediato, el bot sigue informando y puede consultar/cancelar).
 
 ### Contrato común
-Cuerpo JSON estricto (campos de más → 400 `invalid_body`). Siempre trae `conversationId` e `inboundWamid`; **nunca** `clientId`, precios, totales ni `rewardId`.
+Cuerpo JSON estricto (campos de más → 400 `invalid_body`). Siempre trae `conversationId` e `inboundWamid`; **nunca** `clientId`, precios, totales, puntos ni `rewardId` (el canje viaja solo como `reward_id` en `quote`).
 El servidor carga la conversación y verifica que `inboundWamid` exista en `wa_messages` de esa conversación, sea `in` y tenga ≤ 10 min; si no, 403 `forbidden`.
 Cliente y teléfono se derivan de la conversación. Errores: `{ ok:false, code, error }`; éxito: `{ ok:true, ... }`.
 Códigos: `closed`, `no_draft`, `expired`, `not_confirmed`, `claim_lost`, `out_of_zone`, `min_order`, `product_unavailable`, `total_changed`, `orders_disabled`, `payment_not_supported`, `limit_exceeded`, `forbidden`.
@@ -336,6 +336,7 @@ Códigos: `closed`, `no_draft`, `expired`, `not_confirmed`, `claim_lost`, `out_o
 | `confirm` | `payment_method` (`"Efectivo"` o `"Mercado Pago"`, otro → 400 `payment_not_supported`), `notes` ≤ 300. Header `Idempotency-Key` = `inboundWamid` | Mercado Pago: `awaiting_payment:true, payment_url, total` (el pedido se crea al acreditarse el pago). Efectivo: `order_code, total, payment_method` (el pedido se crea ya en `Recibidos`, canal `whatsapp`, por `createDeliveryOrder`, el mismo camino que el portal) |
 | `cancel` | `confirmed: true` (si no → 400 `not_confirmed`). Header `Idempotency-Key` = `inboundWamid` | Cancela el pago pendiente o un pedido en `Recibidos` |
 | `status` | solo los comunes | `found`, estado del último pedido o pago pendiente |
+| `points` | solo los comunes | `points` (disponibles: saldo − reservado en pagos pendientes), `tier`, `rewards[{id,name,description,points_cost,affordable}]`; o 403 `account_required`. Solo lectura, mismos controles que `status` |
 
 `confirm` exige un `inboundWamid` distinto **y posterior** (por `created_at` en `wa_messages`) al que cotizó. Idempotencia: el resultado de `confirm`/`cancel`
 se guarda en `wa_conversations.state.botIdem`; repetir la misma clave devuelve el mismo resultado con `replayed:true`. Cada llamada deja un `console.info`
@@ -354,3 +355,10 @@ con ids (sin datos personales); los pedidos y cancelaciones quedan en `order_eve
   probablemente insuficiente para el agente).
 - **Región de Supabase**: Hyperdrive rinde más si el Worker corre cerca; activar *Smart Placement*.
 - **Supabase Realtime**: el tablero escucha cambios de `orders`; insertar por Postgres directo dispara igual los eventos.
+
+### Puntos y canje (2026-12-20)
+- `quote` acepta `reward_id` (enum de `REWARDS`, `src/lib/rewards-catalog.ts`). Mismas reglas que el portal (`resolveReward` de `orders-create.ts`): un canje por pedido, envío o retiro, efectivo o Mercado Pago; el descuento va antes del saldo a favor. Devuelve `reward {id,name,discount,points_cost}` y lo guarda en el borrador (`rewardId`, `rewardDiscount`); una cotización sin `reward_id` lo quita.
+- Identidad (`pointsAccount`, `src/lib/agent/points-account.ts`): la conversación tiene `client_id`, la ficha tiene `user_id` y `phone_verified_at`, y su `phone_digits` es el del teléfono de la conversación. Si no: 403 `account_required` (en `quote`, `confirm` y `points`). `confirm` la vuelve a validar.
+- Errores del canje (no alcanza, falta bebida/postre, recompensa inexistente, puntos perdidos en la carrera): 422 `reward_invalid` con texto para el cliente. El débito, la reserva de pagos pendientes, la devolución al cancelar y la idempotencia son los de siempre (`placeOrder`).
+- Worker: herramienta `get_points` (sin argumentos; el texto sale de una plantilla fija con marca «Tus puntos:») y `reward_id` en `quote_order`. Con `account_required` el cliente recibe la plantilla de cómo crear o vincular la cuenta (link de registro firmado + «Vincular mi cuenta: CÓDIGO»). El probador del admin no tiene pedidos, así que no ve estas herramientas. «Saldo de puntos» ya no cae en `CREDIT_REPLY` (saldo a favor, en plata).
+- Orden de publicación: primero la app, después el Worker. App nueva con Worker viejo anda igual (el Worker viejo nunca manda `reward_id` ni llama a `points`).

@@ -7,7 +7,7 @@
  * (sin el nonce si no se manda: `${timestamp}.${METHOD}.${path}.${sha256hex(cuerpo)}`).
  */
 
-export type OrderOp = "quote" | "confirm" | "cancel" | "status" | "reclamo" | "link";
+export type OrderOp = "quote" | "confirm" | "cancel" | "status" | "points" | "reclamo" | "link";
 
 export const TIMESTAMP_HEADER = "x-bot-timestamp";
 export const SIGNATURE_HEADER = "x-bot-signature";
@@ -82,6 +82,8 @@ export interface QuoteRequest extends CommonFields {
   /** Se manda solo para retirar: sin ella es un envío. */
   fulfillment?: "pickup";
   notes?: string;
+  /** Canje de puntos (id de la recompensa). Quién es el cliente y cuántos puntos tiene lo decide la app. */
+  reward_id?: string;
 }
 
 export interface ConfirmRequest extends CommonFields {
@@ -105,6 +107,8 @@ export interface OrdersClient {
   confirm(body: ConfirmRequest): Promise<OrderResponse>;
   cancel(body: CancelRequest): Promise<OrderResponse>;
   status(body: CommonFields): Promise<OrderResponse>;
+  /** Saldo de puntos, nivel y recompensas de la cuenta de la conversación (solo lectura). Opcional en los dobles de prueba. */
+  points?(body: CommonFields): Promise<OrderResponse>;
   /** Reclamo nuevo: la app avisa al local por mail. Opcional en los dobles de prueba. */
   reclamo?(body: ReclamoRequest): Promise<OrderResponse>;
   /** Cuenta única: valida el código o resuelve el SÍ/NO. Opcional en los dobles de prueba. */
@@ -225,6 +229,7 @@ export function createOrdersClient(options: OrdersClientOptions): OrdersClient {
     confirm: (body) => call("confirm", body, body.inboundWamid.length > 0),
     cancel: (body) => call("cancel", body, body.inboundWamid.length > 0),
     status: (body) => call("status", body, true),
+    points: (body) => call("points", body, true),
     // Sin reintentos: el aviso marca `notified_at` una sola vez y un reintento no agrega nada.
     reclamo: (body) => call("reclamo", body, false),
     // Idempotente en la app (misma pregunta, mismo resultado): un reintento de la cola no une dos veces.

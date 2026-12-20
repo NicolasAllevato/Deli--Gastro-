@@ -8,7 +8,7 @@ async function load(orderId: string): Promise<DeliveryEmailData | null> {
   const db = createAdminClient();
   const { data: order } = await db
     .from("orders")
-    .select("id, client_id, total, delivery_fee, payment_method, credit_applied, fulfillment, delivery_address")
+    .select("id, client_id, total, delivery_fee, payment_method, credit_applied, fulfillment, delivery_address, notes")
     .eq("id", orderId)
     .maybeSingle();
   if (!order?.client_id) return null;
@@ -25,6 +25,7 @@ async function load(orderId: string): Promise<DeliveryEmailData | null> {
       total: Number(order.total),
       paymentMethod: order.payment_method,
       creditApplied: Number(order.credit_applied ?? 0),
+      redeemed: /Canje de puntos:/.test(order.notes ?? ""),
       pickup: order.fulfillment === "pickup",
       deliveryAddress: order.delivery_address,
     },

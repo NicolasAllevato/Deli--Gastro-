@@ -6,6 +6,7 @@
 import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { NO_METHODS_MESSAGE } from "../../../../src/lib/payments/methods.ts";
+import { REWARDS } from "../../../../src/lib/rewards-catalog.ts";
 import { trustedPaymentUrl } from "../guardrails.ts";
 import type { BotConversation, BotRepo, MenuItem } from "../repo/types.ts";
 import type { OrderFailure, OrderResponse, OrdersClient } from "./client.ts";
@@ -76,9 +77,20 @@ function restIsClean(rest: readonly string[], op: "confirm" | "cancel" | null): 
 }
 
 /** Textos de plantilla: el modelo nunca puede mandar un mensaje que los contenga (el cuerpo guardado es la única "marca"). */
+export const POINTS_MARKER = "Tus puntos:";
 export const TEMPLATE_MARKERS: readonly string[] = [
   QUOTE_MARKER, CANCEL_MARKER, RETRY_MARKER, "Respondé SÍ para", "¿Cómo vas a pagar: efectivo o Mercado Pago?", "puntos con esta compra", "pedido sin confirmar",
 ];
+
+/**
+ * Un saldo PERSONAL que solo puede dar `get_points`: «Tenés 230 puntos», «tu saldo es de 230 puntos», «Tus puntos: 230».
+ * Las reglas del programa («tenés que juntar 100 puntos», «acumulás 10 puntos por pedido», «tenés 2 puntos extra») pasan.
+ */
+const POINTS_BALANCE_CLAIM = /\b(?:tenes|tienes|acumulaste|sumaste|juntaste|te quedan?)\s+(?:(?:ahora|hoy|actualmente|en total|un total de)\s+)?\d[\d.]*\s*puntos\b(?!\s+(?:extra|por|cada|mas|adicionales))|\btu saldo (?:de puntos )?(?:actual )?es(?: de)?\s+\d|\btus puntos:/;
+
+export function claimsPointsBalance(draft: string): boolean {
+  return POINTS_BALANCE_CLAIM.test(foldText(draft));
+}
 
 const foldText = (text: string): string => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
@@ -153,7 +165,7 @@ export function pendingOperation(lastBot: string | null): "confirm" | "cancel" |
 const ASKS_FOR_YES = /\bsi\b[^\n]{0,60}\bresumen\b|\bresumen\b[^\n]{0,60}\bsi\b/;
 
 /** Mensajes del bot que cierran el hilo del pedido: después de ellos ya no hay resumen pendiente. */
-const THREAD_ENDS = /^(¡Listo! Tu pedido quedó confirmado|¡Listo! Para confirmar|Listo, (cancelamos|ya cancelamos|dejamos)|Tu pedido ya está cancelado|No encontré un pedido en curso|Ese resumen ya no está vigente|No pude armar el resumen|Decime qué querés pedir y la dirección|Ya te está atendiendo una persona)/;
+const THREAD_ENDS = /^(¡Listo! Tu pedido quedó confirmado|¡Listo! Para confirmar|Listo, (cancelamos|ya cancelamos|dejamos)|Tu pedido ya está cancelado|No encontré un pedido en curso|Ese resumen ya no está vigente|No pude armar el resumen|No pude aplicar el canje|Para sumar y canjear puntos necesitás|Decime qué querés pedir y la dirección|Ya te está atendiendo una persona)/;
 
 /** Cuántos mensajes del bot se miran hacia atrás buscando el resumen pendiente (no hay hora en el historial). */
 export const THREAD_WINDOW = 8;
@@ -304,6 +316,7 @@ export function renderQuoteSummary(
       ...rows,
       "",
       `Subtotal: ${money(subtotal)}`,
+      ...rewardLine(data.reward),
       ...creditLine(credit),
       `*Total: ${money(total)}*`,
       ...pointsLine(points),
@@ -314,7 +327,7 @@ export function renderQuoteSummary(
       ...notAvailableLine(notAvailable),
       ...noteLine(data.notes),
       "",
-      total === 0 && isNum(credit) && credit > 0 ? COVERED_PROMPT : PAYMENT_QUESTION,
+      total === 0 && (amountOf(credit) > 0 || rewardDiscount(data.reward) > 0) ? coveredPrompt(amountOf(credit), rewardDiscount(data.reward)) : PAYMENT_QUESTION,
     ].join("\n");
   }
   // Por renglones y con aire: productos, montos, dirección corta y la pregunta de pago.
@@ -325,6 +338,7 @@ export function renderQuoteSummary(
     "",
     `Subtotal: ${money(subtotal)}`,
     `Envío: ${money(fee)}`,
+    ...rewardLine(data.reward),
     ...creditLine(credit),
     `*Total: ${money(total)}*`,
     ...pointsLine(points),
@@ -335,7 +349,7 @@ export function renderQuoteSummary(
     ...notAvailableLine(notAvailable),
     ...noteLine(data.notes),
     "",
-    total === 0 && isNum(credit) && credit > 0 ? COVERED_PROMPT : PAYMENT_QUESTION,
+    total === 0 && (amountOf(credit) > 0 || rewardDiscount(data.reward) > 0) ? coveredPrompt(amountOf(credit), rewardDiscount(data.reward)) : PAYMENT_QUESTION,
   ].join("\n");
 }
 
@@ -353,6 +367,17 @@ export function notAvailableLine(items: readonly string[]): string[] {
 /** Indicaciones del cliente que el servidor guardó en el borrador: se muestran para que vea que quedaron. */
 export function noteLine(notes: unknown): string[] {
   return typeof notes === "string" && notes.trim() ? [`Nota: ${oneLine(notes, 300)}`] : [];
+}
+
+function rewardDiscount(reward: unknown): number {
+  return typeof reward === "object" && reward !== null ? amountOf((reward as Record<string, unknown>).discount) : 0;
+}
+
+/** Línea del canje de puntos: solo con los datos del servidor y si descuenta algo (el total ya viene rebajado). */
+export function rewardLine(reward: unknown): string[] {
+  if (typeof reward !== "object" || reward === null) return [];
+  const { name, points_cost: cost, discount } = reward as Record<string, unknown>;
+  return typeof name === "string" && isNum(cost) && isNum(discount) && discount > 0 ? [`Canje: ${oneLine(name, 60)} (${Math.round(cost)} puntos): −${money(discount)}`] : [];
 }
 
 /** Línea del saldo a favor: solo con el valor del servidor y si descuenta algo (el total ya viene rebajado). */
@@ -409,11 +434,24 @@ export function shortAddress(resolved: string, typed?: string): string {
  */
 export const PAYMENT_QUESTION = "¿Cómo vas a pagar: efectivo o Mercado Pago?";
 export const FINAL_PROMPT = "Respondé SÍ para confirmar.";
-/** El saldo a favor cubre todo (total $0): no hay forma de pago que elegir, el SÍ confirma directo. */
+/** El saldo a favor y/o el canje cubren todo (total $0): no hay forma de pago que elegir, el SÍ confirma directo. */
 export const COVERED_MARKER = "Tu saldo a favor cubre todo el pedido.";
+const COVERED_BY_REWARD = "Tu canje cubre todo el pedido.";
+const COVERED_BY_BOTH = "Tu canje y tu saldo a favor cubren todo el pedido.";
+const COVERED_MARKERS = [COVERED_MARKER, COVERED_BY_REWARD, COVERED_BY_BOTH] as const;
 export const COVERED_PROMPT = `${COVERED_MARKER} ¿Lo confirmo? Respondé SÍ.`;
-/** Resumen cuyo total quedó en $0 por el saldo a favor. */
-export const coversAll = (summary: string | null): boolean => summary !== null && summary.startsWith(QUOTE_MARKER) && summary.includes(COVERED_MARKER);
+/** Pregunta del resumen de $0 según qué lo cubre (la plantilla nunca dice «saldo a favor» si fue solo el canje). */
+function coveredPrompt(credit: number, discount: number): string {
+  return `${credit > 0 && discount > 0 ? COVERED_BY_BOTH : discount > 0 ? COVERED_BY_REWARD : COVERED_MARKER} ¿Lo confirmo? Respondé SÍ.`;
+}
+const amountOf = (value: unknown): number => (isNum(value) ? value : 0);
+/** Resumen cuyo total quedó en $0 por el saldo a favor y/o el canje. */
+export const coversAll = (summary: string | null): boolean => summary !== null && summary.startsWith(QUOTE_MARKER) && COVERED_MARKERS.some((m) => summary.includes(m));
+/** Qué cubrió el resumen de $0: para decir la verdad en la confirmación. */
+export function coveredBy(summary: string | null): "both" | "reward" | "credit" | null {
+  if (!coversAll(summary)) return null;
+  return summary!.includes(COVERED_BY_BOTH) ? "both" : summary!.includes(COVERED_BY_REWARD) ? "reward" : "credit";
+}
 
 export type BotPaymentMethod = "Efectivo" | "Mercado Pago";
 
@@ -539,9 +577,11 @@ export function pendingReminder(pending: string): string | null {
 /** Inicio de la confirmación de un pedido en efectivo (también marca de "ya no hay nada que confirmar"). */
 export const CASH_MARKER = "¡Listo! Tu pedido quedó confirmado";
 
-export function renderCashConfirmation(orderCode: string, total: number | null, minutes: number | null, pickup = false, localAddress: string = DEFAULT_LOCAL_ADDRESS, scheduledText?: string): string {
+const COVERED_TEXT = { credit: "pagado con tu saldo a favor", reward: "cubierto con tu canje de puntos", both: "cubierto con tu canje de puntos y tu saldo a favor" } as const;
+
+export function renderCashConfirmation(orderCode: string, total: number | null, minutes: number | null, pickup = false, localAddress: string = DEFAULT_LOCAL_ADDRESS, scheduledText?: string, covered: keyof typeof COVERED_TEXT | null = null): string {
   const when = pickup ? "al retirar" : "al recibir";
-  const amount = total === 0 ? " Quedó pagado con tu saldo a favor." : total !== null ? ` Total: ${money(total)}, en efectivo ${when}.` : ` Pagás en efectivo ${when}.`;
+  const amount = total === 0 ? ` Quedó ${COVERED_TEXT[covered ?? "credit"]}.` : total !== null ? ` Total: ${money(total)}, en efectivo ${when}.` : ` Pagás en efectivo ${when}.`;
   // Programado: la hora acordada reemplaza a la demora estimada (texto libre dentro de la ventana de 24 h, sin plantilla nueva de Meta).
   const eta = scheduledText ? `\nQuedó programado para ${oneLine(scheduledText, 60)}.` : minutes ? `\nDemora estimada: unos ${minutes} minutos.` : "";
   if (pickup) return `${CASH_MARKER} ✅ Número de pedido: ${oneLine(orderCode, 20)}.${amount}${eta}\nTe avisamos por acá cuando esté listo. Te esperamos en ${oneLine(localAddress, 120)} 🙌`;
@@ -616,6 +656,8 @@ export function errorReply(failure: OrderFailure, ctx: ErrorContext | string): s
   }
   if (code === "product_unavailable") return ORDER_REPLIES.productNotFound;
   if (code === "out_of_zone") return why || "Por ahora no llegamos a esa dirección.";
+  if (code === "points_unavailable") return why || POINTS_UNAVAILABLE_REPLY;
+  if (code === "reward_invalid") return op === "confirm" ? rewardFailedReply(why) : `${why || "No pude aplicar el canje de puntos."} ¿Querés que armemos el pedido sin el canje?`;
   if (code === "pickup_only") return `${why} ¿Lo retirás por el local${localAddress ? ` (${localAddress})` : ""} o lo saco del pedido?`;
   if (code === "promo_unavailable") return `${why || "Esa promo no está disponible ahora."} ¿Querés pedir otra cosa?`;
   if (EXPLAIN_CODES.has(code)) return `${why} Si querés, armamos el pedido de nuevo.`;
@@ -625,6 +667,12 @@ export function errorReply(failure: OrderFailure, ctx: ErrorContext | string): s
   }
   return ORDER_REPLIES.unavailable;
 }
+
+export const POINTS_UNAVAILABLE_REPLY = "El canje de puntos no está disponible en este canal.";
+
+/** Falla del canje al confirmar: se explica, no se crea nada y se ofrece seguir sin canje (el hilo del resumen queda cerrado: un SÍ suelto no repite el error). */
+export const rewardFailedReply = (why: string): string =>
+  `No pude aplicar el canje: ${why || "ya no se puede usar."} No se creó el pedido ni se descontó nada. Si querés, lo armamos de nuevo sin el canje: decime qué querés pedir y la dirección.`;
 
 /** Estado mutable de UN turno (se crea por turno; nunca se comparte entre conversaciones). */
 export interface OrderTurnState {
@@ -663,6 +711,8 @@ export interface OrderTurn {
   estimatedMinutes?: number;
   /** Dirección del local (`BotSettings.localAddress`); si falta, la de por defecto. */
   localAddress?: string;
+  /** Link de registro firmado para este teléfono (el mismo del tip de registro); sin él se manda al registro del portal. */
+  signupLink?: () => Promise<string | null>;
   state: OrderTurnState;
 }
 
@@ -712,6 +762,10 @@ async function fail(t: OrderTurn, response: OrderFailure, op: "quote" | "confirm
       return SENT;
     }
   }
+  if (response.code === "account_required") {
+    t.state.fixedReply = await accountRequiredReply(t);
+    return SENT;
+  }
   const message = errorReply(response, { appUrl: t.appUrl, hours: t.hours, op, localAddress: localAddressOf(t) });
   // Pedido por encima del tope: el mensaje promete una persona, así que se deriva de verdad.
   if (response.code === "limit_exceeded") return handOff(t, message);
@@ -739,6 +793,8 @@ interface QuoteArgs {
   scheduled_for?: string;
   /** Productos pedidos que no están en la carta: solo para avisarle al cliente en el resumen, no se manda al servidor. */
   not_available?: string[];
+  /** Canje de puntos pedido por el cliente (id de `REWARDS`). */
+  reward_id?: string;
 }
 const MAX_NOT_AVAILABLE = 5;
 const MAX_NOT_AVAILABLE_CHARS = 60;
@@ -772,9 +828,11 @@ function parseNotAvailable(value: unknown): string[] | null {
   return out;
 }
 
-/** Esquema estricto: ni precios, ni totales, ni cliente, ni canje. */
+/** Esquema estricto: ni precios, ni totales, ni cliente. Del canje solo el id de la recompensa; los puntos los valida el servidor. */
 export function parseQuoteArgs(args: unknown): QuoteArgs | null {
-  if (!ownKeys(args, ["items", "address", "fulfillment", "notes", "scheduled_for", "not_available"]) || !Array.isArray(args.items)) return null;
+  if (!ownKeys(args, ["items", "address", "fulfillment", "notes", "scheduled_for", "not_available", "reward_id"]) || !Array.isArray(args.items)) return null;
+  if (args.reward_id !== undefined && !REWARDS.some((r) => r.id === args.reward_id)) return null;
+  const reward = typeof args.reward_id === "string" ? { reward_id: args.reward_id } : {};
   if (args.scheduled_for !== undefined && (typeof args.scheduled_for !== "string" || args.scheduled_for.trim().length < 10 || args.scheduled_for.length > 40)) return null;
   const scheduled = typeof args.scheduled_for === "string" ? { scheduled_for: args.scheduled_for.trim() } : {};
   const raw = args.fulfillment;
@@ -786,7 +844,7 @@ export function parseQuoteArgs(args: unknown): QuoteArgs | null {
   if (address.length > 200 || (address.length > 0 && address.length < 5) || args.items.length < 1 || args.items.length > 30) return null;
   const missing = parseNotAvailable(args.not_available);
   if (missing === null) return null;
-  const head = { ...(address ? { address } : {}), ...(fulfillment ? { fulfillment } : {}), ...scheduled, ...(missing.length > 0 ? { not_available: missing } : {}) };
+  const head = { ...(address ? { address } : {}), ...(fulfillment ? { fulfillment } : {}), ...scheduled, ...reward, ...(missing.length > 0 ? { not_available: missing } : {}) };
   const items: QuoteArgs["items"] = [];
   for (const item of args.items as unknown[]) {
     if (!ownKeys(item, ["product_id", "qty", "options"])) return null;
@@ -950,8 +1008,8 @@ export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown>
   const mismatch = await quoteMismatch(t, parsed.items);
   if (mismatch) return { ok: false, error: mismatch };
   t.state.quoted = true;
-  const { address, notes, items, scheduled_for: scheduledFor, not_available: notAvailable } = parsed;
-  const when = scheduledFor ? { scheduled_for: scheduledFor } : {};
+  const { address, notes, items, scheduled_for: scheduledFor, not_available: notAvailable, reward_id: rewardId } = parsed;
+  const when = { ...(scheduledFor ? { scheduled_for: scheduledFor } : {}), ...(rewardId ? { reward_id: rewardId } : {}) };
   const body = pickup
     ? { ...common(t), items, fulfillment: "pickup" as const, ...(notes ? { notes } : {}), ...when }
     : { ...common(t), items, address, ...(notes ? { notes } : {}), ...when };
@@ -1025,7 +1083,7 @@ async function handleConfirm(t: OrderTurn, response: OrderResponse): Promise<unk
     const pickup = response.data.fulfillment === "pickup" || isPickupSummary(t.lastBotMessage);
     const scheduledText = typeof response.data.scheduled_text === "string" ? response.data.scheduled_text : undefined;
     t.state.confirmed = true;
-    t.state.fixedReply = renderCashConfirmation(response.data.order_code, isNum(total) ? total : null, t.estimatedMinutes ?? null, pickup, localAddressOf(t), scheduledText);
+    t.state.fixedReply = renderCashConfirmation(response.data.order_code, isNum(total) ? total : null, t.estimatedMinutes ?? null, pickup, localAddressOf(t), scheduledText, coveredBy(t.lastBotMessage));
     return { ok: true, note: "La confirmación del pedido ya se le envía al cliente. No la repitas." };
   }
   const { awaiting_payment: awaiting, payment_url: raw, total } = response.data;
@@ -1113,4 +1171,49 @@ export async function runStatus(t: OrderTurn): Promise<unknown> {
   if (!response.ok && response.code === "orders_disabled") return LEGACY_STATUS;
   if (!response.ok) return fail(t, response, "status");
   return Object.fromEntries(Object.entries(response.data).filter(([key]) => key !== "ok"));
+}
+
+/** Cómo sumar y canjear puntos cuando este WhatsApp no tiene una cuenta vinculada (plantilla fija: el modelo no promete puntos). */
+export async function accountRequiredReply(t: OrderTurn): Promise<string> {
+  const link = (await t.signupLink?.().catch(() => null)) ?? `${t.appUrl.replace(/\/+$/, "")}/registro`;
+  return [
+    "Para sumar y canjear puntos necesitás una cuenta con este WhatsApp vinculado.",
+    `Si todavía no tenés, creala acá: ${link}`,
+    "Si ya tenés cuenta, entrá a tu perfil, pedí el código de vinculación y mandámelo así: «Vincular mi cuenta: CÓDIGO».",
+    "Mientras tanto, si querés, armamos tu pedido sin canje.",
+  ].join("\n");
+}
+
+/** Respuesta de `get_points`: saldo y recompensas tal como las informa la app; null si la respuesta no tiene la forma esperada. */
+export function renderPoints(data: Record<string, unknown>): string | null {
+  const { points, tier, rewards, reserved } = data;
+  if (!isNum(points) || !Array.isArray(rewards) || rewards.length === 0) return null;
+  const rows: string[] = [];
+  for (const r of rewards as Record<string, unknown>[]) {
+    if (typeof r?.name !== "string" || typeof r.description !== "string" || !isNum(r.points_cost)) return null;
+    const missing = Math.max(0, Math.round(r.points_cost) - Math.floor(points));
+    rows.push(`• ${oneLine(r.name, 60)} (${Math.round(r.points_cost)} puntos): ${oneLine(r.description, 80)} — ${r.affordable === true ? "te alcanza ✅" : `te faltan ${missing}`}`);
+  }
+  const head = `${POINTS_MARKER} ${Math.floor(points)}${typeof tier === "string" && tier ? ` (nivel ${oneLine(tier, 20)})` : ""}`;
+  const tail = rewards.some((r) => (r as Record<string, unknown>).affordable === true)
+    ? "Para canjear uno, decime qué querés pedir y lo aplico en el resumen."
+    : "Seguí sumando con cada pedido 😊";
+  const held = isNum(reserved) && reserved > 0 ? [`Tenés ${Math.floor(reserved)} puntos reservados en un pago de Mercado Pago que todavía no se acreditó: no se pueden usar hasta entonces.`] : [];
+  return [head, ...(held.length ? ["", ...held] : []), "", "Podés canjear:", ...rows, "", tail].join("\n");
+}
+
+/** `get_points`: el saldo sale de la app y el texto, de una plantilla; el modelo nunca lo escribe. */
+export async function runPoints(t: OrderTurn): Promise<unknown> {
+  if (!t.client.points) return { ok: false, error: "Los puntos no están disponibles por ahora." };
+  const response = await t.client.points(common(t));
+  if (!response.ok) {
+    if (response.code === "account_required") {
+      t.state.fixedReply = await accountRequiredReply(t);
+      return SENT;
+    }
+    return fail(t, response, "status");
+  }
+  const rendered = renderPoints(response.data);
+  t.state.fixedReply = rendered ?? ORDER_REPLIES.unavailable;
+  return rendered ? { ok: true, note: "El saldo y las recompensas ya se le envían al cliente. No los repitas ni agregues números." } : SENT;
 }

@@ -27,6 +27,9 @@ const draftSchema = z.object({
   minOrder: z.number().finite().nonnegative(),
   /** Saldo a favor (pesos) que se mostró aplicado en la cotización: el total que el cliente aceptó ya lo descuenta. */
   creditApplied: z.number().finite().nonnegative().optional(),
+  /** Canje de puntos cotizado y lo que descuenta: se vuelve a validar al confirmar. Ausentes en borradores viejos o sin canje. */
+  rewardId: z.string().min(1).max(40).optional(),
+  rewardDiscount: z.number().finite().nonnegative().optional(),
   /** Indicaciones del cliente dichas al armar el pedido («sin cebolla», «tocar timbre»): pasan a orders.notes al confirmar. */
   notes: z.string().min(1).max(300).optional(),
   /** Pedido programado: hora pedida (ISO UTC), ya validada contra el horario y la anticipación. Ausente = lo antes posible. */
@@ -76,4 +79,9 @@ export function mayConfirm(draft: OrderDraft | null, currentMessageId: string, n
     };
   }
   return { ok: true, draft };
+}
+
+/** Lo que paga el cliente según el borrador: subtotal y envío, menos el canje y el saldo a favor. */
+export function draftTotal(draft: Pick<OrderDraft, "subtotal" | "fee" | "rewardDiscount" | "creditApplied">): number {
+  return draft.subtotal + draft.fee - (draft.rewardDiscount ?? 0) - (draft.creditApplied ?? 0);
 }

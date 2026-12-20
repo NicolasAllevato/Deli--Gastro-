@@ -218,18 +218,23 @@ export interface NewDeliveryOrder {
   expectedTotal?: number;
   /** Recompensa de puntos a canjear en este pedido; los puntos se descuentan al crearlo. */
   rewardId?: string;
+  /** El rechazo por puntos dice cuántos tiene el cliente y cuántos están reservados (el bot lo usa; el portal conserva su texto corto). */
+  rewardDetail?: boolean;
 }
 
-interface AppliedReward {
+export interface AppliedReward {
   reward: Reward;
   discount: number;
 }
+
+/** Código estable de un canje que no se puede aplicar (no alcanza, inexistente, falta el producto): el bot decide por él. */
+export const REWARD_INVALID = "reward_invalid";
 
 /**
  * Puntos comprometidos en canjes con pago online todavía pendiente: se cobran al aprobarse el pago,
  * así que mientras tanto no se pueden usar en otro pedido (si no, el mismo saldo pagaría dos canjes).
  */
-async function reservedPoints(db: Db, clientId: string): Promise<number> {
+export async function reservedPoints(db: Db, clientId: string): Promise<number> {
   const { data } = await db
     .from("payment_intents")
     .select("snapshot")
@@ -242,19 +247,37 @@ async function reservedPoints(db: Db, clientId: string): Promise<number> {
   }, 0);
 }
 
+/** Saldo del cliente, lo reservado en pagos online pendientes y lo que puede gastar ya (la diferencia). */
+export async function pointsBalance(db: Db, clientId: string): Promise<{ total: number; reserved: number; available: number }> {
+  const client = await getClientById(db, clientId);
+  const total = client?.total_points ?? 0;
+  const reserved = client ? await reservedPoints(db, clientId) : 0;
+  return { total, reserved, available: Math.max(0, total - reserved) };
+}
+
+export async function availablePoints(db: Db, clientId: string): Promise<number> {
+  return (await pointsBalance(db, clientId)).available;
+}
+
+function insufficientMessage(balance: { reserved: number; available: number }, cost: number): string {
+  const reserved = balance.reserved > 0 ? ` (otros ${balance.reserved} están reservados en un pago de Mercado Pago que todavía no se acreditó)` : "";
+  return `No te alcanzan los puntos para este canje: tenés ${balance.available} disponibles${reserved} y necesitás ${cost}.`;
+}
+
 /** Valida el canje contra el saldo disponible (sin lo reservado) y el contenido del pedido, y calcula cuánto descuenta. */
-async function resolveReward(
+export async function resolveReward(
   db: Db,
   clientId: string,
   rewardId: string,
   priced: PricedOrder,
+  opts: { detailed?: boolean } = {},
 ): Promise<Outcome<AppliedReward>> {
   const reward = REWARDS.find((r) => r.id === rewardId);
-  if (!reward) return fail(400, "Recompensa inválida.");
+  if (!reward) return fail(400, "Recompensa inválida.", REWARD_INVALID);
 
-  const client = await getClientById(db, clientId);
-  if (!client || client.total_points - (await reservedPoints(db, clientId)) < reward.puntosRequeridos) {
-    return fail(409, "No te alcanzan los puntos para este canje.");
+  const balance = await pointsBalance(db, clientId);
+  if (balance.available < reward.puntosRequeridos) {
+    return fail(409, opts.detailed ? insufficientMessage(balance, reward.puntosRequeridos) : "No te alcanzan los puntos para este canje.", REWARD_INVALID);
   }
 
   const { data: categories } = await db.from("categories").select("id, name");
@@ -264,7 +287,9 @@ async function resolveReward(
     priced.lines.map((l) => ({ qty: l.qty, price: l.price, categoria: l.categoryId ? (nameById.get(l.categoryId) ?? null) : null })),
     priced.subtotal,
   );
-  if (!outcome.ok) return fail(400, outcome.message);
+  if (!outcome.ok) return fail(400, outcome.message, REWARD_INVALID);
+  // Un canje que no descuenta nada (ej. bebida de $0) gastaría los puntos por nada.
+  if (outcome.discount <= 0) return fail(400, "Este canje no descuenta nada en tu pedido.", REWARD_INVALID);
   return { ok: true, value: { reward, discount: outcome.discount } };
 }
 
@@ -323,12 +348,13 @@ export async function prepareDeliveryOrder(db: Db, input: NewDeliveryOrder): Pro
 
   let applied: AppliedReward | null = null;
   if (input.rewardId) {
-    const resolved = await resolveReward(db, input.clientId, input.rewardId, priced.value);
+    const resolved = await resolveReward(db, input.clientId, input.rewardId, priced.value, { detailed: input.rewardDetail });
     if (!resolved.ok) return resolved;
     applied = resolved.value;
   }
   // El saldo a favor puede cubrir todo, envío incluido. Lo comprometido en pagos online pendientes no cuenta.
-  const payable = subtotal - (applied?.discount ?? 0) + fee;
+  const discount = applied?.discount ?? 0;
+  const payable = subtotal - discount + fee;
   const creditApplied = Math.min(await availableCredit(db, input.clientId), payable);
   const total = payable - creditApplied;
   if (input.expectedTotal !== undefined && total !== input.expectedTotal) {
@@ -340,7 +366,9 @@ export async function prepareDeliveryOrder(db: Db, input: NewDeliveryOrder): Pro
   const systemNotes = [
     input.scheduledFor ? scheduleNote(input.scheduledFor) : null,
     applied && rewardNote(applied.reward, applied.discount),
-    total === 0 && creditApplied > 0 ? "Pagado con saldo a favor" : null,
+    total === 0 && (creditApplied > 0 || discount > 0)
+      ? `Pagado con ${creditApplied > 0 && discount > 0 ? "canje de puntos y saldo a favor" : creditApplied > 0 ? "saldo a favor" : "canje de puntos"}`
+      : null,
   ].filter((n): n is string => Boolean(n));
   const used = systemNotes.reduce((sum, n) => sum + n.length + NOTES_SEPARATOR.length, 0);
   const clientNotes = input.notes?.trim().slice(0, Math.max(0, NOTES_MAX - used)) || null;
@@ -362,7 +390,7 @@ export async function prepareDeliveryOrder(db: Db, input: NewDeliveryOrder): Pro
       address: pickup ? null : input.address,
       ...(!pickup && input.addressConfidence?.verified === false ? { addressConfidence: input.addressConfidence } : {}),
       ...(pickup ? { fulfillment: "pickup" as const } : {}),
-      paymentMethod: total === 0 && creditApplied > 0 ? null : input.paymentMethod,
+      paymentMethod: total === 0 && (creditApplied > 0 || discount > 0) ? null : input.paymentMethod,
       notes: notes || null,
       ...(input.scheduledFor ? { scheduledFor: input.scheduledFor } : {}),
       channel: input.channel,
