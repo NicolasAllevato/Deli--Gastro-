@@ -92,7 +92,7 @@ Todas las skills están en `./Skills/`. Leer el SKILL.md correspondiente antes d
 
 ## Contexto del Design System Deli-Gastro
 
-**Stack:** Next.js 16.2.4 App Router · TypeScript · Tailwind CSS v4 · Supabase SSR · React-Leaflet
+**Stack:** Next.js 16.2.4 App Router · TypeScript · Tailwind CSS v4 · Cloudflare D1 + Better Auth · React-Leaflet
 
 **Tokens de color (globals.css):**
 - Fondo raised: `#f0f3f8` | Fondo inset: `#e0e5ec`

@@ -88,7 +88,7 @@ describe("Better Auth sobre D1", () => {
 
   it("sign-up con el email de un admin copiado: respuesta indistinguible, sin cuenta y sin tocar el rol", async () => {
     const { db, auth } = setup();
-    // Usuario copiado de Supabase Auth (scripts/copiar-usuarios-d1.mjs): fila en "user", sin cuenta con contraseña.
+    // Usuario copiado de Supabase Auth en el corte a D1: fila en "user", sin cuenta con contraseña.
     db.raw.prepare(`INSERT INTO "user" (id, email, role, emailVerified, createdAt, updatedAt) VALUES ('u-adm', 'admin@x.test', 'admin', 1, 'x', 'x')`).run();
     const existente = await post(auth, "/sign-up/email", { email: "admin@x.test", password: "clave-segura-123", name: "Intruso" }, "4.4.4.4");
     const nuevo = await post(auth, "/sign-up/email", { email: "otro@x.test", password: "clave-segura-123", name: "Intruso" }, "5.5.5.5");

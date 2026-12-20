@@ -1,5 +1,7 @@
 # Migración a Cloudflare y dominio la-gambeta.com
 
+> **Documento histórico.** Desde el corte a Cloudflare D1 (2026-11-15) ni la app ni los Workers usan Supabase ni Hyperdrive. Lo vigente está en `docs/MIGRACIONES_D1.md` y en la sección de Cloudflare de `AGENTS.md`.
+
 Decidido el 2026-11-04: todo lo del cliente pasa a la cuenta **Opsyn-La gambeta Dely**
 (`e7351dd776e005da826ba6f2a5aae4c1`), dueña de la zona `la-gambeta.com` (activa, plan Free).
 

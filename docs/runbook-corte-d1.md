@@ -1,5 +1,9 @@
 # Runbook: corte de Supabase a Cloudflare D1
 
+> **Documento histórico.** Desde el corte a Cloudflare D1 (2026-11-15) ni la app ni los Workers usan Supabase ni Hyperdrive. Lo vigente está en `docs/MIGRACIONES_D1.md` y en la sección de Cloudflare de `AGENTS.md`.
+
+> Los scripts de copia que cita (`copiar-usuarios-d1.mjs`, `migrar-datos-d1.mjs`) se borraron del repo; quedan en el historial de git.
+
 Cuenta única: **Opsyn-La gambeta Dely** (`e7351dd776e005da826ba6f2a5aae4c1`). Base D1: `deli-gastro` (`8e293f66-d614-4519-8514-be4dd6a3ac44`).
 Nada de este runbook se ejecuta sin **OK explícito del usuario** en cada etapa. Supabase no se desactiva hasta que el corte esté validado; además, el sistema de recetas/insumos sigue viviendo ahí.
 

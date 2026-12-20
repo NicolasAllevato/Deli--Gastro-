@@ -140,8 +140,6 @@ npx wrangler secret put FUDO_CLIENT_ID
 npx wrangler secret put FUDO_CLIENT_SECRET
 # FUDO_INTEGRATOR_TOKEN: opcional, no hace falta para delivery
 npx wrangler secret put FUDO_GATEWAY_SECRET
-npx wrangler secret put SUPABASE_URL
-npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 npx wrangler deploy
 ```
 En Vercel: `FUDO_GATEWAY_URL` (URL del Worker) y `FUDO_GATEWAY_SECRET` (el mismo). En el panel de Fudo,
@@ -193,8 +191,7 @@ El catálogo NO usa la API de integraciones (la de integraciones, para pedidos, 
 `https://api.fu.do/v1alpha1/<recurso>` con `Authorization: Bearer`. Es JSON:API y **paginada** (`page[size]` y `page[number]`;
 el Worker pagina de a 100 hasta una página corta y rechaza un listado que llegue a 6000 sin cortar).
 
-- **Secretos del Worker** (`wrangler secret bulk`, nunca en el repo): `FUDO_API_KEY`, `FUDO_API_SECRET`, `FUDO_GATEWAY_SECRET`,
-  `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`. Los de integraciones (`FUDO_CLIENT_ID/SECRET`, `FUDO_INTEGRATOR_TOKEN`) se
+- **Secretos del Worker** (`wrangler secret bulk`, nunca en el repo): `FUDO_API_KEY`, `FUDO_API_SECRET`, `FUDO_GATEWAY_SECRET`. Los de integraciones (`FUDO_CLIENT_ID/SECRET`, `FUDO_INTEGRATOR_TOKEN`) se
   agregan cuando Fudo los asigne; solo sirven para enviar pedidos.
 - **Worker desplegado:** `https://fudo.la-gambeta.com` (cuenta «Opsyn-La gambeta Dely»). `CATALOG_CRON = "1"` en
   `wrangler.toml` prende el sync automático cada 15 min.
