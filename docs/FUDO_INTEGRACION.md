@@ -235,6 +235,7 @@ Probado ese día con un usuario Admin y una mesa de la zona «Delivery app»: 40
 - La API pública solo tiene `EAT-IN`, `TAKEAWAY` y `DELIVERY` (filtrar `COUNTER` da 400): el mostrador llega como `TAKEAWAY`.
 - El cron del Worker corre **cada minuto**. En los minutos múltiplos de 5 hace el ciclo completo: reintentos de pedidos (`listRetryable`), ventas de las últimas 48 h y relectura por id de hasta 10 pedidos abiertos más viejos que esa ventana. En los demás minutos solo lee ventas de las últimas 6 h (un take away dura ~1 min y no debe quedar «en preparación» hasta 5 min después de cerrado). Catálogo cada 15 min y clientes en el minuto 0.
 - Una venta anulada en Fudo (`CANCELED`) pasa el pedido a «Cancelado» aunque ya estuviera «Finalizados».
+- Revisión diaria de anuladas tarde (`workers/fudo-gateway/src/canceled-review.ts`, 05:02 hora de Argentina = 08:02 UTC, con `SALES_CRON=1`): la ventana de 48 h no alcanza a una venta anulada días después de cerrarse. Lista las `CANCELED` de los últimos 60 días (`filter[saleState]=in.(CANCELED)`; `eq.` da 400), pasa a «Cancelado» las que la app ya tiene (no inserta) y devuelve los puntos con la reversa idempotente de siempre.
 - Las ventas que la app creó en Fudo (`orders.fudo_sale_id`) no se vuelven a importar.
 - Sin cambios no se escribe nada en `orders` (los triggers de `live_versions` avisan en vivo ante cualquier UPDATE).
 

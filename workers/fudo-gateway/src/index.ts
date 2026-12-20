@@ -3,6 +3,7 @@ import { syncCustomers, syncSales } from "./sales-sync.ts";
 import { parseSalesRange } from "./sales.ts";
 import { listRetryable, type DbEnv } from "./db";
 import { listFudoCategories, listFudoPaymentMethods, listFudoProducts, type FudoEnv } from "./fudo";
+import { reviewCanceledSales } from "./canceled-review.ts";
 import { cronSchedule } from "./cron-schedule.ts";
 import { cronOrderIds, syncOrder, type OrdersEnv } from "./orders-sync";
 import { parseFudoWebhook } from "./payload";
@@ -150,7 +151,8 @@ export default {
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       (async () => {
-        const when = cronSchedule(new Date(controller.scheduledTime).getUTCMinutes());
+        const scheduled = new Date(controller.scheduledTime);
+        const when = cronSchedule(scheduled.getUTCMinutes(), scheduled.getUTCHours());
         if (when.full) {
           try {
             for (const id of await cronOrderIds(env, () => listRetryable(env))) {
@@ -169,6 +171,13 @@ export default {
             await syncSales(env, false, null, { quick: !when.full });
           } catch (e) {
             console.error("[fudo.sales]", errorMessage(e));
+          }
+        }
+        if (env.SALES_CRON === "1" && when.canceledReview) {
+          try {
+            await reviewCanceledSales(env);
+          } catch (e) {
+            console.error("[fudo.canceled]", errorMessage(e));
           }
         }
         if (env.CUSTOMERS_CRON === "1" && when.customers) {
