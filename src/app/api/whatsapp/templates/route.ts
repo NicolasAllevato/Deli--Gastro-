@@ -5,7 +5,7 @@ import { guardAdmin } from "@/lib/auth/adminGuard";
 import { isDemoMode } from "@/lib/demo/mode";
 import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
 import { WhatsAppApiError, type TemplateInfo } from "@/lib/whatsapp/client";
-import { TEMPLATES, headerImageUrl, metaPayload, renderPreview, templateByName, type TemplateDef } from "@/lib/whatsapp/templates";
+import { TEMPLATES, adminPreview, headerImageUrl, metaPayload, templateByName, type TemplateDef } from "@/lib/whatsapp/templates";
 
 const NOT_CREATED = "NOT_CREATED";
 
@@ -54,7 +54,7 @@ export async function GET(req: NextRequest) {
       footer: t.footer ?? null,
       headerImage: t.header?.path ?? null,
       buttons: (t.buttons ?? []).map((b) => b.text),
-      preview: renderPreview(t, t.example),
+      preview: adminPreview(t),
       status: statuses.get(t.name) ?? NOT_CREATED,
     })),
   });

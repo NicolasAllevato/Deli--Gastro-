@@ -4,6 +4,7 @@ import {
   TEMPLATES,
   metaPayload,
   paramCount,
+  adminPreview,
   renderPreview,
   sanitizeParam,
   templateByName,
@@ -182,5 +183,15 @@ describe("plantillas en el cliente de WhatsApp", () => {
       createWhatsAppClient({ accessToken: "T", phoneNumberId: "P" }, impl).listTemplates(),
       (err: unknown) => err instanceof WhatsAppApiError && /WABA/.test(err.message),
     );
+  });
+});
+
+describe("adminPreview", () => {
+  it("muestra el nombre como marcador, nunca el ejemplo de Meta", () => {
+    for (const t of TEMPLATES) {
+      const text = adminPreview(t);
+      assert.ok(text.includes("[nombre del cliente]"), t.name);
+      assert.ok(!/\bJuan\b|\bAna\b/.test(text), t.name);
+    }
   });
 });
