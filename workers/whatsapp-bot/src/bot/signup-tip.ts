@@ -22,15 +22,21 @@ interface TipDeps {
   log: (message: string, detail?: unknown) => void;
 }
 
+/** Link de registro firmado para el teléfono de la conversación; null si no hay secreto o no se pudo firmar. */
+export async function signupLinkFor(deps: Pick<TipDeps, "appUrl" | "portalUrl" | "signupLinkSecret">, conversation: BotConversation, now: number = Date.now()): Promise<string | null> {
+  if (!deps.signupLinkSecret) return null;
+  const token = await signWaSignupToken(deps.signupLinkSecret, conversation.phone, now);
+  return token ? `${(deps.portalUrl ?? deps.appUrl).replace(/\/+$/, "")}/registro?wa=${token}` : null;
+}
+
 /** Manda el tip si la conversación no tiene cuenta y no lo recibió en los últimos 30 días. Cualquier fallo se registra y se ignora. */
 export async function maybeSendSignupTip(deps: TipDeps, conversation: BotConversation, now: number = Date.now()): Promise<void> {
   if (conversation.clientId || !deps.signupLinkSecret || !deps.repo.signupTipSentSince) return;
   try {
     if (await deps.repo.signupTipSentSince(conversation.id, new Date(now - SIGNUP_TIP_EVERY_DAYS * DAY_MS))) return;
-    const token = await signWaSignupToken(deps.signupLinkSecret, conversation.phone, now);
-    if (!token) return;
-    const base = (deps.portalUrl ?? deps.appUrl).replace(/\/+$/, "");
-    const text = signupTipText(`${base}/registro?wa=${token}`);
+    const link = await signupLinkFor(deps, conversation, now);
+    if (!link) return;
+    const text = signupTipText(link);
     const wamid = await deps.send(conversation.phone, text);
     await deps.repo.saveOutbound(conversation.id, wamid, text);
   } catch (error) {

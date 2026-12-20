@@ -23,7 +23,7 @@ import { cleanCustomerName } from "./customer-name.ts";
 import { asksFullMenu, cartaSectionsFor, completePizzaReply, formatCartaSeccion, menuLanguage, namesProducts, type MenuLanguage } from "./menu.ts";
 import { toolsFor } from "./tools.ts";
 import { lookupFirst } from "./lookup-first.ts";
-import { maybeSendSignupTip } from "./signup-tip.ts";
+import { maybeSendSignupTip, signupLinkFor } from "./signup-tip.ts";
 import { sessionStart } from "./session.ts";
 import { PORTAL_LINE, portalReminderDue } from "./portal.ts";
 import type { LinkRequest, OrdersClient } from "../orders/client.ts";
@@ -31,7 +31,7 @@ import { attachPhotos, complaintUpdateReply, consultaReply, isComplaintReply, lo
 import { esQueja } from "../../../../src/lib/reclamos/categoria.ts";
 import { withPrivacy } from "../privacy.ts";
 import {
-  askFulfillmentAt, localAddressOf, cancelAfterPrompt, claimsOrderState, confirmAfterSummary, disabledReply, imitatesTemplate, isAffirmation, isOutsidePilot, newOrderState, ORDER_REPLIES,
+  askFulfillmentAt, localAddressOf, cancelAfterPrompt, claimsOrderState, confirmAfterSummary, disabledReply, claimsPointsBalance, imitatesTemplate, isAffirmation, isOutsidePilot, newOrderState, ORDER_REPLIES,
   asksCancelConfirmation, CANCEL_PROMPT, PRICE_SAFE_REPLY, unknownPrices, promisesLater, trailingQuestion,
   QUOTE_MARKER, CASH_MARKER, PAYMENT_QUESTION, coversAll, paymentChoice, renderFinalSummary, pendingOperation, runCancel, saysPaid, isClosingMessage, type OrderTurn,
   pendingThread, pendingReminder, switchPayment, chosenPayment, THREAD_WINDOW,
@@ -105,6 +105,8 @@ export function openingHasContent(text: string): boolean {
 export function asksCredit(text: string): boolean {
   const t = text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   if (/tarjeta|mercado ?pago|(^|[^a-z])mp([^a-z]|$)/.test(t)) return false;
+  // «Saldo de puntos» es de get_points: el saldo a favor es plata.
+  if (/(^|[^a-z])puntos?([^a-z]|$)/.test(t)) return false;
   return /(^|[^a-z])saldo([^a-z]|$)|credito (a favor|disponible|que tengo)/.test(t);
 }
 
@@ -337,11 +339,12 @@ export function historyMessages(items: { direction: "in" | "out"; body: string }
 }
 
 /** Por qué se descartó un borrador del modelo (y qué se le corrige en el reintento). */
-export type DraftIssue = "empty" | "template" | "state" | "price" | "hours" | "zone" | "promise" | "limits" | "menu_dump" | "denied_product" | "false_pickup" | "unquoted_order" | "blocked";
+export type DraftIssue = "empty" | "template" | "state" | "price" | "hours" | "zone" | "promise" | "limits" | "menu_dump" | "denied_product" | "false_pickup" | "unquoted_order" | "points" | "blocked";
 
 const RETRY_HINT: Record<DraftIssue, string> = {
   empty: "Tu respuesta anterior quedó vacía. Respondé ahora al cliente en 1 a 3 líneas.",
   template: "No escribas resúmenes de pedido ni pidas que respondan SÍ: para cotizar llamá quote_order y el sistema manda el resumen.",
+  points: "No escribas saldos de puntos del cliente: llamá get_points y el sistema le manda el saldo y las recompensas. Las reglas del programa (cuántos puntos cuesta cada recompensa) sí las podés explicar.",
   state: "No digas que el pedido está confirmado, pagado o en camino: eso lo informa solo el sistema.",
   price: "No escribas montos calculados por vos: usá price_text/total_text tal cual o llamá quote_order.",
   hours: "El horario que dijiste no coincide con el del local: decí solo el que devuelve get_business_info (hours). Si no lo tenés, decí que lo consultás con el local.",
@@ -380,6 +383,7 @@ export const SAFE_FALLBACK: Record<DraftIssue, string> = {
   denied_product: CONSULT_LOCAL_REPLY,
   false_pickup: "¡Sí, va con envío! 🛵 Decime cuántas querés y a qué dirección te las mandamos.",
   menu_dump: "Quiero armarte bien el pedido: ¿me confirmás de cada producto cuál querés (sabor, tamaño o presentación)? Lo que ya me dijiste lo tengo anotado.",
+  points: "Para ver tus puntos, escribime «mis puntos» 😊",
   unquoted_order: "¿Me confirmás qué productos querés y si es para enviar o retirar? Así te paso el total.",
   blocked: REPLIES.failure,
 };
@@ -406,6 +410,7 @@ export async function draftIssue(
   // Pidió productos concretos y no la carta: volcar la carta le descarta el pedido (el modelo debe preguntar solo lo ambiguo).
   if ((intent === "pedido_nuevo" || intent === "pedido_datos" || intent === "pedido_confirmar") && turnText && !asksFullMenu(turnText) && dumpsMenu(draft)) return "menu_dump";
   if (order && imitatesTemplate(draft)) return "template";
+  if (order && claimsPointsBalance(draft)) return "points";
   if (listsUnquotedOrder(draft, intent, order)) return "unquoted_order";
   if (intent !== "pedido_estado" && claimsOrderState(draft)) return "state";
   if (draft.includes("$")) {
@@ -540,7 +545,7 @@ ${h}`).join("");
       ? `${RETRY_HINT.promise} Si quiere pedir, llamá quote_order YA con los product_id de get_menu y la dirección "${knownAddress}".${editsLastSummary(lastBot) ? ` Tu último resumen fue:\n${lastBot}\nAplicá el cambio que pide el cliente sobre ese resumen («otra igual» / «una más» = sumar 1 al mismo producto) y cotizá el pedido COMPLETO.` : ""}`
       : issue === "denied_product" ? `${RETRY_HINT.denied_product}${await deniedProductHint(draft, deps)}` : RETRY_HINT[issue];
     // Pedido que el modelo contestó con texto (resumen propio o promesa): el reintento lo obliga a usar las herramientas.
-    const retryNeedsTool = issue === "denied_product" || issue === "unquoted_order" || (issue === "template" || issue === "promise" || issue === "limits") && (intent === "pedido_nuevo" || intent === "pedido_datos") && tools.some((x) => x.name === "quote_order");
+    const retryNeedsTool = (issue === "points" && tools.some((x) => x.name === "get_points")) || issue === "denied_product" || issue === "unquoted_order" || (issue === "template" || issue === "promise" || issue === "limits") && (intent === "pedido_nuevo" || intent === "pedido_datos") && tools.some((x) => x.name === "quote_order");
     const repaired = issue === "false_pickup" ? repairPickupClaim(draft) : null;
     if (repaired) draft = repaired;
     else if (attempt === 0) draft = await ask(hint, retryNeedsTool);
@@ -552,7 +557,7 @@ ${h}`).join("");
   }
   if (ticketNow !== null) return ticketFlow(deps, conversation, settings, turnText, ticketNow, extras);
   // Consulta por su pedido que el modelo no pudo contestar sin prometer: una persona lo revisa ya (no un saludo vacío).
-  if (issue && intent === "pedido_estado") {
+  if (issue && issue !== "points" && intent === "pedido_estado") {
     deps.log("[whatsapp-bot] respuesta bloqueada", { conversation: conversation.id, reasons: [issue], handoff: true });
     const done = await complaintFlow(deps, conversation, settings, turnText, extras, STATUS_HANDOFF_REPLY);
     return done === "ticket" ? "ticket" : "output_blocked";
@@ -827,6 +832,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
           client: deps.orders, repo: deps.repo, conversation, inboundWamid: wamid, inboundText: text,
           hasAudio: turn.audios.length > 0, lastBotMessage: lastBot, recentQuote, recentPayment, appUrl: deps.portalUrl ?? deps.appUrl, hours: settings.hours,
           estimatedMinutes: settings.estimatedMinutes, localAddress: settings.localAddress, state: newOrderState(),
+          signupLink: deps.signupLinkSecret ? () => signupLinkFor(deps, conversation) : undefined,
         }
       : undefined;
 

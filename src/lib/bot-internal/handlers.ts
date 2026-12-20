@@ -8,6 +8,7 @@ import { latestPendingIntent } from "@/lib/payments/intents";
 import { samePhone, normalizePhone } from "@/lib/whatsapp/phone";
 import { parseDraft, type OrderDraft } from "@/lib/agent/draft";
 import { updateConversationState } from "@/lib/agent/conversation-state";
+import { pointsAccess, pointsSummary } from "@/lib/agent/points-account";
 import {
   cancelOrder,
   confirmOrder,
@@ -99,6 +100,9 @@ const STATUS_BY_CODE: Record<ActionErrorCode, number> = {
   forbidden: 403,
   human_takeover: 409,
   schedule_invalid: 422,
+  account_required: 403,
+  points_unavailable: 409,
+  reward_invalid: 422,
   unavailable: 503,
 };
 
@@ -303,7 +307,7 @@ async function runQuote(ctx: Context, body: Parsed<"quote">): Promise<BotRespons
   // Los topes se evalúan antes de que quoteOrder guarde el borrador: uno fuera de tope nunca se persiste.
   const checkQuote: OrderActionDeps["checkQuote"] = (q) =>
     q.units > config.maxUnits || q.total > config.maxTotal ? { error: LIMIT_MESSAGE, code: "limit_exceeded" } : null;
-  const result = await quoteOrder({ ...actionDeps(ctx, body.inboundWamid), checkQuote }, { items: body.items, address: body.address, fulfillment: body.fulfillment, notes: body.notes || undefined, scheduled_for: body.scheduled_for });
+  const result = await quoteOrder({ ...actionDeps(ctx, body.inboundWamid), checkQuote }, { items: body.items, address: body.address, fulfillment: body.fulfillment, notes: body.notes || undefined, scheduled_for: body.scheduled_for, reward_id: body.reward_id });
   if (isActionError(result)) return fromActionError(result, 422);
   return reply(200, { ...result, ok: true });
 }
@@ -394,6 +398,15 @@ async function runStatus(ctx: Context, body: Parsed<"status">): Promise<BotRespo
   return reply(200, { ...result, ok: true });
 }
 
+/** Solo lectura, mismos controles que `status`: saldo, nivel y recompensas de la cuenta, o `account_required`. */
+async function runPoints(ctx: Context): Promise<BotResponse> {
+  const gate = allowlistGate(ctx.config, ctx.conversation);
+  if (gate) return gate;
+  const access = await pointsAccess(ctx.deps.db, ctx.conversation);
+  if (!access.ok) return refuse(STATUS_BY_CODE[access.code], access.code, access.error);
+  return reply(200, { ...(await pointsSummary(ctx.deps.db, access)), ok: true });
+}
+
 function parseJson(raw: string): unknown {
   try {
     return JSON.parse(raw);
@@ -469,7 +482,7 @@ async function processBot(op: BotOperation, req: BotRequest, deps: BotDeps): Pro
 
   const parsed = SCHEMAS[op].safeParse(parseJson(req.rawBody));
   if (!parsed.success) return refuse(400, "invalid_body", parsed.error.issues[0]?.message ?? "Cuerpo inválido.");
-  const body = parsed.data as Parsed<"quote"> & Parsed<"confirm"> & Parsed<"cancel"> & Parsed<"status"> & Parsed<"reclamo"> & Parsed<"link">;
+  const body = parsed.data as Parsed<"quote"> & Parsed<"confirm"> & Parsed<"cancel"> & Parsed<"status"> & Parsed<"points"> & Parsed<"reclamo"> & Parsed<"link">;
 
   if (!(await deps.rateLimit(`bot-conv:${body.conversationId}`, CONVERSATION_LIMIT.max, CONVERSATION_LIMIT.windowMs))) {
     return refuse(429, "rate_limited", "Demasiadas solicitudes para esta conversación.");
@@ -510,6 +523,8 @@ async function processBot(op: BotOperation, req: BotRequest, deps: BotDeps): Pro
       return runCancel(ctx, body);
     case "status":
       return runStatus(ctx, body);
+    case "points":
+      return runPoints(ctx);
     case "reclamo":
       return runReclamo(ctx, body);
     case "link":
@@ -548,3 +563,4 @@ export const handleQuote = (req: BotRequest, deps: BotDeps) => handleBot("quote"
 export const handleConfirm = (req: BotRequest, deps: BotDeps) => handleBot("confirm", req, deps);
 export const handleCancel = (req: BotRequest, deps: BotDeps) => handleBot("cancel", req, deps);
 export const handleStatus = (req: BotRequest, deps: BotDeps) => handleBot("status", req, deps);
+export const handlePoints = (req: BotRequest, deps: BotDeps) => handleBot("points", req, deps);

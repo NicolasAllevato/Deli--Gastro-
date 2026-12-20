@@ -142,12 +142,16 @@ describe("fase 5: plantillas y esquemas", () => {
     assert.equal(renderQuoteSummary({ lines: [] }), null);
   });
 
-  it("el esquema de quote rechaza precios, totales, cliente y canje", () => {
+  it("el esquema de quote rechaza precios, totales, cliente y puntos (del canje solo pasa reward_id)", () => {
     const base = { items: [{ product_id: PID, qty: 2 }], address: "Belgrano 123" };
     assert.ok(parseQuoteArgs(base));
     assert.equal(parseQuoteArgs({ ...base, total: 1 }), null);
     assert.equal(parseQuoteArgs({ ...base, clientId: "x" }), null);
     assert.equal(parseQuoteArgs({ ...base, rewardId: "x" }), null);
+    // Del canje solo viaja el id de la recompensa (reward_id, de REWARDS); puntos o saldos nunca.
+    assert.deepEqual(parseQuoteArgs({ ...base, reward_id: "descuento" })?.reward_id, "descuento");
+    assert.equal(parseQuoteArgs({ ...base, reward_id: "inventada" }), null);
+    assert.equal(parseQuoteArgs({ ...base, points: 500 }), null);
     assert.equal(parseQuoteArgs({ ...base, items: [{ product_id: PID, qty: 2, price: 1 }] }), null);
     assert.equal(parseQuoteArgs({ ...base, items: [{ product_id: "no-uuid", qty: 1 }] }), null);
     // Las empanadas se piden en cualquier cantidad (docenas + sueltas): el tope real lo ponen bot_max_units y bot_max_total.

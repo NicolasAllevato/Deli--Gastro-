@@ -16,6 +16,8 @@ export interface OrderSummaryInput {
   total: number;
   paymentMethod: string | null;
   creditApplied?: number;
+  /** El pedido canjeó una recompensa de puntos. */
+  redeemed?: boolean;
   pickup?: boolean;
   deliveryAddress?: string | null;
 }
@@ -33,11 +35,13 @@ export function formatMoney(amount: number): string {
   return `${sign}$ ${String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
 }
 
-/** Forma de pago para mostrar; un pedido cubierto entero con saldo a favor no tiene método. */
-export function paymentLabel(method: string | null, total: number, creditApplied = 0): string {
+/** Forma de pago para mostrar; un pedido cubierto entero con saldo a favor y/o canje de puntos no tiene método. */
+export function paymentLabel(method: string | null, total: number, creditApplied = 0, redeemed = false): string {
   const clean = method?.trim();
   if (clean) return clean;
-  return total === 0 && creditApplied > 0 ? "Saldo a favor" : "No informada";
+  if (total !== 0) return "No informada";
+  if (creditApplied > 0) return redeemed ? "Canje de puntos y saldo a favor" : "Saldo a favor";
+  return redeemed ? "Canje de puntos" : "No informada";
 }
 
 interface Row {
@@ -62,7 +66,7 @@ export function buildOrderSummaryEmail(input: OrderSummaryInput, brand: EmailBra
   if (discount > 0) rows.push({ label: "Descuentos y saldo a favor", amount: -discount });
   rows.push({ label: "Total", amount: input.total, bold: true });
 
-  const payment = paymentLabel(input.paymentMethod, input.total, input.creditApplied);
+  const payment = paymentLabel(input.paymentMethod, input.total, input.creditApplied, input.redeemed);
   const where = input.pickup ? "Retiro en el local" : input.deliveryAddress?.trim() || "";
 
   const itemRows = input.items

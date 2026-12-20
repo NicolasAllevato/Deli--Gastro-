@@ -192,6 +192,10 @@ describe("validación (zod)", () => {
     }
     assert.equal((await call(demo, "confirm", confirmBody({ notes: "n".repeat(301) }))).status, 400);
     assert.equal((await call(demo, "confirm", confirmBody({ rewardId: "r1" }))).status, 400);
+    // El canje se pide al cotizar con reward_id (solo ids de REWARDS); confirm nunca lo recibe.
+    assert.equal((await call(demo, "confirm", confirmBody({ reward_id: "descuento" }))).status, 400);
+    assert.equal((await call(demo, "quote", quoteBody(demo, { reward_id: "r1" }))).status, 400);
+    assert.equal((await call(demo, "quote", quoteBody(demo, { rewardId: "descuento" }))).status, 400);
     assert.equal((await call(demo, "quote", {}, { rawBody: "no es json" })).status, 400);
   });
 });

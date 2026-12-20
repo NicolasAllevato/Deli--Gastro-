@@ -5,7 +5,7 @@ import { geocodeAddress, type GeocodeResult } from "@/lib/geocode";
 import { chooseGeocodeMatch } from "@/lib/geocode-match";
 import { minutesSince, pointsForLines, type PAYMENT_METHODS } from "@/lib/orders";
 import { availableCredit } from "@/lib/credit-server";
-import { cancelOrderForClient, createDeliveryOrder, priceOrder } from "@/lib/orders-create";
+import { cancelOrderForClient, createDeliveryOrder, priceOrder, resolveReward, type AppliedReward } from "@/lib/orders-create";
 import { getGateway, type PaymentGateway } from "@/lib/payments/gateway";
 import { loadAvailableMethods } from "@/lib/payments/available-methods";
 import { methodRejection, type CheckoutMethod } from "@/lib/payments/methods";
@@ -14,7 +14,8 @@ import { SAMPLE_ADDRESSES } from "@/lib/restaurant";
 import { ensureClientForConversation } from "@/lib/whatsapp/clients";
 import { loadDeliverySettings } from "@/lib/zones-server";
 import { updateConversationState } from "./conversation-state.ts";
-import { mayConfirm, parseDraft, withDraft, type OrderDraft } from "./draft.ts";
+import { draftTotal, mayConfirm, parseDraft, withDraft, type OrderDraft } from "./draft.ts";
+import { pointsAccess } from "./points-account.ts";
 import type { Fulfillment } from "@/lib/fulfillment";
 import { describeScheduleInline, isOpenDayToday, isOpenNow } from "./hours.ts";
 import { splitAddressExtra } from "../address-extra.ts";
@@ -75,6 +76,9 @@ export type ActionErrorCode =
   | "forbidden"
   | "human_takeover"
   | "schedule_invalid"
+  | "account_required"
+  | "points_unavailable"
+  | "reward_invalid"
   | "unavailable";
 
 export interface ActionError {
@@ -95,6 +99,8 @@ export interface QuoteInput {
   notes?: string;
   /** Pedido programado: «YYYY-MM-DDTHH:mm» en hora de Argentina (o con zona). Ausente = lo antes posible. */
   scheduled_for?: string;
+  /** Canje de puntos (id de `REWARDS`). Solo con cuenta y teléfono verificados; la identidad la deduce el servidor. */
+  reward_id?: string;
 }
 
 export interface QuoteResult {
@@ -102,9 +108,11 @@ export interface QuoteResult {
   lines: Array<{ name: string; qty: number; price: number; options?: Array<{ name: string; qty: number }> }>;
   subtotal: number;
   delivery_fee: number;
+  /** Canje aplicado: `discount` ya está restado de `total`. Ausente si no hay canje. */
+  reward?: { id: string; name: string; discount: number; points_cost: number };
   /** Saldo a favor (pesos) que se descuenta de este pedido; 0 si no tiene. `total` ya lo trae restado. */
   credit_applied: number;
-  /** Lo que paga el cliente: subtotal + envío − saldo a favor. */
+  /** Lo que paga el cliente: subtotal − canje + envío − saldo a favor. */
   total: number;
   zone: unknown;
   /** Modalidad cotizada: con `pickup` no hay dirección ni envío. */
@@ -181,10 +189,10 @@ const actorOf = (deps: OrderActionDeps): string => deps.actor ?? "agente";
 export const isActionError = (value: unknown): value is ActionError =>
   typeof value === "object" && value !== null && typeof (value as { error?: unknown }).error === "string";
 
-const FAILURE_CODES: readonly ActionErrorCode[] = ["closed", "out_of_zone", "min_order", "product_unavailable", "promo_unavailable", "total_changed", "pickup_only"];
-/** Pasa el `code` de una falla de negocio solo si es uno de los conocidos. */
+const FAILURE_CODES: readonly ActionErrorCode[] = ["closed", "out_of_zone", "min_order", "product_unavailable", "promo_unavailable", "total_changed", "pickup_only", "reward_invalid"];
+/** Pasa el `code` de una falla de negocio solo si es uno de los conocidos. `points_insufficient` (el débito de puntos perdió la carrera) también es un canje inválido. */
 function failure(out: { message: string; code?: string }): ActionError {
-  const code = FAILURE_CODES.find((c) => c === out.code);
+  const code = FAILURE_CODES.find((c) => c === (out.code === "points_insufficient" ? "reward_invalid" : out.code));
   return code ? { error: out.message, code } : { error: out.message };
 }
 
@@ -288,8 +296,17 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
   // Topes de quien llama: se evalúan ANTES de guardar, así un borrador fuera de tope nunca existe.
   const rejected = deps.checkQuote?.({ units: lines.reduce((sum, l) => sum + l.units, 0), total: subtotal + fee });
   if (rejected) return rejected;
-  // El saldo a favor (menos lo reservado en pagos pendientes) paga parte del pedido, envío incluido.
-  const creditApplied = conversation.client_id ? Math.min(await availableCredit(db, conversation.client_id), subtotal + fee) : 0;
+  let applied: AppliedReward | null = null;
+  if (input.reward_id) {
+    const access = await pointsAccess(db, conversation);
+    if (!access.ok) return { error: access.error, code: access.code };
+    const resolved = await resolveReward(db, access.clientId, input.reward_id, priced.value, { detailed: true });
+    if (!resolved.ok) return failure(resolved);
+    applied = resolved.value;
+  }
+  const discount = applied?.discount ?? 0;
+  // El saldo a favor (menos lo reservado en pagos pendientes) paga parte del pedido, envío incluido, después del canje.
+  const creditApplied = conversation.client_id ? Math.min(await availableCredit(db, conversation.client_id), subtotal - discount + fee) : 0;
   const draft: OrderDraft = {
     items: lines.map((l) => ({
       productId: l.productId,
@@ -300,6 +317,7 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
     fee,
     subtotal,
     minOrder,
+    ...(applied ? { rewardId: applied.reward.id, rewardDiscount: discount } : {}),
     ...(creditApplied > 0 ? { creditApplied } : {}),
     ...(input.notes ? { notes: input.notes.slice(0, 300) } : {}),
     ...(schedule ? { scheduledFor: schedule.scheduledFor } : {}),
@@ -319,8 +337,9 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
     })),
     subtotal,
     delivery_fee: fee,
+    ...(applied ? { reward: { id: applied.reward.id, name: applied.reward.nombre, discount, points_cost: applied.reward.puntosRequeridos } } : {}),
     credit_applied: creditApplied,
-    total: subtotal + fee - creditApplied,
+    total: subtotal - discount + fee - creditApplied,
     zone,
     ...(pickup ? { fulfillment: "pickup" as const } : {}),
     ...(freeZoneAvailable && fee > 0 ? { free_zone_available: true } : {}),
@@ -340,7 +359,7 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
  */
 async function paymentMethodError(deps: OrderActionDeps, draft: OrderDraft, method: OrderPaymentMethod): Promise<ActionError | null> {
   const available = await loadAvailableMethods(deps.db, deps.gateway ?? getGateway);
-  const covered = draft.subtotal + draft.fee - (draft.creditApplied ?? 0) <= 0;
+  const covered = draftTotal(draft) <= 0;
   const message = covered && available.length > 0 ? null : methodRejection(method, available);
   return message ? { error: message, code: "payment_not_supported", payment_methods: available } : null;
 }
@@ -357,6 +376,11 @@ export async function confirmOrder(deps: OrderActionDeps, input: ConfirmInput): 
   // Antes del horario: si el medio no está disponible, el rechazo tiene que ser ese y no uno que sugiera otro medio.
   const methodError = await paymentMethodError(deps, check.draft, input.payment_method);
   if (methodError) return methodError;
+  // El canje se valida otra vez con la identidad de ahora (la vinculación pudo deshacerse desde la cotización); el borrador queda para reintentar.
+  if (check.draft.rewardId) {
+    const access = await pointsAccess(db, conversation);
+    if (!access.ok) return { error: access.error, code: access.code };
+  }
   // El reloj siguió corriendo desde la cotización: la hora programada tiene que seguir siendo válida.
   if (check.draft.scheduledFor) {
     const settings = await loadAgentSettings(db);
@@ -394,7 +418,8 @@ export async function confirmOrder(deps: OrderActionDeps, input: ConfirmInput): 
   // Pasado el claim, cualquier excepción devuelve el borrador: si no, el cliente pierde la cotización.
   try {
     const result = await createFromDraft(deps, conversation, draft, input);
-    if ("error" in result) await restoreDraft();
+    // Un canje rechazado no se reintenta con el mismo borrador: el cliente vio un total con el descuento y sin canje sería otro.
+    if ("error" in result && result.code !== "reward_invalid") await restoreDraft();
     return result;
   } catch (error: unknown) {
     console.error("[order-actions] confirmOrder falló después del claim", error);
@@ -422,8 +447,9 @@ async function createFromDraft(
     channel: "whatsapp" as const,
     ...(draft.scheduledFor ? { scheduledFor: draft.scheduledFor } : {}),
     actor: actorOf(deps),
-    // Lo que el cliente aceptó: con el saldo a favor ya descontado. Si el saldo cambió, el total no coincide y se recotiza.
-    expectedTotal: draft.subtotal + draft.fee - (draft.creditApplied ?? 0),
+    // Lo que el cliente aceptó: con el canje y el saldo a favor ya descontados. Si cambiaron, el total no coincide y se recotiza.
+    expectedTotal: draftTotal(draft),
+    ...(draft.rewardId ? { rewardId: draft.rewardId, rewardDetail: true } : {}),
   };
 
   // Mercado Pago: no se crea el pedido, se abre el pago y se le pasa el link al cliente.
