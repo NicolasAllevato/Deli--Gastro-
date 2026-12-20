@@ -193,6 +193,11 @@ export function renderPreview(template: TemplateDef, params: readonly string[]):
   return template.body.replace(/\{\{(\d+)\}\}/g, (_, n: string) => params[Number(n) - 1] ?? `{{${n}}}`);
 }
 
+/** Vista para el admin: {{1}} siempre es el nombre de quien recibe, así que se muestra como marcador y no con el ejemplo de Meta. */
+export function adminPreview(template: TemplateDef): string {
+  return renderPreview(template, ["[nombre del cliente]", ...template.example.slice(1)]);
+}
+
 /** Meta rechaza variables con saltos de línea, tabulaciones o muchos espacios seguidos. */
 export function sanitizeParam(value: string): string {
   return value.replace(/[\r\n\t]+/g, " ").replace(/ {2,}/g, " ").trim().slice(0, MAX_PARAM);
