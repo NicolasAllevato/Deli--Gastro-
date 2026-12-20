@@ -9,20 +9,24 @@ import {
   resolveRecipients,
 } from "@/lib/whatsapp/campaigns";
 import { clientFor, loadWhatsAppSettings } from "@/lib/whatsapp/config";
-import { WhatsAppApiError } from "@/lib/whatsapp/client";
 import { segmentSchema } from "@/lib/whatsapp/segment-schema";
 import { INVITE_TEMPLATE, createInviteCampaign, inviteResults } from "@/lib/whatsapp/invite-campaign";
-import { createPromoCampaign } from "@/lib/whatsapp/promo-campaign";
+import { createPromoCampaign, PROMO_TEMPLATE } from "@/lib/whatsapp/promo-campaign";
+import { findCustomTemplate } from "@/lib/whatsapp/custom-templates-db";
+import { META_ERROR_MESSAGE, metaFailure, resolvePromoTemplate } from "@/lib/whatsapp/custom-templates-flow";
 
 const HISTORY_LIMIT = 20;
 
 const createSchema = z
   .object({
     name: z.string().trim().min(1, "Poné un nombre a la campaña").max(80),
-    message: z.string().trim().min(1, "Escribí el mensaje de la promoción").max(300),
+    message: z.string().trim().max(300).default(""),
     segment: segmentSchema,
+    /** Plantilla propia (nombre en wa_templates). Sin ella se usa la promoción de texto libre. */
+    template: z.string().trim().min(1).max(60).optional(),
   })
-  .strict();
+  .strict()
+  .refine((v) => v.template !== undefined || v.message.length > 0, { message: "Escribí el mensaje de la promoción", path: ["message"] });
 
 const inviteSchema = z.object({ kind: z.literal("invite") }).strict();
 
@@ -62,20 +66,27 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Body inválido." }, { status: 400 });
   }
-  const { name, message, segment } = parsed.data;
+  const { name, segment } = parsed.data;
 
   const db = createAdminClient();
   const wa = clientFor(await loadWhatsAppSettings(db));
   if (!wa) return NextResponse.json({ error: "Conectá WhatsApp primero." }, { status: 400 });
 
+  let message = parsed.data.message;
+  let templateName = PROMO_TEMPLATE;
   try {
-    const promo = (await wa.listTemplates()).find((t) => t.name === "promocion");
-    if (promo?.status !== "APPROVED") {
+    const metaStatus = async (name: string) => (await wa.listTemplates()).find((t) => t.name === name)?.status;
+    if (parsed.data.template) {
+      const resolved = await resolvePromoTemplate({ findCustom: (n) => findCustomTemplate(db, n), metaStatus }, parsed.data.template);
+      if (!resolved.ok) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
+      templateName = resolved.templateName;
+      message = resolved.message;
+    } else if ((await metaStatus(PROMO_TEMPLATE)) !== "APPROVED") {
       return NextResponse.json({ error: "La plantilla de promoción todavía no está aprobada por Meta." }, { status: 409 });
     }
   } catch (error: unknown) {
-    const detail = error instanceof WhatsAppApiError ? error.message : "No se pudo consultar a Meta.";
-    return NextResponse.json({ error: detail }, { status: 502 });
+    metaFailure("campaña", error);
+    return NextResponse.json({ error: META_ERROR_MESSAGE }, { status: 502 });
   }
 
   if ((await campaignsToday(db)) >= MAX_CAMPAIGNS_PER_DAY) {
@@ -94,7 +105,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const created = await createPromoCampaign(db, { name, message, segment, recipients });
+    const created = await createPromoCampaign(db, { name, message, segment, recipients, ...(parsed.data.template ? { templateName } : {}) });
     if (!created) return NextResponse.json({ error: "Ninguno de los destinatarios tiene un teléfono válido." }, { status: 400 });
     return NextResponse.json({ id: created.id, recipients: created.recipients }, { status: 201 });
   } catch (error: unknown) {
@@ -118,7 +129,8 @@ async function launchInvite(): Promise<NextResponse> {
       return NextResponse.json({ error: "La plantilla de invitación todavía no está aprobada por Meta. Mandala a revisión desde Plantillas." }, { status: 409 });
     }
   } catch (error: unknown) {
-    return NextResponse.json({ error: error instanceof WhatsAppApiError ? error.message : "No se pudo consultar a Meta." }, { status: 502 });
+    metaFailure("campaña invitación", error);
+    return NextResponse.json({ error: META_ERROR_MESSAGE }, { status: 502 });
   }
 
   if ((await campaignsToday(db)) >= MAX_CAMPAIGNS_PER_DAY) {

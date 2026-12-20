@@ -19,6 +19,7 @@ export const STAFF_ONLY_TABLES = [
   "wa_conversations",
   "wa_messages",
   "wa_campaigns",
+  "wa_templates",
   "fudo_product_map",
   "fudo_payment_map",
   "fudo_sync_runs",

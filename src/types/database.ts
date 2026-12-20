@@ -384,6 +384,8 @@ export interface Database {
           kind?: 'promo' | 'invite' | null
           stopped_at?: string | null
           stop_reason?: string | null
+          /** Migración 0051: plantilla propia con que se manda; null = la de siempre según el tipo. */
+          template_name?: string | null
         }
         Insert: {
           id?: string
@@ -395,6 +397,7 @@ export interface Database {
           sent?: number
           failed?: number
           kind?: 'promo' | 'invite' | null
+          template_name?: string | null
         }
         Update: {
           status?: 'sending' | 'done' | 'failed'
@@ -425,6 +428,35 @@ export interface Database {
           claimed_at?: string | null
           sent_at?: string | null
         }
+        Relationships: []
+      }
+      wa_templates: {
+        Row: {
+          id: string
+          name: string
+          label: string
+          category: 'UTILITY' | 'MARKETING'
+          language: string
+          body: string
+          footer: string | null
+          example_name: string
+          purpose: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          label: string
+          category: 'UTILITY' | 'MARKETING'
+          language?: string
+          body: string
+          footer?: string | null
+          example_name: string
+          purpose?: string | null
+          created_by?: string | null
+        }
+        Update: { label?: string }
         Relationships: []
       }
       wa_invites: {

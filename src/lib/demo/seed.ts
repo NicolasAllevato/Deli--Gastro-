@@ -28,6 +28,7 @@ export type TableName =
   | "wa_campaigns"
   | "wa_campaign_recipients"
   | "wa_invites"
+  | "wa_templates"
   | "legal_acceptances"
   | "payment_intents"
   | "order_items"
@@ -737,7 +738,7 @@ export function buildSeed(): Tables {
     points_ledger, credit_ledger: [], global_config, categories, products,
     reviews: [...reviews, ...extraReviews],
     order_events: [], delivery_zones: [...delivery_zones, ...demoZones],
-    integration_secrets: [], wa_conversations: [], wa_messages: [], wa_campaigns: [], wa_campaign_recipients: [], wa_invites: [], legal_acceptances: [], payment_intents: [], order_items: [], courier_locations: [],
+    integration_secrets: [], wa_conversations: [], wa_messages: [], wa_campaigns: [], wa_campaign_recipients: [], wa_invites: [], wa_templates: [], legal_acceptances: [], payment_intents: [], order_items: [], courier_locations: [],
     couriers: demoCouriers(),
     fudo_product_map: fudoProductMap, fudo_payment_map: fudoPaymentMap,
     fudo_modifier_groups: [], fudo_modifier_options: [], fudo_product_groups: [],
