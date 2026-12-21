@@ -22,6 +22,7 @@ import { greetingName, isPureGreeting, promosToOffer, renderBriefGreeting, rende
 import { cleanCustomerName } from "./customer-name.ts";
 import { asksFullMenu, cartaSectionsFor, completePizzaReply, formatCartaSeccion, menuLanguage, namesProducts, type MenuLanguage } from "./menu.ts";
 import { toolsFor } from "./tools.ts";
+import type { AreaTurn } from "../orders/area.ts";
 import { lookupFirst } from "./lookup-first.ts";
 import { maybeSendSignupTip, signupLinkFor } from "./signup-tip.ts";
 import { sessionStart } from "./session.ts";
@@ -466,6 +467,11 @@ async function readOptional<T>(deps: TurnDeps, what: string, read: (() => Promis
   }
 }
 
+/** La consulta de cobertura solo necesita la conexión interna con la app: funciona aunque los pedidos estén apagados. */
+function areaTurn(deps: TurnDeps, conversation: BotConversation, wamid: string | undefined): AreaTurn | undefined {
+  return deps.orders?.checkArea && wamid ? { client: deps.orders, conversationId: conversation.id, inboundWamid: wamid } : undefined;
+}
+
 async function answer(
   turnText: string, intent: Intent, suspicious: boolean, conversation: BotConversation, settings: BotSettings, deps: TurnDeps, order?: OrderTurn,
   knownAddress: string | null = null, reminder: string | null = null, extras: TurnExtras = { images: [], wamid: undefined },
@@ -510,7 +516,7 @@ async function answer(
   const system = buildResponderPrompt(settings, intent, cleanCustomerName(conversation.displayName) ?? cleanCustomerName(profile?.name) ?? null, suspicious, vocabulary, lessons, profile) + [numberHint, savedAddressAcceptedHint(turnText, lastBot, profile?.lastAddress), empanadaHint(turnText), flavorHint(turnText)].filter(Boolean).map((h) => `
 
 ${h}`).join("");
-  const tools = suspicious ? [] : lookupFirst(toolsFor(intent, toolRepo, conversation, settings, Date.now, order, guard, deps.log));
+  const tools = suspicious ? [] : lookupFirst(toolsFor(intent, toolRepo, conversation, settings, Date.now, order, guard, deps.log, areaTurn(deps, conversation, extras.wamid)));
   const ask = (extra?: string, forceToolFirst = false) =>
     respond(timedRun(deps.timer, "modelo", deps.run), { system: extra ? `${system}\n\nCORRECCIÓN: ${extra}` : system, history: historyMessages(history, settings.ordersEnabled), userText: wrapUntrusted(turnText), tools, forceToolFirst });
 

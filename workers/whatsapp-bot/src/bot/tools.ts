@@ -4,13 +4,13 @@ import type { BotConversation, BotRepo, KnowledgeEntry } from "../repo/types.ts"
 import { describeSchedule } from "../../../../src/lib/agent/hours.ts";
 import { openNow, type BotSettings } from "./settings.ts";
 import { respuestaText } from "../../../../src/lib/agent/bot-respuestas.ts";
-import { customerFirstName } from "./customer-name.ts";
 import { coverageKm } from "./draft-checks.ts";
-import { promosForModel, promosToOffer } from "./greeting.ts";
+import { firstName, promosForModel, promosToOffer } from "./greeting.ts";
 import { cartaCategoryForModel, cartaMenuForModel, categoryForModel, menuForModel, MENU_RESULT_CHARS, optionGroupsForModel } from "./menu.ts";
 import { availableMethods } from "../../../../src/lib/payments/methods.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { REWARDS } from "../../../../src/lib/rewards-catalog.ts";
+import { deliveryNote, runCheckArea, type AreaTurn } from "../orders/area.ts";
 import { LEGACY_STATUS, MAX_LINE_QTY, money, runCancel, runConfirm, runPoints, runQuote, runStatus, type OrderTurn } from "../orders/flow.ts";
 
 const EMPTY = { type: "object", properties: {} };
@@ -169,7 +169,7 @@ function describePayment(data: unknown): unknown {
 
 /** Herramientas de solo lectura y traspaso; con el flag de pedidos, `get_menu` incluye el id y `order_status` va por la app. */
 function allTools(
-  repo: BotRepo, conversation: BotConversation, settings: BotSettings, now: () => number, order?: OrderTurn, guard?: AddressGuard, log: ToolLog = defaultLog,
+  repo: BotRepo, conversation: BotConversation, settings: BotSettings, now: () => number, order?: OrderTurn, guard?: AddressGuard, log: ToolLog = defaultLog, area?: AreaTurn,
 ): BotTool[] {
   return [
     {
@@ -245,6 +245,7 @@ function allTools(
           ...(order ? { scheduled_orders: { min_lead_minutes: settings.schedule.minLeadMin, max_days_ahead: settings.schedule.maxDays, note: "Se pueden programar pedidos para una hora dentro del horario de atención, aunque el local esté cerrado ahora." } } : {}),
           // Cobertura por distancia (si el local la cargó): el bot no puede prometer envíos más lejos ni otra tarifa por km.
           ...(radiusKm !== null ? { delivery_radius_km: radiusKm } : {}),
+          ...(radiusKm !== null || zones.length > 0 ? { delivery_note: deliveryNote(zones) } : {}),
           ...(settings.deliveryCostPerKm !== null ? { delivery_cost_per_km_text: money(settings.deliveryCostPerKm) } : {}),
           // Cargado por el dueño en /admin/conocimiento: solo lo relacionado con `tema` (el vocabulario va al prompt, no acá).
           knowledge: found.map(({ category, topic, content }) => ({ category, topic, content })),
@@ -325,7 +326,7 @@ function allTools(
             };
           }
           const fixed = ticket
-            ? respuestaText(settings.respuestas, "reclamo_registrado", { nombre: customerFirstName(conversation.displayName).slice(0, 30), numero: ticket.numero }).replace(/\s+([,.!])/g, "$1")
+            ? respuestaText(settings.respuestas, "reclamo_registrado", { nombre: (firstName(conversation.displayName) ?? "").slice(0, 30), numero: ticket.numero }).replace(/\s+([,.!])/g, "$1")
             : null;
           // Cerrado: el texto fijo podría prometer atención inmediata y contradecir la nota; solo se exige el número.
           const verbatim = !ticket ? "" : closed
@@ -343,6 +344,16 @@ function allTools(
         return { ok: true, note: "Avisale al cliente que una persona del local le va a responder a la brevedad." };
       },
     },
+    ...(area
+      ? [{
+          name: "check_delivery_area",
+          description:
+            "¿Llegamos a este barrio o dirección? Usala cuando el cliente pregunte si hacen envío o llegan a un barrio, localidad o dirección. `lugar`: el barrio o la dirección en las palabras del cliente (ej.: \"Palermo\", \"Lugano\", \"Av. Rivadavia 4500\"). " +
+            "El resultado trae `reply_hint`, la respuesta ya armada: usala tal cual (podés saludar o sumar una línea corta, pero no cambies los km ni el recargo) y no derives al local por esto.",
+          parameters: { type: "object", properties: { lugar: { type: "string", maxLength: 120 } }, required: ["lugar"] },
+          run: (args: unknown) => runCheckArea(area, args),
+        } satisfies BotTool]
+      : []),
     ...(order ? orderTools(order, guard) : []),
   ];
 }
@@ -350,8 +361,8 @@ function allTools(
 /** Solo las herramientas que la intención permite (lista blanca de guardrails.ts). Sin `order` (flag apagado) no existen las de pedidos. */
 export function toolsFor(
   intent: string, repo: BotRepo, conversation: BotConversation, settings: BotSettings, now: () => number = Date.now, order?: OrderTurn, guard?: AddressGuard,
-  log: ToolLog = defaultLog,
+  log: ToolLog = defaultLog, area?: AreaTurn,
 ): BotTool[] {
   const allowed = new Set(toolsForIntent(intent));
-  return allTools(repo, conversation, settings, now, order, guard, log).filter((t) => allowed.has(t.name));
+  return allTools(repo, conversation, settings, now, order, guard, log, area).filter((t) => allowed.has(t.name));
 }

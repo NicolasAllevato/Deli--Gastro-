@@ -7,7 +7,7 @@
  * (sin el nonce si no se manda: `${timestamp}.${METHOD}.${path}.${sha256hex(cuerpo)}`).
  */
 
-export type OrderOp = "quote" | "confirm" | "cancel" | "status" | "points" | "reclamo" | "link";
+export type OrderOp = "quote" | "confirm" | "cancel" | "status" | "points" | "reclamo" | "link" | "area";
 
 export const TIMESTAMP_HEADER = "x-bot-timestamp";
 export const SIGNATURE_HEADER = "x-bot-signature";
@@ -102,6 +102,9 @@ export interface ReclamoRequest extends CommonFields {
 /** Vinculación del WhatsApp con la cuenta: el teléfono NUNCA se manda, la app lo lee de la conversación. */
 export type LinkRequest = CommonFields & ({ step: "code"; code: string } | { step: "answer"; answer: "yes" | "no" } | { step: "unlink" });
 
+/** Cobertura de envío: el lugar va en las palabras del cliente; el local y las zonas los pone la app. */
+export type AreaRequest = CommonFields & { place: string };
+
 export interface OrdersClient {
   quote(body: QuoteRequest): Promise<OrderResponse>;
   confirm(body: ConfirmRequest): Promise<OrderResponse>;
@@ -113,6 +116,8 @@ export interface OrdersClient {
   reclamo?(body: ReclamoRequest): Promise<OrderResponse>;
   /** Cuenta única: valida el código o resuelve el SÍ/NO. Opcional en los dobles de prueba. */
   link?(body: LinkRequest): Promise<OrderResponse>;
+  /** ¿Llegamos a este barrio o dirección? Solo lectura; no depende de que los pedidos estén encendidos. Opcional en los dobles de prueba. */
+  checkArea?(body: AreaRequest): Promise<OrderResponse>;
 }
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -234,5 +239,6 @@ export function createOrdersClient(options: OrdersClientOptions): OrdersClient {
     reclamo: (body) => call("reclamo", body, false),
     // Idempotente en la app (misma pregunta, mismo resultado): un reintento de la cola no une dos veces.
     link: (body) => call("link", body, true),
+    checkArea: (body) => call("area", body, true),
   };
 }

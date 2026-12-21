@@ -37,6 +37,7 @@ const EXCEPCIONES: Readonly<Record<string, Exception>> = {
   "/api/demo/session:DELETE": { motivo: "solo modo demo (404 en producción)", prueba: /isDemoMode\(\)/ },
   "/api/integrations/fudo/catalog-synced:POST": { motivo: "con firma: la del Worker fudo-gateway", prueba: /verifyGatewaySignature/ },
   "/api/integrations/fudo/status:POST": { motivo: "con firma: la del Worker fudo-gateway", prueba: /verifyGatewaySignature/ },
+  "/api/internal/bot/area:POST": { motivo: "con secreto firmado del bot (BOT_INTERNAL_SECRET)", prueba: /BOT_INTERNAL_SECRET|runBotRoute/ },
   "/api/internal/bot/cancel:POST": { motivo: "con secreto firmado del bot (BOT_INTERNAL_SECRET)", prueba: /BOT_INTERNAL_SECRET/ },
   "/api/internal/bot/confirm:POST": { motivo: "con secreto firmado del bot (BOT_INTERNAL_SECRET)", prueba: /BOT_INTERNAL_SECRET/ },
   "/api/internal/bot/link:POST": { motivo: "con secreto firmado del bot (BOT_INTERNAL_SECRET)", prueba: /BOT_INTERNAL_SECRET|runBotRoute/ },

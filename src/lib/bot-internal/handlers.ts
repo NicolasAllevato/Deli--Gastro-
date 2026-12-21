@@ -19,6 +19,10 @@ import {
   type ActionErrorCode,
   type OrderActionDeps,
 } from "@/lib/agent/order-actions";
+import { checkDeliveryArea } from "@/lib/delivery-area";
+import { geocodeAddress } from "@/lib/geocode";
+import { loadDeliverySettings } from "@/lib/zones-server";
+import type { GeoPoint } from "@/lib/zones";
 import { SCHEMAS, type BotOperation } from "./schemas.ts";
 import {
   BOT_SIGNATURE_HEADER,
@@ -478,6 +482,14 @@ async function runLink(ctx: Context, body: Parsed<"link">): Promise<BotResponse>
   }
 }
 
+/** Cobertura de un barrio o dirección: no depende de la allowlist ni del interruptor de pedidos (es solo una consulta). */
+async function runArea(ctx: Context, body: Parsed<"area">): Promise<BotResponse> {
+  const { zones, quoteOptions } = await loadDeliverySettings(ctx.deps.db);
+  const geocode = ctx.deps.geocode ?? ((query: string, near: GeoPoint) => geocodeAddress(query, near));
+  const result = await checkDeliveryArea(body.place, { local: quoteOptions.local, zones, quoteOptions, geocode });
+  return reply(200, { ok: true, ...result });
+}
+
 /** Orquesta firma, validación, verificación del wamid, interruptores e idempotencia. */
 async function processBot(op: BotOperation, req: BotRequest, deps: BotDeps): Promise<BotResponse> {
   const now = (deps.now ?? (() => new Date()))();
@@ -509,7 +521,7 @@ async function processBot(op: BotOperation, req: BotRequest, deps: BotDeps): Pro
 
   const parsed = SCHEMAS[op].safeParse(parseJson(req.rawBody));
   if (!parsed.success) return refuse(400, "invalid_body", parsed.error.issues[0]?.message ?? "Cuerpo inválido.");
-  const body = parsed.data as Parsed<"quote"> & Parsed<"confirm"> & Parsed<"cancel"> & Parsed<"status"> & Parsed<"points"> & Parsed<"reclamo"> & Parsed<"link">;
+  const body = parsed.data as Parsed<"quote"> & Parsed<"confirm"> & Parsed<"cancel"> & Parsed<"status"> & Parsed<"points"> & Parsed<"reclamo"> & Parsed<"link"> & Parsed<"area">;
 
   if (!(await deps.rateLimit(`bot-conv:${body.conversationId}`, CONVERSATION_LIMIT.max, CONVERSATION_LIMIT.windowMs))) {
     return refuse(429, "rate_limited", "Demasiadas solicitudes para esta conversación.");
@@ -556,6 +568,8 @@ async function processBot(op: BotOperation, req: BotRequest, deps: BotDeps): Pro
       return runReclamo(ctx, body);
     case "link":
       return runLink(ctx, body);
+    case "area":
+      return runArea(ctx, body);
   }
 }
 

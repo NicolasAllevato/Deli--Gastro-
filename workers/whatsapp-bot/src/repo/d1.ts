@@ -379,9 +379,9 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
 
     async zones() {
       const { results } = await db
-        .prepare("SELECT name, fee_cents, min_order_cents FROM delivery_zones WHERE is_active = 1 ORDER BY sort_order")
-        .all<{ name: string; fee_cents: number; min_order_cents: number }>();
-      return results.map((r) => ({ name: r.name, fee: fromCents(r.fee_cents), minOrder: fromCents(r.min_order_cents) }));
+        .prepare("SELECT name, fee_cents, min_order_cents, json_extract(shape, '$.radius_km') AS radius_km FROM delivery_zones WHERE is_active = 1 ORDER BY sort_order")
+        .all<{ name: string; fee_cents: number; min_order_cents: number; radius_km: number | null }>();
+      return results.map((r) => ({ name: r.name, fee: fromCents(r.fee_cents), minOrder: fromCents(r.min_order_cents), radiusKm: typeof r.radius_km === "number" ? r.radius_km : null }));
     },
 
     async vocabulary() {

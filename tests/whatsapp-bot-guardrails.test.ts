@@ -125,11 +125,11 @@ describe("guardrails: delimitación y herramientas por intención", () => {
   });
 
   it("solo los pedidos tienen herramientas que escriben", () => {
-    assert.deepEqual(toolsForIntent("consulta_menu"), ["get_menu", "get_categoria", "get_business_info", "get_promos_hoy", "get_points", "quote_order", "handoff_to_human"]);
+    assert.deepEqual(toolsForIntent("consulta_menu"), ["get_menu", "get_categoria", "get_business_info", "check_delivery_area", "get_promos_hoy", "get_points", "quote_order", "handoff_to_human"]);
     assert.ok(!toolsForIntent("saludo").includes("confirm_order"));
     assert.ok(toolsForIntent("pedido_confirmar").includes("confirm_order"));
     // "otro" (mensaje dudoso) solo lee carta/promos/local para sugerir opciones (y deriva si no hay respuesta); nunca escribe pedidos.
-    assert.deepEqual(toolsForIntent("otro"), ["get_menu", "get_categoria", "get_promos_hoy", "get_business_info", "get_points", "handoff_to_human"]);
+    assert.deepEqual(toolsForIntent("otro"), ["get_menu", "get_categoria", "get_promos_hoy", "get_business_info", "check_delivery_area", "get_points", "handoff_to_human"]);
     assert.deepEqual(toolsForIntent("intencion_inventada"), []);
   });
 

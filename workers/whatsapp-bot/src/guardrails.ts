@@ -152,18 +152,18 @@ export function wrapUntrusted(text: string): string {
 /** Herramientas que cada intención puede usar (lista blanca: intención desconocida → ninguna). */
 const TOOLS_BY_INTENT: Readonly<Record<string, readonly string[]>> = {
   // handoff_to_human también donde el bot puede quedarse sin respuesta (consulta del local que no está cargada): ahí deriva con motivo "consulta".
-  consulta_local: ["get_business_info", "get_promos_hoy", "get_points", "handoff_to_human"],
-  consulta_menu: ["get_menu", "get_categoria", "get_business_info", "get_promos_hoy", "get_points", "quote_order", "handoff_to_human"],
-  saludo: ["get_business_info", "get_promos_hoy", "get_points", "handoff_to_human"],
+  consulta_local: ["get_business_info", "check_delivery_area", "get_promos_hoy", "get_points", "handoff_to_human"],
+  consulta_menu: ["get_menu", "get_categoria", "get_business_info", "check_delivery_area", "get_promos_hoy", "get_points", "quote_order", "handoff_to_human"],
+  saludo: ["get_business_info", "check_delivery_area", "get_promos_hoy", "get_points", "handoff_to_human"],
   // En pedidos también va get_business_info: si en medio del pedido preguntan por el local (horario, zonas, pagos, políticas) se responde sin cortar el pedido.
-  pedido_nuevo: ["get_menu", "get_categoria", "get_promos_hoy", "get_business_info", "get_points", "quote_order", "handoff_to_human"],
-  pedido_datos: ["get_menu", "get_categoria", "get_business_info", "get_points", "quote_order", "handoff_to_human"],
-  pedido_confirmar: ["get_menu", "get_categoria", "get_business_info", "get_points", "quote_order", "confirm_order", "handoff_to_human"],
+  pedido_nuevo: ["get_menu", "get_categoria", "get_promos_hoy", "get_business_info", "check_delivery_area", "get_points", "quote_order", "handoff_to_human"],
+  pedido_datos: ["get_menu", "get_categoria", "get_business_info", "check_delivery_area", "get_points", "quote_order", "handoff_to_human"],
+  pedido_confirmar: ["get_menu", "get_categoria", "get_business_info", "check_delivery_area", "get_points", "quote_order", "confirm_order", "handoff_to_human"],
   pedido_estado: ["order_status", "get_points", "handoff_to_human"],
   pedido_cancelar: ["order_status", "cancel_order"],
   humano: ["handoff_to_human"],
   // Mensaje dudoso: puede mirar la carta, las promos y el local para entender y sugerir opciones (solo lectura).
-  otro: ["get_menu", "get_categoria", "get_promos_hoy", "get_business_info", "get_points", "handoff_to_human"],
+  otro: ["get_menu", "get_categoria", "get_promos_hoy", "get_business_info", "check_delivery_area", "get_points", "handoff_to_human"],
 };
 
 export function toolsForIntent(intent: string): string[] {
