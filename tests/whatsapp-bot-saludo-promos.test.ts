@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 import {
-  daysMentioned, firstName, GREETING_GAP_MS, greetingName, isNewConversation, promosForToday, renderGreeting,
+  daysMentioned, firstName, GREETING_GAP_MS, greetingName, isNewConversation, promosForToday, renderBriefGreeting, renderGreeting,
 } from "../workers/whatsapp-bot/src/bot/greeting.ts";
 import { settingsFromConfig } from "../workers/whatsapp-bot/src/bot/settings.ts";
 import { cleanCustomerName, customerFirstName } from "../src/lib/customer-name.ts";
@@ -85,6 +85,11 @@ describe("saludo", () => {
     assert.match(text, /cerrados; tomamos pedidos (todos los días )?de 11:00 a 12:00/);
     assert.doesNotMatch(text, /persona|humano/i);
     assert.doesNotMatch(orderReply("https://x.app", settingsFromConfig(OPEN)), /persona|humano/i);
+  });
+
+  it("saludo corto (pegado a una respuesta): sin horario ni promos, para no repetir lo que contesta el bot", () => {
+    const s = settingsFromConfig({ agente_activo: true, horario_apertura: "11:00", horario_cierre: "12:00", negocio_nombre: "La Gambeta", agente_nombre: "Gambe" });
+    assert.equal(renderBriefGreeting(s, "Tata Pérez"), "¡Hola, Tata! 👋 Soy Gambe, el asistente de La Gambeta.");
   });
 
   it("primer nombre y charla nueva (sin mensajes del bot o más de 6 h)", () => {

@@ -91,3 +91,14 @@ export function renderGreeting(settings: BotSettings, customerName: string | nul
   }
   return lines.join("\n");
 }
+
+/**
+ * Saludo corto para cuando va pegado a la respuesta de una pregunta: sin horario ni promos, que ya los trae la
+ * respuesta si se preguntaron (si no, el cliente recibe el horario dos veces).
+ */
+export function renderBriefGreeting(settings: BotSettings, customerName: string | null): string {
+  const name = firstName(customerName);
+  const hello = name ? `¡Hola, ${name}! 👋` : "¡Hola! 👋";
+  const who = settings.agentName ? `Soy ${settings.agentName}, el asistente de ${settings.businessName}.` : `Soy el asistente de ${settings.businessName}.`;
+  return `${hello} ${who}`;
+}
