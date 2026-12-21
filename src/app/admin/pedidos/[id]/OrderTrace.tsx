@@ -80,7 +80,7 @@ export default function OrderTrace({ order }: { order: Record<string, unknown> }
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
               {section.fields.map((field) => (
                 <div key={field.key} className="min-w-0" data-trace-field={field.key}>
-                  <dt className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">
+                  <dt className="text-2xs font-bold text-gray-500 uppercase tracking-widest">
                     {field.label} <span className="font-mono normal-case tracking-normal">({field.key})</span>
                   </dt>
                   <dd className="mt-0.5">

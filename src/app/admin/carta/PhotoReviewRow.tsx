@@ -136,7 +136,7 @@ export function PhotoReviewRow({ row, status, options, selected, state, locked, 
           </div>
         )}
         {replaces && selected && (
-          <div className="flex items-center gap-3 text-[11px] text-gray-600">
+          <div className="flex items-center gap-3 text-2xs text-gray-600">
             <span className="font-bold text-[var(--app-warn)]">Reemplaza la foto actual</span>
             <span className="flex items-center gap-1.5"><Thumb src={selected.imageUrl} label={`Foto actual de ${selected.name}`} size={40} /> Actual</span>
             <span className="flex items-center gap-1.5"><Thumb src={row.previewUrl} label={`Foto nueva para ${selected.name}`} size={40} /> Nueva</span>

@@ -34,7 +34,7 @@ export function AnimatedProgressBar({ value, max = 100, className, label }: Anim
       className={className ?? "h-3 rounded-full neumorphic-inset"}
     >
       <div
-        className="h-full rounded-full bg-gradient-to-r from-yellow-400 to-brand-orange transition-all duration-700 ease-out"
+        className="h-full rounded-full bg-gradient-to-r from-yellow-400 to-brand-orange transition-[width] duration-700 ease-out"
         style={{ width: `${width}%` }}
       />
     </div>

@@ -88,13 +88,13 @@ export function CartaRowModal({ selection, onClose, canSitio, canProductos }: Pr
 
           {row.linkedProducts.length > 0 ? (
             <section aria-label="Productos de Fudo vinculados" className="space-y-2">
-              <h3 className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Vinculado en Fudo</h3>
+              <h3 className="text-2xs font-bold uppercase tracking-widest text-gray-500">Vinculado en Fudo</h3>
               <ul className="space-y-2">
                 {row.linkedProducts.map((l) => (
                   <li key={l.id} className="neumorphic-inset rounded-xl px-3 py-2">
                     <p className="text-sm font-bold text-gray-800">
                       {l.name} · {formatMoney(l.price)}
-                      <span className="ml-2 text-[11px] font-medium text-gray-500">{l.isActive ? "Activo" : "Inactivo"}</span>
+                      <span className="ml-2 text-2xs font-medium text-gray-500">{l.isActive ? "Activo" : "Inactivo"}</span>
                     </p>
                     <div className="flex flex-wrap gap-x-4">
                       {canSitio && <Link href={vincularAppHref(l.id)} className={linkClass}>Corregir el vínculo con Fudo</Link>}

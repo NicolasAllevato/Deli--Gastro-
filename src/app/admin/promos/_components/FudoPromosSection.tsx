@@ -107,7 +107,7 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
                   <p className="font-headline font-black text-gray-800 leading-tight">{promo.name}</p>
                   <p className="text-sm font-bold text-brand-orange mt-0.5">{formatMoney(promo.price)}</p>
                 </div>
-                <span className={`${saved ? "badge-blue" : "badge-yellow"} text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0`}>
+                <span className={`${saved ? "badge-blue" : "badge-yellow"} text-2xs font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0`}>
                   {saved ? "Programación guardada" : "Automático: según el nombre"}
                 </span>
               </div>
@@ -160,7 +160,7 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
                     </button>
                   ))}
                 </div>
-                <p className="mt-1.5 text-[11px] text-gray-500">{entry.dias.length === 0 ? "Sin días marcados: todos los días." : "Solo los días marcados."}</p>
+                <p className="mt-1.5 text-2xs text-gray-500">{entry.dias.length === 0 ? "Sin días marcados: todos los días." : "Solo los días marcados."}</p>
               </fieldset>
 
               <div className="flex flex-wrap gap-3">
@@ -172,7 +172,7 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
                   Hasta
                   <input type="time" className={`${inputClass} mt-2 block normal-case tracking-normal font-normal`} value={entry.hasta ?? ""} onChange={(e) => patch(promo, { hasta: e.target.value || null })} />
                 </label>
-                <p className="text-[11px] text-gray-500 self-end max-w-[220px]">Hora de Buenos Aires. Vacío = sin límite; «hasta» menor que «desde» cruza la medianoche.</p>
+                <p className="text-2xs text-gray-500 self-end max-w-[220px]">Hora de Buenos Aires. Vacío = sin límite; «hasta» menor que «desde» cruza la medianoche.</p>
               </div>
 
               <fieldset className="flex flex-wrap gap-4">

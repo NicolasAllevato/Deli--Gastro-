@@ -142,12 +142,12 @@ export default function MapaPage() {
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Buscar por cliente, dirección o número de pedido"
             placeholder="Buscar cliente, dirección o pedido..."
-            className="w-full pl-9 pr-4 py-2.5 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all"
+            className="w-full pl-9 pr-4 py-2.5 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-ui"
           />
         </div>
 
         <div>
-          <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3 px-1">Entregas activas</p>
+          <p className="text-2xs font-bold text-gray-500 uppercase tracking-widest mb-3 px-1">Entregas activas</p>
           {loaded && visible.length === 0 ? (
             <div className="neumorphic-inset rounded-xl p-6 text-center text-sm text-gray-500">
               No hay entregas activas.
@@ -171,7 +171,7 @@ export default function MapaPage() {
                   </div>
                   <div className="text-right shrink-0">
                     <p className="text-xs font-bold text-gray-600">{entrega.status}</p>
-                    <p className="text-[11px] text-gray-500">hace {minutesSince(entrega.created_at)} min</p>
+                    <p className="text-2xs text-gray-500">hace {minutesSince(entrega.created_at)} min</p>
                   </div>
                 </Link>
               ))}

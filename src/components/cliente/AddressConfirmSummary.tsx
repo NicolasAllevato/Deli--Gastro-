@@ -35,12 +35,12 @@ export function AddressConfirmSummary({ form, place, name, coverage }: Props) {
       <dl className="neumorphic-inset rounded-xl p-3 space-y-2 text-sm">
         {rows.map(([term, value]) => (
           <div key={term}>
-            <dt className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">{term}</dt>
+            <dt className="text-2xs font-bold text-gray-500 uppercase tracking-widest">{term}</dt>
             <dd className="font-bold text-gray-700 break-words">{value}</dd>
           </div>
         ))}
         <div>
-          <dt className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">Zona de entrega</dt>
+          <dt className="text-2xs font-bold text-gray-500 uppercase tracking-widest">Zona de entrega</dt>
           <dd>{coverage}</dd>
         </div>
       </dl>

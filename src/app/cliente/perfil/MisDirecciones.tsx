@@ -121,7 +121,7 @@ export function MisDirecciones({ localAddress, showSamples }: Props) {
         <div className="neumorphic-inset rounded-2xl p-4 text-center space-y-3">
           {localAddress ? (
             <>
-              <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">Dirección cargada en el local</p>
+              <p className="text-2xs font-bold text-gray-500 uppercase tracking-widest">Dirección cargada en el local</p>
               <p className="text-sm font-bold text-gray-800 break-words">{localAddress}</p>
               <p className="text-xs text-gray-500">Todavía no la ubicamos en el mapa, así que no la podemos usar en tus pedidos.</p>
               <button type="button" onClick={() => setEditor({ editing: null, initialForm: guessAddressForm(localAddress, data.defaultLocality) })} className={buttonClasses("primary", "sm")}>
@@ -147,7 +147,7 @@ export function MisDirecciones({ localAddress, showSamples }: Props) {
                 <div className="flex-1 min-w-0 text-sm text-gray-800">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-black break-words">{a.label}</span>
-                    {a.isDefault && <span className="badge-orange text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Principal</span>}
+                    {a.isDefault && <span className="badge-orange text-2xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Principal</span>}
                   </p>
                   <p className="font-bold break-words">{a.text}</p>
                   {deliveryDetails(a.form) && <p className="text-xs text-gray-500 mt-0.5 break-words">{deliveryDetails(a.form)}</p>}

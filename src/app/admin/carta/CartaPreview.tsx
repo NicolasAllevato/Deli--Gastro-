@@ -26,7 +26,7 @@ export function CartaPreview({ pdfUrl, dirty }: Props) {
         </a>
       </div>
       {dirty && (
-        <p role="status" className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-[var(--app-warn)]/40 text-[var(--app-warn)]">
+        <p role="status" className="text-2xs font-bold px-2.5 py-1.5 rounded-lg border border-[var(--app-warn)]/40 text-[var(--app-warn)]">
           Hay cambios sin guardar: la vista previa muestra la última versión guardada.
         </p>
       )}

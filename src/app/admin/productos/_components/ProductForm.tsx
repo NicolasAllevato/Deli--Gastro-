@@ -154,13 +154,13 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
             tabIndex={-1}
           />
           <div className="mt-2 ml-2 flex items-center justify-between gap-3">
-            <p className="text-[11px] text-gray-500">JPG, PNG o WEBP, hasta 5MB. Se ve recortada al centro.</p>
+            <p className="text-2xs text-gray-500">JPG, PNG o WEBP, hasta 5MB. Se ve recortada al centro.</p>
             {imageUrl && (
               <button
                 type="button"
                 onClick={() => setImageUrl(null)}
                 disabled={isUploading}
-                className="flex items-center gap-1 text-[11px] font-bold text-red-500 hover:underline disabled:opacity-50"
+                className="flex items-center gap-1 text-2xs font-bold text-red-500 hover:underline disabled:opacity-50"
               >
                 <Trash2 size={12} aria-hidden />
                 Quitar foto
@@ -188,7 +188,7 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
             <button
               type="button"
               onClick={onCreateCategory}
-              className="text-[10px] font-black text-brand-orange uppercase tracking-wider hover:underline"
+              className="text-2xs font-black text-brand-orange uppercase tracking-wider hover:underline"
             >
               + Crear Categoría
             </button>
@@ -200,7 +200,7 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
               defaultValue={editingProduct?.category_id ?? ""}
               required
               disabled={fromFudo}
-              className="w-full px-6 py-4 rounded-2xl neumorphic-inset text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 transition-all font-bold appearance-none bg-transparent"
+              className="w-full px-6 py-4 rounded-2xl neumorphic-inset text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 transition-ui font-bold appearance-none bg-transparent"
             >
               <option value="" disabled>Seleccionar Categoría</option>
               {categories.map((cat) => (

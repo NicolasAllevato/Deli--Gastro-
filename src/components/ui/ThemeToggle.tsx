@@ -1,6 +1,7 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { useAppTheme, type AppTheme } from "@/lib/theme/useAppTheme";
 
 const OPTIONS: readonly { value: AppTheme; label: string; Icon: typeof Sun }[] = [
@@ -32,7 +33,7 @@ export function ThemeToggle({ className = "", compact = false }: Props) {
           aria-label={compact ? `Tema ${label.toLowerCase()}` : undefined}
           title={`Tema ${label.toLowerCase()}`}
           onClick={() => setTheme(value)}
-          className="inline-flex min-h-11 sm:min-h-8 min-w-11 sm:min-w-0 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-bold text-gray-600 transition-colors aria-pressed:bg-brand-olive aria-pressed:text-white"
+          className={cn("inline-flex min-h-11 sm:min-h-8 min-w-11 sm:min-w-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-bold transition-colors", theme === value ? "bg-brand-olive text-white" : "text-gray-600")}
         >
           <Icon size={14} aria-hidden="true" />
           {compact ? null : label}

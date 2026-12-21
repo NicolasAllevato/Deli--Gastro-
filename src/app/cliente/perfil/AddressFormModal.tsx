@@ -132,7 +132,7 @@ export function AddressFormModal({ editing, initialForm, hasOthers, showSamples,
       {step === "edit" && (
         <div className="space-y-4 pb-1">
           <div>
-            <label htmlFor="addr-label" className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Nombre (opcional)</label>
+            <label htmlFor="addr-label" className="block text-2xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Nombre (opcional)</label>
             <input
               id="addr-label"
               type="text"
@@ -149,7 +149,7 @@ export function AddressFormModal({ editing, initialForm, hasOthers, showSamples,
                   type="button"
                   onClick={() => setLabel(s)}
                   aria-pressed={label === s}
-                  className={cn("px-4 min-h-11 rounded-full text-xs font-bold transition-all", label === s ? "bg-brand-orange text-white" : "neumorphic-inset text-gray-600")}
+                  className={cn("px-4 min-h-11 rounded-full text-xs font-bold transition-ui", label === s ? "bg-brand-orange text-white" : "neumorphic-inset text-gray-600")}
                 >
                   {s}
                 </button>

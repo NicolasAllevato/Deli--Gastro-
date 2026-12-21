@@ -58,7 +58,7 @@ export function ProductPicker({ label, value, products, onChange }: Props) {
           </option>
         ))}
       </select>
-      {current && !current.is_active && <p className="text-[11px] font-bold text-[var(--app-warn)]">Producto inactivo: no se muestra el precio.</p>}
+      {current && !current.is_active && <p className="text-2xs font-bold text-[var(--app-warn)]">Producto inactivo: no se muestra el precio.</p>}
     </div>
   );
 }

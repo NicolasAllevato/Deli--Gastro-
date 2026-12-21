@@ -129,7 +129,7 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
         </div>
       )}
       <div className="space-y-1.5">
-        <label htmlFor="login-email" className="gb-label text-[11px] font-bold uppercase tracking-widest ml-1">
+        <label htmlFor="login-email" className="gb-label text-2xs font-bold uppercase tracking-widest ml-1">
           Email
         </label>
         <input
@@ -140,12 +140,12 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
           required
           autoComplete="email"
           placeholder="tu@email.com"
-          className="w-full px-4 py-3 rounded-xl neumorphic-inset gb-field text-sm outline-none transition-all"
+          className="w-full px-4 py-3 rounded-xl neumorphic-inset gb-field text-sm outline-none transition-ui"
         />
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor="login-password" className="gb-label text-[11px] font-bold uppercase tracking-widest ml-1">
+        <label htmlFor="login-password" className="gb-label text-2xs font-bold uppercase tracking-widest ml-1">
           Contraseña
         </label>
         <div className="relative">
@@ -157,7 +157,7 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
             required
             autoComplete="current-password"
             placeholder="••••••••"
-            className="w-full pl-4 pr-11 py-3 rounded-xl neumorphic-inset gb-field text-sm outline-none transition-all"
+            className="w-full pl-4 pr-11 py-3 rounded-xl neumorphic-inset gb-field text-sm outline-none transition-ui"
           />
           <button
             type="button"

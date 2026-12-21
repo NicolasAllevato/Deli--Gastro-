@@ -15,8 +15,8 @@ import { ADDRESS_LIMITS } from "@/lib/client-address";
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
 const FIELD =
-  "w-full px-4 py-3 rounded-xl neumorphic-inset gb-field text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all";
-const LABEL = "gb-label text-[11px] font-bold text-gray-500 uppercase tracking-widest ml-1";
+  "w-full px-4 py-3 rounded-xl neumorphic-inset gb-field text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-ui";
+const LABEL = "gb-label text-2xs font-bold text-gray-500 uppercase tracking-widest ml-1";
 
 interface RegistroFormProps {
   /** Teléfono ya verificado por el token del link del bot (viene validado del servidor); si está, no se edita. */
@@ -121,7 +121,7 @@ export function RegistroForm({ waPhone = null, waToken = null }: RegistroFormPro
               <div className="space-y-1.5">
                 <label htmlFor="reg-telefono" className={LABEL}>Teléfono</label>
                 <input id="reg-telefono" type="tel" required autoComplete="tel" placeholder="11 5555-1234" value={form.telefono} onChange={set("telefono")} readOnly={Boolean(waPhone)} className={FIELD} />
-                {waPhone && <p className="text-[11px] text-gray-500 ml-1">Es el número de tu WhatsApp: así sumás puntos con tus pedidos.</p>}
+                {waPhone && <p className="text-2xs text-gray-500 ml-1">Es el número de tu WhatsApp: así sumás puntos con tus pedidos.</p>}
               </div>
               <fieldset className="space-y-3">
                 <legend className={`${LABEL} mb-1.5`}>Dirección de entrega</legend>

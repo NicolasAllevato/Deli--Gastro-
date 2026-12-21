@@ -119,7 +119,7 @@ export default async function ClienteDashboardPage() {
             >
               <div className="flex justify-between items-center">
                 <div>
-                  <p className="text-[11px] text-gray-500 font-medium uppercase tracking-widest">Orden {formatOrderId(activeOrder.id)}</p>
+                  <p className="text-2xs text-gray-500 font-medium uppercase tracking-widest">Orden {formatOrderId(activeOrder.id)}</p>
                   <h4 className="font-headline font-bold text-base text-gray-800 mt-0.5">{activeOrder.status}</h4>
                 </div>
                 <div className="w-10 h-10 rounded-full neumorphic-inset flex items-center justify-center text-brand-orange">
@@ -127,7 +127,7 @@ export default async function ClienteDashboardPage() {
                 </div>
               </div>
               <div className="h-2 w-full neumorphic-inset rounded-full overflow-hidden">
-                <div className="h-full bg-brand-orange rounded-full transition-all" style={{ width: `${PROGRESS[activeOrder.status] ?? 15}%` }} />
+                <div className="h-full bg-brand-orange rounded-full transition-[width]" style={{ width: `${PROGRESS[activeOrder.status] ?? 15}%` }} />
               </div>
               <p className="text-xs text-gray-500 font-bold text-brand-orange">Ver seguimiento →</p>
             </Link>
@@ -144,7 +144,7 @@ export default async function ClienteDashboardPage() {
           <Link href="/cliente/fidelidad" className="neumorphic rounded-2xl p-5 flex flex-col gap-4 card-hover-lift">
             <div className="flex justify-between items-center">
               <div>
-                <span className="badge-yellow text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider inline-block mb-1">
+                <span className="badge-yellow text-2xs font-bold px-2 py-0.5 rounded-full uppercase tracking-wider inline-block mb-1">
                   Nivel {client?.tier ?? "Bronce"}
                 </span>
                 <p className="text-sm text-gray-500">

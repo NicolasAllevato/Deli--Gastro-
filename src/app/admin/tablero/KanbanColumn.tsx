@@ -142,7 +142,7 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
         </span>
         <span className="flex items-center gap-1.5 shrink-0">
           {lateCount > 0 && (
-            <span className="text-[10px] font-black uppercase tracking-wide text-red-600 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-full">
+            <span className="text-2xs font-black uppercase tracking-wide text-red-600 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-full">
               {lateCount} demorado{lateCount > 1 ? "s" : ""}
             </span>
           )}
@@ -186,7 +186,7 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
                   {formatOrderId(order.id)}
                 </Link>
                 {done && !closedAt ? (
-                  <span className="shrink-0 text-[11px] font-bold text-gray-500">Sin hora de cierre</span>
+                  <span className="shrink-0 text-2xs font-bold text-gray-500">Sin hora de cierre</span>
                 ) : !done && isWaitingToStart(order, now, prepLeadMin) ? null : (
                   <OrderTimer startedAt={new Date(orderClockStart(order, prepLeadMin)).toISOString()} endedAt={closedAt} now={now} />
                 )}
@@ -198,14 +198,14 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
               </div>
 
               {fudoOriginLabel(order) && (
-                <span className="badge-blue self-start px-2 py-0.5 rounded-full text-[10px] font-bold">{fudoOriginLabel(order)}</span>
+                <span className="badge-blue self-start px-2 py-0.5 rounded-full text-2xs font-bold">{fudoOriginLabel(order)}</span>
               )}
 
               {order.scheduled_for && !done && (() => {
                 const state = scheduleState(order, now, prepLeadMin);
                 const badge = SCHEDULE_BADGE[state === "none" ? "waiting" : state];
                 return (
-                  <span className={cn(badge.classes, "self-start inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold")}>
+                  <span className={cn(badge.classes, "self-start inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-bold")}>
                     <CalendarClock size={11} aria-hidden />
                     Programado {describeScheduledBadge(order.scheduled_for, new Date(now))}{badge.hint}
                   </span>
@@ -213,7 +213,7 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
               })()}
 
               {isPickupOrder(order) && (
-                <span className="badge-green self-start px-2 py-0.5 rounded-full text-[10px] font-bold">{PICKUP_LABEL}</span>
+                <span className="badge-green self-start px-2 py-0.5 rounded-full text-2xs font-bold">{PICKUP_LABEL}</span>
               )}
 
               {showUnconfirmedNotice(order) && <UnconfirmedLocationNotice variant="compact" mapLabel={order.address_map_label} />}
@@ -221,7 +221,7 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
               <p className="text-xs text-gray-600 line-clamp-2" title={order.items_desc}>{order.items_desc}</p>
 
               {order.delivery_address && (
-                <p className="flex items-center gap-1 text-[11px] text-gray-500" title={order.delivery_address}>
+                <p className="flex items-center gap-1 text-2xs text-gray-500" title={order.delivery_address}>
                   <MapPin size={11} className="shrink-0" aria-hidden />
                   <span className="truncate">{order.delivery_address}</span>
                 </p>
@@ -230,7 +230,7 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
               {meta.length > 0 && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   {meta.map(({ icon: Icon, text, tone }) => (
-                    <span key={text} className={cn("flex items-center gap-1 text-[11px] font-bold", tone)}>
+                    <span key={text} className={cn("flex items-center gap-1 text-2xs font-bold", tone)}>
                       <Icon size={11} aria-hidden />
                       {text}
                     </span>
@@ -239,20 +239,20 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
               )}
 
               {order.notes && (
-                <p className="text-[11px] text-gray-500 italic line-clamp-1" title={order.notes}>
+                <p className="text-2xs text-gray-500 italic line-clamp-1" title={order.notes}>
                   &ldquo;{order.notes}&rdquo;
                 </p>
               )}
 
               {onAssign && couriers.length > 0 && canAssignCourier(order) && (
-                <label className="flex items-center gap-2 text-[11px] font-bold text-gray-500">
+                <label className="flex items-center gap-2 text-2xs font-bold text-gray-500">
                   <Bike size={12} aria-hidden />
                   <span className="sr-only">Repartidor del pedido {formatOrderId(order.id)}</span>
                   <select
                     value={order.courier_name ?? ""}
                     disabled={busy}
                     onChange={(e) => onAssign(order.id, e.target.value || null)}
-                    className="flex-1 min-w-0 rounded-lg neumorphic-inset px-2 py-1 min-h-11 sm:min-h-0 text-[11px] text-gray-700 bg-transparent disabled:opacity-50"
+                    className="flex-1 min-w-0 rounded-lg neumorphic-inset px-2 py-1 min-h-11 sm:min-h-0 text-2xs text-gray-700 bg-transparent disabled:opacity-50"
                   >
                     <option value="">Sin asignar</option>
                     {order.courier_name && !couriers.includes(order.courier_name) && (

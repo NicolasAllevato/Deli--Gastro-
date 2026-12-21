@@ -247,7 +247,7 @@ export default function ZonasPage() {
       )}
 
       <section aria-label="Zonas guardadas" className="space-y-2">
-        <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest px-1">Zonas ({zones.length})</p>
+        <p className="text-2xs font-bold text-gray-500 uppercase tracking-widest px-1">Zonas ({zones.length})</p>
         {zones.length === 0 ? (
           <div className="neumorphic-inset rounded-xl p-6 text-center text-sm text-gray-500">
             Todavía no hay zonas. Se usa el radio máximo con costo por kilómetro.

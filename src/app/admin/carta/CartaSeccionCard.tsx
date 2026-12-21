@@ -64,7 +64,7 @@ export function CartaSeccionCard({ seccion: s, index, total, products, abierta, 
           className="flex min-h-10 w-full min-w-0 items-center gap-2 rounded-lg sm:w-auto sm:flex-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent-text)]/40"
         >
           {abierta ? <ChevronDown size={16} aria-hidden className="shrink-0" /> : <ChevronRight size={16} aria-hidden className="shrink-0" />}
-          <span className="shrink-0 text-[11px] font-black uppercase tracking-wider text-[var(--app-accent-text)]">Sección {index + 1}</span>
+          <span className="shrink-0 text-2xs font-black uppercase tracking-wider text-[var(--app-accent-text)]">Sección {index + 1}</span>
           <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-2">
             <span className="min-w-0 truncate text-sm font-bold text-gray-800">{s.titulo.trim() || "Sin título"}</span>
             <span className="shrink-0 text-xs text-gray-500">{visibles} {visibles === 1 ? "línea visible" : "líneas visibles"}</span>
@@ -86,7 +86,7 @@ export function CartaSeccionCard({ seccion: s, index, total, products, abierta, 
           <div className="space-y-1.5">
             <label htmlFor={`${s.id}-titulo`} className={labelClass}>Título</label>
             <input id={`${s.id}-titulo`} className={tituloVacio ? controlErrorClass : controlClass} value={s.titulo} maxLength={80} aria-invalid={tituloVacio} onChange={(e) => onChange({ titulo: e.target.value })} />
-            {tituloVacio && <p className="text-[11px] font-bold text-[var(--app-bad)]">Poné un título para la sección.</p>}
+            {tituloVacio && <p className="text-2xs font-bold text-[var(--app-bad)]">Poné un título para la sección.</p>}
           </div>
           <div className="space-y-1.5">
             <label htmlFor={`${s.id}-cols`} className={labelClass}>Columnas de precio</label>
@@ -97,7 +97,7 @@ export function CartaSeccionCard({ seccion: s, index, total, products, abierta, 
               placeholder="8 porciones, Porción"
               onChange={(e) => onChange({ columnas: e.target.value.split(",").map((c) => c.trim()).filter(Boolean).slice(0, 2) })}
             />
-            <p className="text-[11px] text-gray-500">Hasta 2, separadas por coma.</p>
+            <p className="text-2xs text-gray-500">Hasta 2, separadas por coma.</p>
           </div>
           <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
             <label htmlFor={`${s.id}-estilo`} className={labelClass}>Formato</label>
@@ -115,13 +115,13 @@ export function CartaSeccionCard({ seccion: s, index, total, products, abierta, 
       </div>
 
       <div className="border-t border-[var(--app-border)]">
-        <h3 className="px-4 pt-3 text-[11px] font-black uppercase tracking-wider text-gray-500">Líneas de la sección</h3>
+        <h3 className="px-4 pt-3 text-2xs font-black uppercase tracking-wider text-gray-500">Líneas de la sección</h3>
         {s.items.length === 0 && <p className="px-4 py-4 text-xs text-gray-500">Esta sección todavía no tiene líneas.</p>}
         <ul className="divide-y divide-[var(--app-border)]">
           {s.items.map((it, ii) => (
             <li key={it.id} className={`px-4 py-3 space-y-2 ${it.activo ? "" : "opacity-60"}`}>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="grid place-items-center size-6 shrink-0 rounded-full border border-[var(--app-border)] text-[11px] font-bold text-gray-600" aria-hidden>{ii + 1}</span>
+                <span className="grid place-items-center size-6 shrink-0 rounded-full border border-[var(--app-border)] text-2xs font-bold text-gray-600" aria-hidden>{ii + 1}</span>
                 <span className="flex-1 min-w-0 truncate text-xs font-bold text-gray-700">{it.nombre || "Línea sin nombre"}</span>
                 <Switch checked={it.activo} onChange={(v) => editItem(ii, { activo: v })} aria-label={`Línea ${it.nombre} activa`} />
                 <Button size="sm" variant="icon" aria-label={`Subir ${it.nombre}`} disabled={ii === 0} onClick={() => onChange({ items: move(s.items, ii, ii - 1) })}><ArrowUp size={14} aria-hidden /></Button>
@@ -145,7 +145,7 @@ export function CartaSeccionCard({ seccion: s, index, total, products, abierta, 
                 )}
               </div>
               {!it.producto_id && (
-                <p className="text-[11px] font-bold text-[var(--app-warn)] flex items-center gap-1"><TriangleAlert size={12} aria-hidden /> Sin producto: sale sin precio</p>
+                <p className="text-2xs font-bold text-[var(--app-warn)] flex items-center gap-1"><TriangleAlert size={12} aria-hidden /> Sin producto: sale sin precio</p>
               )}
             </li>
           ))}

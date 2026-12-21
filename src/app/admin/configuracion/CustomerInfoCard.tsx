@@ -43,7 +43,7 @@ export function CustomerInfoCard({ values, onChange }: { values: CustomerInfoVal
     <div className="pt-2 border-t border-gray-200/60 space-y-4">
       <div>
         <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Información para el cliente</p>
-        <p className="text-[11px] text-gray-500 mt-0.5">
+        <p className="text-2xs text-gray-500 mt-0.5">
           Lo usa el bot de WhatsApp para responder. Si lo dejás vacío, el bot deriva al local.
         </p>
       </div>

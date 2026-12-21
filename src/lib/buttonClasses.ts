@@ -4,13 +4,13 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "icon
 export type ButtonSize = "sm" | "md" | "lg";
 
 const BASE =
-  "inline-flex items-center justify-center gap-2 font-bold tracking-wide transition-all disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7c3aed]/60";
+  "inline-flex items-center justify-center gap-2 font-bold tracking-wide transition-ui disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60";
 
 const VARIANT: Record<ButtonVariant, string> = {
   // Verde oliva — acción principal, contraste 4.84:1 sobre #f0f3f8 ✓ WCAG AA
   primary:   "rounded-full text-white btn-glow",
   // Beige neumórfico — acción secundaria; color por tema (globals.css)
-  secondary: "rounded-full text-[var(--app-btn-secondary)] neumorphic neumorphic-hover",
+  secondary: "rounded-full text-[var(--app-btn-secondary)] neumorphic neumorphic-hover control-border",
   // Ghost — texto oliva sobre fondo transparente; color por tema (globals.css)
   ghost:     "rounded-full text-[var(--app-btn-ghost)] hover:text-[var(--app-accent-text)] hover:bg-[var(--app-btn-ghost-hover)]",
   // Danger — rojo sobrio con sombra contenida

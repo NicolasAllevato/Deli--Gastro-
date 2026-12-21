@@ -53,7 +53,7 @@ export function Field(props: FieldProps) {
   );
 
   const controlClasses = cn(
-    "w-full px-4 py-3 md:px-5 md:py-2.5 rounded-xl neumorphic-inset text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 transition-all font-bold",
+    "w-full px-4 py-3 md:px-5 md:py-2.5 rounded-xl neumorphic-inset text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 transition-ui font-bold",
     as === "textarea" && "resize-none",
     className
   );
@@ -97,13 +97,13 @@ export function Field(props: FieldProps) {
         <p
           id={errorId}
           role="alert"
-          className="text-[11px] font-bold text-red-500 ml-1 mt-1"
+          className="text-2xs font-bold text-red-500 ml-1 mt-1"
         >
           {error}
         </p>
       )}
       {hint !== undefined && (
-        <p id={hintId} className="text-[11px] text-gray-500 ml-1 mt-1">
+        <p id={hintId} className="text-2xs text-gray-500 ml-1 mt-1">
           {hint}
         </p>
       )}

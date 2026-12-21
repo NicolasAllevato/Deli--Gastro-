@@ -30,12 +30,12 @@ const FILTERS: ReadonlyArray<{ id: StateFilter; label: string }> = [
   { id: "conflict", label: "Vínculo duplicado" },
 ];
 
-const th = "px-4 py-3 text-[11px] font-bold uppercase tracking-widest";
+const th = "px-4 py-3 text-2xs font-bold uppercase tracking-widest";
 
 function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
   return (
     <div className="neumorphic rounded-xl px-4 py-3">
-      <p className="text-[11px] font-bold uppercase tracking-widest text-gray-500">{label}</p>
+      <p className="text-2xs font-bold uppercase tracking-widest text-gray-500">{label}</p>
       <p className={cn("text-2xl font-black font-headline text-gray-800", tone)}>{value}</p>
     </div>
   );
@@ -123,7 +123,7 @@ export default function CartasSitioClient() {
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
             className={cn(
-              "px-4 py-2 rounded-full text-xs font-bold transition-all",
+              "px-4 py-2 rounded-full text-xs font-bold transition-ui",
               tab === t.id ? "bg-brand-orange text-white" : "neumorphic text-gray-600 neumorphic-hover",
             )}
           >
@@ -218,7 +218,7 @@ export default function CartasSitioClient() {
                                 {i === 0 ? (
                                   <>
                                     <button type="button" onClick={open} aria-label={describe} className="text-left font-bold underline-offset-2 hover:underline">{item.name}</button>
-                                    {item.channelLabel && <span className="ml-2 text-[11px] font-medium text-gray-500">{item.channelLabel}</span>}
+                                    {item.channelLabel && <span className="ml-2 text-2xs font-medium text-gray-500">{item.channelLabel}</span>}
                                   </>
                                 ) : null}
                               </td>

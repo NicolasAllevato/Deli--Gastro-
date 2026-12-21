@@ -64,7 +64,7 @@ export function ConsentManager() {
                 onClick={() => !fixed && toggle(cat.key as "preferences" | "analytics")}
                 className={`relative shrink-0 w-12 h-7 rounded-full transition-colors ${on ? "bg-brand-olive" : "bg-[#e2e8f0]"} ${fixed ? "opacity-60 cursor-not-allowed" : ""}`}
               >
-                <span className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow transition-all ${on ? "left-6" : "left-1"}`} />
+                <span className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow transition-[left] ${on ? "left-6" : "left-1"}`} />
               </button>
             </li>
           );

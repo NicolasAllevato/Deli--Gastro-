@@ -141,7 +141,7 @@ function PlantillasPageContent() {
                   <Image src={t.headerImage} alt="Imagen de cabecera de la plantilla" width={1146} height={600} unoptimized className="w-full h-auto rounded-lg" />
                 )}
                 <p className="whitespace-pre-wrap"><FormattedText text={t.preview} /></p>
-                {t.footer && <p className="text-[11px] text-gray-500">{t.footer}</p>}
+                {t.footer && <p className="text-2xs text-gray-500">{t.footer}</p>}
                 {t.buttons.map((label) => (
                   <p key={label} className="flex min-h-11 items-center justify-center gap-2 rounded-lg neumorphic text-xs font-bold text-brand-orange">
                     <ExternalLink size={14} aria-hidden />{label}

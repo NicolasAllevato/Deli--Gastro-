@@ -169,14 +169,14 @@ export function EliminarDatosClient() {
       </div>
 
       <section aria-labelledby="eliminar-usuarios" className="flex flex-col gap-2">
-        <h2 id="eliminar-usuarios" className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Personal de la app</h2>
+        <h2 id="eliminar-usuarios" className="text-2xs font-bold uppercase tracking-widest text-gray-500">Personal de la app</h2>
         {users === null && !error && <div className="h-24 rounded-2xl shimmer" aria-hidden />}
         {users && (
           <div className="neumorphic rounded-2xl overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-sm">
               <caption className="sr-only">Usuarios del personal que se pueden eliminar</caption>
               <thead>
-                <tr className="text-[11px] uppercase tracking-widest text-gray-500">
+                <tr className="text-2xs uppercase tracking-widest text-gray-500">
                   <th scope="col" className="px-4 py-3">Usuario</th>
                   <th scope="col" className="px-4 py-3">Rol</th>
                   <th scope="col" className="px-4 py-3">Estado</th>
@@ -211,14 +211,14 @@ export function EliminarDatosClient() {
       </section>
 
       <section aria-labelledby="eliminar-recientes" className="flex flex-col gap-2">
-        <h2 id="eliminar-recientes" className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Eliminaciones recientes</h2>
+        <h2 id="eliminar-recientes" className="text-2xs font-bold uppercase tracking-widest text-gray-500">Eliminaciones recientes</h2>
         <p className="text-xs text-gray-500">El registro no guarda emails ni nombres: solo la fecha, el canal, el estado y cuántos registros se borraron.</p>
         {recent && (
           <div className="neumorphic rounded-2xl overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-sm">
               <caption className="sr-only">Eliminaciones de usuarios recientes</caption>
               <thead>
-                <tr className="text-[11px] uppercase tracking-widest text-gray-500">
+                <tr className="text-2xs uppercase tracking-widest text-gray-500">
                   <th scope="col" className="px-4 py-3">Fecha</th>
                   <th scope="col" className="px-4 py-3">Canal</th>
                   <th scope="col" className="px-4 py-3">Estado</th>
@@ -262,7 +262,7 @@ export function EliminarDatosClient() {
               Rol: <strong>{STAFF_ROLE_LABELS[preview.user.staffRole]}</strong> · {preview.user.banned ? "bloqueado" : "activo"}
             </p>
             <div>
-              <h3 className="text-[11px] font-bold uppercase tracking-widest text-gray-500 mb-1">Se borra</h3>
+              <h3 className="text-2xs font-bold uppercase tracking-widest text-gray-500 mb-1">Se borra</h3>
               <ul className="rounded-xl neumorphic-inset px-4 py-2 text-xs text-gray-700 flex flex-col gap-1">
                 {preview.deletes.map((d) => (
                   <li key={d.key} className="flex justify-between gap-3"><span>{d.label}</span><strong>{d.count}</strong></li>
@@ -270,7 +270,7 @@ export function EliminarDatosClient() {
               </ul>
             </div>
             <div>
-              <h3 className="text-[11px] font-bold uppercase tracking-widest text-gray-500 mb-1">Se conserva</h3>
+              <h3 className="text-2xs font-bold uppercase tracking-widest text-gray-500 mb-1">Se conserva</h3>
               <ul className="list-disc pl-5 text-xs text-gray-600 flex flex-col gap-0.5">
                 {preview.keeps.map((k) => <li key={k}>{k}</li>)}
               </ul>

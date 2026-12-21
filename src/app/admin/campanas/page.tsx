@@ -96,11 +96,11 @@ function InviteHistoryItem({ c, running, onStart, onStop }: { c: Campaign; runni
         <p className="font-bold text-sm text-gray-800 truncate flex-1">{c.name}</p>
         <Badge tone={tone}>{label}</Badge>
       </div>
-      <p className="text-[11px] text-gray-500">{formatDateTimeAR(c.created_at, { dateStyle: "short", timeStyle: "short" })} · {c.recipients} clientes{c.segment?.kind === "winback" ? " · Automática" : ""}</p>
+      <p className="text-2xs text-gray-500">{formatDateTimeAR(c.created_at, { dateStyle: "short", timeStyle: "short" })} · {c.recipients} clientes{c.segment?.kind === "winback" ? " · Automática" : ""}</p>
       {r && (
         <>
           <div className="h-2 rounded-full neumorphic-inset overflow-hidden" role="progressbar" aria-label="Avance del envío" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-            <div className="h-full bg-brand-orange transition-all" style={{ width: `${percent}%` }} />
+            <div className="h-full bg-brand-orange transition-[width]" style={{ width: `${percent}%` }} />
           </div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-600 sm:grid-cols-3">
             <div className="flex justify-between"><dt>Enviados</dt><dd className="font-bold tabular-nums">{r.sent}</dd></div>
@@ -119,7 +119,7 @@ function InviteHistoryItem({ c, running, onStart, onStop }: { c: Campaign; runni
           ) : (
             <Button size="sm" className="min-h-11" leftIcon={<Play size={16} aria-hidden />} onClick={() => onStart(Boolean(c.stopped_at))}>Continuar</Button>
           )}
-          {paused && !c.stopped_at && <p className="text-[11px] text-gray-500 mt-1.5">El envío está en pausa: solo avanza con esta pantalla abierta.</p>}
+          {paused && !c.stopped_at && <p className="text-2xs text-gray-500 mt-1.5">El envío está en pausa: solo avanza con esta pantalla abierta.</p>}
         </div>
       )}
     </div>
@@ -271,7 +271,7 @@ function CampanasPageContent() {
         {chosen ? (
           <div role="group" className="text-sm text-gray-700 neumorphic-inset rounded-xl p-3 space-y-2" aria-label="Vista previa de la plantilla">
             <p className="whitespace-pre-wrap"><FormattedText text={chosen.preview} /></p>
-            {chosen.footer && <p className="text-[11px] text-gray-500">{chosen.footer}</p>}
+            {chosen.footer && <p className="text-2xs text-gray-500">{chosen.footer}</p>}
           </div>
         ) : (
           <Field
@@ -339,7 +339,7 @@ function CampanasPageContent() {
         )}
       </section>}
       <section aria-label="Historial" className="space-y-2">
-        <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest px-1">Historial</p>
+        <p className="text-2xs font-bold text-gray-500 uppercase tracking-widest px-1">Historial</p>
         {history.length === 0 ? (
           <div className="neumorphic-inset rounded-xl p-6 text-center text-sm text-gray-500">Todavía no enviaste campañas.</div>
         ) : (
@@ -352,7 +352,7 @@ function CampanasPageContent() {
                 <Badge tone={STATUS[c.status].tone}>{STATUS[c.status].label}</Badge>
               </div>
               <p className="text-xs text-gray-500 truncate">{c.message}</p>
-              <p className="text-[11px] text-gray-500">
+              <p className="text-2xs text-gray-500">
                 {formatDateTimeAR(c.created_at, { dateStyle: "short", timeStyle: "short" })}
                 {" · "}{c.sent} de {c.recipients} enviados{c.failed > 0 ? ` · ${c.failed} fallidos` : ""}
               </p>

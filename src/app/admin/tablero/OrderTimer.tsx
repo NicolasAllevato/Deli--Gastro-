@@ -33,7 +33,7 @@ export function OrderTimer({ startedAt, endedAt, now }: Props) {
     <span
       role="timer"
       aria-label={`${endedAt ? "Duración total" : "Tiempo en el proceso"}: ${text}${endedAt ? "" : `, ${TONE_LABEL[tone]}`}`}
-      className={`flex items-center gap-1 shrink-0 text-[11px] font-black tabular-nums px-2 py-1 rounded-full border ${
+      className={`flex items-center gap-1 shrink-0 text-2xs font-black tabular-nums px-2 py-1 rounded-full border ${
         endedAt ? "text-gray-600 bg-transparent border-gray-200" : TONE_CLASSES[tone]
       }`}
     >

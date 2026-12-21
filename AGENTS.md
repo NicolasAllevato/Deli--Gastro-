@@ -95,9 +95,11 @@ Todas las skills están en `./Skills/`. Leer el SKILL.md correspondiente antes d
 **Stack:** Next.js 16.2.4 App Router · TypeScript · Tailwind CSS v4 · Cloudflare D1 + Better Auth · React-Leaflet
 
 **Tokens de color (globals.css):**
-- Fondo raised: `#f0f3f8` | Fondo inset: `#e0e5ec`
-- Naranja primario: `#ff7b00` (`--color-brand-orange`) | Hover: `#e66e00`
-- Verde acento: `#4bfd39` (`--color-brand-green`)
+- Marca: violeta `#7c3aed` (`--color-brand-orange`, nombre heredado; no es naranja) | Hover: `#6d28d9`. Como texto usar `--app-accent-text`.
+- Fondos reales (`--app-bg` / `--app-surface` / `--app-inset`): claro arena `#e4d8bf` / `#f2e9d6` / `#d5c6a6`; oscuro `#0c0a1d` / `#17132b` / `#100d22`.
+- Bordes: `--app-border` es decorativo (tarjetas); los controles (inputs, switch, botón secundario) usan `--app-control-border` (>= 3:1) o la clase `.control-border`.
+- Tamaños de texto: `text-2xs` (11 px, el mínimo; no usar `text-[Npx]` con N < 12 ni `transition-all`; lo vigila `tests/ui-tokens.test.ts`). `text-xs` son 12 px reales.
+- Colores de trazos de Leaflet: `BRAND_VIOLET` en `src/lib/brandColors.ts`; en HTML/CSS inline, `var(--color-brand-orange)`.
 
 **Clases utilitarias existentes:**
 `.neumorphic` `.neumorphic-inset` `.neumorphic-hover` `.btn-glow` `.badge-green` `.badge-red` `.badge-blue` `.badge-yellow` `.badge-orange` `.glass-effect` `.card-hover-lift` `.page-fade` `.fade-up-1..4`

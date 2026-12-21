@@ -58,7 +58,7 @@ export function BotRespuestas({ respuestas, busy, onSave }: Props) {
             <div className="flex flex-wrap items-center gap-2">
               {def.variables.length > 0 && <span className="text-xs text-gray-500">Variables disponibles:</span>}
               {def.variables.map((name) => (
-                <span key={name} className="badge-blue text-[11px] font-bold px-2 py-0.5 rounded-full">{`{${name}}`}</span>
+                <span key={name} className="badge-blue text-2xs font-bold px-2 py-0.5 rounded-full">{`{${name}}`}</span>
               ))}
               <Button
                 type="button"

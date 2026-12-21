@@ -39,10 +39,10 @@ export function ClienteFila({ client: c, consent, onUndoLink }: ClienteFilaProps
     <li className={`neumorphic-inset rounded-xl p-3 grid gap-x-3 gap-y-1.5 items-center ${FILA_COLUMNAS}`}>
       <div className="min-w-0 space-y-1">
         <p className="font-bold text-sm text-gray-800 truncate">
-          {formatClientNumber(c.clientNumber) && <span className="mr-1.5 text-[11px] font-bold text-gray-500 tabular-nums">N.º {formatClientNumber(c.clientNumber)}</span>}
+          {formatClientNumber(c.clientNumber) && <span className="mr-1.5 text-2xs font-bold text-gray-500 tabular-nums">N.º {formatClientNumber(c.clientNumber)}</span>}
           {c.name}
         </p>
-        {c.email && <p className="text-[11px] text-gray-500 truncate">{c.email}</p>}
+        {c.email && <p className="text-2xs text-gray-500 truncate">{c.email}</p>}
         <div className="flex flex-wrap gap-1.5">
           {c.hasAccount && <Badge tone="blue">Tiene cuenta</Badge>}
           {c.phoneVerified && <Badge tone="green">WhatsApp vinculado</Badge>}

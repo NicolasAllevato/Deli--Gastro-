@@ -180,7 +180,7 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
                 <div className="flex justify-between gap-3">
                   <span>{item.qty}x {item.name}</span>
                   {item.fudoProductId !== null && (
-                    <span className="text-[11px] font-bold text-gray-500 whitespace-nowrap">Fudo #{item.fudoProductId}</span>
+                    <span className="text-2xs font-bold text-gray-500 whitespace-nowrap">Fudo #{item.fudoProductId}</span>
                   )}
                 </div>
                 {item.options.length > 0 && (
@@ -224,7 +224,7 @@ export default async function PedidoDetallePage({ params }: { params: Promise<{ 
         <dl className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
           {DURATION_LABELS.map(({ key, label }) => (
             <div key={key} className="neumorphic-inset rounded-xl p-3">
-              <dt className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">{label}</dt>
+              <dt className="text-2xs font-bold text-gray-500 uppercase tracking-widest">{label}</dt>
               <dd className="font-headline font-black text-lg text-gray-800 mt-1">
                 {durations[key] === null ? "—" : `${durations[key]} min`}
               </dd>

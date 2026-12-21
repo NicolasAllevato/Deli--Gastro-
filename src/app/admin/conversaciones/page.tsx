@@ -156,7 +156,7 @@ export default function ConversacionesPage() {
                 </button>
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-sm text-gray-800 truncate">{heading.title}</p>
-                  <p className="text-[11px] text-gray-500 truncate">
+                  <p className="text-2xs text-gray-500 truncate">
                     {heading.subtitle ? `${heading.subtitle} · ` : ""}{attendedLabel(thread.conversation, now)}
                   </p>
                 </div>

@@ -44,7 +44,7 @@ export function KpiCard({ kpi, value, trend, setting, detail }: Props) {
   const status = STATUS[kpiStatus(setting, value)];
   return (
     <article className="exec-card p-3 sm:p-4 flex flex-col gap-2 [&:last-child:nth-child(odd)]:col-span-2 lg:[&:last-child:nth-child(odd)]:col-span-1" aria-label={KPI_LABELS[kpi]}>
-      <h3 className="text-[11px] font-bold uppercase tracking-widest exec-muted">{KPI_LABELS[kpi]}</h3>
+      <h3 className="text-2xs font-bold uppercase tracking-widest exec-muted">{KPI_LABELS[kpi]}</h3>
       <p className="text-2xl sm:text-3xl font-headline font-black leading-none">{formatKpi(kpi, value)}</p>
       {detail && <p className="text-xs font-bold">{detail}</p>}
       <TrendBadge kpi={kpi} trend={trend} />

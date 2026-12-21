@@ -33,7 +33,7 @@ export function DeliveredFilters({ filters, couriers, onChange }: FiltersProps) 
             type="button"
             aria-pressed={filters.preset === p.value}
             onClick={() => onChange({ preset: p.value })}
-            className={`min-h-11 lg:min-h-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${filters.preset === p.value ? "bg-brand-orange text-white" : "neumorphic neumorphic-hover text-gray-600"}`}
+            className={`min-h-11 lg:min-h-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-ui ${filters.preset === p.value ? "bg-brand-orange text-white" : "neumorphic neumorphic-hover text-gray-600"}`}
           >
             {p.label}
           </button>
@@ -64,7 +64,7 @@ function Stat({ label, value, testId }: { label: string; value: number; testId: 
   return (
     <div className="neumorphic-inset rounded-xl p-3 text-center">
       <p data-testid={testId} className="font-headline font-black text-xl text-gray-800">{value}</p>
-      <p className="text-[11px] font-bold text-gray-500">{label}</p>
+      <p className="text-2xs font-bold text-gray-500">{label}</p>
     </div>
   );
 }
@@ -72,7 +72,7 @@ function Stat({ label, value, testId }: { label: string; value: number; testId: 
 function ChannelDot({ channel }: { channel: DeliveredChannel }) {
   const { color, letter } = CHANNEL_MARKER[channel];
   return (
-    <span aria-hidden className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-black text-white shrink-0" style={{ background: color }}>
+    <span aria-hidden className="inline-flex items-center justify-center w-4 h-4 rounded-full text-2xs font-black text-white shrink-0" style={{ background: color }}>
       {letter}
     </span>
   );
@@ -120,7 +120,7 @@ export function DeliveredPanel({ state }: { state: DeliveredMapState }) {
           </div>
           <ChannelLegend data={data} />
           {notices(data).map((n) => <p key={n} className="text-xs text-gray-500 px-1">{n}</p>)}
-          <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest px-1">
+          <p className="text-2xs font-bold text-gray-500 uppercase tracking-widest px-1">
             Entregados{data.summary.total > LIST_LIMIT ? ` (últimos ${LIST_LIMIT} de ${data.summary.total})` : ` (${data.summary.total})`}
           </p>
           {data.list.length === 0 ? (
@@ -141,7 +141,7 @@ export function DeliveredPanel({ state }: { state: DeliveredMapState }) {
                   </div>
                   <div className="text-right shrink-0">
                     <p className="text-xs font-bold text-gray-600">{o.courier_name ?? "Sin repartidor"}</p>
-                    <p className="text-[11px] text-gray-500">{deliveredPoint(o) ? "En el mapa" : "Sin ubicación"}</p>
+                    <p className="text-2xs text-gray-500">{deliveredPoint(o) ? "En el mapa" : "Sin ubicación"}</p>
                   </div>
                 </Link>
               ))}

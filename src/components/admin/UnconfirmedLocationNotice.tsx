@@ -21,7 +21,7 @@ export function UnconfirmedLocationNotice({ mapLabel, variant = "full", point, c
 
   if (variant === "compact") {
     return (
-      <span title={unconfirmedDetail(mapLabel)} className={cn("badge-yellow self-start inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold", className)}>
+      <span title={unconfirmedDetail(mapLabel)} className={cn("badge-yellow self-start inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-bold", className)}>
         <AlertTriangle size={11} aria-hidden />
         Ubicación sin confirmar
         {place && <span className="sr-only">. En el mapa: {place}</span>}

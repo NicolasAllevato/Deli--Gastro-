@@ -170,7 +170,7 @@ interface AddressFieldProps {
 export function AddressField({ id, label, value, maxLength, onChange, required, className, placeholder, inputMode, autoComplete }: AddressFieldProps) {
   return (
     <div className={className}>
-      <label htmlFor={id} className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
+      <label htmlFor={id} className="block text-2xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">
         {label}{required && <span aria-hidden> *</span>}
       </label>
       <input

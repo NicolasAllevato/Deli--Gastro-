@@ -143,41 +143,42 @@ const BUTTON = ruleValue(".btn-glow", "background");
 const SHEEN_GRADIENT = ruleValue(".btn-glow:hover:not(:disabled)", "background");
 const SHEEN_MIDPOINT = /(#[0-9a-f]{6})\s+50%/i.exec(SHEEN_GRADIENT)?.[1] ?? "";
 const WHITE = "#ffffff";
-const TIER_FAINT = "tier faint por debajo de AA (plan 2.4, fase 1 agente A)";
-const CONTROL_BORDER = "borde de control por debajo de 3:1, SC 1.4.11 (plan 2.4, fase 1 agente A)";
+const OLIVE_TEXT = blocks("\\.text-brand-olive,\\s*\\.text-brand-orange,\\s*\\.text-brand-olive-hover")["color"];
 
 const BADGES = ["green", "red", "blue", "orange", "yellow"] as const;
 
 const PAIRS: readonly Pair[] = [
-  // Tema claro
+  // Tema claro. El borde de tarjeta (--app-border) es decorativo: SC 1.4.11 solo exige 3:1 a los controles.
   { name: "--app-text sobre bg", theme: "light", fg: "--app-text", bg: "--app-bg", min: TEXT },
   { name: "--app-text-muted sobre surface", theme: "light", fg: "--app-text-muted", bg: "--app-surface", min: TEXT },
   { name: "--app-text-muted sobre inset", theme: "light", fg: "--app-text-muted", bg: "--app-inset", min: TEXT },
   { name: "--app-text-subtle sobre inset", theme: "light", fg: "--app-text-subtle", bg: "--app-inset", min: TEXT },
-  { name: "--app-text-faint sobre surface", theme: "light", fg: "--app-text-faint", bg: "--app-surface", min: TEXT, known: TIER_FAINT },
-  { name: "--app-text-faint sobre bg", theme: "light", fg: "--app-text-faint", bg: "--app-bg", min: TEXT, known: TIER_FAINT },
-  { name: "--app-text-faint sobre inset", theme: "light", fg: "--app-text-faint", bg: "--app-inset", min: TEXT, known: TIER_FAINT },
-  { name: ".text-gray-300 sobre surface", theme: "light", fg: GRAY_300, bg: "--app-surface", min: TEXT, known: "remapeo fijo de text-gray-300 (plan 2.4)" },
+  { name: "--app-text-faint sobre surface", theme: "light", fg: "--app-text-faint", bg: "--app-surface", min: TEXT },
+  { name: "--app-text-faint sobre bg", theme: "light", fg: "--app-text-faint", bg: "--app-bg", min: TEXT },
+  { name: "--app-text-faint sobre inset", theme: "light", fg: "--app-text-faint", bg: "--app-inset", min: TEXT },
+  { name: ".text-gray-300 sobre surface", theme: "light", fg: GRAY_300, bg: "--app-surface", min: TEXT },
   { name: "--color-text-disabled sobre surface (inactivo, exento de AA; piso del proyecto 3:1)", theme: "light", fg: "--color-text-disabled", bg: "--app-surface", min: UI },
-  { name: "brand-olive como texto sobre inset", theme: "light", fg: "--color-brand-olive", bg: "--app-inset", min: TEXT, known: "usar --app-accent-text en texto (plan 2.4)" },
+  { name: "brand-olive como texto (regla efectiva de theme-remap) sobre inset", theme: "light", fg: OLIVE_TEXT, bg: "--app-inset", min: TEXT },
   { name: "--app-accent-text sobre inset", theme: "light", fg: "--app-accent-text", bg: "--app-inset", min: TEXT },
-  { name: "brand-gold como texto sobre bg", theme: "light", fg: "--color-brand-gold", bg: "--app-bg", min: TEXT, known: "AA calculado contra un fondo que ya no existe (plan 2.4)" },
-  { name: "brand-gold como texto sobre surface", theme: "light", fg: "--color-brand-gold", bg: "--app-surface", min: TEXT, known: "AA calculado contra un fondo que ya no existe (plan 2.4)" },
-  { name: "--color-outline sobre surface", theme: "light", fg: "--color-outline", bg: "--app-surface", min: UI, known: CONTROL_BORDER },
-  { name: "--app-border efectivo sobre surface", theme: "light", fg: "--app-border", bg: "--app-surface", min: UI, known: CONTROL_BORDER },
+  { name: "brand-gold como texto sobre bg", theme: "light", fg: "--color-brand-gold", bg: "--app-bg", min: TEXT },
+  { name: "brand-gold como texto sobre surface", theme: "light", fg: "--color-brand-gold", bg: "--app-surface", min: TEXT },
+  { name: "--color-outline sobre surface", theme: "light", fg: "--color-outline", bg: "--app-surface", min: UI },
+  { name: "--app-control-border sobre surface", theme: "light", fg: "--app-control-border", bg: "--app-surface", min: UI },
+  { name: "--app-control-border sobre inset", theme: "light", fg: "--app-control-border", bg: "--app-inset", min: UI },
   { name: "blanco sobre .btn-glow", theme: "light", fg: WHITE, bg: BUTTON, min: TEXT },
-  { name: "blanco en el punto medio del sheen", theme: "light", fg: WHITE, bg: SHEEN_MIDPOINT, min: TEXT, known: "sheen de .btn-glow:hover (plan 2.4, agente D)" },
+  { name: "blanco en el punto medio del sheen", theme: "light", fg: WHITE, bg: SHEEN_MIDPOINT, min: TEXT },
   // Tema oscuro
   { name: "--app-text sobre surface", theme: "dark", fg: "--app-text", bg: "--app-surface", min: TEXT },
   { name: "--app-text-subtle sobre surface", theme: "dark", fg: "--app-text-subtle", bg: "--app-surface", min: TEXT },
   { name: "--app-text-subtle sobre inset", theme: "dark", fg: "--app-text-subtle", bg: "--app-inset", min: TEXT },
-  { name: "--app-text-faint sobre surface", theme: "dark", fg: "--app-text-faint", bg: "--app-surface", min: TEXT, known: TIER_FAINT },
-  { name: "--app-text-faint sobre bg", theme: "dark", fg: "--app-text-faint", bg: "--app-bg", min: TEXT, known: TIER_FAINT },
-  { name: "--color-outline sobre surface", theme: "dark", fg: "--color-outline", bg: "--app-surface", min: UI, known: CONTROL_BORDER },
-  { name: "--app-border efectivo sobre surface", theme: "dark", fg: "--app-border", bg: "--app-surface", min: UI, known: CONTROL_BORDER },
+  { name: "--app-text-faint sobre surface", theme: "dark", fg: "--app-text-faint", bg: "--app-surface", min: TEXT },
+  { name: "--app-text-faint sobre bg", theme: "dark", fg: "--app-text-faint", bg: "--app-bg", min: TEXT },
+  { name: "--color-outline sobre surface", theme: "dark", fg: "--color-outline", bg: "--app-surface", min: UI },
+  { name: "--app-control-border sobre surface", theme: "dark", fg: "--app-control-border", bg: "--app-surface", min: UI },
+  { name: "--app-control-border sobre inset", theme: "dark", fg: "--app-control-border", bg: "--app-inset", min: UI },
   { name: "--app-accent-text sobre surface", theme: "dark", fg: "--app-accent-text", bg: "--app-surface", min: TEXT },
   { name: "blanco sobre .btn-glow", theme: "dark", fg: WHITE, bg: BUTTON, min: TEXT },
-  { name: "blanco en el punto medio del sheen", theme: "dark", fg: WHITE, bg: SHEEN_MIDPOINT, min: TEXT, known: "sheen de .btn-glow:hover (plan 2.4, agente D)" },
+  { name: "blanco en el punto medio del sheen", theme: "dark", fg: WHITE, bg: SHEEN_MIDPOINT, min: TEXT },
   // Badges
   ...BADGES.map((tone): Pair => ({
     name: `.badge-${tone}`,

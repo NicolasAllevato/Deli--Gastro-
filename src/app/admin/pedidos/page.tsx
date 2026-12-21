@@ -50,7 +50,7 @@ function ChannelTag({ order }: { order: EnrichedOrder }) {
   const label = fudo ?? CHANNEL_LABEL[order.channel] ?? order.channel;
   const cls = fudo ? fudoSourceBadge(order.fudo_source) : "badge-green";
   return (
-    <span className={cn(cls, "inline-block px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap")} title={order.fudo_payment ?? undefined}>
+    <span className={cn(cls, "inline-block px-2 py-0.5 rounded-full text-2xs font-bold whitespace-nowrap")} title={order.fudo_payment ?? undefined}>
       {label}
     </span>
   );
@@ -61,7 +61,7 @@ function DiscountMark({ order }: { order: EnrichedOrder }) {
   if (order.discount <= 0) return null;
   return (
     <span
-      className="inline-flex items-center gap-1 text-[11px] font-bold text-gray-500 whitespace-nowrap"
+      className="inline-flex items-center gap-1 text-2xs font-bold text-gray-500 whitespace-nowrap"
       title={order.discount_label ? `Descuento ${order.discount_label}` : "Descuento"}
     >
       <Tag className="w-3 h-3" aria-hidden />
@@ -142,7 +142,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
             href={pageHref(f.value, 1)}
             aria-current={filter === f.value ? "page" : undefined}
             className={cn(
-              "px-4 py-2 rounded-full text-xs font-bold transition-all",
+              "px-4 py-2 rounded-full text-xs font-bold transition-ui",
               filter === f.value
                 ? "bg-brand-orange text-white shadow-[0_3px_8px_rgba(124,58,237,0.3)]"
                 : "neumorphic text-gray-600 neumorphic-hover",
@@ -197,14 +197,14 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
             <table className="w-full text-left border-collapse">
               <thead className="sticky top-0 z-10 bg-[var(--app-bg)]">
                 <tr className="border-b border-gray-200 text-gray-500">
-                  <th scope="col" className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">ID Pedido</th>
-                  <th scope="col" className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">Fecha</th>
-                  <th scope="col" className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">Canal</th>
-                  <th scope="col" className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">Cliente</th>
-                  <th scope="col" className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">Items</th>
-                  <th scope="col" className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">Total</th>
-                  <th scope="col" className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">Estado</th>
-                  <th scope="col" className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">Acciones</th>
+                  <th scope="col" className="px-3 2xl:px-5 py-3.5 text-2xs font-bold uppercase tracking-widest whitespace-nowrap">ID Pedido</th>
+                  <th scope="col" className="px-3 2xl:px-5 py-3.5 text-2xs font-bold uppercase tracking-widest whitespace-nowrap">Fecha</th>
+                  <th scope="col" className="px-3 2xl:px-5 py-3.5 text-2xs font-bold uppercase tracking-widest whitespace-nowrap">Canal</th>
+                  <th scope="col" className="px-3 2xl:px-5 py-3.5 text-2xs font-bold uppercase tracking-widest whitespace-nowrap">Cliente</th>
+                  <th scope="col" className="px-3 2xl:px-5 py-3.5 text-2xs font-bold uppercase tracking-widest whitespace-nowrap">Items</th>
+                  <th scope="col" className="px-3 2xl:px-5 py-3.5 text-2xs font-bold uppercase tracking-widest whitespace-nowrap">Total</th>
+                  <th scope="col" className="px-3 2xl:px-5 py-3.5 text-2xs font-bold uppercase tracking-widest whitespace-nowrap">Estado</th>
+                  <th scope="col" className="px-3 2xl:px-5 py-3.5 text-2xs font-bold uppercase tracking-widest whitespace-nowrap">Acciones</th>
                 </tr>
               </thead>
               <tbody className="text-gray-700">
@@ -213,37 +213,37 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
                     key={pedido.id}
                     className="border-b border-gray-100 hover:bg-white/30 transition-colors"
                   >
-                    <td className="px-5 py-2.5 font-bold text-sm font-mono text-gray-700">
+                    <td className="px-3 2xl:px-5 py-2.5 font-bold text-sm font-mono text-gray-700">
                       {formatOrderId(pedido.id)}
                     </td>
-                    <td className="px-5 py-2.5 text-sm text-gray-500 whitespace-nowrap">
+                    <td className="px-3 2xl:px-5 py-2.5 text-sm text-gray-500 whitespace-nowrap">
                       {formatDateTime(pedido.created_at)}
                       {pedido.scheduled_for && (
-                        <span className="block text-[11px] font-bold text-brand-orange">Programado {describeScheduledBadge(pedido.scheduled_for, new Date(pedido.created_at))}</span>
+                        <span className="block text-2xs font-bold text-brand-orange">Programado {describeScheduledBadge(pedido.scheduled_for, new Date(pedido.created_at))}</span>
                       )}
                     </td>
-                    <td className="px-5 py-2.5">
+                    <td className="px-3 2xl:px-5 py-2.5">
                       <ChannelTag order={pedido} />
                     </td>
-                    <td className="px-5 py-2.5 text-sm font-medium text-gray-600 max-w-[14rem] truncate" title={pedido.client_name}>
+                    <td className="px-3 2xl:px-5 py-2.5 text-sm font-medium text-gray-600 max-w-[14rem] truncate" title={pedido.client_name}>
                       {(() => {
                         const c = clientLabel(pedido.client_name);
                         return c.anonymous ? <span className="text-gray-500 italic">{c.text}</span> : c.text;
                       })()}
                     </td>
-                    <td className="px-5 py-2.5 text-sm text-gray-600 max-w-[260px] truncate">
+                    <td className="px-3 2xl:px-5 py-2.5 text-sm text-gray-600 max-w-[180px] 2xl:max-w-[260px] truncate">
                       {pedido.items_desc}
                     </td>
-                    <td className="px-5 py-2.5 text-sm font-bold text-brand-orange">
+                    <td className="px-3 2xl:px-5 py-2.5 text-sm font-bold text-brand-orange">
                       {formatMoney(pedido.total)}
                       {pedido.discount > 0 && <span className="block font-normal"><DiscountMark order={pedido} /></span>}
                     </td>
-                    <td className="px-5 py-2.5">
+                    <td className="px-3 2xl:px-5 py-2.5">
                       <Badge tone={STATUS_TONE[pedido.status] ?? "blue"}>
                         {pedido.status}
                       </Badge>
                     </td>
-                    <td className="px-5 py-2.5">
+                    <td className="px-3 2xl:px-5 py-2.5">
                       <Link
                         href={`/admin/pedidos/${pedido.id}`}
                         className={cn(buttonClasses("secondary", "sm"), "gap-1.5")}

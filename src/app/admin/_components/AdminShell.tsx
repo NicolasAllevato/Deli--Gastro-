@@ -120,7 +120,7 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
           </div>
           <div className="min-w-0">
             <p className="text-gray-800 font-bold text-sm truncate" title={userName}>{userName}</p>
-            <p className="text-gray-500 text-[11px] truncate">{STAFF_ROLE_PANEL_LABELS[access.staffRole]}</p>
+            <p className="text-gray-500 text-2xs truncate">{STAFF_ROLE_PANEL_LABELS[access.staffRole]}</p>
           </div>
         </div>
 
@@ -134,7 +134,7 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
                 href={item.href}
                 onClick={closeSidebar}
                 className={cn(
-                  "flex items-center gap-3 px-3 py-3 md:py-2 rounded-xl text-sm font-medium transition-all duration-200",
+                  "flex items-center gap-3 px-3 py-3 md:py-2 rounded-xl text-sm font-medium transition-ui duration-200",
                   isActive
                     ? "neumorphic-inset text-brand-orange font-bold"
                     : "text-gray-500 hover:text-gray-800 hover:bg-white/40",
@@ -144,7 +144,7 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
                 <span>{item.label}</span>
                 {item.badge === "reclamos" && reclamos && reclamos.abiertos > 0 && (
                   <span
-                    className={cn("ml-auto min-w-5 px-1.5 rounded-full text-[11px] font-bold text-center text-white", reclamos.vencidos > 0 ? "bg-red-600" : "bg-brand-orange")}
+                    className={cn("ml-auto min-w-5 px-1.5 rounded-full text-2xs font-bold text-center text-white", reclamos.vencidos > 0 ? "bg-red-600" : "bg-brand-orange")}
                     aria-label={`${reclamos.abiertos} reclamos sin atender`}
                   >
                     {reclamos.abiertos}
@@ -169,7 +169,7 @@ export function AdminShell({ access, superOwner = false, userName, children }: A
             <SignOutButton />
           </div>
           <div className="px-2 mb-3">
-            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Apariencia</p>
+            <p className="text-2xs font-bold text-gray-500 uppercase tracking-widest mb-2">Apariencia</p>
             <ThemeToggle />
           </div>
           <Copyright className="mt-3 px-1" />

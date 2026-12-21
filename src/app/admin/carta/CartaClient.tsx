@@ -175,7 +175,7 @@ export default function CartaClient({ initialProducts, categories, pdfVersion }:
               <Button size="sm" onClick={() => void apply()} loading={busy} disabled={nothingToApply}>Aplicar cambios</Button>
             </div>
           </div>
-          <ul className="flex flex-wrap gap-2 text-[11px] font-bold">
+          <ul className="flex flex-wrap gap-2 text-2xs font-bold">
             <li className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100">{preview.totals.creates} nuevos</li>
             <li className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-100">{preview.totals.updates} con cambios</li>
             <li className="px-2.5 py-1 rounded-full neumorphic-inset text-gray-600">{preview.totals.unchanged} sin cambios</li>
@@ -202,7 +202,7 @@ export default function CartaClient({ initialProducts, categories, pdfVersion }:
           {(preview.updates.length > 0 || preview.creates.length > 0) && (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="text-gray-500 uppercase tracking-widest text-[10px]">
+                <thead className="text-gray-500 uppercase tracking-widest text-2xs">
                   <tr><th scope="col" className="py-2 pr-3">Fila</th><th scope="col" className="py-2 pr-3">Producto</th><th scope="col" className="py-2 pr-3">Cambio</th><th scope="col" className="py-2">Precio</th></tr>
                 </thead>
                 <tbody className="text-gray-700">
