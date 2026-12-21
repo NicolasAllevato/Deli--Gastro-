@@ -6,7 +6,7 @@ import { openNow, type BotSettings } from "./settings.ts";
 import { respuestaText } from "../../../../src/lib/agent/bot-respuestas.ts";
 import { customerFirstName } from "./customer-name.ts";
 import { coverageKm } from "./draft-checks.ts";
-import { promosForModel, promosForToday } from "./greeting.ts";
+import { promosForModel, promosToOffer } from "./greeting.ts";
 import { cartaCategoryForModel, cartaMenuForModel, categoryForModel, menuForModel, MENU_RESULT_CHARS, optionGroupsForModel } from "./menu.ts";
 import { availableMethods } from "../../../../src/lib/payments/methods.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
@@ -263,15 +263,18 @@ function allTools(
         (order ? " Con pedidos: cada promo trae su product_id y, si exige elegir opciones (ej. 2 gaseosas), `grupos` y `grupos_de_opciones` (mismo formato que get_menu): preguntale al cliente qué elige antes de cotizar." : ""),
       parameters: EMPTY,
       run: async () => {
-        const promos = promosForToday(await repo.menu(), new Date(now()), settings.promoSchedule);
+        const promos = promosToOffer(await repo.menu(), settings, new Date(now()));
         const base = promosForModel(promos, settings.promoSchedule);
-        if (!order) return { promos: base };
+        // Cerrado: solo vienen las de todos los días; el modelo tiene que aclararlo para no prometer la de un día.
+        const closedNote = openNow(settings, new Date(now())) ? {} : { local_cerrado: true, aviso: "Estamos cerrados: decí el horario y que estas son las promos de todos los días." };
+        if (!order) return { promos: base, ...closedNote };
         // Con pedidos, la promo trae lo mismo que en get_menu (id y grupos de opciones): el modelo no cotiza «sin elegir las bebidas».
         const groups = repo.optionGroups ? await repo.optionGroups().catch(() => ({})) : {};
         const grupos = optionGroupsForModel(promos, groups);
         return {
           promos: base.map((p, i) => ({ ...p, product_id: promos[i].id, ...(promos[i].groups?.length ? { grupos: promos[i].groups } : {}) })),
           ...(Object.keys(grupos).length > 0 ? { grupos_de_opciones: grupos } : {}),
+          ...closedNote,
         };
       },
     },

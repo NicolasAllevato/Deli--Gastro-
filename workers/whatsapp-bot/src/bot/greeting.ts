@@ -7,7 +7,7 @@ import { money } from "../orders/flow.ts";
 import { customerFirstName } from "./customer-name.ts";
 import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
 import { openNow, type BotSettings } from "./settings.ts";
-import { argentinaClock, daysMentioned, isPromoCategory, promoDescription, promoShownNow, type PromoSchedule } from "../../../../src/lib/promos-schedule.ts";
+import { argentinaClock, daysMentioned, isEveryDayPromo, isPromoCategory, promoDescription, promoShownNow, type PromoSchedule } from "../../../../src/lib/promos-schedule.ts";
 
 // La heurística por nombre y la regla única viven en el módulo compartido con la app.
 export { argentinaClock, daysMentioned };
@@ -43,7 +43,13 @@ export function shouldGreetNow(lastOutboundAt: Date | null, now: number, text: s
 /** Primer nombre del cliente ("Tata Pérez" → "Tata"); null si no hay un nombre usable. */
 export function firstName(name: string | null | undefined): string | null {
   const first = customerFirstName(name);
-  return first.length >= 2 ? first.slice(0, 30) : null;
+  return first.length >= 2 ? capitalize(first.slice(0, 30)) : null;
+}
+
+/** «NICOLAS» o «nicolas» → «Nicolas»: el nombre se carga como venga y en el saludo grita o queda raro. */
+function capitalize(name: string): string {
+  if (name !== name.toUpperCase() && name !== name.toLowerCase()) return name;
+  return name.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
 }
 
 /**
@@ -67,6 +73,18 @@ export function promosForToday(menu: readonly MenuItem[], now: Date, schedule: P
     .slice(0, MAX_PROMOS);
 }
 
+/**
+ * Promos que el bot ofrece ahora: abierto, las de hoy; cerrado, solo las de todos los días (sin día marcado), así no
+ * ofrece una promo de un día que ya no vale cuando el cliente pueda pedir.
+ */
+export function promosToOffer(menu: readonly MenuItem[], settings: BotSettings, now: Date): MenuItem[] {
+  if (openNow(settings, now)) return promosForToday(menu, now, settings.promoSchedule);
+  return menu
+    .filter((p) => isPromoCategory(p.category))
+    .filter((p) => isEveryDayPromo(p, settings.promoSchedule, "bot"))
+    .slice(0, MAX_PROMOS);
+}
+
 /** Promos en el formato que el modelo copia tal cual (price_text ya formateado). */
 export function promosForModel(promos: readonly MenuItem[], schedule: PromoSchedule = {}): { name: string; price_text: string; description: string | null }[] {
   return promos.map((p) => ({ name: p.name, price_text: money(p.price), description: promoDescription(p.id, p.description, schedule) }));
@@ -82,12 +100,13 @@ export function renderGreeting(settings: BotSettings, customerName: string | nul
   const name = firstName(customerName);
   const hello = name ? `¡Hola, ${name}! 👋` : "¡Hola! 👋";
   const who = settings.agentName ? `Soy ${settings.agentName}, el asistente de ${settings.businessName}.` : `Soy el asistente de ${settings.businessName}.`;
-  const ask = openNow(settings, now)
+  const open = openNow(settings, now);
+  const ask = open
     ? "Te ayudo con lo que necesites: consultame cualquier duda o armamos tu pedido. ¿Qué querés pedir hoy?"
     : `Te ayudo con lo que necesites: consultame cualquier duda. Ahora estamos cerrados; tomamos pedidos ${describeScheduleInline(settings.hours)}.`;
   const lines = [`${hello} ${who} ${ask}`];
   if (promos.length > 0) {
-    lines.push("", "Promos de hoy:", ...promos.map((p) => `• ${oneLine(p.name, 80)} — ${money(p.price)}`));
+    lines.push("", open ? "Promos de hoy:" : "Promos de todos los días:", ...promos.map((p) => `• ${oneLine(p.name, 80)} — ${money(p.price)}`));
   }
   return lines.join("\n");
 }
