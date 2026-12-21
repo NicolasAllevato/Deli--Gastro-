@@ -61,4 +61,15 @@ export const GUIONES_SESION: readonly Guion[] = [
   { numero: 68, titulo: "Algo que no vendemos: el «no lo trabajamos» nombra lo que pidió el cliente", pasos: [
     { dice: "¿Tienen pastas?", esperaAlguna: [/pastas/i], noDebe: [/sushi/i] },
   ] },
+  { numero: 106, titulo: "Charla en curso con saludos viejos en mayúsculas: no los copia ni vuelve a saludar", registrado: {
+    nombre: "NICOLAS ALLEVATO", pedidos: [],
+  }, previo: [
+    { de: "cliente", texto: "Hola cómo estás? Están abiertos?", haceMin: 20 },
+    { de: "bot", texto: "¡Hola, NICOLAS! Todo bien, gracias 😊 Abrimos de martes a domingos de 12:00 a 23:30.", haceMin: 19 },
+    { de: "cliente", texto: "Que promos hay", haceMin: 10 },
+    { de: "bot", texto: "¡Hola, NICOLAS! 😊 Estas son las promos de hoy.", haceMin: 9 },
+  ], pasos: [
+    { dice: "Hacen envíos?", esperaAlguna: [/env[ií]o/i], noDebe: [/[Hh]ola|NICOLAS/] },
+    { dice: "Tienen empanadas?", esperaAlguna: [/empanada/i], noDebe: [/[Hh]ola|NICOLAS/] },
+  ] },
 ];

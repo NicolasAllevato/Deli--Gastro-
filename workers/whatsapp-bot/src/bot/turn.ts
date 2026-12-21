@@ -18,7 +18,7 @@ import { decideInboundLimit } from "../../../../src/lib/agent/limits.ts";
 import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, CONSULTA_NO_TICKET_TRAINING_REPLY, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, savedAddressQuestion, fixedReply, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
 import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
 import { deniesExistingProduct, falsePickupOnly, hoursMismatch, repairPickupClaim, zoneMismatch } from "./draft-checks.ts";
-import { greetingName, isPureGreeting, promosToOffer, renderBriefGreeting, renderGreeting, shouldGreetNow } from "./greeting.ts";
+import { greetingName, isNewConversation, isPureGreeting, promosToOffer, renderBriefGreeting, renderGreeting, shouldGreetNow } from "./greeting.ts";
 import { cleanCustomerName } from "./customer-name.ts";
 import { asksFullMenu, cartaSectionsFor, completePizzaReply, formatCartaSeccion, menuLanguage, namesProducts, type MenuLanguage } from "./menu.ts";
 import { toolsFor } from "./tools.ts";
@@ -306,15 +306,31 @@ async function reply(deps: TurnDeps, conversation: BotConversation, text: string
 
 /** Saludo del bot sin su pregunta final («¿Qué querés pedir hoy?»): ya va con una respuesta concreta, que la repetiría. */
 const GREETING_ASK = /\s*¿Qué querés pedir hoy\?/;
-/** Saludo inicial que el modelo suele poner en su respuesta («¡Hola!», «¡Buenas!», «Hola, Tata!»). */
-const LEADING_HELLO = /^\s*¡?(?:hola|buenas(?: tardes| noches)?|buenos d[ií]as)(?![\p{L}])[^\n.!?¿¡]{0,40}?[!.,]+\s*/iu;
+/** Saludo inicial que el modelo suele poner en su respuesta («¡Hola!», «¡Buenas!», «¡Hola, Tata! 😊»): se va entero, con el nombre y el emoji. */
+const LEADING_HELLO = /^\s*¡?(?:[Hh]ola|[Bb]uenas(?: tardes| noches)?|[Bb]uen(?:os)? d[ií]as?)(?!\p{L})(?:,?\s+\p{Lu}[\p{L}'-]*){0,2}\s*[!.,]+\s*(?:\p{Extended_Pictographic}\uFE0F?\s*)?/u;
+
+/** El texto sin su saludo inicial; si no queda nada más, el texto tal cual. */
+export function stripLeadingHello(text: string): string {
+  const rest = text.replace(LEADING_HELLO, "");
+  if (rest === text || rest.trim().length === 0) return text;
+  const body = rest.trimStart();
+  return body.charAt(0).toUpperCase() + body.slice(1);
+}
 
 /** Une el saludo con la respuesta en un solo mensaje, sin saludar dos veces ni repetir la pregunta del saludo. */
 export function joinGreeting(greeting: string, text: string): string {
-  const stripped = text.replace(LEADING_HELLO, "");
-  const body = stripped.trim().length > 0 ? stripped.trimStart() : text;
-  return [greeting.replace(GREETING_ASK, ""), body].join("\n\n");
+  return [greeting.replace(GREETING_ASK, ""), stripLeadingHello(text)].join("\n\n");
 }
+
+/** Charla en curso (el bot escribió hace poco) y el cliente no saludó: la respuesta va sin «¡Hola!». */
+async function withoutRepeatedHello(deps: TurnDeps, conversationId: string, turnText: string, draft: string): Promise<string> {
+  if (deps.greetingHold?.text || !deps.repo.lastOutboundAt || stripLeadingHello(draft) === draft) return draft;
+  if (CLIENT_HELLO.test(turnText)) return draft;
+  const last = await deps.repo.lastOutboundAt(conversationId).catch(() => null);
+  return isNewConversation(last, Date.now()) ? draft : stripLeadingHello(draft);
+}
+
+const CLIENT_HELLO = /^[\s¡]*(?:ho+la+|bue+n[ao]?s?)(?!\p{L})/iu;
 
 async function sendAndSave(deps: TurnDeps, conversation: BotConversation, text: string): Promise<void> {
   const wamid = await deps.send(conversation.phone, text);
@@ -334,9 +350,9 @@ async function resolveAudios(turn: InboundTurn, deps: TurnDeps, settings: BotSet
   return text;
 }
 
-/** Historial para el modelo, sin los mensajes viejos del bot que son plantillas obsoletas (no los imita). */
+/** Historial para el modelo, sin las plantillas obsoletas ni los saludos viejos del bot: los imita (repetía «¡Hola, NICOLAS!»). */
 export function historyMessages(items: { direction: "in" | "out"; body: string }[], ordersEnabled = false): ChatMessage[] {
-  return items.filter((m) => m.direction === "in" || !isStaleBotMessage(m.body, ordersEnabled)).map((m) => (m.direction === "in" ? { role: "user", content: wrapUntrusted(m.body) } : { role: "assistant", content: m.body }));
+  return items.filter((m) => m.direction === "in" || !isStaleBotMessage(m.body, ordersEnabled)).map((m) => (m.direction === "in" ? { role: "user", content: wrapUntrusted(m.body) } : { role: "assistant", content: stripLeadingHello(m.body) }));
 }
 
 /** Por qué se descartó un borrador del modelo (y qué se le corrige en el reintento). */
@@ -603,7 +619,7 @@ ${h}`).join("");
   const carta = await readOptional(deps, "la carta", deps.repo.carta?.bind(deps.repo), []);
   // Cliente registrado: la pregunta por la dirección sale fija con SU última dirección (la arma el código, no el modelo).
   const offered = order && intent !== "pedido_cancelar" && intent !== "pedido_estado" ? offerSavedAddress(draft, profile?.lastAddress, clientTexts, lastBot, turnText) : null;
-  const body = completePizzaReply(offered ?? draft, turnText, carta);
+  const body = completePizzaReply(offered ?? (await withoutRepeatedHello(deps, conversation.id, turnText, draft)), turnText, carta);
   // Consulta de precios, productos o envío (sin pedido en curso): cada tanto se suma la línea del portal; la frecuencia la fija el código.
   const portal = PORTAL_INTENTS.includes(intent) && !reminder && !suspicious && (await portalDue(deps, conversation, settings.portalHours)) ? PORTAL_LINE(deps.portalUrl ?? deps.appUrl) : null;
   await reply(deps, conversation, [body, reminder, portal].filter(Boolean).join("\n\n"));

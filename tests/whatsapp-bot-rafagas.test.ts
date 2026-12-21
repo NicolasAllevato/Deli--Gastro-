@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 import { BATCH_POLICY, BufferCore, type Batch, type BufferedTurn } from "../workers/whatsapp-bot/src/batching.ts";
-import { joinGreeting, processTurn, type TurnDeps } from "../workers/whatsapp-bot/src/bot/turn.ts";
+import { historyMessages, joinGreeting, processTurn, stripLeadingHello, type TurnDeps } from "../workers/whatsapp-bot/src/bot/turn.ts";
 import { armarTurnoDeRafaga } from "../scripts/simulador/rafagas.ts";
 import { GUIONES_RAFAGAS } from "../scripts/simulador/guiones-rafagas.ts";
 import { cleanCustomerName, customerFirstName, templateFirstName } from "../src/lib/customer-name.ts";
@@ -103,7 +103,7 @@ describe("ConversationBuffer (BufferCore): una respuesta por ráfaga", () => {
 
 const item = (name: string, price: number, category: string): MenuItem => ({ id: name, name, description: null, price, category });
 
-function world(intent: string, final: string) {
+function world(intent: string, final: string, lastOutbound: Date | null = null) {
   const sent: string[] = [];
   const repo: BotRepo = {
     getConversation: async (phone) => ({ id: "c1", phone, clientId: "cl1", displayName: "Tata Pérez", humanTakeover: false }),
@@ -117,7 +117,7 @@ function world(intent: string, final: string) {
     setMarketingOptIn: async () => 1,
     saveOutbound: async (_c, _w, body) => { sent.push(body); },
     saveTranscript: async () => {},
-    lastOutboundAt: async () => null,
+    lastOutboundAt: async () => lastOutbound,
   };
   const seen: string[] = [];
   const run: TurnDeps["run"] = async (_m, input) => {
@@ -155,6 +155,33 @@ describe("turno: una sola burbuja de texto", () => {
       assert.doesNotMatch(out, /¿Qué querés pedir hoy\?/);
     }
     assert.equal(joinGreeting("¡Hola!", "¡Hola!"), "¡Hola!\n\n¡Hola!", "si no queda nada, no se pierde la respuesta");
+  });
+
+  it("el saludo del modelo se quita entero, con el nombre y el emoji", () => {
+    for (const [from, to] of [
+      ["¡Hola, NICOLAS! Hacemos envíos.", "Hacemos envíos."],
+      ["¡Hola, María José! 😊 Hoy tenemos promos.", "Hoy tenemos promos."],
+      ["Hola Tata, sí llegamos.", "Sí llegamos."],
+      ["¡Hola, tenemos pizzas y empanadas!", "Tenemos pizzas y empanadas!"],
+      ["Holanda no está en la zona.", "Holanda no está en la zona."],
+      ["¡Hola, Tata!", "¡Hola, Tata!"],
+    ]) assert.equal(stripLeadingHello(from), to);
+  });
+
+  it("en plena charla no vuelve a saludar, salvo que el cliente salude", async () => {
+    const answer = "¡Hola, Tata! Sí, llegamos a Barracas.";
+    const ongoing = world("consulta_local", answer, new Date(Date.now() - 3 * 60_000));
+    await ongoing.turn("envían a barracas?");
+    assert.deepEqual(ongoing.wire, ["Sí, llegamos a Barracas."]);
+    const greeted = world("consulta_local", answer, new Date(Date.now() - 3 * 60_000));
+    await greeted.turn("hola, envían a barracas?");
+    assert.deepEqual(greeted.wire, [answer]);
+  });
+
+  it("los saludos viejos no llegan al modelo: los copiaba con el nombre en mayúsculas", () => {
+    const messages = historyMessages([{ direction: "out", body: "¡Hola, NICOLAS! Llegamos a Barracas." }, { direction: "in", body: "¡Hola! soy yo" }]);
+    assert.equal(messages[0].content, "Llegamos a Barracas.");
+    assert.match(String(messages[1].content), /¡Hola! soy yo/);
   });
 
   it("el modelo ve el saludo en el historial mientras arma la respuesta (como cuando salía aparte)", async () => {
