@@ -77,6 +77,9 @@ export const linkSchema = z.discriminatedUnion("step", [
   z.object({ ...base, step: z.literal("unlink") }).strict(),
 ]);
 
-export type BotOperation = "quote" | "confirm" | "cancel" | "status" | "points" | "reclamo" | "link";
+/** Consulta de cobertura de envío: solo texto libre (barrio o dirección); el local y las zonas salen de la base. */
+export const areaSchema = z.object({ ...base, place: z.string().trim().min(2).max(120) }).strict();
 
-export const SCHEMAS = { quote: quoteSchema, confirm: confirmSchema, cancel: cancelSchema, status: statusSchema, points: pointsSchema, reclamo: reclamoSchema, link: linkSchema } as const;
+export type BotOperation = "quote" | "confirm" | "cancel" | "status" | "points" | "reclamo" | "link" | "area";
+
+export const SCHEMAS = { quote: quoteSchema, confirm: confirmSchema, cancel: cancelSchema, status: statusSchema, points: pointsSchema, reclamo: reclamoSchema, link: linkSchema, area: areaSchema } as const;

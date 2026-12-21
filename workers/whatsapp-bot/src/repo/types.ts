@@ -102,6 +102,8 @@ export interface ZoneInfo {
   name: string;
   fee: number;
   minOrder: number;
+  /** Radio (km) si la zona es un círculo. */
+  radiusKm?: number | null;
 }
 
 /** Entrada activa de la base de conocimiento del negocio (`kb_negocio`, la carga el admin). */

@@ -37,6 +37,7 @@ export async function geocodeAddress(
   query: string,
   near: GeoPoint,
   fetchImpl: typeof fetch = fetch,
+  options: { settlementOnly?: boolean } = {},
 ): Promise<GeocodeResult[]> {
   const params = new URLSearchParams({
     format: "jsonv2",
@@ -44,6 +45,8 @@ export async function geocodeAddress(
     countrycodes: "ar",
     q: query,
     viewbox: [near.lng - VIEWBOX_DEG, near.lat + VIEWBOX_DEG, near.lng + VIEWBOX_DEG, near.lat - VIEWBOX_DEG].join(","),
+    // Un barrio suelto sin este filtro puede caer en una calle homónima («Belgrano» → calle Belgrano en Monserrat).
+    ...(options.settlementOnly ? { featureType: "settlement" } : {}),
   });
 
   const res = await fetchImpl(`${NOMINATIM}?${params}`, {
