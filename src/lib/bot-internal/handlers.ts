@@ -485,7 +485,7 @@ async function runLink(ctx: Context, body: Parsed<"link">): Promise<BotResponse>
 /** Cobertura de un barrio o dirección: no depende de la allowlist ni del interruptor de pedidos (es solo una consulta). */
 async function runArea(ctx: Context, body: Parsed<"area">): Promise<BotResponse> {
   const { zones, quoteOptions } = await loadDeliverySettings(ctx.deps.db);
-  const geocode = ctx.deps.geocode ?? ((query: string, near: GeoPoint) => geocodeAddress(query, near));
+  const geocode = ctx.deps.geocode ?? ((query: string, near: GeoPoint, settlementOnly?: boolean) => geocodeAddress(query, near, fetch, { settlementOnly }));
   const result = await checkDeliveryArea(body.place, { local: quoteOptions.local, zones, quoteOptions, geocode });
   return reply(200, { ok: true, ...result });
 }

@@ -10,7 +10,7 @@ export interface AreaCheckDeps {
   local: GeoPoint;
   zones: readonly DeliveryZone[];
   quoteOptions: { local: GeoPoint; radiusKm: number; costPerKm: number };
-  geocode: (query: string, near: GeoPoint) => Promise<GeocodeResult[]>;
+  geocode: (query: string, near: GeoPoint, settlementOnly?: boolean) => Promise<GeocodeResult[]>;
 }
 
 export type AreaResult =
@@ -57,7 +57,7 @@ export async function checkDeliveryArea(place: string, deps: AreaCheckDeps): Pro
       const query = prepareGeocodeQuery(withRegion);
       point = query ? chooseGeocodeMatch(query, await deps.geocode(query, deps.local), deps.local) : null;
     } else {
-      point = (await deps.geocode(withRegion, deps.local)).find((r) => haversineKm(r, deps.local) <= GEOCODE_MAX_KM) ?? null;
+      point = (await deps.geocode(withRegion, deps.local, true)).find((r) => haversineKm(r, deps.local) <= GEOCODE_MAX_KM) ?? null;
     }
   } catch {
     return { found: false };
