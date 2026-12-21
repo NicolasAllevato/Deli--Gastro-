@@ -173,13 +173,13 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
                     </button>
                   ))}
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5 sm:gap-2">
                   {folderOk && (
-                    <Button size="sm" variant="secondary" className="min-h-[44px]" leftIcon={<FolderOpen size={14} aria-hidden />} onClick={() => folderRef.current?.click()}>
+                    <Button size="sm" variant="secondary" className="min-h-[44px] max-sm:px-2.5 max-sm:tracking-normal whitespace-nowrap" leftIcon={<FolderOpen size={14} aria-hidden className="max-sm:hidden" />} onClick={() => folderRef.current?.click()}>
                       Elegir carpeta
                     </Button>
                   )}
-                  <Button size="sm" variant="secondary" className="min-h-[44px]" leftIcon={<Upload size={14} aria-hidden />} onClick={() => bulkRef.current?.click()}>
+                  <Button size="sm" variant="secondary" className="min-h-[44px] max-sm:px-2.5 max-sm:tracking-normal whitespace-nowrap" leftIcon={<Upload size={14} aria-hidden className="max-sm:hidden" />} onClick={() => bulkRef.current?.click()}>
                     Subir todas juntas
                   </Button>
                 </div>
