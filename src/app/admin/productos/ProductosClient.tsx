@@ -350,7 +350,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                     )}
                     <div className="absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] px-2 py-0.5 bg-white/90 backdrop-blur-sm rounded-full flex items-center gap-1.5 border border-white/50">
                       <Tag size={10} className="text-brand-orange shrink-0" />
-                      <span className="text-[10px] font-black text-gray-800 uppercase tracking-wider truncate">
+                      <span className="text-2xs font-black text-gray-800 uppercase tracking-wider truncate">
                         {category?.name ?? "Sin Categoría"}
                       </span>
                     </div>
@@ -393,7 +393,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                       className="min-h-11 lg:min-h-0 transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60 rounded-full"
                     >
                       {product.is_active ? (
-                        <span title="Activo" className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500 px-1">
+                        <span title="Activo" className="flex items-center gap-1.5 text-2xs font-bold text-gray-500 px-1">
                           <span className="w-2 h-2 rounded-full bg-brand-green" aria-hidden />
                           <span className="sr-only">Activo</span>
                         </span>

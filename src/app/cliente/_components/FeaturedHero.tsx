@@ -20,7 +20,7 @@ export function FeaturedHero({ label, featured, firstName, paused }: Props) {
       <section aria-label={label} className="pt-6 pb-8">
         <div className="px-5 fade-up">
           {firstName && <p className="text-sm font-bold text-gray-500 mb-2">Hola, {firstName}</p>}
-          <span className="badge-orange gb-badge text-[10px] font-black tracking-widest uppercase px-3 py-1.5 rounded-full inline-block">
+          <span className="badge-orange gb-badge text-2xs font-black tracking-widest uppercase px-3 py-1.5 rounded-full inline-block">
             {label}
           </span>
         </div>
@@ -53,7 +53,7 @@ export function FeaturedHero({ label, featured, firstName, paused }: Props) {
 
       <div className="z-10 max-w-xs fade-up">
         {firstName && <p className="text-sm font-bold text-gray-500 mb-2">Hola, {firstName}</p>}
-        <span className="badge-orange gb-badge text-[10px] font-black tracking-widest uppercase px-3 py-1.5 rounded-full mb-3 inline-block">
+        <span className="badge-orange gb-badge text-2xs font-black tracking-widest uppercase px-3 py-1.5 rounded-full mb-3 inline-block">
           {label}
         </span>
         <h2 className="font-headline text-3xl sm:text-4xl font-bold uppercase text-gray-800 leading-tight mb-3">

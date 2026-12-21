@@ -115,7 +115,7 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
               {kpi.icon}
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider truncate">{kpi.label}</p>
+              <p className="text-2xs font-bold text-gray-500 uppercase tracking-wider truncate">{kpi.label}</p>
               <p className="font-headline font-black text-base text-gray-800">{kpi.value}</p>
             </div>
           </div>
@@ -129,7 +129,7 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
           value={search}
           onChange={e => { setSearch(e.target.value); setVisible(PAGE_SIZE); }}
           placeholder="Buscar cliente por nombre o teléfono..."
-          className="w-full pl-9 pr-4 py-2.5 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all"
+          className="w-full pl-9 pr-4 py-2.5 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-ui"
         />
       </div>
 
@@ -168,7 +168,7 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
                         <Badge tone="green">{promos.length} promo{promos.length > 1 ? "s" : ""}</Badge>
                       )}
                     </div>
-                    <p className="text-[11px] text-gray-500 truncate">{cliente.telefono ? `${cliente.telefono} · ` : ""}{cliente.pedidosTotales} pedido{cliente.pedidosTotales !== 1 ? "s" : ""}{cliente.pedidosTotales > 0 ? ` · ${formatMoney(cliente.gastado)} · último ${cliente.ultimoPedido}` : ""}</p>
+                    <p className="text-2xs text-gray-500 truncate">{cliente.telefono ? `${cliente.telefono} · ` : ""}{cliente.pedidosTotales} pedido{cliente.pedidosTotales !== 1 ? "s" : ""}{cliente.pedidosTotales > 0 ? ` · ${formatMoney(cliente.gastado)} · último ${cliente.ultimoPedido}` : ""}</p>
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
@@ -189,7 +189,7 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
                       <div>
-                        <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-2">
+                        <p className="text-2xs font-bold text-gray-500 uppercase tracking-widest mb-2">
                           Historial de puntos
                         </p>
                         {cliente.pedidos.length === 0 ? (
@@ -201,8 +201,8 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
                             {cliente.pedidos.map(p => (
                               <div key={p.id} className="neumorphic-inset rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
                                 <div className="min-w-0">
-                                  <p className="text-[11px] text-gray-500 truncate">{p.items}</p>
-                                  <p className="text-[11px] text-gray-500">{p.fecha}</p>
+                                  <p className="text-2xs text-gray-500 truncate">{p.items}</p>
+                                  <p className="text-2xs text-gray-500">{p.fecha}</p>
                                 </div>
                                 <span className={`flex items-center gap-1 text-xs font-black shrink-0 ${p.puntos < 0 ? "text-red-500" : "text-yellow-600"}`}>
                                   <Star size={11} className={p.puntos < 0 ? "text-red-400" : "fill-yellow-400 text-yellow-400"} />
@@ -215,7 +215,7 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
                       </div>
 
                       <div>
-                        <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-2">
+                        <p className="text-2xs font-bold text-gray-500 uppercase tracking-widest mb-2">
                           Promociones disponibles
                         </p>
                         {promos.length === 0 ? (
@@ -228,7 +228,7 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
                               <div key={promo.id} className="neumorphic-inset rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
                                 <div className="min-w-0">
                                   <p className="text-xs font-bold text-gray-700">{promo.nombre}</p>
-                                  <p className="text-[11px] text-gray-500">{promo.descripcion}</p>
+                                  <p className="text-2xs text-gray-500">{promo.descripcion}</p>
                                 </div>
                                 <Badge tone="yellow" className="shrink-0">{promo.puntosRequeridos} pts</Badge>
                               </div>
@@ -258,13 +258,13 @@ export default function PuntosClient({ clientes, initialClientId = null }: { cli
 
                         {notifCliente === cliente.id && (
                           <div className="mt-3 neumorphic-inset rounded-xl p-3 space-y-2 animate-rise-in">
-                            <p className="text-[11px] font-bold text-gray-600 uppercase tracking-wider">
+                            <p className="text-2xs font-bold text-gray-600 uppercase tracking-wider">
                               Mensaje de notificación
                             </p>
                             <textarea
                               rows={2}
                               placeholder="Ej: ¡Tus puntos están por vencer! Usálos antes del viernes."
-                              className="w-full px-3 py-2 rounded-lg neumorphic-inset text-xs text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all resize-none"
+                              className="w-full px-3 py-2 rounded-lg neumorphic-inset text-xs text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-ui resize-none"
                             />
                             <Button
                               fullWidth

@@ -21,7 +21,7 @@ export function OrderFlowShowcase() {
               <Icon size={22} aria-hidden />
             </span>
             <span className="mt-3 text-xs sm:text-sm font-black text-gray-800">{label}</span>
-            <span className="text-[11px] text-gray-500 hidden sm:block">{detail}</span>
+            <span className="text-2xs text-gray-500 hidden sm:block">{detail}</span>
           </li>
         ))}
       </ol>

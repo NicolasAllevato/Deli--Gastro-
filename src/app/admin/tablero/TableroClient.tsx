@@ -214,7 +214,7 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 md:gap-3 shrink-0">
         <div className="card-3d px-2.5 py-2 md:px-4 md:py-3 neumorphic rounded-2xl flex items-center justify-between gap-2 min-w-0 group fade-up-1">
           <div>
-            <p className="text-gray-500 text-[11px] font-bold uppercase mb-1 truncate">Ventas Hoy</p>
+            <p className="text-gray-500 text-2xs font-bold uppercase mb-1 truncate">Ventas Hoy</p>
             <h3 className="text-sm sm:text-base md:text-xl font-headline font-black text-gray-800 truncate">{formatMoney(stats.ventasHoy)}</h3>
           </div>
           <div className="hidden sm:flex w-10 h-10 rounded-full neumorphic-inset items-center justify-center text-brand-orange shrink-0 group-hover:scale-110 transition-transform duration-300">
@@ -223,7 +223,7 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
         </div>
         <div className="card-3d px-2.5 py-2 md:px-4 md:py-3 neumorphic rounded-2xl flex items-center justify-between gap-2 min-w-0 group fade-up-2">
           <div>
-            <p className="text-gray-500 text-[11px] font-bold uppercase mb-1 truncate">Pedidos Activos</p>
+            <p className="text-gray-500 text-2xs font-bold uppercase mb-1 truncate">Pedidos Activos</p>
             <h3 className="text-sm sm:text-base md:text-xl font-headline font-black text-gray-800 truncate">{stats.activos}</h3>
           </div>
           <div className="hidden sm:flex w-10 h-10 rounded-full neumorphic-inset items-center justify-center text-brand-green shrink-0 group-hover:scale-110 transition-transform duration-300">
@@ -232,7 +232,7 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
         </div>
         <div className="card-3d px-2.5 py-2 md:px-4 md:py-3 neumorphic rounded-2xl flex items-center justify-between gap-2 min-w-0 group fade-up-3 max-sm:col-span-2">
           <div>
-            <p className="text-gray-500 text-[11px] font-bold uppercase mb-1 truncate">Tiempo · a tiempo</p>
+            <p className="text-gray-500 text-2xs font-bold uppercase mb-1 truncate">Tiempo · a tiempo</p>
             <h3
               title={`Promedio de hoy y % de pedidos cerrados en ${targetMinutes} min o menos`}
               className="text-sm sm:text-base md:text-xl font-headline font-black text-gray-800 truncate"
@@ -288,7 +288,7 @@ export default function TableroClient({ initialOrders, targetMinutes, prepLeadMi
                 aria-selected={selected}
                 onClick={() => setMobileStatus(column.status)}
                 className={cn(
-                  "relative flex flex-col items-center gap-0.5 rounded-xl border-t-4 px-1 py-2 text-[11px] sm:text-xs font-black uppercase tracking-wide transition-colors",
+                  "relative flex flex-col items-center gap-0.5 rounded-xl border-t-4 px-1 py-2 text-2xs sm:text-xs font-black uppercase tracking-wide transition-colors",
                   column.accentTop,
                   selected
                     ? "bg-[var(--app-surface)] text-gray-800 shadow-[var(--app-card-shadow)]"

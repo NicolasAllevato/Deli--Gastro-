@@ -328,11 +328,11 @@ function FudoMapPageContent() {
 
           <section role="status" className="neumorphic rounded-2xl p-4 flex flex-wrap items-center gap-3 text-sm text-gray-600">
             {data.unmappedProducts + data.unmappedPayments === 0 ? (
-              <span className="badge-green px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5">
+              <span className="badge-green px-2.5 py-1 rounded-full text-2xs font-bold inline-flex items-center gap-1.5">
                 <CheckCircle2 size={13} aria-hidden /> Todo mapeado
               </span>
             ) : (
-              <span className="badge-yellow px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5">
+              <span className="badge-yellow px-2.5 py-1 rounded-full text-2xs font-bold inline-flex items-center gap-1.5">
                 <AlertTriangle size={13} aria-hidden />
                 {data.unmappedProducts} productos y {data.unmappedPayments} medios de pago sin mapear
               </span>

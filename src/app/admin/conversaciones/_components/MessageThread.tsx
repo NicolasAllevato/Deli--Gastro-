@@ -24,10 +24,10 @@ function Bubble({ m }: { m: ThreadMessage }) {
     <div className={`max-w-[85%] ${out ? "ml-auto" : ""}`}>
       <div className={`text-sm px-3 py-2 rounded-xl whitespace-pre-wrap break-words ${out ? "bg-brand-orange text-white rounded-br-sm" : "neumorphic text-gray-700 rounded-bl-sm"}`}>
         {m.type === "audio" && (
-          <span className="flex items-center gap-1 text-[11px] opacity-80 mb-0.5"><Mic size={12} aria-hidden /> Audio{m.body ? " (transcripción)" : ""}</span>
+          <span className="flex items-center gap-1 text-2xs opacity-80 mb-0.5"><Mic size={12} aria-hidden /> Audio{m.body ? " (transcripción)" : ""}</span>
         )}
         {m.body ? <FormattedText text={m.body} /> : m.type === "audio" ? "Audio sin transcribir" : "Mensaje no soportado"}
-        <span className={`flex items-center justify-end gap-1 text-[11px] mt-1 ${out ? "text-white/80" : "text-gray-500"}`}>
+        <span className={`flex items-center justify-end gap-1 text-2xs mt-1 ${out ? "text-white/80" : "text-gray-500"}`}>
           {time}
           {out && <StatusIcon status={m.status} />}
         </span>
@@ -81,7 +81,7 @@ export function MessageThread({ conversationId, messages, now }: MessageThreadPr
         {groupByDay(messages).map((g) => (
           <section key={g.day} aria-label={dayLabel(g.day, now)} className="space-y-2">
             <p className="text-center">
-              <span className="inline-block px-2 py-0.5 rounded-full neumorphic text-[11px] font-bold text-gray-500 first-letter:uppercase">{dayLabel(g.day, now)}</span>
+              <span className="inline-block px-2 py-0.5 rounded-full neumorphic text-2xs font-bold text-gray-500 first-letter:uppercase">{dayLabel(g.day, now)}</span>
             </p>
             {g.messages.map((m) => <Bubble key={m.id} m={m} />)}
           </section>

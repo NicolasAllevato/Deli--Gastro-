@@ -163,7 +163,7 @@ export default function OrderTracker(props: Props) {
               <li key={step.status} aria-current={current ? "step" : undefined} className="flex items-start gap-4">
                 <span
                   className={cn(
-                    "w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all",
+                    "w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-ui",
                     done && "bg-brand-orange text-white",
                     current && "neumorphic-inset text-brand-orange ring-2 ring-brand-orange/40 animate-pulse",
                     !done && !current && "neumorphic-inset text-gray-300",
@@ -227,7 +227,7 @@ export default function OrderTracker(props: Props) {
         </button>
       )}
       {order.status === "Recibidos" && !canCancel && (
-        <p className="text-[11px] text-gray-500 text-center">
+        <p className="text-2xs text-gray-500 text-center">
           Ya pasó la ventana de {props.cancelWindow} min para cancelar desde la app.
         </p>
       )}

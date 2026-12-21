@@ -22,7 +22,7 @@ export function CopilotCard({ insights }: { insights: Insight[] }) {
       <h2 id="copiloto-titulo" className="flex items-center gap-2 font-headline font-black text-base">
         <Sparkles size={18} aria-hidden="true" style={{ color: "var(--ex-accent)" }} />
         Copiloto
-        <span className="text-[10px] font-bold uppercase tracking-widest rounded-full px-2 py-0.5" style={{ background: "var(--ex-surface-2)", border: "1px solid var(--ex-border)" }}>
+        <span className="text-2xs font-bold uppercase tracking-widest rounded-full px-2 py-0.5" style={{ background: "var(--ex-surface-2)", border: "1px solid var(--ex-border)" }}>
           IA
         </span>
       </h2>

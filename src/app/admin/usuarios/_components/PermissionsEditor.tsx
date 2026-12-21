@@ -32,8 +32,8 @@ export function PermissionsEditor({ permissions, onSectionChange, onTabChange, o
   return (
     <fieldset className="min-w-0">
       <legend className="text-xs font-bold text-gray-600 uppercase tracking-widest mb-2 ml-1">Acceso por sección y pestaña</legend>
-      {locked && <p className="text-[11px] text-gray-500 mb-2 ml-1">El dueño siempre puede editar todo y gestionar usuarios.</p>}
-      <p className="text-[11px] text-gray-500 mb-2 ml-1">
+      {locked && <p className="text-2xs text-gray-500 mb-2 ml-1">El dueño siempre puede editar todo y gestionar usuarios.</p>}
+      <p className="text-2xs text-gray-500 mb-2 ml-1">
         «Todo» = ver y editar. El nivel de una sección se aplica a todas sus pestañas; después se puede ajustar cada una.
       </p>
       <ul className="flex flex-col gap-3">
@@ -61,7 +61,7 @@ export function PermissionsEditor({ permissions, onSectionChange, onTabChange, o
                       return (
                         <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-1">
                           <span className="text-xs font-bold text-gray-600">{tab.label}</span>
-                          <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wide">solo dueño</span>
+                          <span className="text-2xs font-bold text-gray-500 uppercase tracking-wide">solo dueño</span>
                         </li>
                       );
                     }
@@ -70,14 +70,14 @@ export function PermissionsEditor({ permissions, onSectionChange, onTabChange, o
                       <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-1">
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="text-xs font-bold text-gray-700">{tab.label}</span>
-                          <span className={custom ? "text-[11px] font-bold text-brand-orange" : "text-[11px] text-gray-500"}>
+                          <span className={custom ? "text-2xs font-bold text-brand-orange" : "text-2xs text-gray-500"}>
                             {custom ? "personalizado" : "heredado"}
                           </span>
                           {custom && !locked && (
                             <button
                               type="button"
                               onClick={() => onTabReset(id)}
-                              className="text-[11px] font-bold text-gray-600 underline hover:text-gray-900"
+                              className="text-2xs font-bold text-gray-600 underline hover:text-gray-900"
                             >
                               Usar el de la sección
                             </button>

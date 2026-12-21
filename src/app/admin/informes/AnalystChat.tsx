@@ -117,7 +117,7 @@ export function AnalystChat() {
           <div key={`${i}-${turn.role}`} className={`inf-bubble ${turn.role === "user" ? "inf-bubble-user" : "inf-bubble-bot"}`}>
             {turn.content}
             {turn.team && turn.team.length > 0 && (
-              <p className="mt-1 text-[11px]" style={{ color: "var(--inf-muted)" }}>
+              <p className="mt-1 text-2xs" style={{ color: "var(--inf-muted)" }}>
                 Participaron: {turn.team.map((m) => `${m.label}${STATUS_NOTE[m.status]}`).join(", ")}
               </p>
             )}
@@ -147,7 +147,7 @@ export function AnalystChat() {
             <SendHorizontal size={18} aria-hidden />
           </button>
         </form>
-        <p className="text-[11px]" style={{ color: "var(--inf-muted)" }}>
+        <p className="text-2xs" style={{ color: "var(--inf-muted)" }}>
           Consulta tus datos con herramientas de solo lectura y envía a OpenAI solo cifras agregadas: nunca nombres, teléfonos ni direcciones de clientes.
         </p>
       </div>

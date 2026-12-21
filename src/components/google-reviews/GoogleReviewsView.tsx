@@ -48,7 +48,7 @@ export function GoogleReviewsView({ data }: { data: GoogleReviewsData }) {
                 ) : (
                   <span className="text-sm font-bold text-gray-800 truncate block">{r.authorName}</span>
                 )}
-                {r.relativeTime && <span className="text-[11px] text-gray-500">{r.relativeTime}</span>}
+                {r.relativeTime && <span className="text-2xs text-gray-500">{r.relativeTime}</span>}
               </div>
               <Stars value={r.rating} />
             </div>
@@ -57,7 +57,7 @@ export function GoogleReviewsView({ data }: { data: GoogleReviewsData }) {
         ))}
       </ul>
 
-      <p className="text-[11px] text-gray-500">
+      <p className="text-2xs text-gray-500">
         {data.mapsUrl ? (
           <a href={data.mapsUrl} target="_blank" rel="noopener noreferrer" className="font-bold hover:underline">
             Reseñas de Google

@@ -41,7 +41,7 @@ Producto de OPSYN pensado para venderse a distintos locales: Opsyn Dely es la ma
 - Nombre: Opsyn Dely, de Opsyn Soluciones.
 - Identidad vigente, a refinar y no a reemplazar (confirmado 2026-11-10): sistema neumórfico, violeta `#7c3aed` como color de marca, Manrope para títulos e Inter para cuerpo.
 - Como cada local se monta encima, lo propio del local no debe quedar fijo en el código.
-- Activos: `public/brand/opsyn-dely-logo.jpg` y `public/brand/opsyn-dely-icon.png`.
+- Activos: `public/brand/opsyn-dely-logo.webp` (384 px, el que usa la app; el .jpg original queda para docs/meta) y `public/brand/opsyn-dely-icon.png`.
 
 ## Evidence on Hand
 

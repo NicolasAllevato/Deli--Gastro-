@@ -236,7 +236,7 @@ function PromosAdminPageContent() {
                       </button>
                     ))}
                   </div>
-                  <p className="mt-1.5 text-[11px] text-gray-500">{promo.dias.length === 0 ? "Sin días marcados: se muestra todos los días." : "Solo se muestra los días marcados."}</p>
+                  <p className="mt-1.5 text-2xs text-gray-500">{promo.dias.length === 0 ? "Sin días marcados: se muestra todos los días." : "Solo se muestra los días marcados."}</p>
                 </fieldset>
 
                 <Switch checked={promo.activa} onChange={(activa) => update(promo.id, { activa })} label="Activa" />

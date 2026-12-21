@@ -121,7 +121,7 @@ export function ClientesLista({ consent }: ClientesListaProps) {
             </div>
           ) : (
             <div aria-busy={loading} className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}>
-              <div aria-hidden className={`hidden md:grid gap-x-3 px-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-gray-500 ${FILA_COLUMNAS}`}>
+              <div aria-hidden className={`hidden md:grid gap-x-3 px-3 pb-1 text-2xs font-bold uppercase tracking-widest text-gray-500 ${FILA_COLUMNAS}`}>
                 <span>Cliente</span><span>Teléfono</span><span>Pedidos</span><span>Gasto</span><span>Último</span>
               </div>
               <ul className="space-y-2" aria-label="Lista de clientes">
@@ -139,7 +139,7 @@ export function ClientesLista({ consent }: ClientesListaProps) {
           )}
 
           {data.anonymous > 0 && (
-            <p className="text-[11px] text-gray-500 px-1">
+            <p className="text-2xs text-gray-500 px-1">
               Además hay {data.anonymous} fichas sin datos de contacto (pedidos de mostrador o de apps de delivery) que no se muestran acá.
             </p>
           )}

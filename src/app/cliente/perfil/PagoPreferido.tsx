@@ -49,7 +49,7 @@ export function PagoPreferido({ initial }: { initial: PreferredPayment | null })
             aria-checked={value === o.value}
             onClick={() => void choose(o.value)}
             className={cn(
-              "flex items-center justify-center gap-1.5 text-center px-2 py-3 min-h-11 rounded-xl text-xs font-bold transition-all",
+              "flex items-center justify-center gap-1.5 text-center px-2 py-3 min-h-11 rounded-xl text-xs font-bold transition-ui",
               value === o.value ? "bg-brand-orange text-white" : "neumorphic-inset text-gray-600",
             )}
           >

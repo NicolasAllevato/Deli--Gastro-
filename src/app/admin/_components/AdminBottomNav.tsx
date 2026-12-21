@@ -36,7 +36,7 @@ interface Props {
 /** Barra inferior del panel en móvil: atajos a lo más usado (solo lo que el rol puede abrir) y «Más» abre el menú lateral. */
 export function AdminBottomNav({ access, pathname, reclamosAbiertos, reclamosVencidos, menuOpen, onOpenMenu, inert }: Props) {
   const items = DESTINATIONS.filter((d) => canAccessPath(access, d.href));
-  const itemClass = "relative flex flex-1 min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold transition-colors";
+  const itemClass = "relative flex flex-1 min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-2xs font-bold transition-colors";
 
   return (
     <nav
@@ -60,7 +60,7 @@ export function AdminBottomNav({ access, pathname, reclamosAbiertos, reclamosVen
               <span
                 aria-label={`${count} reclamos sin atender`}
                 className={cn(
-                  "absolute top-0.5 left-1/2 ml-2 min-w-4 h-4 px-1 rounded-full text-[10px] font-bold leading-4 text-center text-white",
+                  "absolute top-0.5 left-1/2 ml-2 min-w-4 h-4 px-1 rounded-full text-2xs font-bold leading-4 text-center text-white",
                   reclamosVencidos > 0 ? "bg-red-600" : "bg-brand-orange",
                 )}
               >

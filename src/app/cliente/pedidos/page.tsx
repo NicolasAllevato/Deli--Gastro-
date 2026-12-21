@@ -31,14 +31,14 @@ function OrderPoints({ status, earned, upcoming }: { status: string; earned?: nu
   if (status === "Cancelado") return null;
   if (earned) {
     return (
-      <p className="inline-flex items-center gap-1.5 self-start rounded-full badge-orange px-2.5 py-1 text-[11px] font-bold">
+      <p className="inline-flex items-center gap-1.5 self-start rounded-full badge-orange px-2.5 py-1 text-2xs font-bold">
         <Sparkles size={12} aria-hidden /> Sumaste {earned.toLocaleString("es-AR")} puntos
       </p>
     );
   }
   if (status === "Finalizados" || upcoming <= 0) return null;
   return (
-    <p className="inline-flex items-center gap-1.5 self-start text-[11px] font-bold text-gray-500">
+    <p className="inline-flex items-center gap-1.5 self-start text-2xs font-bold text-gray-500">
       <Sparkles size={12} aria-hidden /> Vas a sumar {upcoming.toLocaleString("es-AR")} puntos al recibirlo
     </p>
   );
@@ -94,9 +94,9 @@ export default async function ClientePedidosPage() {
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <p className="font-bold text-sm text-gray-800">{formatOrderId(pedido.id)}</p>
-                    <p className="text-[11px] text-gray-500 mt-0.5">{formatDate(pedido.created_at)}</p>
+                    <p className="text-2xs text-gray-500 mt-0.5">{formatDate(pedido.created_at)}</p>
                   </div>
-                  <span className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold flex-shrink-0 ${cfg.classes}`}>
+                  <span className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-2xs font-bold flex-shrink-0 ${cfg.classes}`}>
                     {cfg.icon}{statusLabelFor(pedido, pedido.status)}
                   </span>
                 </div>
@@ -104,7 +104,7 @@ export default async function ClientePedidosPage() {
                 <p className="text-xs text-gray-500 truncate">{pedido.items_desc}</p>
 
                 {scheduled.has(pedido.id) && pedido.status !== "Cancelado" && (
-                  <p className="inline-flex items-center gap-1.5 self-start text-[11px] font-bold text-gray-700">
+                  <p className="inline-flex items-center gap-1.5 self-start text-2xs font-bold text-gray-700">
                     <CalendarClock size={12} className="text-brand-orange" aria-hidden /> Programado para {describeScheduled(scheduled.get(pedido.id) as string, new Date(pedido.created_at))}
                   </p>
                 )}

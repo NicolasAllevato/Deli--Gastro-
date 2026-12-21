@@ -53,7 +53,7 @@ export function DemoAccessPanel() {
             type="button"
             onClick={() => enter(account.email, account.role)}
             disabled={loadingRole !== null}
-            className="w-full flex items-center gap-4 p-4 rounded-2xl neumorphic neumorphic-hover text-left transition-all disabled:opacity-60"
+            className="w-full flex items-center gap-4 p-4 rounded-2xl neumorphic neumorphic-hover text-left transition-ui disabled:opacity-60"
           >
             <span className="w-11 h-11 rounded-xl neumorphic-inset flex items-center justify-center text-brand-orange shrink-0">
               {busy ? <Loader2 size={20} className="animate-spin" /> : <Icon size={20} />}

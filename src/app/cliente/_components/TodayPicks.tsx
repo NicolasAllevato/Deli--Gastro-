@@ -37,7 +37,7 @@ export function TodayPicks({ promos, fudoPromos = [], products, paused }: Props)
         <CarouselRow className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 -mx-1 px-1" aria-label="Promociones del día" arrowsClassName="-mt-1 mb-2">
           {fudoPromos.map(({ product, descripcion }) => (
             <li key={product.id} className="snap-start shrink-0 w-[85%] sm:w-[48%] promo-banner rounded-2xl p-5 text-white flex flex-col gap-3">
-              <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-white/20 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest">
+              <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-white/20 px-2.5 py-1 text-2xs font-black uppercase tracking-widest">
                 <Tag size={12} aria-hidden /> Promo de hoy
               </span>
               <div>
@@ -52,7 +52,7 @@ export function TodayPicks({ promos, fudoPromos = [], products, paused }: Props)
           ))}
           {promociones.map(({ promo, product }) => (
             <li key={promo.id} className="snap-start shrink-0 w-[85%] sm:w-[48%] promo-banner rounded-2xl p-5 text-white flex flex-col gap-3">
-              <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-white/20 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest">
+              <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-white/20 px-2.5 py-1 text-2xs font-black uppercase tracking-widest">
                 <Tag size={12} aria-hidden /> Promo de hoy
               </span>
               <div>

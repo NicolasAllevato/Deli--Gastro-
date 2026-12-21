@@ -79,7 +79,7 @@ function PointsInput({
       />
       <span className="w-4" aria-live="polite">
         {state === "saved" && <Check size={14} className="text-green-500" aria-label="Guardado" />}
-        {state === "saving" && <span className="text-[10px] text-gray-400">…</span>}
+        {state === "saving" && <span className="text-2xs text-gray-400">…</span>}
       </span>
     </div>
   );
@@ -139,7 +139,7 @@ export default function PuntosCatalogo({
                 >
                   {expanded ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
                   <span className="font-bold text-gray-800 truncate">{categoria?.nombre ?? "Sin categoría"}</span>
-                  <span className="text-[11px] text-gray-500 shrink-0">{items.length} platos</span>
+                  <span className="text-2xs text-gray-500 shrink-0">{items.length} platos</span>
                 </button>
                 {categoria && (
                   <PointsInput
@@ -159,7 +159,7 @@ export default function PuntosCatalogo({
                       <li key={p.id} className="flex items-center gap-2 py-2 pl-6">
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-semibold text-gray-800 truncate">{p.nombre}</p>
-                          <p className="text-[11px] text-gray-500">
+                          <p className="text-2xs text-gray-500">
                             {formatMoney(p.precio)} · suma <strong>{pointsFor(p.precio, own, catRate)}</strong> pts
                             {own === null && catRate !== null && " (de la categoría)"}
                           </p>

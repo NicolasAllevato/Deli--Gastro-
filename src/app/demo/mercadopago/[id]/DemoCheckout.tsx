@@ -45,7 +45,7 @@ export default function DemoCheckout({ intentId, total, status }: Props) {
         <div className="w-14 h-14 mx-auto rounded-full neumorphic-inset flex items-center justify-center text-brand-orange">
           <CreditCard size={26} aria-hidden />
         </div>
-        <p className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Simulador de Mercado Pago</p>
+        <p className="text-2xs font-bold uppercase tracking-widest text-gray-500">Simulador de Mercado Pago</p>
         <h1 className="font-headline text-2xl font-black text-gray-800">{total}</h1>
         <p className="text-xs text-gray-500">Modo demo: elegí cómo termina el pago. No se cobra nada real.</p>
 

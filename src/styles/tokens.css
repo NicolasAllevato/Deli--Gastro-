@@ -9,7 +9,7 @@
   --color-brand-olive-hover: #6d28d9;  /* Hover más oscuro — 6.8:1 ✓ AA */
   --color-brand-beige: #c9b99a;        /* Beige/arena cálido — superficies secundarias */
   --color-brand-beige-deep: #a8956d;   /* Beige profundo — texto sobre beige claro */
-  --color-brand-gold: #8a6e1e;         /* Dorado oscurecido — 5.86:1 sobre #f0f3f8 ✓ AA */
+  --color-brand-gold: #6b5410;         /* Dorado oscurecido — 5.13:1 sobre --app-bg ✓ AA */
   --color-brand-gold-light: #d4a832;   /* Dorado decorativo — solo iconos/acentos grandes */
   --color-brand-green: #22d3ee;        /* Verde acento (heredado, se mantiene en badge) */
 
@@ -29,9 +29,15 @@
   --color-surface-container-lowest: #f2e9d6;
   --color-surface-container-highest: #d5c6a6;
   --color-inset: #d5c6a6;
-  --color-outline: #a8946d;
+  --color-outline: #887858;
   --color-outline-variant: #c5b48e;
   --color-error: #b02a1e;              /* Rojo sobrio — ≥5:1 sobre la arena ✓ AA */
+
+  /* La raíz está al 90 %: --text-xs en rem daba 10,8 px. 0.8333rem son 12 px reales; 2xs es el mínimo legible. */
+  --text-2xs: 11px;
+  --text-2xs--line-height: 1.45;
+  --text-xs: 0.8333rem;
+  --text-xs--line-height: calc(1 / 0.75);
 
   --font-headline: var(--font-manrope, 'Manrope', sans-serif);
   --font-display: var(--font-manrope, 'Manrope', sans-serif);

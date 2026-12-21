@@ -73,7 +73,7 @@ export function CourierPinLogin() {
       className="space-y-4"
     >
       <div className="space-y-1.5">
-        <label htmlFor="courier-pin" className="gb-label text-[11px] font-bold uppercase tracking-widest ml-1">
+        <label htmlFor="courier-pin" className="gb-label text-2xs font-bold uppercase tracking-widest ml-1">
           PIN de repartidor
         </label>
         <input
@@ -89,7 +89,7 @@ export function CourierPinLogin() {
           autoFocus
           placeholder="••••••"
           aria-describedby="courier-pin-help"
-          className="w-full px-4 py-4 rounded-xl neumorphic-inset gb-field text-center text-3xl! tracking-[0.6em] font-black transition-all disabled:opacity-60"
+          className="w-full px-4 py-4 rounded-xl neumorphic-inset gb-field text-center text-3xl! tracking-[0.6em] font-black transition-ui disabled:opacity-60"
         />
         <p id="courier-pin-help" className="text-xs text-gray-500 ml-1">
           Son 6 números. Te los da el local; si no los tenés, pedíselos.

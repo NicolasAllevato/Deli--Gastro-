@@ -53,7 +53,7 @@ function ConfigCard({ config, onSaved }: { config: CreditConfig; onSaved: (c: Cr
 
   return (
     <form onSubmit={save} className="neumorphic rounded-2xl p-5 flex flex-col gap-3" aria-labelledby="saldo-config">
-      <h2 id="saldo-config" className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Reglas</h2>
+      <h2 id="saldo-config" className="text-2xs font-bold uppercase tracking-widest text-gray-500">Reglas</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Tope por reclamo ($)" type="number" min={0} step="0.01" inputMode="decimal" value={tope} onChange={(e) => setTope(e.target.value)} hint="0 = sin tope. Un reclamo no puede acreditar más que esto." />
         <Field label="Vencimiento (días)" type="number" min={0} step={1} inputMode="numeric" value={dias} onChange={(e) => setDias(e.target.value)} hint="0 = no vence. Aplica a lo que se acredite desde ahora; lo anterior no vence." />

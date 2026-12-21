@@ -43,7 +43,7 @@ export default async function RepartidorLayout({ children }: { children: React.R
         label={
           <div className="hidden sm:block min-w-0 border-l border-gray-200 pl-3">
             <p className="font-headline text-sm font-black text-gray-900 leading-tight truncate">Reparto</p>
-            <p className="text-[11px] text-gray-500 truncate">{courierDisplayName(user)}</p>
+            <p className="text-2xs text-gray-500 truncate">{courierDisplayName(user)}</p>
           </div>
         }
       >

@@ -186,7 +186,7 @@ export function NotificacionesCampana() {
         {noVistas > 0 && (
           <span
             aria-hidden
-            className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center"
+            className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-2xs font-bold leading-4 text-center"
           >
             {noVistas > 9 ? "9+" : noVistas}
           </span>
@@ -200,7 +200,7 @@ export function NotificacionesCampana() {
           aria-label="Notificaciones"
           className="absolute right-0 top-full mt-2 z-50 w-80 max-w-[calc(100vw-2rem)] neumorphic rounded-2xl p-2 bg-background"
         >
-          <p className="px-2 pt-1 pb-2 text-[11px] font-bold uppercase tracking-widest text-gray-500">Novedades</p>
+          <p className="px-2 pt-1 pb-2 text-2xs font-bold uppercase tracking-widest text-gray-500">Novedades</p>
           <PanelContenido estado={estado} onReintentar={reintentar} />
         </div>
       )}
@@ -247,7 +247,7 @@ function PanelContenido({ estado, onReintentar }: { estado: Estado; onReintentar
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-gray-800 truncate">{n.titulo}</span>
                 <span className="block text-xs text-gray-500 truncate">{n.detalle}</span>
-                <time dateTime={n.fecha} className="block text-[11px] text-gray-500 mt-0.5">
+                <time dateTime={n.fecha} className="block text-2xs text-gray-500 mt-0.5">
                   {haceCuanto(n.fecha, ahora)}
                 </time>
               </span>

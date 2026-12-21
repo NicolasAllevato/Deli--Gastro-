@@ -187,7 +187,7 @@ export default function ResenaForm({ orderId, mapsUrl }: ResenaFormProps) {
                 maxLength={REVIEW_MAX_FEEDBACK}
                 placeholder="Escribí tus comentarios acá..."
                 rows={4}
-                className="w-full px-4 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-500 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all resize-none"
+                className="w-full px-4 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-500 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-ui resize-none"
               />
             </div>
 

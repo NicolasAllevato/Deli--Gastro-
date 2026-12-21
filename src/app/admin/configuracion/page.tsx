@@ -103,7 +103,7 @@ function AssignModeField({ value, onChange }: { value: CourierAssignMode; onChan
           />
           <span>
             <span className="block text-sm font-bold text-gray-700">{ASSIGN_MODE_TEXT[mode].label}</span>
-            <span className="block text-[11px] text-gray-500 mt-0.5">{ASSIGN_MODE_TEXT[mode].hint}</span>
+            <span className="block text-2xs text-gray-500 mt-0.5">{ASSIGN_MODE_TEXT[mode].hint}</span>
           </span>
         </label>
       ))}
@@ -246,7 +246,7 @@ function TabGeneral({
       <div className="pt-2 border-t border-gray-200/60 space-y-4">
         <div>
           <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Datos del local</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">
+          <p className="text-2xs text-gray-500 mt-0.5">
             Los usa el bot de WhatsApp, el seguimiento de retiros y el sitio web (se publican solos al guardar).
           </p>
         </div>
@@ -297,7 +297,7 @@ function TabGeneral({
           <Button variant="secondary" size="sm" onClick={onImport} loading={importing} disabled={importing}>
             Traer del sitio
           </Button>
-          <p className="text-[11px] text-gray-500" role="status">
+          <p className="text-2xs text-gray-500" role="status">
             {importMsg ?? "Completa mensaje de WhatsApp, Instagram y condiciones con lo que hoy tiene el sitio (solo los campos vacíos)."}
           </p>
         </div>
@@ -314,7 +314,7 @@ function TabGeneral({
         <div className="neumorphic-inset rounded-xl px-4 py-3.5 flex items-center justify-between gap-4">
           <div>
             <p className="text-sm font-bold text-gray-700">Modo Pausa de Pedidos</p>
-            <p className="text-[11px] text-gray-500 mt-0.5">
+            <p className="text-2xs text-gray-500 mt-0.5">
               Desactiva temporalmente el ingreso de nuevos pedidos.
             </p>
           </div>
@@ -391,7 +391,7 @@ function TabPuntos({
               ...prev,
               { id: crypto.randomUUID(), nombre: "Nuevo Nivel", desde: 0, hasta: null, multiplicador: 1 },
             ])}
-            className="flex items-center gap-1 min-h-11 lg:min-h-0 px-3.5 text-[11px] font-black text-brand-orange hover:text-orange-600 transition-colors"
+            className="flex items-center gap-1 min-h-11 lg:min-h-0 px-3.5 text-2xs font-black text-brand-orange hover:text-orange-600 transition-colors"
           >
             <Plus size={13} /> Agregar nivel
           </button>
@@ -400,7 +400,7 @@ function TabPuntos({
           {niveles.map((nivel, idx) => (
             <div key={nivel.id} className="neumorphic-inset rounded-xl p-3 grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Nombre</label>
+                <label className="text-2xs font-bold text-gray-500 uppercase tracking-wider">Nombre</label>
                 <input
                   type="text"
                   value={nivel.nombre}
@@ -409,7 +409,7 @@ function TabPuntos({
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Desde (pts)</label>
+                <label className="text-2xs font-bold text-gray-500 uppercase tracking-wider">Desde (pts)</label>
                 <input
                   type="number"
                   value={nivel.desde}
@@ -418,7 +418,7 @@ function TabPuntos({
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Multiplicador</label>
+                <label className="text-2xs font-bold text-gray-500 uppercase tracking-wider">Multiplicador</label>
                 <input
                   type="number"
                   step="0.1"
@@ -467,7 +467,7 @@ function TabNotificaciones({
         <Bell size={16} className="text-brand-orange shrink-0" aria-hidden />
         <div>
           <p className="text-sm font-bold text-gray-700">Resumen del día</p>
-          <p className="text-[11px] text-gray-500">Quién lo recibe, a qué hora y la prueba de envío se configuran en Notificaciones.</p>
+          <p className="text-2xs text-gray-500">Quién lo recibe, a qué hora y la prueba de envío se configuran en Notificaciones.</p>
         </div>
         <Link href="/admin/notificaciones" className="ml-auto shrink-0 inline-flex items-center gap-1 text-xs font-bold text-brand-orange hover:underline">
           Ir a Notificaciones <ChevronRight size={13} aria-hidden />
@@ -618,7 +618,7 @@ function ConfiguracionPageContent() {
             aria-controls={`tabpanel-${tab.id}`}
             id={`tab-${tab.id}`}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex-1 flex items-center justify-center gap-2 max-md:gap-1 py-2.5 max-md:py-2 px-3 max-md:px-2 rounded-xl text-xs font-bold transition-all duration-200 ${
+            className={`flex-1 flex items-center justify-center gap-2 max-md:gap-1 py-2.5 max-md:py-2 px-3 max-md:px-2 rounded-xl text-xs font-bold transition-ui duration-200 ${
               activeTab === tab.id
                 ? "neumorphic-inset text-brand-orange"
                 : "text-gray-500 hover:text-gray-700 hover:bg-white/40"

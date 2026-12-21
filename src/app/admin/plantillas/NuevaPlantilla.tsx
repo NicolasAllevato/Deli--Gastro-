@@ -143,7 +143,7 @@ export function NuevaPlantilla({ connected, onCreated, request }: Props) {
           {preview && (
             <div role="group" className="text-sm text-gray-700 neumorphic-inset rounded-xl p-3 space-y-2" aria-label="Vista previa">
               <p className="whitespace-pre-wrap"><FormattedText text={preview} /></p>
-              {draft.footer?.trim() && <p className="text-[11px] text-gray-500">{draft.footer}</p>}
+              {draft.footer?.trim() && <p className="text-2xs text-gray-500">{draft.footer}</p>}
             </div>
           )}
 

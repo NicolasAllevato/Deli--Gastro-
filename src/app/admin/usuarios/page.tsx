@@ -200,14 +200,14 @@ export default function UsuariosPage() {
       {data && (
         <>
           <section aria-labelledby="usuarios-personal" className="flex flex-col gap-2">
-            <h2 id="usuarios-personal" className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Personal del local</h2>
+            <h2 id="usuarios-personal" className="text-2xs font-bold uppercase tracking-widest text-gray-500">Personal del local</h2>
             <ul className="md:hidden flex flex-col gap-2" aria-label="Personal del local">
               {data.users.length === 0 && <li className="neumorphic rounded-2xl px-4 py-6 text-center text-sm text-gray-500">Todavía no hay usuarios.</li>}
               {data.users.map((u) => (
                 <li key={u.id} className="neumorphic rounded-2xl p-4 flex flex-col gap-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-bold text-sm text-gray-800 truncate">{u.name || "Sin nombre"}{u.id === data.currentUserId && <span className="ml-2 text-[11px] font-bold text-gray-500">(vos)</span>}</p>
+                      <p className="font-bold text-sm text-gray-800 truncate">{u.name || "Sin nombre"}{u.id === data.currentUserId && <span className="ml-2 text-2xs font-bold text-gray-500">(vos)</span>}</p>
                       <p className="text-xs text-gray-500 truncate">{u.email}</p>
                     </div>
                     <RowActions user={u} data={data} onEdit={() => setModal({ user: u })} onNotice={setNotice} />
@@ -224,7 +224,7 @@ export default function UsuariosPage() {
             <div className="hidden md:block neumorphic rounded-2xl overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="text-[11px] uppercase tracking-widest text-gray-500">
+                  <tr className="text-2xs uppercase tracking-widest text-gray-500">
                     <th className="px-4 py-3">Usuario</th>
                     <th className="px-4 py-3">Rol</th>
                     <th className="px-4 py-3">Acceso</th>
@@ -239,7 +239,7 @@ export default function UsuariosPage() {
                   {data.users.map((u) => (
                     <tr key={u.id} className="border-t border-gray-200/60 align-top">
                       <td className="px-4 py-3">
-                        <p className="font-bold text-gray-800">{u.name || "Sin nombre"}{u.id === data.currentUserId && <span className="ml-2 text-[11px] font-bold text-gray-500">(vos)</span>}</p>
+                        <p className="font-bold text-gray-800">{u.name || "Sin nombre"}{u.id === data.currentUserId && <span className="ml-2 text-2xs font-bold text-gray-500">(vos)</span>}</p>
                         <p className="text-xs text-gray-500">{u.email}</p>
                         {u.isSuperOwner && <Badge tone="orange" className="mt-1">Dueño principal</Badge>}
                       </td>
@@ -257,7 +257,7 @@ export default function UsuariosPage() {
           </section>
 
           <section aria-labelledby="usuarios-repartidores" className="flex flex-col gap-2">
-            <h2 id="usuarios-repartidores" className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Repartidores</h2>
+            <h2 id="usuarios-repartidores" className="text-2xs font-bold uppercase tracking-widest text-gray-500">Repartidores</h2>
             <p className="text-xs text-gray-500">
               Solo lectura: los repartidores se gestionan en{" "}
               <Link href="/admin/repartidores" className="font-bold text-brand-orange hover:underline">Pedidos &gt; Repartidores</Link>.
@@ -265,7 +265,7 @@ export default function UsuariosPage() {
             <div className="neumorphic rounded-2xl overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="text-[11px] uppercase tracking-widest text-gray-500">
+                  <tr className="text-2xs uppercase tracking-widest text-gray-500">
                     <th className="px-4 py-3">Nombre</th>
                     <th className="px-4 py-3">Estado</th>
                     <th className="px-4 py-3">Alta</th>

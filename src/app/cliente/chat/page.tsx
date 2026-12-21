@@ -158,7 +158,7 @@ export default function ChatPage() {
               disabled={isLoading}
               aria-label="Mensaje al asistente"
               autoComplete="off"
-              className="w-full pl-4 pr-12 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-500 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-all disabled:opacity-50"
+              className="w-full pl-4 pr-12 py-3 rounded-xl neumorphic-inset text-sm text-gray-700 placeholder-gray-500 outline-none focus:ring-2 focus:ring-brand-orange/40 transition-ui disabled:opacity-50"
             />
             <button
               type="submit"

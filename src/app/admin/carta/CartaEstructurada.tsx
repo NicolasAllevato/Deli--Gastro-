@@ -145,7 +145,7 @@ export function CartaEstructurada({ products, pdfVersion }: { products: readonly
             <p className="text-xs text-gray-500 mt-0.5">Secciones y líneas como en la carta del local. Los precios salen siempre de los productos (Fudo).</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {dirty && <span role="status" className="text-[11px] font-bold text-[var(--app-warn)]">Cambios sin guardar</span>}
+            {dirty && <span role="status" className="text-2xs font-bold text-[var(--app-warn)]">Cambios sin guardar</span>}
             <Button size="sm" variant="secondary" onClick={() => void load()} disabled={loading || saving} leftIcon={<RefreshCw size={14} aria-hidden />}>Recargar</Button>
             <a href={`${pdfUrl}&descargar=1`} className={buttonClasses("secondary", "sm")}><Download size={14} aria-hidden /> Descargar PDF</a>
             <Button size="sm" onClick={() => void save()} loading={saving} disabled={!dirty || loading} leftIcon={<Save size={14} aria-hidden />}>Guardar carta</Button>

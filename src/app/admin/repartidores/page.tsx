@@ -109,7 +109,7 @@ function NewCourierForm({ onCreated }: { onCreated: (c: Courier, pin: string) =>
   return (
     <form onSubmit={submit} className="neumorphic rounded-2xl p-5 grid gap-3 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
       <label className="space-y-1.5">
-        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">Nombre</span>
+        <span className="text-2xs font-bold text-gray-500 uppercase tracking-widest">Nombre</span>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -121,7 +121,7 @@ function NewCourierForm({ onCreated }: { onCreated: (c: Courier, pin: string) =>
         />
       </label>
       <label className="space-y-1.5">
-        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">PIN (opcional)</span>
+        <span className="text-2xs font-bold text-gray-500 uppercase tracking-widest">PIN (opcional)</span>
         <input
           value={pin}
           onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}

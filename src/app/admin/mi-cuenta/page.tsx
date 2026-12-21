@@ -14,7 +14,7 @@ export default function MiCuentaPage() {
         <h2 className="font-headline font-black text-lg md:text-xl text-gray-800 tracking-tight">Mi cuenta</h2>
         <p className="text-sm text-gray-500 mt-1">Ajustes de tu usuario del panel.</p>
       </header>
-      <h2 className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Configuración de la cuenta</h2>
+      <h2 className="text-2xs font-bold uppercase tracking-widest text-gray-500">Configuración de la cuenta</h2>
       <DeleteAccountCard role="admin" />
     </div>
   );

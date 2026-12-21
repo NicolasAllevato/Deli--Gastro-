@@ -363,7 +363,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
       )}
 
       <section aria-labelledby="address-title" className="neumorphic rounded-2xl p-5 space-y-3">
-        <h3 id="address-title" className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">
+        <h3 id="address-title" className="text-2xs font-bold text-gray-500 uppercase tracking-widest">
           Dirección de entrega
         </h3>
 
@@ -376,7 +376,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
                   aria-pressed={pickedAddressId === a.id}
                   onClick={() => { setPickedAddressId(a.id); setAddressConfirmed(false); }}
                   className={cn(
-                    "w-full text-left flex items-start gap-3 px-3 py-3 min-h-11 rounded-xl transition-all",
+                    "w-full text-left flex items-start gap-3 px-3 py-3 min-h-11 rounded-xl transition-ui",
                     pickedAddressId === a.id ? "bg-brand-orange text-white" : "neumorphic-inset text-gray-700",
                   )}
                 >
@@ -384,7 +384,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
                   <span className="flex-1 min-w-0 text-sm">
                     <span className="flex flex-wrap items-center gap-x-2">
                       <span className="font-black">{a.label}</span>
-                      {a.isDefault && <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">Principal</span>}
+                      {a.isDefault && <span className="text-2xs font-bold uppercase tracking-wider opacity-80">Principal</span>}
                     </span>
                     <span className="block font-bold break-words">{a.text}</span>
                     {deliveryDetails(a.form) && <span className="block text-xs opacity-80 break-words">{deliveryDetails(a.form)}</span>}
@@ -398,7 +398,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
                 aria-pressed={pickedAddressId === null}
                 onClick={() => { setPickedAddressId(null); setAddressConfirmed(false); }}
                 className={cn(
-                  "w-full text-left flex items-center gap-3 px-3 py-3 min-h-11 rounded-xl text-sm font-bold transition-all",
+                  "w-full text-left flex items-center gap-3 px-3 py-3 min-h-11 rounded-xl text-sm font-bold transition-ui",
                   pickedAddressId === null ? "bg-brand-orange text-white" : "neumorphic-inset text-gray-600",
                 )}
               >
@@ -414,7 +414,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
 
             {newPlace && (
               <div className="space-y-3">
-                <h4 id="confirm-address-title" className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">Confirmá tus datos</h4>
+                <h4 id="confirm-address-title" className="text-2xs font-bold text-gray-500 uppercase tracking-widest">Confirmá tus datos</h4>
                 <AddressConfirmSummary
                   form={form}
                   place={newPlace}
@@ -449,7 +449,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
             ) : (
               saveAsMine && (
                 <div>
-                  <label htmlFor="addr-label" className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Nombre (opcional)</label>
+                  <label htmlFor="addr-label" className="block text-2xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Nombre (opcional)</label>
                   <input
                     id="addr-label"
                     type="text"
@@ -483,13 +483,13 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
       {scheduleDays.length > 0 && (
         <section className="neumorphic rounded-2xl p-5 space-y-3">
           <fieldset>
-            <legend className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3">Cuándo lo querés</legend>
+            <legend className="text-2xs font-bold text-gray-500 uppercase tracking-widest mb-3">Cuándo lo querés</legend>
             <div className="grid grid-cols-2 gap-2">
               {([["asap", "Lo antes posible"], ["later", "Programar para..."]] as const).map(([value, label]) => (
                 <label
                   key={value}
                   className={cn(
-                    "relative cursor-pointer flex items-center justify-center gap-1.5 text-center px-2 py-3 min-h-11 rounded-xl text-xs font-bold transition-all",
+                    "relative cursor-pointer flex items-center justify-center gap-1.5 text-center px-2 py-3 min-h-11 rounded-xl text-xs font-bold transition-ui",
                     value === "asap" && closedText !== null && "opacity-50 cursor-not-allowed",
                     when === value
                       ? "bg-brand-orange text-white"
@@ -518,7 +518,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
           {when === "later" && (
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label htmlFor="schedule-day" className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-2">Día</label>
+                <label htmlFor="schedule-day" className="block text-2xs font-bold text-gray-500 uppercase tracking-widest mb-2">Día</label>
                 <select
                   id="schedule-day"
                   value={day?.date ?? ""}
@@ -529,7 +529,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
                 </select>
               </div>
               <div>
-                <label htmlFor="schedule-time" className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-2">Hora</label>
+                <label htmlFor="schedule-time" className="block text-2xs font-bold text-gray-500 uppercase tracking-widest mb-2">Hora</label>
                 <select
                   id="schedule-time"
                   value={effectiveTime}
@@ -555,7 +555,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
 
       <section className="neumorphic rounded-2xl p-5 space-y-3">
         <fieldset>
-          <legend className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3">Forma de pago</legend>
+          <legend className="text-2xs font-bold text-gray-500 uppercase tracking-widest mb-3">Forma de pago</legend>
           {methods.length === 0 ? (
             <p role="status" className="text-xs font-bold text-gray-600">
               El local no tiene medios de pago habilitados en este momento, así que por ahora no se puede pedir. Probá más tarde.
@@ -566,7 +566,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
                 <label
                   key={method}
                   className={cn(
-                    "relative cursor-pointer flex flex-col items-center gap-1 text-center px-2 py-3 rounded-xl text-xs font-bold transition-all",
+                    "relative cursor-pointer flex flex-col items-center gap-1 text-center px-2 py-3 rounded-xl text-xs font-bold transition-ui",
                     payment === method
                       ? "bg-brand-orange text-white"
                       : "neumorphic-inset text-gray-600",
@@ -598,7 +598,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
         )}
 
         <div>
-          <label htmlFor="notes" className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-2">
+          <label htmlFor="notes" className="block text-2xs font-bold text-gray-500 uppercase tracking-widest mb-2">
             Aclaraciones (opcional)
           </label>
           <textarea

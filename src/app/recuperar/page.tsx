@@ -59,7 +59,7 @@ function RecuperarContent() {
           </p>
         ) : (
           <form onSubmit={submit} className="space-y-4">
-            <label htmlFor="rec-email" className="gb-label text-[11px] font-bold text-gray-500 uppercase tracking-widest ml-1">
+            <label htmlFor="rec-email" className="gb-label text-2xs font-bold text-gray-500 uppercase tracking-widest ml-1">
               Email
             </label>
             <input

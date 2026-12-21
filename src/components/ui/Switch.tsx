@@ -47,7 +47,7 @@ export function Switch({
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       className={[
-        "relative w-12 h-6 rounded-full neumorphic-inset transition-colors shrink-0 before:absolute before:-inset-y-1.5 before:content-['']",
+        "relative w-12 h-6 rounded-full neumorphic-inset control-border transition-colors shrink-0 before:absolute before:-inset-y-1.5 before:content-['']",
         checked ? "bg-brand-orange/15" : "",
         disabled ? "opacity-40 cursor-not-allowed" : "cursor-pointer",
       ]
@@ -56,7 +56,7 @@ export function Switch({
     >
       <span
         className={[
-          "absolute top-1 w-4 h-4 rounded-full transition-all duration-300",
+          "absolute top-1 w-4 h-4 rounded-full transition-[left,background-color,box-shadow,border-color] duration-300",
           checked
             ? "left-7 bg-brand-orange shadow-[0_2px_6px_rgba(124,58,237,0.4)]"
             : "left-1 neumorphic bg-[#e2e8f0]",

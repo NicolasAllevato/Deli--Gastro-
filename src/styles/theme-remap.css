@@ -22,7 +22,7 @@
 .hover\:text-gray-600:hover { color: var(--app-text-muted); }
 .text-gray-500 { color: var(--app-text-subtle); }
 .text-gray-400 { color: var(--app-text-faint); }
-.text-gray-300 { color: #64748b; }
+.text-gray-300 { color: var(--app-text-faint); }
 .placeholder-gray-500::placeholder,
 .placeholder-gray-400::placeholder { color: var(--app-text-subtle); opacity: 1; }
 

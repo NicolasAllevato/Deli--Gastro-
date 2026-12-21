@@ -49,12 +49,12 @@ export default function LegalAdminPage() {
         <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="neumorphic rounded-2xl p-4">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Confirmados</p>
+              <p className="text-2xs font-bold uppercase tracking-widest text-gray-500">Confirmados</p>
               <p className="text-2xl font-black text-gray-800 mt-1">{confirmed}</p>
             </div>
             {data.documents.map((d) => (
               <div key={d.id} className="neumorphic rounded-2xl p-4">
-                <p className="text-[11px] font-bold uppercase tracking-widest text-gray-500">{d.title}</p>
+                <p className="text-2xs font-bold uppercase tracking-widest text-gray-500">{d.title}</p>
                 <p className="text-sm font-bold text-gray-800 mt-1">Versión vigente: {d.version}</p>
               </div>
             ))}
@@ -74,7 +74,7 @@ export default function LegalAdminPage() {
           <div className="neumorphic rounded-2xl overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead>
-                <tr className="text-[11px] uppercase tracking-widest text-gray-500">
+                <tr className="text-2xs uppercase tracking-widest text-gray-500">
                   <th className="px-4 py-3">Usuario</th>
                   <th className="px-4 py-3">Rol</th>
                   {data.documents.map((d) => <th key={d.id} className="px-4 py-3">{d.title}</th>)}
@@ -93,7 +93,7 @@ export default function LegalAdminPage() {
                       <td key={d.id} className="px-4 py-3 text-gray-600">
                         {fmt(u.accepted[d.id]) ?? <span className="text-gray-400">Pendiente</span>}
                         {u.versions[d.id] && (
-                          <span className="block text-[11px] text-gray-500">Versión {u.versions[d.id]}{u.versions[d.id] !== d.version ? " (anterior, sigue válida)" : ""}</span>
+                          <span className="block text-2xs text-gray-500">Versión {u.versions[d.id]}{u.versions[d.id] !== d.version ? " (anterior, sigue válida)" : ""}</span>
                         )}
                       </td>
                     ))}

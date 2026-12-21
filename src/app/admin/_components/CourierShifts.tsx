@@ -180,9 +180,9 @@ export function CourierShiftsToday() {
               <li key={shift.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                 <div className="min-w-0">
                   <p className="font-bold text-sm text-gray-800 truncate">{shift.courierName}</p>
-                  <p className="text-[11px] text-gray-500">Pidió a las {time(shift.requestedAt)}</p>
+                  <p className="text-2xs text-gray-500">Pidió a las {time(shift.requestedAt)}</p>
                 </div>
-                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${label.className}`}>{label.text}</span>
+                <span className={`px-2.5 py-0.5 rounded-full text-2xs font-bold ${label.className}`}>{label.text}</span>
                 <ShiftActions shift={shift} busy={busyId === shift.id} onDecide={decide} />
               </li>
             );

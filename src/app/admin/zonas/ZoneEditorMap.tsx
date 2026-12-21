@@ -5,23 +5,24 @@ import { MapContainer, Marker, Polyline, TileLayer, Circle, useMapEvents } from 
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { ZoneLayers } from "@/components/zones/ZoneLayers";
+import { BRAND_VIOLET } from "@/lib/brandColors";
 import type { DeliveryZone, GeoPoint, ZoneShape } from "@/lib/zones";
 
 const HOME_ICON = L.divIcon({
   className: "",
   iconSize: [28, 28],
   iconAnchor: [14, 14],
-  html: `<span style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:#7c3aed;color:#fff;font:800 11px sans-serif;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)">L</span>`,
+  html: `<span style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:var(--color-brand-orange);color:#fff;font:800 11px sans-serif;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)">L</span>`,
 });
 
 const VERTEX_ICON = L.divIcon({
   className: "",
   iconSize: [12, 12],
   iconAnchor: [6, 6],
-  html: `<span style="display:block;width:12px;height:12px;border-radius:9999px;background:#ff7b00;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></span>`,
+  html: `<span style="display:block;width:12px;height:12px;border-radius:9999px;background:var(--color-brand-orange);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></span>`,
 });
 
-const DRAFT_STYLE = { color: "#ff7b00", weight: 3, dashArray: "4 6", fillOpacity: 0.2 } as const;
+const DRAFT_STYLE = { color: BRAND_VIOLET, weight: 3, dashArray: "4 6", fillOpacity: 0.2 } as const;
 
 function ClickHandler({ onPick }: { onPick: (point: GeoPoint) => void }) {
   useMapEvents({ click: (e) => onPick({ lat: e.latlng.lat, lng: e.latlng.lng }) });

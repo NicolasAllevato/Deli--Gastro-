@@ -218,7 +218,7 @@ export default function CourierClient({ initialOrders, userId, courierName, shif
             <h3 className="font-headline font-black text-base text-gray-800">
               {formatOrderId(order.id)} <span className="font-medium text-gray-500">· {order.client_name}</span>
             </h3>
-            <p className="text-[11px] text-gray-500 mt-0.5">En camino hace {minutesSince(order.ready_at ?? order.updated_at)} min</p>
+            <p className="text-2xs text-gray-500 mt-0.5">En camino hace {minutesSince(order.ready_at ?? order.updated_at)} min</p>
           </div>
           <span className="font-headline font-black text-brand-orange shrink-0">{formatMoney(order.total)}</span>
         </div>
@@ -367,7 +367,7 @@ export default function CourierClient({ initialOrders, userId, courierName, shif
       )}
 
       <section aria-labelledby="mine-title" className="space-y-3">
-        <h3 id="mine-title" className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">
+        <h3 id="mine-title" className="text-2xs font-bold text-gray-500 uppercase tracking-widest">
           Asignados a mí ({mine.length})
         </h3>
         {mine.length === 0 ? (
@@ -381,7 +381,7 @@ export default function CourierClient({ initialOrders, userId, courierName, shif
 
       {selfAssign && (
       <section aria-labelledby="free-title" className="space-y-3">
-        <h3 id="free-title" className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">
+        <h3 id="free-title" className="text-2xs font-bold text-gray-500 uppercase tracking-widest">
           Disponibles ({available.length})
         </h3>
         {available.length === 0 ? (
@@ -397,7 +397,7 @@ export default function CourierClient({ initialOrders, userId, courierName, shif
 
       {others.length > 0 && (
         <section aria-labelledby="others-title" className="space-y-3">
-          <h3 id="others-title" className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">
+          <h3 id="others-title" className="text-2xs font-bold text-gray-500 uppercase tracking-widest">
             Con otros repartidores ({others.length})
           </h3>
           {others.map(renderCard)}

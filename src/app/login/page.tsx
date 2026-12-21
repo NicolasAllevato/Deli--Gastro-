@@ -75,7 +75,7 @@ function LoginContent() {
               role="tab"
               aria-selected={mode === value}
               onClick={() => setMode(value)}
-              className={`py-2.5 rounded-xl text-xs font-black transition-all ${
+              className={`py-2.5 rounded-xl text-xs font-black transition-ui ${
                 mode === value ? "shadow-sm" : "text-gray-500 hover:text-gray-700"
               }`}
               style={mode === value ? { background: "var(--gb-bordo)", color: "var(--gb-on-primary)" } : undefined}

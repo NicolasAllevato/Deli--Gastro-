@@ -16,8 +16,10 @@ export function ErrorScreen({ code, title, message, action }: Props) {
   return (
     <main className="min-h-screen bg-background flex flex-col items-center justify-center px-5 py-10 text-center">
       <figure className="w-40 sm:w-48 fade-up">
-        <div className="relative aspect-[1099/976] rounded-3xl overflow-hidden logo-glow">
-          <Image src="/brand/opsyn-dely-logo.jpg" alt={`Logo de ${BRAND.appName}`} fill sizes="192px" className="object-cover" />
+        <div className="relative aspect-[1099/976] rounded-3xl logo-glow">
+          <div className="absolute inset-0 rounded-3xl overflow-hidden">
+            <Image src="/brand/opsyn-dely-logo.webp" alt={`Logo de ${BRAND.appName}`} fill sizes="192px" className="object-cover" />
+          </div>
         </div>
         <figcaption className="mt-3 text-xs font-semibold text-gray-500">{BRAND.appName}</figcaption>
       </figure>
@@ -30,7 +32,7 @@ export function ErrorScreen({ code, title, message, action }: Props) {
           Volver al inicio
         </Link>
       </div>
-      <p className="mt-12 text-[11px] text-gray-500">{copyrightLine()}</p>
+      <p className="mt-12 text-2xs text-gray-500">{copyrightLine()}</p>
     </main>
   );
 }

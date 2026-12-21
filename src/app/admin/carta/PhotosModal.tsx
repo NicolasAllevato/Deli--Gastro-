@@ -242,8 +242,8 @@ export function PhotosModal({ open, onClose, products, categories, onUpdated }: 
                     </label>
                     <div className="px-1">
                       <p className="text-xs font-bold text-gray-800 truncate">{p.name}</p>
-                      <p className="text-[11px] text-gray-500 truncate">{categoryOf.get(p.id)}</p>
-                      {s?.phase === "error" && <p role="alert" className="text-[11px] font-bold text-red-600">{s.message}</p>}
+                      <p className="text-2xs text-gray-500 truncate">{categoryOf.get(p.id)}</p>
+                      {s?.phase === "error" && <p role="alert" className="text-2xs font-bold text-red-600">{s.message}</p>}
                     </div>
                   </li>
                 );

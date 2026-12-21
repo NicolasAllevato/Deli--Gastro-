@@ -35,7 +35,7 @@ const STATE_COLOR: Record<string, string> = {
   Recibidos: "#ef4444",
 };
 
-const HOME_ICON = dot("#7c3aed", "L");
+const HOME_ICON = dot("var(--color-brand-orange)", "L");
 const COURIER_COLOR = "#16a34a";
 const CHANNEL_ICON = Object.fromEntries(
   Object.entries(CHANNEL_MARKER).map(([channel, { color, letter }]) => [channel, dot(color, letter)]),
@@ -173,7 +173,7 @@ export default function MapComponent({ orders, zones = [], local = RESTAURANT_LO
         </button>
       )}
       {isMobile && !expanded && (
-        <p className="pointer-events-none absolute top-2 left-1/2 z-[400] -translate-x-1/2 rounded-full bg-background px-3 py-1 text-[11px] font-medium text-gray-700 neumorphic">
+        <p className="pointer-events-none absolute top-2 left-1/2 z-[400] -translate-x-1/2 rounded-full bg-background px-3 py-1 text-2xs font-medium text-gray-700 neumorphic">
           Usá dos dedos para hacer zoom
         </p>
       )}

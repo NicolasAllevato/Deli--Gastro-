@@ -42,32 +42,19 @@
 .page-fade { animation: page-fade 0.25s ease both; }
 
 /* ── Float animations ── */
-@keyframes float {
-  0%,100% { transform:translateY(0); }
-  50%      { transform:translateY(-6px); }
-}
 @keyframes float-slow {
   0%,100% { transform:translateY(0) rotate(0deg); }
   50%     { transform:translateY(-5px) rotate(0.3deg); }
 }
 
-.float      { animation: float      3.5s ease-in-out infinite; will-change:transform; }
-.float-slow { animation: float-slow 5.5s ease-in-out infinite; will-change:transform; }
+.float-slow { animation: float-slow 5.5s ease-in-out infinite; }
 
 /* ── Glow & Shimmer ── */
-@keyframes glow-pulse {
-  0%,100% { box-shadow:0 0 8px rgba(124, 58, 237,0.22); }
-  50%     { box-shadow:0 0 20px rgba(124, 58, 237,0.45); }
-}
 @keyframes shimmer {
   0%   { background-position:-200% center; }
   100% { background-position: 200% center; }
 }
 
-/* Alias renombrado — glow-olive es el nuevo primario */
-.glow-olive  { animation: glow-pulse 2.5s ease-in-out infinite; }
-/* Compatibilidad hacia atrás */
-.glow-orange { animation: glow-pulse 2.5s ease-in-out infinite; }
 .shimmer {
   background: linear-gradient(90deg, var(--app-inset) 25%, var(--app-surface) 50%, var(--app-inset) 75%);
   background-size: 200% auto;
@@ -88,11 +75,26 @@
 .clock-hand-hour   { animation: clock-spin 36s linear infinite; }
 
 /* ── Landing: presentación animada ── */
+/* La sombra fuerte vive en un ::after cuyo opacity pulsa: animar box-shadow repinta cada cuadro.
+   El elemento no debe llevar overflow:hidden, que recortaría el halo (ver ErrorScreen). */
 @keyframes logo-glow {
-  0%, 100% { box-shadow: 0 0 24px rgba(124, 58, 237, 0.35), 0 0 60px rgba(34, 211, 238, 0.12); }
-  50%      { box-shadow: 0 0 40px rgba(124, 58, 237, 0.55), 0 0 90px rgba(34, 211, 238, 0.25); }
+  0%, 100% { opacity: 0; }
+  50%      { opacity: 1; }
 }
-.logo-glow { animation: logo-glow 4s ease-in-out infinite; }
+.logo-glow {
+  position: relative;
+  box-shadow: 0 0 24px rgba(124, 58, 237, 0.35), 0 0 60px rgba(34, 211, 238, 0.12);
+}
+.logo-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 40px rgba(124, 58, 237, 0.55), 0 0 90px rgba(34, 211, 238, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  animation: logo-glow 4s ease-in-out infinite;
+}
 @keyframes brand-sheen {
   0%, 100% { background-position: 0% 50%; }
   50%      { background-position: 100% 50%; }
@@ -105,19 +107,15 @@
   color: transparent;
   animation: brand-sheen 6s ease-in-out infinite;
 }
-@keyframes word-rise {
-  from { opacity: 0; transform: translateY(0.6em); filter: blur(6px); }
-  to   { opacity: 1; transform: translateY(0); filter: blur(0); }
-}
-.word-rise { display: inline-block; animation: word-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 /* Punto que recorre el flujo del pedido (4 pasos, ~3.6 s por vuelta) */
 @keyframes flow-run {
-  0%   { left: -10%; }
-  100% { left: 100%; }
+  0%   { transform: translateX(-55%); }
+  100% { transform: translateX(556%); }
 }
 .flow-runner {
   position: absolute;
+  left: 0;
   top: 0;
   bottom: 0;
   width: 18%;
@@ -126,10 +124,25 @@
   animation: flow-run 3.6s linear infinite;
 }
 @keyframes flow-pulse {
-  0%, 18%, 100% { box-shadow: 7px 7px 14px var(--app-shadow-dark), -7px -7px 14px var(--app-shadow-light); transform: translateY(0); }
-  8%            { box-shadow: 0 0 0 3px var(--app-accent-text), 0 10px 28px rgba(124, 58, 237, 0.45); transform: translateY(-4px); }
+  0%, 18%, 100% { transform: translateY(0); }
+  8%            { transform: translateY(-4px); }
 }
-.flow-step { animation: flow-pulse 3.6s ease-in-out infinite; }
+@keyframes flow-ring {
+  0%, 18%, 100% { opacity: 0; }
+  8%            { opacity: 1; }
+}
+.flow-step { position: relative; animation: flow-pulse 3.6s ease-in-out infinite; }
+.flow-step::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 3px var(--app-accent-text), 0 10px 28px rgba(124, 58, 237, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  animation: flow-ring 3.6s ease-in-out infinite;
+  animation-delay: inherit;
+}
 
 /* ── Animaciones de interfaz ── */
 @keyframes pop-in {
@@ -140,33 +153,13 @@
   from { opacity: 0; transform: translateY(22px); }
   to   { opacity: 1; transform: none; }
 }
-@keyframes slide-in-right {
-  from { opacity: 0; transform: translateX(26px); }
-  to   { opacity: 1; transform: none; }
-}
-@keyframes bump {
-  0%   { transform: scale(1); }
-  40%  { transform: scale(1.14); }
-  100% { transform: scale(1); }
-}
 @keyframes btn-sheen {
   from { background-position: 100% 0; }
   to   { background-position: 0 0; }
 }
-@keyframes soft-pulse {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: 0.55; }
-}
-@keyframes check-draw {
-  from { stroke-dashoffset: 24; }
-  to   { stroke-dashoffset: 0; }
-}
 
 .animate-pop-in         { animation: pop-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .animate-rise-in        { animation: rise-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.animate-slide-in-right { animation: slide-in-right 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.animate-bump           { animation: bump 0.35s ease; }
-.animate-soft-pulse     { animation: soft-pulse 2s ease-in-out infinite; }
 
 /* Listas y grillas: cada hijo entra escalonado (hasta 12; el resto entra junto). */
 .stagger > * { animation: fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
@@ -184,9 +177,11 @@
 .stagger > :nth-child(n+12) { animation-delay: 0.47s; }
 
 /* Brillo que cruza el botón principal al pasar el mouse */
-.btn-glow:hover:not(:disabled) {
-  background: linear-gradient(110deg, #6d28d9 35%, #8b5cf6 50%, #6d28d9 65%) 0 0 / 250% 100%;
-  animation: btn-sheen 0.8s ease;
+@media (hover: hover) {
+  .btn-glow:hover:not(:disabled) {
+    background: linear-gradient(110deg, #6d28d9 35%, #7c3aed 50%, #6d28d9 65%) 0 0 / 250% 100%;
+    animation: btn-sheen 0.8s ease;
+  }
 }
 
 /* Iconos y chips responden al tacto */
@@ -195,6 +190,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
 
 /* ── Reduce Motion ── */
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
   *,*::before,*::after {
     animation-duration:0.01ms !important;
     animation-iteration-count:1 !important;

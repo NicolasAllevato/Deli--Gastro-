@@ -50,7 +50,7 @@ export function ManageCategoriesModal({ categories, products, onClose, onAdd, on
                     <Badge tone={category.is_active ? "green" : "red"}>
                       {category.is_active ? "Activa" : "Inactiva"}
                     </Badge>
-                    <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
+                    <span className="text-2xs font-bold text-gray-500 uppercase tracking-widest">
                       {products.filter((p) => p.category_id === category.id).length} productos
                     </span>
                   </div>

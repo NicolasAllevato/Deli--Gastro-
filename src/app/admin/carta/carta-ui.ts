@@ -1,6 +1,6 @@
 /** Clases compartidas del editor de la carta impresa. Colores solo por tokens --app-* (sirven en tema claro y oscuro). */
 
-export const labelClass = "block text-[11px] font-bold uppercase tracking-wider text-gray-500";
+export const labelClass = "block text-2xs font-bold uppercase tracking-wider text-gray-500";
 
 const controlBase =
   "w-full min-h-10 rounded-lg border bg-[var(--app-inset)] px-3 py-2 text-sm text-gray-800 outline-none transition-colors " +

@@ -96,7 +96,7 @@ export function MercadoPagoTab() {
       <div className="flex flex-wrap items-center gap-3">
         <CreditCard size={16} className="text-brand-orange" aria-hidden />
         <p className="text-sm font-bold text-gray-700">Credenciales de Mercado Pago</p>
-        {status?.testMode && <span className="badge-yellow text-[11px] font-bold px-2 py-0.5 rounded-full">Modo PRUEBA</span>}
+        {status?.testMode && <span className="badge-yellow text-2xs font-bold px-2 py-0.5 rounded-full">Modo PRUEBA</span>}
         {status && (
           <span className={`ml-auto flex items-center gap-1.5 text-xs font-bold ${status.ready ? "text-green-700" : "text-gray-500"}`}>
             {status.ready ? <CheckCircle2 size={14} aria-hidden /> : <XCircle size={14} aria-hidden />}
@@ -126,7 +126,7 @@ export function MercadoPagoTab() {
           hint={status ? loaded(status.secretHint, status.secretSource) : "Cargando…"}
         />
       </div>
-      <p className="text-[11px] text-gray-500">Dejá un campo vacío para no cambiarlo. Los valores se guardan cifrados y no se vuelven a mostrar.</p>
+      <p className="text-2xs text-gray-500">Dejá un campo vacío para no cambiarlo. Los valores se guardan cifrados y no se vuelven a mostrar.</p>
 
       {status && !status.baseUrl && (
         <p className="text-xs text-red-600">Falta la variable PUBLIC_URL del servidor: sin ella el cobro online no se ofrece aunque las credenciales estén cargadas.</p>
