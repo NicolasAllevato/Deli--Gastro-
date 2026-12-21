@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/alias.ts";
 import {
-  daysMentioned, firstName, GREETING_GAP_MS, greetingName, isNewConversation, promosForToday, renderBriefGreeting, renderGreeting,
+  daysMentioned, firstName, GREETING_GAP_MS, greetingName, isNewConversation, promosForToday, promosToOffer, renderBriefGreeting, renderGreeting,
 } from "../workers/whatsapp-bot/src/bot/greeting.ts";
 import { settingsFromConfig } from "../workers/whatsapp-bot/src/bot/settings.ts";
 import { cleanCustomerName, customerFirstName } from "../src/lib/customer-name.ts";
@@ -90,6 +90,26 @@ describe("saludo", () => {
   it("saludo corto (pegado a una respuesta): sin horario ni promos, para no repetir lo que contesta el bot", () => {
     const s = settingsFromConfig({ agente_activo: true, horario_apertura: "11:00", horario_cierre: "12:00", negocio_nombre: "La Gambeta", agente_nombre: "Gambe" });
     assert.equal(renderBriefGreeting(s, "Tata Pérez"), "¡Hola, Tata! 👋 Soy Gambe, el asistente de La Gambeta.");
+  });
+
+  it("nombre en mayúsculas o minúsculas sale con mayúscula inicial", () => {
+    assert.equal(firstName("NICOLAS ALLEVATO"), "Nicolas");
+    assert.equal(firstName("maría josé"), "María");
+    assert.equal(firstName("McLovin"), "McLovin");
+  });
+
+  it("cerrado: solo promos de todos los días, con su título", () => {
+    const s = settingsFromConfig({ agente_activo: true, horario_apertura: "11:00", horario_cierre: "12:00", negocio_nombre: "La Gambeta" });
+    const menu = [item("La Rabona LUNES"), item("Bombazo Al Angulo"), item("Promo jueves a sabado")];
+    const promos = promosToOffer(menu, s, ar(LUNES, 20));
+    assert.deepEqual(promos.map((p) => p.name), ["Bombazo Al Angulo"]);
+    assert.match(renderGreeting(s, null, promos, ar(LUNES, 20)), /Promos de todos los días:\n• Bombazo/);
+  });
+
+  it("abierto: las promos de hoy, también las del día", () => {
+    const s = settingsFromConfig(OPEN);
+    const promos = promosToOffer([item("La Rabona LUNES"), item("Bombazo Al Angulo")], s, ar(LUNES, 20));
+    assert.equal(promos.length, 2);
   });
 
   it("primer nombre y charla nueva (sin mensajes del bot o más de 6 h)", () => {

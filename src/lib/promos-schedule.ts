@@ -176,6 +176,19 @@ export function promoShownNow(product: { id: string; name: string }, schedule: P
   return scheduleAllowsNow(entry, now);
 }
 
+/**
+ * ¿Es una promo de todos los días (sin día marcado)? Con el local cerrado el bot ofrece solo estas: las de un día
+ * puntual pueden no valer cuando el cliente vuelva a pedir.
+ */
+export function isEveryDayPromo(product: { id: string; name: string }, schedule: PromoSchedule, channel: PromoChannel): boolean {
+  const entry = schedule[product.id];
+  if (!entry) {
+    const folded = fold(product.name);
+    return !EXCLUDED.test(folded) && daysMentioned(folded).size === 0;
+  }
+  return entry.activa && entry[channel] && entry.dias.length === 0;
+}
+
 /** Descripción programada (si hay) o la del producto. */
 export function promoDescription(productId: string, productDescription: string | null | undefined, schedule: PromoSchedule): string | null {
   return schedule[productId]?.descripcion?.trim() || productDescription?.trim() || null;

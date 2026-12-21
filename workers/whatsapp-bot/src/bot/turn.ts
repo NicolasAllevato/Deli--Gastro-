@@ -18,7 +18,7 @@ import { decideInboundLimit } from "../../../../src/lib/agent/limits.ts";
 import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, CONSULTA_NO_TICKET_TRAINING_REPLY, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, savedAddressQuestion, fixedReply, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
 import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
 import { deniesExistingProduct, falsePickupOnly, hoursMismatch, repairPickupClaim, zoneMismatch } from "./draft-checks.ts";
-import { greetingName, isPureGreeting, promosForToday, renderBriefGreeting, renderGreeting, shouldGreetNow } from "./greeting.ts";
+import { greetingName, isPureGreeting, promosToOffer, renderBriefGreeting, renderGreeting, shouldGreetNow } from "./greeting.ts";
 import { cleanCustomerName } from "./customer-name.ts";
 import { asksFullMenu, cartaSectionsFor, completePizzaReply, formatCartaSeccion, menuLanguage, namesProducts, type MenuLanguage } from "./menu.ts";
 import { toolsFor } from "./tools.ts";
@@ -871,7 +871,7 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
   // Saludo de charla nueva: ver `shouldGreet` y `openingHasContent`. Un pedido con sustancia (un dígito, varias líneas o una cantidad en palabras) gana al saludo.
   const orderWithSubstance = (intent === "pedido_nuevo" || intent === "pedido_datos") && confidence >= MIN_CONFIDENCE && (/\d/.test(text) || text.trim().includes("\n") || QUANTITY_WORDS.test(text));
   if (!orderWithSubstance && (await shouldGreet(deps, conversation.id, text, outNewestFirst))) {
-    const promos = promosForToday(await deps.repo.menu().catch(() => []), new Date(), settings.promoSchedule);
+    const promos = promosToOffer(await deps.repo.menu().catch(() => []), settings, new Date());
     const greeting = renderGreeting(settings, greetingName(conversation), promos);
     const credit = asksCredit(text);
     if (!credit && !openingHasContent(text) && (confidence < MIN_CONFIDENCE || GREETING_ONLY.includes(intent))) {
