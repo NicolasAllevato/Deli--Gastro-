@@ -18,7 +18,7 @@ import { decideInboundLimit } from "../../../../src/lib/agent/limits.ts";
 import { asksSavedAddress, savedAddressAcceptedHint, buildResponderPrompt, CONSULTA_NO_TICKET_TRAINING_REPLY, closedConsultaNoTicketReply, closedTicketReply, isStaleBotMessage, namesAddress, offerSavedAddress, savedAddressQuestion, fixedReply, orderReply, profileAddressUnconfirmed, REPLIES } from "./prompts.ts";
 import { openNow, settingsFromConfig, type BotSettings } from "./settings.ts";
 import { deniesExistingProduct, falsePickupOnly, hoursMismatch, repairPickupClaim, zoneMismatch } from "./draft-checks.ts";
-import { greetingName, isPureGreeting, promosForToday, renderGreeting, shouldGreetNow } from "./greeting.ts";
+import { greetingName, isPureGreeting, promosForToday, renderBriefGreeting, renderGreeting, shouldGreetNow } from "./greeting.ts";
 import { cleanCustomerName } from "./customer-name.ts";
 import { asksFullMenu, cartaSectionsFor, completePizzaReply, formatCartaSeccion, menuLanguage, namesProducts, type MenuLanguage } from "./menu.ts";
 import { toolsFor } from "./tools.ts";
@@ -878,11 +878,13 @@ async function runTurn(turn: InboundTurn, deps: TurnDeps): Promise<TurnOutcome> 
       await reply(deps, conversation, greeting);
       return "greeted";
     }
+    // Va pegado a una respuesta: saludo corto, sin horario ni promos que la respuesta ya trae si se preguntaron.
+    const brief = renderBriefGreeting(settings, greetingName(conversation));
     if (deps.greetingHold) {
       // Se guarda ya en el historial; `reply` lo envía junto con la respuesta.
-      await deps.repo.saveOutbound(conversation.id, `${extras.wamid ?? "turno"}:saludo`, greeting);
-      deps.greetingHold.text = greeting;
-    } else await reply(deps, conversation, greeting);
+      await deps.repo.saveOutbound(conversation.id, `${extras.wamid ?? "turno"}:saludo`, brief);
+      deps.greetingHold.text = brief;
+    } else await reply(deps, conversation, brief);
   }
   if (asksCredit(text) && inbound.verdict !== "suspicious") {
     await reply(deps, conversation, CREDIT_REPLY);
