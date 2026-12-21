@@ -7,6 +7,7 @@ import { readFileSync, readdirSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { SqlDatabase, SqlStatement, SqlValue, SqlRunResult } from "../../src/lib/data/sql.ts";
 import type { OrdersClient, OrderResponse } from "../../workers/whatsapp-bot/src/orders/client.ts";
+import { REWARDS } from "../../src/lib/rewards-catalog.ts";
 import { buildPackContext, packEmpanadas } from "../../src/lib/agent/empanadas.ts";
 import { buildModifierCatalog, validateLineOptions, type ModifierCatalog, type ModifierGroupRow, type ModifierOptionRow, type ProductGroupRow } from "../../src/lib/order-options.ts";
 
@@ -287,7 +288,21 @@ export function fakeOrders(db: { raw: DatabaseSync }): FakeOrders {
   const ok = (data: Record<string, unknown>): OrderResponse => ({ ok: true, status: 200, data: { ok: true, ...data } });
   const fail = (status: number, code: string, error: string): OrderResponse => ({ ok: false, kind: "api", status, code, error });
   const set = (id: string, s: FakeState) => state.set(id, { s, at: Date.now() });
+  // Cuenta vinculada = la conversación tiene ficha (client_id); sin ficha el servidor real responde account_required.
+  const linkedPoints = (conversationId: string): number | null => {
+    const row = db.raw.prepare("SELECT c.total_points AS p FROM wa_conversations w JOIN clients c ON c.id = w.client_id WHERE w.id = ?").get(conversationId) as { p: number } | undefined;
+    return row?.p ?? null;
+  };
+  const accountRequired = (): OrderResponse => fail(403, "account_required", "Para canjear puntos necesitás una cuenta con este WhatsApp vinculado.");
   return {
+    async points(body) {
+      const points = linkedPoints(body.conversationId);
+      if (points === null) return accountRequired();
+      return ok({
+        points, tier: "Bronce",
+        rewards: REWARDS.map((r) => ({ id: r.id, name: r.nombre, description: r.descripcion, points_cost: r.puntosRequeridos, affordable: points >= r.puntosRequeridos })),
+      });
+    },
     seedPaid(conversationId, minutesAgo) {
       state.set(conversationId, { s: "pagado", at: Date.now() - minutesAgo * 60_000 });
     },
@@ -330,13 +345,24 @@ export function fakeOrders(db: { raw: DatabaseSync }): FakeOrders {
       if (lines.length === 0) return fail(400, "invalid", "El pedido está vacío.");
       if (soloRetiro.length > 0) return fail(422, "pickup_only", `${soloRetiro.join(" y ")} ${soloRetiro.length > 1 ? "son solo para retirar por el local: no van" : "es solo para retirar por el local: no va"} con envío.`);
       const subtotal = lines.reduce((s, l) => s + l.qty * l.price, 0);
+      const rewardDef = body.reward_id ? REWARDS.find((r) => r.id === body.reward_id) : undefined;
+      let reward: { id: string; name: string; discount: number; points_cost: number } | undefined;
+      if (rewardDef) {
+        const points = linkedPoints(body.conversationId);
+        if (points === null) return accountRequired();
+        if (points < rewardDef.puntosRequeridos) return fail(422, "reward_invalid", `Para canjear ${rewardDef.nombre} necesitás ${rewardDef.puntosRequeridos} puntos y tenés ${points}.`);
+        // Solo el porcentaje se simula: los canjes de producto dependen de la carta real.
+        if (rewardDef.efecto.tipo !== "porcentaje") return fail(422, "reward_invalid", "Ese canje no está disponible en el simulacro.");
+        reward = { id: rewardDef.id, name: rewardDef.nombre, discount: Math.round(subtotal * rewardDef.efecto.porcentaje / 100), points_cost: rewardDef.puntosRequeridos };
+      }
+      const discount = reward?.discount ?? 0;
       // Una cotización nueva no pisa un pedido ya pagado (en el real, el pagado sigue y esto es un borrador aparte).
       if (state.get(body.conversationId)?.s !== "pagado") set(body.conversationId, "cotizado");
       if (pickup) {
         set(body.conversationId, "cotizado");
         covered.delete(body.conversationId);
         fulfillmentOf.set(body.conversationId, "pickup");
-        return ok({ lines, subtotal, delivery_fee: 0, total: subtotal, resolved_address: "", fulfillment: "pickup", ...(body.notes ? { notes: body.notes } : {}) });
+        return ok({ lines, subtotal, delivery_fee: 0, total: subtotal - discount, ...(reward ? { reward } : {}), resolved_address: "", fulfillment: "pickup", ...(body.notes ? { notes: body.notes } : {}) });
       }
       fulfillmentOf.delete(body.conversationId);
       const coversAll = /cabildo 3000/i.test(address);
@@ -345,7 +371,7 @@ export function fakeOrders(db: { raw: DatabaseSync }): FakeOrders {
       const recargo = /moreno/i.test(address);
       return ok({
         lines, subtotal, delivery_fee: coversAll ? 0 : recargo ? 3000 : 1500,
-        total: coversAll ? 0 : subtotal + (recargo ? 3000 : 1500), ...(coversAll ? { credit_applied: subtotal } : {}),
+        total: coversAll ? 0 : subtotal - discount + (recargo ? 3000 : 1500), ...(reward ? { reward } : {}), ...(coversAll ? { credit_applied: subtotal } : {}),
         ...(recargo ? { free_zone_available: true } : {}), resolved_address: address.trim(),
         ...(body.notes ? { notes: body.notes } : {}),
       });

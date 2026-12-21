@@ -71,12 +71,12 @@ function sembrarPasado(database: typeof db, conversationId: string, phone: strin
       .run(`sim-prev-${guion.numero}-${i}`, conversationId, `sim-prev-${guion.numero}-${i}`, m.de === "cliente" ? "in" : "out", m.texto, iso(m.haceMin * 60_000));
   });
   if (!guion.registrado) return;
-  const { nombre, direccionFicha, pedidos } = guion.registrado;
+  const { nombre, direccionFicha, pedidos, puntos } = guion.registrado;
   const clientId = `sim-cli-${guion.numero}`;
   const { formatoProduccion } = guion.registrado;
   // Producción: «+54 9 11 8000 0070» y phone_digits NULL (la ficha solo se une a la conversación por client_id).
   const telefono = formatoProduccion ? `+${phone.slice(0, 2)} ${phone[2]} ${phone.slice(3, 5)} ${phone.slice(5, 9)} ${phone.slice(9)}` : phone;
-  database.raw.prepare("INSERT INTO clients (id, name, phone, phone_digits, address) VALUES (?, ?, ?, ?, ?)").run(clientId, nombre, telefono, formatoProduccion ? null : phone.slice(-10), direccionFicha ?? null);
+  database.raw.prepare("INSERT INTO clients (id, name, phone, phone_digits, address, total_points) VALUES (?, ?, ?, ?, ?, ?)").run(clientId, nombre, telefono, formatoProduccion ? null : phone.slice(-10), direccionFicha ?? null, puntos ?? 0);
   database.raw.prepare("UPDATE wa_conversations SET client_id = ? WHERE id = ?").run(clientId, conversationId);
   pedidos.forEach((o, i) => {
     database.raw.prepare("INSERT INTO orders (id, client_id, status, items_desc, delivery_address, created_at, updated_at) VALUES (?, ?, ?, '1 Muzza', ?, ?, ?)")
@@ -101,7 +101,7 @@ async function correrGuion(guion: Guion): Promise<ResultadoGuion> {
   const deps: TurnDeps = {
     repo, run, transcribe: async () => null,
     send: async (_p, text) => { sent.push(text); return `sim-out-${guion.numero}-${++seq}`; },
-    appUrl: "https://opsyndely.la-gambeta.com", orders,
+    appUrl: "https://opsyndely.la-gambeta.com", orders, signupLinkSecret: "secreto-del-simulacro",
     log: (message, detail) => { logs.push(`${message}${detail === undefined ? "" : ` ${JSON.stringify(detail).slice(0, 200)}`}`); },
   };
   for (const [i, paso] of guion.pasos.entries()) {
