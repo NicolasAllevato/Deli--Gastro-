@@ -4,6 +4,7 @@ import { parseSalesRange } from "./sales.ts";
 import { listRetryable, type DbEnv } from "./db";
 import { listFudoCategories, listFudoPaymentMethods, listFudoProducts, type FudoEnv } from "./fudo";
 import { reviewCanceledSales } from "./canceled-review.ts";
+import { CRON_PATH, readCronRun, signCronRun } from "./cron-entry.ts";
 import { cronSchedule } from "./cron-schedule.ts";
 import { cronOrderIds, syncOrder, type OrdersEnv } from "./orders-sync";
 import { parseFudoWebhook } from "./payload";
@@ -11,6 +12,8 @@ import { handleWrite, isWriteRoute, type WriteEnv } from "./sales-write";
 import { hmacHex, verifyHmacHex } from "./signature";
 
 export interface Env extends FudoEnv, DbEnv, WriteEnv, OrdersEnv {
+  /** Este mismo Worker: el cron se llama por acá para correr en la región de [placement]. */
+  SELF: Fetcher;
   APP_URL: string;
   /** Compartido con la app (FUDO_GATEWAY_SECRET en la app de Cloudflare, opsyn-dely): firma x-gateway-signature en los dos sentidos. */
   FUDO_GATEWAY_SECRET: string;
@@ -131,6 +134,59 @@ async function handleSignedSync(request: Request, env: Env, path: SignedJob, run
   }
 }
 
+async function handleCron(request: Request, env: Env): Promise<Response> {
+  const run = await readCronRun(await request.text(), request.headers.get(SIGNATURE_HEADER), env.FUDO_GATEWAY_SECRET);
+  if ("error" in run) return json({ error: run.error }, run.status);
+  await runCron(env, run.scheduledTime);
+  return json({ ok: true });
+}
+
+async function runCron(env: Env, scheduledTime: number): Promise<void> {
+  const scheduled = new Date(scheduledTime);
+  const when = cronSchedule(scheduled.getUTCMinutes(), scheduled.getUTCHours());
+  if (when.full) {
+    try {
+      for (const id of await cronOrderIds(env, () => listRetryable(env))) {
+        try {
+          await syncOrder(env, id);
+        } catch (e) {
+          console.error("[fudo.cron]", id, errorMessage(e));
+        }
+      }
+    } catch (e) {
+      console.error("[fudo.cron] reintentos", errorMessage(e));
+    }
+  }
+  if (env.SALES_CRON === "1") {
+    try {
+      await syncSales(env, false, null, { quick: !when.full });
+    } catch (e) {
+      console.error("[fudo.sales]", errorMessage(e));
+    }
+  }
+  if (env.SALES_CRON === "1" && when.canceledReview) {
+    try {
+      await reviewCanceledSales(env);
+    } catch (e) {
+      console.error("[fudo.canceled]", errorMessage(e));
+    }
+  }
+  if (env.CUSTOMERS_CRON === "1" && when.customers) {
+    try {
+      await syncCustomers(env);
+    } catch (e) {
+      console.error("[fudo.customers]", errorMessage(e));
+    }
+  }
+  if (env.CATALOG_CRON === "1" && when.catalog) {
+    try {
+      await syncCatalog(env);
+    } catch (e) {
+      console.error("[fudo.catalog]", errorMessage(e));
+    }
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
@@ -139,6 +195,7 @@ export default {
     if (request.method === "POST" && pathname === "/catalog-sync") return handleCatalogSync(request, env);
     if (request.method === "POST" && pathname === "/sales-sync") return handleSignedSync(request, env, "/sales-sync", (dry) => syncSales(env, dry, parseSalesRange(new URL(request.url).searchParams)));
     if (request.method === "POST" && pathname === "/customers-sync") return handleSignedSync(request, env, "/customers-sync", (dry) => syncCustomers(env, dry));
+    if (request.method === "POST" && pathname === CRON_PATH) return handleCron(request, env);
     if (request.method === "POST" && pathname === "/sync") return handleSync(request, env, ctx);
     if (request.method === "POST" && pathname === "/webhook") return handleWebhook(request, env);
     if (request.method === "GET" && (pathname === "/products" || pathname === "/product-categories" || pathname === "/payment-methods")) {
@@ -148,53 +205,14 @@ export default {
     return json({ error: "No encontrado." }, 404);
   },
 
-  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(
-      (async () => {
-        const scheduled = new Date(controller.scheduledTime);
-        const when = cronSchedule(scheduled.getUTCMinutes(), scheduled.getUTCHours());
-        if (when.full) {
-          try {
-            for (const id of await cronOrderIds(env, () => listRetryable(env))) {
-              try {
-                await syncOrder(env, id);
-              } catch (e) {
-                console.error("[fudo.cron]", id, errorMessage(e));
-              }
-            }
-          } catch (e) {
-            console.error("[fudo.cron] reintentos", errorMessage(e));
-          }
-        }
-        if (env.SALES_CRON === "1") {
-          try {
-            await syncSales(env, false, null, { quick: !when.full });
-          } catch (e) {
-            console.error("[fudo.sales]", errorMessage(e));
-          }
-        }
-        if (env.SALES_CRON === "1" && when.canceledReview) {
-          try {
-            await reviewCanceledSales(env);
-          } catch (e) {
-            console.error("[fudo.canceled]", errorMessage(e));
-          }
-        }
-        if (env.CUSTOMERS_CRON === "1" && when.customers) {
-          try {
-            await syncCustomers(env);
-          } catch (e) {
-            console.error("[fudo.customers]", errorMessage(e));
-          }
-        }
-        if (env.CATALOG_CRON === "1" && when.catalog) {
-          try {
-            await syncCatalog(env);
-          } catch (e) {
-            console.error("[fudo.catalog]", errorMessage(e));
-          }
-        }
-      })(),
-    );
+  /** Cloudflare corre los cron en cualquier parte del mundo y Fudo rechaza Asia (403): el trabajo se hace en `fetch`, que respeta [placement]. */
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    const { body, signature } = await signCronRun(controller.scheduledTime, env.FUDO_GATEWAY_SECRET);
+    const res = await env.SELF.fetch(`https://interno${CRON_PATH}`, {
+      method: "POST",
+      headers: { [SIGNATURE_HEADER]: signature },
+      body,
+    });
+    if (!res.ok) console.error(`[fudo.cron] la corrida respondió ${res.status}`);
   },
 } satisfies ExportedHandler<Env>;

@@ -251,5 +251,7 @@ describe("nombre del parámetro {{1}} de las plantillas", () => {
   it("un nombre normal no cambia", () => {
     assert.equal(cleanCustomerName("María José Pérez"), "María José Pérez");
     assert.equal(templateFirstName("José"), "José");
+    assert.equal(templateFirstName("NICOLAS ALLEVATO"), "Nicolas");
+    assert.equal(workerTemplateFirstName("maría josé"), "María");
   });
 });

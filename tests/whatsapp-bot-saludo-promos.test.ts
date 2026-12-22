@@ -100,7 +100,7 @@ describe("saludo", () => {
 
   it("cerrado: solo promos de todos los días, con su título", () => {
     const s = settingsFromConfig({ agente_activo: true, horario_apertura: "11:00", horario_cierre: "12:00", negocio_nombre: "La Gambeta" });
-    const menu = [item("La Rabona LUNES"), item("Bombazo Al Angulo"), item("Promo jueves a sabado")];
+    const menu = [item("La Rabona LUNES"), item("Bombazo Al Angulo"), item("Promo jueves a sabado"), item("Promo ALMUERZO"), item("CENA para dos")];
     const promos = promosToOffer(menu, s, ar(LUNES, 20));
     assert.deepEqual(promos.map((p) => p.name), ["Bombazo Al Angulo"]);
     assert.match(renderGreeting(s, null, promos, ar(LUNES, 20)), /Promos de todos los días:\n• Bombazo/);
