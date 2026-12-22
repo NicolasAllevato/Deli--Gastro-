@@ -43,13 +43,7 @@ export function shouldGreetNow(lastOutboundAt: Date | null, now: number, text: s
 /** Primer nombre del cliente ("Tata Pérez" → "Tata"); null si no hay un nombre usable. */
 export function firstName(name: string | null | undefined): string | null {
   const first = customerFirstName(name);
-  return first.length >= 2 ? capitalize(first.slice(0, 30)) : null;
-}
-
-/** «NICOLAS» o «nicolas» → «Nicolas»: el nombre se carga como venga y en el saludo grita o queda raro. */
-function capitalize(name: string): string {
-  if (name !== name.toUpperCase() && name !== name.toLowerCase()) return name;
-  return name.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
+  return first.length >= 2 ? first.slice(0, 30) : null;
 }
 
 /**

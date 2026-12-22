@@ -31,5 +31,11 @@ export function templateFirstName(name: string | null | undefined): string {
 /** Primer nombre ya limpio ("PRUEBA · Nicolas Allevato" → "Nicolas"); "" si no hay uno usable. */
 export function customerFirstName(name: string | null | undefined): string {
   const first = (cleanCustomerName(name) ?? "").split(/\s+/)[0] ?? "";
-  return first.replace(/[^\p{L}\p{M}'-]/gu, "");
+  return capitalize(first.replace(/[^\p{L}\p{M}'-]/gu, ""));
+}
+
+/** «NICOLAS» o «nicolas» → «Nicolas»: el nombre se carga como venga y en un saludo grita o queda raro. */
+function capitalize(name: string): string {
+  if (name !== name.toUpperCase() && name !== name.toLowerCase()) return name;
+  return name.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
 }
