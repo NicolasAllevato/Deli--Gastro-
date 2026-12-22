@@ -148,12 +148,40 @@ async function getPublicToken(env: FudoEnv, fresh = false): Promise<string> {
   return fetchPublicToken(env);
 }
 
-/** GET autenticado a la API pública; ante 401 con el token cacheado pide uno nuevo y reintenta una vez. */
-export async function publicGet(env: FudoEnv, path: string): Promise<Response> {
+/** Esperas antes de cada reintento de una lectura rechazada. */
+const READ_RETRY_DELAYS_MS: readonly number[] = [1_500, 4_000];
+/** Fudo contesta 403 a ratos a las consultas que salen de Cloudflare, con el mismo token que un momento después funciona. */
+const TRANSIENT_READ_STATUSES = new Set([403, 429, 502, 503, 504]);
+const REJECTION_BODY_MAX = 160;
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Quién rechazó y con qué texto, en una línea: distingue a Fudo de un firewall delante de Fudo. */
+export async function describeRejection(res: Response): Promise<string> {
+  const body = (await res.clone().text().catch(() => "")).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, REJECTION_BODY_MAX);
+  const headers = ["server", "cf-ray", "retry-after"].map((h) => [h, res.headers.get(h)]).filter(([, v]) => v).map(([h, v]) => `${h}=${v}`);
+  return [...headers, body].filter(Boolean).join(" ");
+}
+
+/**
+ * GET autenticado a la API pública. Ante 401 con el token cacheado pide uno nuevo y reintenta una vez; ante un rechazo
+ * pasajero reintenta con espera. Solo lecturas: repetirlas no cambia nada en Fudo (las escrituras van por `publicWrite`).
+ */
+export async function publicGet(env: FudoEnv, path: string, sleep: (ms: number) => Promise<void> = wait): Promise<Response> {
   const send = async (token: string) =>
     fetch(`${env.FUDO_PUBLIC_API_URL}/${path}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
-  const res = await send(await getPublicToken(env));
-  return res.status === 401 ? send(await getPublicToken(env, true)) : res;
+  const attempt = async () => {
+    const res = await send(await getPublicToken(env));
+    return res.status === 401 ? send(await getPublicToken(env, true)) : res;
+  };
+  let res = await attempt();
+  for (const [i, delay] of READ_RETRY_DELAYS_MS.entries()) {
+    if (!TRANSIENT_READ_STATUSES.has(res.status)) break;
+    console.warn(`[fudo.read] ${path.split(/[/?]/)[0]} ${res.status}, reintento ${i + 1}: ${await describeRejection(res)}`);
+    await sleep(delay);
+    res = await attempt();
+  }
+  return res;
 }
 
 /**
@@ -182,7 +210,7 @@ export async function listPublicResource(env: FudoEnv, resource: string, query =
   const included: unknown[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
     const res = await publicGet(env, `${resource}?${query ? `${query}&` : ""}page[size]=${PAGE_SIZE}&page[number]=${page}`);
-    if (!res.ok) throw new FudoError(`Fudo ${resource} ${res.status}`, res.status, false);
+    if (!res.ok) throw new FudoError(`Fudo ${resource} ${res.status} ${await describeRejection(res)}`.trim(), res.status, false);
     const body = (await res.json()) as { data?: unknown; included?: unknown };
     if (!Array.isArray(body.data)) throw new FudoError(`Fudo ${resource} no devolvió una lista`, 502, false);
     data.push(...body.data);
