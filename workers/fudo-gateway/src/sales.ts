@@ -581,9 +581,20 @@ export function planSalesImport(input: SalesPlanInput): SalesPlan {
   const relinks = new Map<string, string[]>();
 
   for (const sale of input.sales) {
-    if (sale.saleType === "EAT-IN") continue;
     const target = mapSaleState(sale.saleState);
     const existing = byFudoId.get(sale.id);
+
+    if (sale.saleType === "EAT-IN") {
+      // El salón no se importa. Una venta ya importada como delivery/take away que después pasó a salón solo sigue su estado:
+      // su total y sus líneas ahora son los de la mesa y no se tocan.
+      if (existing?.channel === "fudo") {
+        const status = target === "Cancelado" ? "Cancelado" : nextStatus(existing.status as BoardStatus, target);
+        if (status !== existing.status || sale.saleState !== existing.fudo_sale_state) {
+          plan.updates.push({ id: existing.id, status, fudo_sale_state: sale.saleState, ...stageStamps(sale, existing, status, now) });
+        }
+      }
+      continue;
+    }
 
     if (existing) {
       // Un pedido que la app envió a Fudo vuelve en el listado: su estado lo maneja la app, no se toca.

@@ -35,6 +35,8 @@ const D1_ONLY = new Set([
   "fudo_sale_paid_at",
   "fudo_sale_closed_at",
   "fudo_sale_canceled_at",
+  // Venta de la API pública vinculada al pedido enviado por /orders (migración D1 0052): interna del importador.
+  "fudo_linked_sale_id",
 ]);
 const TRACE = new Set(ORDER_TRACE_KEYS);
 

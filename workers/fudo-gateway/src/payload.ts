@@ -150,24 +150,79 @@ export interface ParsedWebhook {
   externalId: string | null;
 }
 
-const asRecord = (v: unknown): Record<string, unknown> | null =>
-  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+type Obj = Record<string, unknown>;
+
+const asRecord = (v: unknown): Obj | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
 
 const pick = (...values: unknown[]): unknown => values.find((v) => v !== undefined && v !== null && v !== "");
+
+const numericId = (v: unknown): number | null =>
+  typeof v === "number" && Number.isInteger(v) && v > 0 ? v : typeof v === "string" && /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : null;
+
+const typeOf = (r: Obj): string => String(pick(r.type, r.resource, r.resourceType, r.kind) ?? "").toLowerCase();
+const isOrderType = (t: string): boolean => t === "order" || t === "orders";
+
+/** Recursos que son el pedido: los de tipo Order, lo anidado bajo `order`, y un único recurso sin tipo. */
+function orderResources(resources: unknown): Obj[] {
+  const list = Array.isArray(resources) ? resources : asRecord(resources) ? [resources] : [];
+  const found: Obj[] = [];
+  const untyped: Obj[] = [];
+  for (const item of list) {
+    const r = asRecord(item);
+    if (!r) continue;
+    if (asRecord(r.order)) found.push(r.order as Obj);
+    const keyed = asRecord(r.Order) ?? asRecord(r.orders);
+    if (keyed) found.push(keyed);
+    // Objeto indexado por tipo: { order: {...} } ya cubierto arriba; { orders: [...] } trae una lista.
+    for (const nested of Array.isArray(r.orders) ? r.orders : Array.isArray(r.Orders) ? r.Orders : []) {
+      const n = asRecord(nested);
+      if (n) found.push(n);
+    }
+    const t = typeOf(r);
+    if (isOrderType(t)) found.push(r);
+    else if (t === "" && !asRecord(r.order) && !keyed) untyped.push(r);
+  }
+  return found.length > 0 ? found : list.length === 1 ? untyped : [];
+}
+
+const attrs = (r: Obj): Obj => asRecord(r.attributes) ?? {};
 
 export function parseFudoWebhook(json: unknown, eventHeader: string | null): ParsedWebhook {
   const root = asRecord(json) ?? {};
   const data = asRecord(root.data) ?? {};
   const order = asRecord(root.order) ?? asRecord(data.order) ?? {};
+  const candidates = orderResources(root.resources ?? data.resources);
+  const fromResources = candidates[0] ?? {};
 
-  const event = pick(root.event, root.type, root.eventType, root.topic, data.event, eventHeader);
-  const id = pick(order.id, root.orderId, data.orderId, data.id, root.id);
-  const externalId = pick(order.externalId, root.externalId, data.externalId);
+  const event = pick(root.event, root.type, root.eventType, root.topic, root.name, data.event, data.name, eventHeader);
+  // El id del recurso Order gana al `id` de la raíz, que puede ser el del propio evento.
+  const id = pick(order.id, root.orderId, data.orderId, data.id, numericId(fromResources.id) ?? numericId(attrs(fromResources).id), root.id);
+  const externalId = pick(order.externalId, root.externalId, data.externalId, fromResources.externalId, attrs(fromResources).externalId);
 
-  const numericId = typeof id === "number" ? id : typeof id === "string" && /^\d+$/.test(id) ? Number(id) : null;
   return {
     event: typeof event === "string" ? event.trim().toUpperCase().replace(/_/g, "-") : null,
-    fudoOrderId: numericId,
+    fudoOrderId: numericId(id),
     externalId: typeof externalId === "string" ? externalId : null,
   };
+}
+
+/** Valores que se pueden loguear tal cual: identifican el recurso y no son datos del cliente. */
+const SAFE_VALUE_KEYS = new Set(["id", "type", "externalId"]);
+
+/**
+ * Forma de un cuerpo desconocido para el log: claves y tipos, sin datos personales. Solo `id`, `type` y `externalId` (en cualquier
+ * nivel) y el `name` de la raíz (el evento) muestran su valor, recortado; el resto aparece como su tipo.
+ */
+export function describeWebhookShape(value: unknown, key = "", depth = 0): unknown {
+  if (Array.isArray(value)) {
+    return depth >= 4 ? `array(${value.length})` : { array: value.length, first: value.slice(0, 3).map((v) => describeWebhookShape(v, key, depth + 1)) };
+  }
+  const rec = asRecord(value);
+  if (rec) {
+    if (depth >= 4) return "object";
+    return Object.fromEntries(Object.entries(rec).slice(0, 30).map(([k, v]) => [k, describeWebhookShape(v, k, depth + 1)]));
+  }
+  const showable = SAFE_VALUE_KEYS.has(key) || (key === "name" && depth === 1);
+  if (showable && (typeof value === "string" || typeof value === "number")) return typeof value === "string" ? value.slice(0, 60) : value;
+  return value === null ? "null" : typeof value;
 }

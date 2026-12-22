@@ -1,4 +1,6 @@
 import { linkAnonymousClients } from "./anon-client.ts";
+import { loadLinkCandidates, planAppLinks, saveAppLinks } from "./app-link.ts";
+import { forwardLinkedStatuses, type AppNotifyEnv } from "./linked-status.ts";
 import { parseFudoCustomers, planCustomersImport, type ExistingClient } from "./customers.ts";
 import { rest, type DbEnv } from "./db";
 import { geocodeNewOrders } from "./geocode.ts";
@@ -42,6 +44,8 @@ export interface CustomersSyncSummary {
 export const DEFAULT_SALES_WINDOW_HOURS = 48;
 /** Pedidos abiertos más viejos que la ventana que se releen por id en cada corrida completa. */
 const MAX_STALE_OPEN_PER_RUN = 10;
+/** Pedidos abiertos que se miran (por tramo) para elegir los que se releen en la corrida. */
+const MAX_STALE_OPEN_SCAN = 200;
 /** Tope de actualizaciones de clientes por corrida: cada una es un PATCH (límite de subrequests del Worker). */
 const MAX_CLIENT_UPDATES_PER_RUN = 300;
 /** Tope de pedidos viejos a los que se les completa el detalle de pagos por corrida: cada uno es un PATCH. */
@@ -110,13 +114,26 @@ async function saleItemsFor(
 
 const FINAL_STATUSES = encodeURIComponent('"Finalizados","Cancelado"');
 
-/** Pedidos de Fudo todavía abiertos cuya venta quedó fuera de la ventana: se releen por id (más viejos primero). */
-async function staleOpenSaleIds(env: DbEnv, windowStart: Date, alreadyRead: ReadonlySet<number>): Promise<number[]> {
-  const rows = await rest<Array<{ fudo_order_id: number }>>(
-    env,
-    `orders?channel=eq.fudo&fudo_order_id=not.is.null&status=not.in.(${FINAL_STATUSES})&created_at=lt.${fudoDate(windowStart)}Z&select=fudo_order_id&order=created_at.asc&limit=${MAX_STALE_OPEN_PER_RUN}`,
-  );
-  return rows.map((r) => r.fudo_order_id).filter((id) => !alreadyRead.has(id));
+/** `max` elementos desde una posición que avanza con `rotation` (con vuelta al principio): cada corrida mira otro grupo. */
+export function rotatingSlice<T>(items: readonly T[], max: number, rotation: number): T[] {
+  if (items.length <= max) return [...items];
+  const start = (rotation * max) % items.length;
+  return Array.from({ length: max }, (_, i) => items[(start + i) % items.length]);
+}
+
+/**
+ * Pedidos de Fudo todavía abiertos cuya venta no vino en el listado (se releen por id): los de fuera de la ventana y los de
+ * dentro que el listado ya no devuelve porque la venta cambió de tipo (p. ej. pasó a salón). Los cupos rotan: una venta que Fudo
+ * ya no devuelve (404) no ocupa para siempre los lugares de las demás.
+ */
+async function staleOpenSaleIds(env: DbEnv, windowStart: Date, alreadyRead: ReadonlySet<number>, rotation: number): Promise<number[]> {
+  const open = `orders?channel=eq.fudo&fudo_order_id=not.is.null&status=not.in.(${FINAL_STATUSES})`;
+  const [outside, inside] = await Promise.all([
+    rest<Array<{ fudo_order_id: number }>>(env, `${open}&created_at=lt.${fudoDate(windowStart)}Z&select=fudo_order_id&order=created_at.asc&limit=${MAX_STALE_OPEN_SCAN}`),
+    rest<Array<{ fudo_order_id: number }>>(env, `${open}&created_at=gte.${fudoDate(windowStart)}Z&select=fudo_order_id&order=created_at.asc&limit=${MAX_STALE_OPEN_SCAN}`),
+  ]);
+  const unread = [...outside, ...inside].map((r) => r.fudo_order_id).filter((id) => !alreadyRead.has(id));
+  return rotatingSlice(unread, MAX_STALE_OPEN_PER_RUN, rotation);
 }
 
 /**
@@ -186,7 +203,7 @@ async function relinkAnonymous(env: DbEnv, relinks: readonly AnonRelink[]): Prom
  * `quick`: corrida de los minutos sin ciclo completo (ventana corta, sin releer pedidos viejos).
  * Sin rango explícito, la corrida completa también relee los pedidos abiertos que quedaron fuera de la ventana.
  */
-export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: SalesRange | null = null, opts: { quick?: boolean } = {}): Promise<SalesSyncSummary> {
+export async function syncSales(env: FudoEnv & DbEnv & AppNotifyEnv, dryRun = false, window: SalesRange | null = null, opts: { quick?: boolean } = {}): Promise<SalesSyncSummary> {
   try {
     const to = window?.to ?? new Date();
     const hours = opts.quick ? QUICK_SALES_WINDOW_HOURS : DEFAULT_SALES_WINDOW_HOURS;
@@ -221,7 +238,7 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
     if (listedWithoutDiscounts) console.warn("[sales-sync] Fudo rechazó incluir descuentos: las ventas de esta corrida no actualizan el descuento");
     if (!window && !opts.quick) {
       const read = new Set(listed.map((s) => s.id));
-      for (const id of await staleOpenSaleIds(env, from, read)) {
+      for (const id of await staleOpenSaleIds(env, from, read, Math.floor(Date.now() / 300_000))) {
         const found = await readSaleById(env, id);
         if (!found) continue;
         listed.push(found.sale);
@@ -245,12 +262,20 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
     }
     const known = new Set(existing.map((o) => o.fudo_order_id));
 
-    // Ventas que la app creó en Fudo: su pedido ya existe (cruza por fudo_sale_id, no por fudo_order_id).
+    // Ventas que la app creó en Fudo: su pedido ya existe. Cruza por fudo_sale_id (venta creada por la API pública) o por
+    // fudo_linked_sale_id (venta del pedido enviado por /orders, que no comparte id con la API pública).
     const ownSaleIds = new Set<number>();
     for (const ids of chunk(sales.filter((s) => !known.has(s.id)).map((s) => s.id), ID_BATCH)) {
       const rows = await rest<Array<{ fudo_sale_id: number }>>(env, `orders?fudo_sale_id=in.(${ids.join(",")})&select=fudo_sale_id`);
       for (const r of rows) ownSaleIds.add(Number(r.fudo_sale_id));
+      const linkedRows = await rest<Array<{ fudo_linked_sale_id: number }>>(env, `orders?fudo_linked_sale_id=in.(${ids.join(",")})&select=fudo_linked_sale_id`);
+      for (const r of linkedRows) ownSaleIds.add(Number(r.fudo_linked_sale_id));
     }
+    // Una venta DELIVERY nueva puede ser un pedido de la app: se vincula en vez de importarse, o espera si su envío todavía no se confirmó.
+    const newDeliveries = sales.filter((s) => s.saleType === "DELIVERY" && !known.has(s.id) && !ownSaleIds.has(s.id));
+    const appLinks = planAppLinks(newDeliveries, await loadLinkCandidates(env, newDeliveries), Date.now());
+    for (const { saleId } of appLinks.links) ownSaleIds.add(saleId);
+    for (const saleId of appLinks.deferred) ownSaleIds.add(saleId);
 
     const itemsBySale = new Map<number, FudoItem[]>();
     for (const sale of sales) {
@@ -265,7 +290,9 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
     const paymentLinesBySale = new Map(sales.map((s) => [s.id, salePaymentLines(s.paymentIds, paymentRows, methodNames)]));
 
     // Pedidos ya importados que quedaron sin líneas (la venta entró vacía y se completó después).
-    const saleIds = new Set(sales.map((s) => s.id));
+    // Una venta que pasó a salón solo sigue su estado: sus líneas y su total no se reparan ni se refrescan.
+    const lineSales = sales.filter((s) => s.saleType !== "EAT-IN");
+    const saleIds = new Set(lineSales.map((s) => s.id));
     const storedByOrder = new Map<string, StoredLine[]>();
     for (const ids of chunk(existing.map((o) => o.id), ID_BATCH)) {
       const rows = await rest<Array<StoredLine & { order_id: string }>>(env, `order_items?order_id=in.(${ids.join(",")})&select=order_id,qty,unit_price,fudo_product_id`);
@@ -279,7 +306,7 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
     );
     const repairs = ordersNeedingLines(existing, orderIdsWithLines, saleIds, MAX_LINE_REPAIRS_PER_RUN, rotation, emptiedSaleIds);
 
-    const refreshInput = { existing, sales: new Map(sales.map((s) => [s.id, s])), itemsById, storedByOrder };
+    const refreshInput = { existing, sales: new Map(lineSales.map((s) => [s.id, s])), itemsById, storedByOrder };
     // `differing` = todos los que cambiaron en Fudo; `refreshes` = los que entran en el cupo de esta corrida.
     const differing = ordersNeedingRefresh({ ...refreshInput, max: Number.POSITIVE_INFINITY });
     const refreshes = ordersNeedingRefresh({ ...refreshInput, rotation });
@@ -340,6 +367,7 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
 
     let linesRepaired = 0;
     let linesRefreshed = 0;
+    if (!dryRun) await saveAppLinks(env, appLinks.links);
     let repairRequests = 0;
     let pointsWrites = 0;
     if (!dryRun) {
@@ -458,6 +486,7 @@ export async function syncSales(env: FudoEnv & DbEnv, dryRun = false, window: Sa
       }
       // Con líneas viejas el cálculo de puntos saldría mal: se acreditan cuando converjan (la próxima corrida las vuelve a tomar).
       const staleSaleIds = new Set(differing.filter((c) => !refreshedIds.has(c.id)).map((c) => c.fudo_order_id));
+      await forwardLinkedStatuses(env, sales);
       pointsWrites = await creditSalePoints(env, sales.filter((x) => !staleSaleIds.has(x.id)).map((x) => x.id));
       const relinked = plan.relinks.reduce((n, r) => n + r.orderIds.length, 0);
       if (plan.inserts.length || plan.updates.length || relinked) await logRun(env, "sales", plan.inserts.length, plan.updates.length + relinked, null);

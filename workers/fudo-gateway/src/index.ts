@@ -7,7 +7,7 @@ import { reviewCanceledSales } from "./canceled-review.ts";
 import { CRON_PATH, readCronRun, signCronRun } from "./cron-entry.ts";
 import { cronSchedule } from "./cron-schedule.ts";
 import { cronOrderIds, syncOrder, type OrdersEnv } from "./orders-sync";
-import { parseFudoWebhook } from "./payload";
+import { describeWebhookShape, parseFudoWebhook } from "./payload";
 import { handleWrite, isWriteRoute, type WriteEnv } from "./sales-write";
 import { hmacHex, verifyHmacHex } from "./signature";
 
@@ -70,6 +70,8 @@ async function handleWebhook(request: Request, env: Env): Promise<Response> {
   const logged = env.DEBUG_WEBHOOK_BODY === "1" ? { parsed, body } : { parsed, keys };
   console.log("[fudo.webhook]", JSON.stringify(logged).slice(0, 2000));
   if (!parsed.event || (parsed.fudoOrderId === null && parsed.externalId === null)) {
+    // Sin datos personales: solo claves, tipos y ids, para ajustar el parser con la próxima prueba.
+    console.warn("[fudo.webhook] formato no reconocido", JSON.stringify(describeWebhookShape(body)).slice(0, 1500));
     return json({ received: true, ignored: "formato no reconocido" });
   }
 
@@ -85,6 +87,8 @@ async function handleWebhook(request: Request, env: Env): Promise<Response> {
   });
   // 5xx de la app → 502 para que Fudo reintente; el resto (incluido 400 por evento desconocido) se da por recibido.
   if (res.status >= 500) return json({ error: "La app no pudo aplicar el estado." }, 502);
+  // Fudo autoconfirma antes de que markSent guarde fudo_order_id: un 404 puede ser esa carrera, así que Fudo tiene que poder reintentar.
+  if (res.status === 404) return json({ error: "El pedido todavía no está registrado en la app." }, 503);
   return json({ received: true, app: res.status });
 }
 

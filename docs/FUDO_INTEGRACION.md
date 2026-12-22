@@ -68,20 +68,26 @@ cotizar (`PricedOrder.lines` en `src/lib/orders-create.ts`) y no se persisten (t
 |---|---|---|---|
 | (pedido creado) | `Recibidos` | `created_at` | Estado inicial nuestro y pendiente en Fudo |
 | `ORDER-CONFIRMED` | `En Preparación` | `accepted_at` | Cocina aceptó en Fudo |
-| `ORDER-REJECTED` | `Cancelado` | — | Disparar devolución de puntos y reembolso MP (`cancelOrderBySystem` → `settleCancellation`) |
+| `ORDER-REJECTED` | `Cancelado` | — | Devolución de puntos y reembolso MP (`cancelOrderBySystem` → `settleCancellation`) y aviso `pedido_cancelado` por WhatsApp |
 | `ORDER-READY-TO-DELIVER` | `En Camino`* | `ready_at` | *Hoy "En Camino" = listo para despachar |
 | `ORDER-DELIVERY-SENT` | `En Camino` | `picked_up_at` | Salió el repartidor |
-| `ORDER-CLOSED` | `Finalizados` | `delivered_at` | Suma puntos, dispara encuesta |
+| `ORDER-CLOSED` | `Finalizados` solo en retiro | `delivered_at` | Retiro: suma puntos y dispara encuesta. **Delivery de la app: no cambia el estado ni suma puntos ni avisa «entregado»**: se entrega en la app (repartidor o tablero); solo queda el evento `fudo_cerrado` en `order_events`, una sola vez |
 
 Cada evento también se registra en `order_events` con `actor = 'fudo'`.
 
 Huecos:
-- No hay evento de cancelación posterior a confirmar. Si cancelan en Fudo después de confirmar,
-  no nos enteramos.
+- Verificado en producción (2026-12-22): al eliminar una venta en Fudo no llegó ningún webhook. El estado de un pedido de la app
+  también llega por la importación: ver «Venta vinculada» más abajo (la cancelación se aplica por el mismo camino que el webhook).
 - Si se cancela en Deli-Gastro (cliente/admin), no podemos avisar a Fudo por API.
 - Doble fuente de estado: definir que **Fudo manda** el estado para pedidos sincronizados y el
   tablero de Deli-Gastro no permite moverlos a mano (salvo repartidor/mapa).
-- Payload del webhook no está documentado: hay que capturar uno real en pruebas.
+- Payload del webhook: el real trae las claves `name` (el evento, p. ej. `ORDER-CONFIRMED`), `createdAt` y `resources`. La forma interna de
+  `resources` **todavía no se conoce**: `parseFudoWebhook` acepta array u objeto, id numérico o string, `externalId` y lo anidado en `order`, y solo toma
+  recursos de tipo Order (o un único recurso sin tipo); nunca el id de un cliente o ítem. Si no reconoce el cuerpo, el Worker loguea
+  (`[fudo.webhook] formato no reconocido`) su estructura —claves y tipos; valores solo de `id`, `type`, `externalId` y del `name` raíz— para ajustar con la próxima prueba.
+- Fudo autoconfirma casi al instante y el aviso puede llegar antes de que `markSent` guarde `fudo_order_id`: la app busca primero por el uuid (`externalId`)
+  y, si solo hay id numérico, solo entre pedidos que no son `channel = 'fudo'` (el id de `/orders` y el de una venta son espacios distintos).
+  Si la app responde 404 el Worker contesta 503 para que Fudo reintente (los 5xx de la app siguen dando 502).
 
 ## 4. Lectura de ventas de Fudo (delivery, salón, otros canales)
 No es posible con esta API. Opciones:
@@ -216,7 +222,7 @@ el Worker pagina de a 100 hasta una página corta y rechaza un listado que llegu
    Ojo: desde ese momento cada delivery nuevo queda `pending` y no se envía (el local lo sigue cargando a mano).
 3. Crear el pedido de prueba en el portal, poner su uuid en `ORDERS_TEST_ID` y volver a desplegar el Worker: lo manda el cron siguiente (hasta 5 min).
 4. Revisar en Fudo: tipo delivery, subitems, precio y medio de pago. Probar también un pedido con total 0 (saldo a favor).
-5. Comprobar que el id devuelto por `/orders` es el mismo id de la venta en la API pública: `sales-sync` cruza solo por `fudo_order_id`; si difiere, importaría un duplicado.
+5. El id devuelto por `/orders` **no** es el id de la venta en la API pública (verificado el 2026-12-22: pedido 1606 ↔ venta 51512). La importación las empareja por total, teléfono y hora: ver «Venta vinculada».
 6. Cancelar la prueba en Fudo.
 7. Cerrar los que quedaron en espera, que el local ya cargó a mano: pasar a `skipped` los `pending` con `fudo_attempts = 0`,
    con `fudo_error = 'Creado con el envío apagado'`. Sin este paso, el cron mandaría otra vez los de las últimas 2 h.
@@ -233,7 +239,38 @@ Probado ese día con un usuario Admin y una mesa de la zona «Delivery app»: 40
 - El cron del Worker corre **cada minuto**. En los minutos múltiplos de 5 hace el ciclo completo: reintentos de pedidos (`listRetryable`), ventas de las últimas 48 h y relectura por id de hasta 10 pedidos abiertos más viejos que esa ventana. En los demás minutos solo lee ventas de las últimas 6 h (un take away dura ~1 min y no debe quedar «en preparación» hasta 5 min después de cerrado). Catálogo cada 15 min y clientes en el minuto 0.
 - Una venta anulada en Fudo (`CANCELED`) pasa el pedido a «Cancelado» aunque ya estuviera «Finalizados».
 - Revisión diaria de anuladas tarde (`workers/fudo-gateway/src/canceled-review.ts`, 05:02 hora de Argentina = 08:02 UTC, con `SALES_CRON=1`): la ventana de 48 h no alcanza a una venta anulada días después de cerrarse. Lista las `CANCELED` de los últimos 60 días (`filter[saleState]=in.(CANCELED)`; `eq.` da 400), pasa a «Cancelado» las que la app ya tiene (no inserta) y devuelve los puntos con la reversa idempotente de siempre.
-- Las ventas que la app creó en Fudo (`orders.fudo_sale_id`) no se vuelven a importar.
+- Las ventas que la app creó en Fudo (`orders.fudo_sale_id`) y las vinculadas (`orders.fudo_linked_sale_id`) no se vuelven a importar.
+- Una venta importada como delivery/take away que después pasa a salón (`EAT-IN`) sigue su estado (CLOSED → «Finalizados», CANCELED → «Cancelado») sin tocar total ni líneas; las `EAT-IN` nuevas no se importan. Como el listado solo pide `DELIVERY` y `TAKEAWAY`, la corrida completa relee por id hasta 10 pedidos `fudo` abiertos que el listado no devolvió, tanto de fuera de las 48 h como de dentro.
+
+### Venta vinculada (migración 0052)
+
+Un pedido de la app enviado por `POST /orders` aparece en la API pública como una venta DELIVERY con otro id. Para no importarla de nuevo
+(duplicado y puntos dos veces), `workers/fudo-gateway/src/app-link.ts` vincula cada venta DELIVERY nueva con un pedido de la app (`channel <> 'fudo'`) y guarda `orders.fudo_linked_sale_id`
+(columna aparte de `fudo_sale_id`, que sigue siendo la venta creada por la API pública para pagos, cierre y anulación):
+- pedido `sent` sin vínculo con el mismo total en centavos, los mismos últimos 10 dígitos del teléfono del cliente y `|createdAt − fudo_synced_at| ≤ 120 s`; uno a uno (gana el más cercano en hora);
+- envío «Envío sin confirmar» reciente (menos de 5 min desde el claim; `claimOrder` guarda su hora en `fudo_synced_at` y `markSent` la pisa con la del envío; no se usa `updated_at`, que cambia con cualquier toque del tablero; los claims anteriores a este cambio no tienen hora y no se vinculan): la venta **no se importa** en esa corrida; pasados 5 min se vincula (ventana de 10 min);
+- envío dudoso «Puede haberse creado en Fudo»: se vincula en cuanto aparece la venta con esos datos (un pedido ya cancelado no cuenta).
+
+La corrida lee primero los pedidos `skipped` y después los `sent`, para que un `markSent` entre las dos consultas no deje al pedido fuera de las dos.
+
+El estado de una venta vinculada se lleva al pedido de la app con un POST firmado a `/api/integrations/fudo/status` (`orderId` + evento equivalente: CANCELED → `ORDER-REJECTED`,
+PAYMENT-PROCESS → `ORDER-CONFIRMED`, READY-TO-DELIVER → `ORDER-READY-TO-DELIVER`, DELIVERY-SENT → `ORDER-DELIVERY-SENT`, CLOSED → `ORDER-CLOSED`), tanto en la sync como en la revisión diaria de anuladas.
+Solo avanza y no reenvía si el pedido ya está en ese estado (el CLOSED de un delivery se envía hasta que existe la constancia `fudo_cerrado`). Con eso se reusan aviso al cliente, devoluciones y reversas de `applyFudoStatus`; nunca se escribe `status` por SQL.
+Orden de publicación: **migración 0052 → app → Worker**. 
+
+### Anulación de un pedido ya entregado
+
+Si la venta se anula en Fudo (webhook `ORDER-REJECTED`, sync o revisión de anuladas tarde) cuando el pedido de la app ya está «Finalizados», pasa a «Cancelado»
+(`applyFudoStatus` con `cancelOrderBySystem(..., { fromFinalized: true })`; ningún otro uso de `cancelOrderBySystem` cancela un «Finalizados», y el cliente y el tablero no tienen esta salida):
+se devuelven una sola vez los puntos y el saldo canjeados, se revierten los puntos ganados (`reverseEarnedPoints`, idempotente) y se manda `pedido_cancelado` una vez.
+Si el cliente ya gastó los puntos ganados, se revierte hasta lo que tiene (nunca queda en negativo) y la diferencia queda en `audit_log`.
+Mercado Pago: en este caso **no** se reembolsa solo; queda el evento `reembolso_manual` en `order_events` y la devolución se hace a mano desde Mercado Pago.
+En los pedidos todavía abiertos el reembolso sigue siendo automático. Los pedidos `channel = 'fudo'` ya «Finalizados» siguen cancelándose por la importación (`planSalesImport`), como antes.
+
+### Aviso de cancelación
+
+Plantilla `pedido_cancelado` (utilidad, `src/lib/whatsapp/templates.ts`; hay que darla de alta y aprobarla en Meta: sin eso el envío falla sin afectar el pedido).
+Se manda una sola vez (el historial de la conversación evita el repetido) cuando un pedido que no es de Fudo pasa a «Cancelado» por el webhook/la importación, por el admin o por el cliente en el portal.
 - Sin cambios no se escribe nada en `orders` (los triggers de `live_versions` avisan en vivo ante cualquier UPDATE).
 
 ### Líneas refrescadas y descuentos (migración 0050)

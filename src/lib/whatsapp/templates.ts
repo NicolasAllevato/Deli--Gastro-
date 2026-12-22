@@ -105,6 +105,15 @@ export const TEMPLATES: readonly TemplateDef[] = [
     purpose: "Se envía al marcar el pedido como entregado.",
   },
   {
+    name: "pedido_cancelado",
+    label: "Seguimiento: cancelado",
+    category: "UTILITY",
+    language: "es_AR",
+    body: "¡Hola {{1}}! Tu pedido {{2}} fue cancelado. Si tenés alguna duda, respondé este mensaje y te ayudamos.",
+    example: ["Juan", "#A1B2C3D4"],
+    purpose: "Se envía cuando el pedido se cancela (por el local, por Fudo o por el cliente desde el portal).",
+  },
+  {
     name: "encuesta_satisfaccion",
     label: "Encuesta de satisfacción",
     category: "UTILITY",

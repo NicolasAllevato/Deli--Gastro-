@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { notifyOrderEvent } from "@/lib/whatsapp/notify";
 import { z } from "zod";
 import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
@@ -69,7 +70,9 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     return NextResponse.json({ error: "Acción inválida." }, { status: 400 });
   }
 
-  const result = await cancelOrderForClient(createAdminClient(), id.data, auth.client.id, "cliente");
+  const db = createAdminClient();
+  const result = await cancelOrderForClient(db, id.data, auth.client.id, "cliente");
   if (!result.ok) return NextResponse.json({ error: result.message }, { status: result.status });
+  after(() => notifyOrderEvent(db, result.value.id, "Cancelado"));
   return NextResponse.json(pickClientOrder(result.value));
 }

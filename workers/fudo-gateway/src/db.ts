@@ -51,6 +51,7 @@ export const UNCONFIRMED_SEND_ERROR = "Envío sin confirmar: revisar en Fudo ant
  * No toma cancelados, retiros (van por fuera de esta vía) ni pedidos del bot con el interruptor apagado.
  * El mismo PATCH lo deja `skipped` (sin confirmar): markSent / markFailed lo pisan con el resultado real, y
  * si el Worker muere a mitad el cron no vuelve a crear el pedido (no sabemos si Fudo deduplica por externalId).
+ * `fudo_synced_at` guarda la hora del claim (≈ la del POST): con ella el importador vincula la venta al pedido; markSent la pisa con la hora del envío.
  */
 export async function claimOrder(env: DbEnv, orderId: string): Promise<ClaimedOrder | null> {
   const select = "id,total,delivery_fee,delivery_address,fulfillment,channel,payment_method,notes,fudo_order_id,fudo_attempts,clients(name,phone),order_items(product_id,name,qty,unit_price,fudo_options)";
@@ -64,7 +65,7 @@ export async function claimOrder(env: DbEnv, orderId: string): Promise<ClaimedOr
   const claimed = await rest<unknown[]>(
     env,
     `orders?id=eq.${row.id}&fudo_attempts=eq.${row.fudo_attempts}&fudo_order_id=is.null&fudo_sync_status=in.(pending,failed)`,
-    { method: "PATCH", body: JSON.stringify({ fudo_attempts: row.fudo_attempts + 1, fudo_sync_status: "skipped", fudo_error: UNCONFIRMED_SEND_ERROR }) },
+    { method: "PATCH", body: JSON.stringify({ fudo_attempts: row.fudo_attempts + 1, fudo_sync_status: "skipped", fudo_error: UNCONFIRMED_SEND_ERROR, fudo_synced_at: new Date().toISOString() }) },
   );
   if (claimed.length === 0) return null;
 
