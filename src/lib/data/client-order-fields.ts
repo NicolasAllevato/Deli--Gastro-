@@ -65,6 +65,8 @@ export const CLIENT_ORDER_EXCLUDED = [
   "fudo_sale_paid_at",
   "fudo_sale_closed_at",
   "fudo_sale_canceled_at",
+  // Venta de la API pública que el importador asoció al pedido enviado por /orders (migración D1 0052): interno.
+  "fudo_linked_sale_id",
   // Descuento de las ventas de Fudo (migración D1 0050): solo lo ve el staff.
   "discount",
   "discount_label",

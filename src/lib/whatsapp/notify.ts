@@ -15,7 +15,7 @@ type Db = ReturnType<typeof createAdminClient>;
 type Conversation = Database["public"]["Tables"]["wa_conversations"]["Row"];
 type OrderRow = Database["public"]["Tables"]["orders"]["Row"];
 
-export type OrderNotice = "created" | "En Preparación" | "En Camino" | "Finalizados";
+export type OrderNotice = "created" | "En Preparación" | "En Camino" | "Finalizados" | "Cancelado";
 
 const firstName = templateFirstName;
 
@@ -115,6 +115,8 @@ export function paramsFor(notice: OrderNotice, target: Target, estimatedMinutes:
       return ["pedido_en_camino", [target.name, code, target.order.courier_name ?? "nuestro repartidor"]];
     case "Finalizados":
       return [isPickupOrder(target.order) ? "pedido_retirado" : "pedido_entregado", [target.name, code]];
+    case "Cancelado":
+      return ["pedido_cancelado", [target.name, code]];
   }
 }
 

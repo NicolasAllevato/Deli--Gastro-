@@ -585,23 +585,42 @@ export async function cancelOrderForClient(db: Db, orderId: string, clientId: st
   return { ok: true, value: data };
 }
 
-/** Lo que corresponde devolver cuando un pedido se cancela: puntos canjeados, saldo a favor usado y, si se pagó online, el pago. */
-export async function settleCancellation(db: Db, orderId: string): Promise<void> {
+/**
+ * Lo que corresponde devolver cuando un pedido se cancela: puntos canjeados, saldo a favor usado y, si se pagó online, el pago.
+ * `autoRefund: false` (pedido ya entregado y anulado después): el pago online NO se reembolsa solo; queda constancia en `order_events`
+ * de que la devolución es manual.
+ */
+export async function settleCancellation(db: Db, orderId: string, opts: { autoRefund?: boolean } = {}): Promise<void> {
   await refundRedeemedPoints(db, orderId);
   await refundCreditForOrder(db, orderId);
+  if (opts.autoRefund === false) {
+    const { data } = await db.from("payment_intents").select("id").eq("order_id", orderId).eq("status", "approved").limit(1);
+    if (data?.[0]) {
+      await db.from("order_events").insert({
+        order_id: orderId,
+        event: "reembolso_manual",
+        actor: "sistema",
+        detail: "Pedido ya entregado y anulado en Fudo: devolver el pago a mano desde Mercado Pago.",
+      });
+    }
+    return;
+  }
   const refund = await refundPaymentForOrder(db, await getGateway(), orderId);
   if (refund.error) {
     await db.from("order_events").insert({ order_id: orderId, event: "reembolso_pendiente", actor: "sistema", detail: refund.error.slice(0, 200) });
   }
 }
 
-/** Cancelación por el sistema (pago devuelto o contracargo): no depende de la ventana del cliente. */
-export async function cancelOrderBySystem(db: Db, orderId: string, actor: string): Promise<boolean> {
+/**
+ * Cancelación por el sistema (pago devuelto, contracargo o anulación en Fudo): no depende de la ventana del cliente.
+ * `fromFinalized`: solo la anulación en Fudo de un pedido ya entregado lo pide; los demás usos nunca cancelan un «Finalizados».
+ */
+export async function cancelOrderBySystem(db: Db, orderId: string, actor: string, opts: { fromFinalized?: boolean } = {}): Promise<boolean> {
   const { data } = await db
     .from("orders")
     .update({ status: "Cancelado" })
     .eq("id", orderId)
-    .in("status", ["Recibidos", "En Preparación", "En Camino"])
+    .in("status", opts.fromFinalized ? ["Recibidos", "En Preparación", "En Camino", "Finalizados"] : ["Recibidos", "En Preparación", "En Camino"])
     .select("id")
     .maybeSingle();
   if (!data) return false;

@@ -109,7 +109,7 @@ describe("plantilla invitacion_portal", () => {
       components: [{ type: "BODY", text: tpl.body, example: { body_text: [tpl.example] } }, ...(tpl.footer ? [{ type: "FOOTER", text: tpl.footer }] : [])],
     });
     const others = TEMPLATES.filter((x) => x.name !== "invitacion_portal");
-    assert.equal(others.length, 14);
+    assert.equal(others.length, 15);
     for (const tpl of others) assert.equal(JSON.stringify(metaPayload(tpl)), JSON.stringify(before(tpl)), tpl.name);
   });
 });

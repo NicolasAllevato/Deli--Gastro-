@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createDemoDb } from "./helpers/demo-db.ts";
 
-const { buildFudoOrder, parseFudoWebhook } = await import("../workers/fudo-gateway/src/payload.ts");
+const { buildFudoOrder, parseFudoWebhook, describeWebhookShape } = await import("../workers/fudo-gateway/src/payload.ts");
 const { hmacHex, verifyHmacHex } = await import("../workers/fudo-gateway/src/signature.ts");
 const { signGatewayBody, verifyGatewaySignature } = await import("../src/lib/fudo/gateway.ts");
 const { applyFudoStatus, fudoTransition } = await import("../src/lib/fudo/status.ts");
@@ -90,6 +90,39 @@ describe("parseFudoWebhook", () => {
     });
   });
 
+  it("acepta `name` como evento y el pedido dentro de resources (array u objeto, id numérico o string, externalId, anidado en order)", () => {
+    const UUID = "11111111-1111-4111-8111-111111111111";
+    const cases: Array<[unknown, { fudoOrderId: number | null; externalId: string | null }]> = [
+      [{ name: "ORDER-CONFIRMED", createdAt: "x", resources: [{ type: "Order", id: 1606, externalId: UUID }] }, { fudoOrderId: 1606, externalId: UUID }],
+      [{ name: "ORDER-CONFIRMED", resources: [{ type: "order", id: "1606" }] }, { fudoOrderId: 1606, externalId: null }],
+      [{ name: "ORDER-CONFIRMED", resources: { order: { id: 1606, externalId: UUID } } }, { fudoOrderId: 1606, externalId: UUID }],
+      [{ name: "ORDER-CONFIRMED", resources: [{ order: { id: 5 } }] }, { fudoOrderId: 5, externalId: null }],
+      [{ name: "ORDER-CONFIRMED", resources: [{ type: "Order", attributes: { externalId: UUID } }] }, { fudoOrderId: null, externalId: UUID }],
+      [{ name: "ORDER-CONFIRMED", resources: [{ id: 99 }] }, { fudoOrderId: 99, externalId: null }],
+    ];
+    for (const [body, want] of cases) {
+      assert.deepEqual(parseFudoWebhook(body, null), { event: "ORDER-CONFIRMED", ...want }, JSON.stringify(body));
+    }
+  });
+
+  it("no toma ids de recursos que no son el pedido", () => {
+    const body = { name: "ORDER-CONFIRMED", resources: [{ type: "Customer", id: 7 }, { type: "Item", id: 8, externalId: "x" }] };
+    assert.deepEqual(parseFudoWebhook(body, null), { event: "ORDER-CONFIRMED", fudoOrderId: null, externalId: null });
+    const several = { name: "ORDER-CONFIRMED", resources: [{ id: 1 }, { id: 2 }] };
+    assert.deepEqual(parseFudoWebhook(several, null), { event: "ORDER-CONFIRMED", fudoOrderId: null, externalId: null });
+  });
+
+  it("describeWebhookShape deja claves y tipos; valores solo de id, type, externalId y el name del evento", () => {
+    const shape = describeWebhookShape({
+      name: "ORDER-CONFIRMED", createdAt: "2026-12-22", resources: [{ type: "Order", id: 3, externalId: "u", customer: { name: "Ana Pérez", phone: "11 5555" }, total: 9 }],
+    });
+    assert.deepEqual(shape, {
+      name: "ORDER-CONFIRMED", createdAt: "string",
+      resources: { array: 1, first: [{ type: "Order", id: 3, externalId: "u", customer: { name: "string", phone: "string" }, total: "number" }] },
+    });
+    assert.doesNotMatch(JSON.stringify(shape), /Ana|5555/);
+  });
+
   it("no revienta con cuerpos raros", () => {
     assert.deepEqual(parseFudoWebhook(null, null), { event: null, fudoOrderId: null, externalId: null });
     assert.deepEqual(parseFudoWebhook([1, 2], null), { event: null, fudoOrderId: null, externalId: null });
@@ -143,9 +176,10 @@ describe("applyFudoStatus", () => {
     assert.ok(demo.store.order_events.some((e) => e.order_id === row.id && e.actor === "fudo" && e.event === "En Preparación"));
   });
 
-  it("cerrado sin pasos previos completa las marcas y lo finaliza; repetido se ignora", async () => {
+  it("cerrado sin pasos previos completa las marcas y lo finaliza (retiro); repetido se ignora", async () => {
     const demo = createDemoDb();
     const row = pedidoRecibido(demo);
+    row.fulfillment = "pickup";
     assert.deepEqual(await applyFudoStatus(demo.db, { event: "ORDER-CLOSED", orderId: String(row.id) }), {
       applied: true, status: "Finalizados",
     });

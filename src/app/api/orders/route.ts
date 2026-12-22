@@ -12,8 +12,8 @@ import { awardPointsForOrder, listBoardOrders, listOrders } from "@/lib/orders-s
 import { settleCancellation } from "@/lib/orders-create";
 import type { OrderStatus } from "@/types/database";
 import { locationSchema } from "@/lib/courier-location";
-import { courierMayActOn, courierOwnership, needsAutoAssign, ordersVisibleToCourier, type CourierRef } from "@/lib/courier-assign";
-import { autoPickCourier, courierCanWorkPool, getAssignMode, resolveCourierChange } from "@/lib/courier-assign-server";
+import { courierMayActOn, courierOwnership, ordersVisibleToCourier, type CourierRef } from "@/lib/courier-assign";
+import { autoAssignFields, courierCanWorkPool, getAssignMode, resolveCourierChange } from "@/lib/courier-assign-server";
 import { syncFudoSaleAfterStatus } from "@/lib/fudo/sales-sync-server";
 import { sendDeliverySummaryEmail } from "@/lib/email/delivery-email-server";
 
@@ -195,18 +195,7 @@ export async function PATCH(req: NextRequest) {
   if (body.status === "Finalizados" && isFudoOrigin(current)) patch.delivered_in_app = true;
   // Modo automático: el delivery que sale sin repartidor va al habilitado con menos carga.
   if (auth.role === "admin" && patch.status === "En Camino" && patch.courier_name === undefined) {
-    const mode = await getAssignMode(supabase);
-    if (needsAutoAssign(mode, current)) {
-      try {
-        const picked = await autoPickCourier(supabase);
-        if (picked) {
-          patch.courier_name = picked.name;
-          patch.courier_user_id = picked.userId;
-        }
-      } catch (error: unknown) {
-        console.error("[orders] asignación automática", error);
-      }
-    }
+    Object.assign(patch, await autoAssignFields(supabase, current));
   }
   // Solo el repartidor que entrega deja el punto: es su teléfono el que estaba en la puerta.
   if (auth.role === "repartidor" && body.status === "Finalizados" && body.delivered_point) {
@@ -255,7 +244,7 @@ export async function PATCH(req: NextRequest) {
   // Un pedido nacido en Fudo ya lo gestiona el local allá: sin WhatsApp, puntos, reembolsos ni canjes.
   if (isFudoOrigin(data)) return NextResponse.json(data);
 
-  const notice = patch.status && patch.status !== "Cancelado" && patch.status !== "Recibidos" ? patch.status : null;
+  const notice = patch.status && patch.status !== "Recibidos" ? patch.status : null;
   if (notice) after(() => notifyOrderEvent(supabase, data.id, notice as OrderNotice));
 
   // Un pedido cancelado devuelve los puntos canjeados y, si se pagó online, el pago (idempotente).

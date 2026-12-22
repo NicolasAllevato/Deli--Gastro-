@@ -7,6 +7,8 @@ import {
   parseAssignMode,
   pickCourier,
   type CourierAssignMode,
+  needsAutoAssign,
+  type AssignableOrder,
   type CourierRef,
   type OrderCourierFields,
 } from "@/lib/courier-assign";
@@ -66,6 +68,21 @@ export async function autoPickCourier(db: Db, now = new Date()): Promise<Courier
     if (e.detail && !lastAssigned.has(e.detail)) lastAssigned.set(e.detail, e.created_at);
   }
   return pickCourier(buildCandidates(approved, (active ?? []).map((o) => o.courier_user_id), lastAssigned));
+}
+
+/**
+ * Modo automático: repartidor que le toca a un delivery que sale sin uno. Vacío si el modo no es automático, si el pedido no lo
+ * necesita o si no hay habilitados. Un fallo se registra y deja el pedido sin asignar (el cambio de estado sigue).
+ */
+export async function autoAssignFields(db: Db, order: AssignableOrder): Promise<{ courier_name?: string; courier_user_id?: string }> {
+  try {
+    if (!needsAutoAssign(await getAssignMode(db), order)) return {};
+    const picked = await autoPickCourier(db);
+    return picked ? { courier_name: picked.name, courier_user_id: picked.userId } : {};
+  } catch (error: unknown) {
+    console.error("[orders] asignación automática", error);
+    return {};
+  }
 }
 
 export interface CourierChangeInput {

@@ -24,7 +24,7 @@ const earns = (demo: DemoDb, orderId: string) => demo.store.points_ledger.filter
 describe("webhook ORDER-CLOSED de una venta de Fudo: misma compuerta que el sync", () => {
   it("cuenta verificada y venta posterior: suma con la clave earn:<id>", async () => {
     const { demo, client, row, before } = scenario();
-    await applyFudoStatus(demo.db, { event: "ORDER-CLOSED", fudoOrderId: 4242 });
+    await applyFudoStatus(demo.db, { event: "ORDER-CLOSED", orderId: String(row.id) });
     assert.deepEqual(earns(demo, String(row.id)), [{ delta: 25, key: `earn:${row.id}` }]);
     assert.equal(Number(client.total_points), before + 25);
   });
@@ -32,14 +32,15 @@ describe("webhook ORDER-CLOSED de una venta de Fudo: misma compuerta que el sync
   it("ficha sin cuenta, cuenta sin verificar o venta anterior: no suma (antes acreditaba a fichas sin cuenta)", async () => {
     for (const opts of [{ userId: null }, { verified: null }, { createdAt: "2026-11-30T20:00:00.000Z" }, { source: "pedidosya" }]) {
       const { demo, row } = scenario(opts);
-      await applyFudoStatus(demo.db, { event: "ORDER-CLOSED", fudoOrderId: 4242 });
+      await applyFudoStatus(demo.db, { event: "ORDER-CLOSED", orderId: String(row.id) });
       assert.deepEqual(earns(demo, String(row.id)), [], JSON.stringify(opts));
     }
   });
 
-  it("un pedido propio (web) enviado a Fudo sigue acreditando como siempre", async () => {
+  it("un retiro propio (web) enviado a Fudo sigue acreditando al completarse (el delivery lo hace la entrega en la app)", async () => {
     const { demo, row } = scenario({ channel: "web", userId: null, verified: null });
-    await applyFudoStatus(demo.db, { event: "ORDER-CLOSED", fudoOrderId: 4242 });
+    row.fulfillment = "pickup";
+    await applyFudoStatus(demo.db, { event: "ORDER-CLOSED", orderId: String(row.id) });
     assert.equal(earns(demo, String(row.id)).length, 1);
   });
 
@@ -47,7 +48,7 @@ describe("webhook ORDER-CLOSED de una venta de Fudo: misma compuerta que el sync
     const { demo, client, row, before } = scenario();
     demo.store.points_ledger.push({ id: crypto.randomUUID(), client_id: client.id, order_id: row.id, delta: 25, description: "sync", idempotency_key: `earn:${row.id}`, created_at: new Date().toISOString() });
     client.total_points = before + 25;
-    await applyFudoStatus(demo.db, { event: "ORDER-CLOSED", fudoOrderId: 4242 });
+    await applyFudoStatus(demo.db, { event: "ORDER-CLOSED", orderId: String(row.id) });
     assert.equal(Number(client.total_points), before + 25);
   });
 });
@@ -55,7 +56,7 @@ describe("webhook ORDER-CLOSED de una venta de Fudo: misma compuerta que el sync
 describe("reverseEarnedPoints", () => {
   it("asiento negativo único, hasta lo disponible", async () => {
     const { demo, client, row } = scenario();
-    await applyFudoStatus(demo.db, { event: "ORDER-CLOSED", fudoOrderId: 4242 });
+    await applyFudoStatus(demo.db, { event: "ORDER-CLOSED", orderId: String(row.id) });
     client.total_points = 10; // gastó parte
     assert.equal(await reverseEarnedPoints(demo.db, String(row.id)), 10);
     assert.equal(Number(client.total_points), 0);

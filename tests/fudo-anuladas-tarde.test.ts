@@ -63,10 +63,10 @@ describe("revisión diaria de ventas anuladas tarde", () => {
     assert.equal(points(), 25);
     const fudo = fakeFudo([sale(1001, daysAgo(3))]);
     try {
-      assert.deepEqual(await reviewCanceledSales(env()), { seen: 1, canceled: 1, pointsReversed: 1 });
+      assert.deepEqual(await reviewCanceledSales(env()), { seen: 1, canceled: 1, pointsReversed: 1, appOrdersCanceled: 0 });
       assert.deepEqual(order("o1"), { status: "Cancelado", fudo_sale_state: "CANCELED", total_cents: 500000 });
       assert.equal(points(), 0);
-      assert.deepEqual(await reviewCanceledSales(env()), { seen: 1, canceled: 0, pointsReversed: 0 });
+      assert.deepEqual(await reviewCanceledSales(env()), { seen: 1, canceled: 0, pointsReversed: 0, appOrdersCanceled: 0 });
       assert.equal(count("SELECT COUNT(*) AS n FROM points_ledger WHERE idempotency_key = 'earn-reversa:o1'"), 1);
       assert.equal(count("SELECT COUNT(*) AS n FROM fudo_sync_runs WHERE ok = 1"), 1);
     } finally {
@@ -95,7 +95,7 @@ describe("revisión diaria de ventas anuladas tarde", () => {
     addOrder("o1", 1001, "Cancelado", "CANCELED");
     const fudo = fakeFudo([sale(1001, daysAgo(3))]);
     try {
-      assert.deepEqual(await reviewCanceledSales(env()), { seen: 1, canceled: 0, pointsReversed: 0 });
+      assert.deepEqual(await reviewCanceledSales(env()), { seen: 1, canceled: 0, pointsReversed: 0, appOrdersCanceled: 0 });
       assert.equal(count("SELECT COUNT(*) AS n FROM fudo_sync_runs"), 0);
       assert.equal(count("SELECT COUNT(*) AS n FROM audit_log"), 0);
     } finally {
@@ -107,7 +107,7 @@ describe("revisión diaria de ventas anuladas tarde", () => {
     addOrder("o1", 1001, "Finalizados", "CLOSED", null);
     const fudo = fakeFudo([sale(1001, daysAgo(3))]);
     try {
-      assert.deepEqual(await reviewCanceledSales(env()), { seen: 1, canceled: 1, pointsReversed: 0 });
+      assert.deepEqual(await reviewCanceledSales(env()), { seen: 1, canceled: 1, pointsReversed: 0, appOrdersCanceled: 0 });
       assert.equal(count("SELECT COUNT(*) AS n FROM points_ledger"), 0);
       assert.equal(count("SELECT COUNT(*) AS n FROM audit_log"), 0);
     } finally {
@@ -133,7 +133,7 @@ describe("revisión diaria de ventas anuladas tarde", () => {
   it("anulada que la app nunca importó: no se inserta", async () => {
     const fudo = fakeFudo([sale(2002, daysAgo(5), "DELIVERY")]);
     try {
-      assert.deepEqual(await reviewCanceledSales(env()), { seen: 1, canceled: 0, pointsReversed: 0 });
+      assert.deepEqual(await reviewCanceledSales(env()), { seen: 1, canceled: 0, pointsReversed: 0, appOrdersCanceled: 0 });
       assert.equal(count("SELECT COUNT(*) AS n FROM orders"), 0);
     } finally {
       fudo.restore();
