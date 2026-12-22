@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Programación de las promos que vienen de Fudo (categoría «Promos»). Se guarda en `global_config.promos_programacion`
+ * Programación de las promos que vienen de Fudo (ver `isFudoPromo`). Se guarda en `global_config.promos_programacion`
  * y la leen la app y el Worker del bot: por eso este módulo es puro (sin Next, sin base) y lo importan los dos.
  *
  * Una sola regla para «¿esta promo se muestra ahora en el canal X?»:
@@ -10,6 +10,11 @@ import { z } from "zod";
  * Precio y estado activo del producto vienen siempre de Fudo: acá no se editan.
  */
 export const PROMO_SCHEDULE_KEY = "promos_programacion";
+/** Horarios de desayuno y merienda que comparten las promos (`global_config`). */
+export const PROMO_SLOTS_KEY = "promos_franjas";
+export const PROMO_SLOTS = ["desayuno", "merienda"] as const;
+export type PromoSlot = (typeof PROMO_SLOTS)[number];
+export const PROMO_SLOT_LABELS: Readonly<Record<PromoSlot, string>> = { desayuno: "Desayuno", merienda: "Merienda" };
 export const MAX_SCHEDULED_PROMOS = 200;
 export const MAX_PROMO_DESCRIPTION = 160;
 export const PROMO_TZ = "America/Argentina/Buenos_Aires";
@@ -17,6 +22,15 @@ export const PROMO_TZ = "America/Argentina/Buenos_Aires";
 export type PromoChannel = "portal" | "bot";
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Horario inválido (HH:MM)");
+
+const slotHoursSchema = z
+  .object({ desde: hhmm, hasta: hhmm })
+  .refine((h) => h.desde !== h.hasta, "El horario tiene que empezar y terminar a horas distintas");
+
+/** Para validar lo que se guarda (PATCH /api/config). null = sin horario cargado. */
+export const promoSlotsSchema = z.object({ desayuno: slotHoursSchema.nullable(), merienda: slotHoursSchema.nullable() });
+export type PromoSlots = z.infer<typeof promoSlotsSchema>;
+type TimeWindow = z.infer<typeof slotHoursSchema>;
 
 export const promoScheduleEntrySchema = z.object({
   activa: z.boolean(),
@@ -26,13 +40,17 @@ export const promoScheduleEntrySchema = z.object({
   desde: hhmm.nullable(),
   /** Fin de la ventana (exclusive). null = sin límite. Si es menor que `desde`, la ventana cruza la medianoche. */
   hasta: hhmm.nullable(),
+  /** Franjas en las que vale. Con alguna elegida, manda el horario de la franja y no `desde`/`hasta`. */
+  franjas: z.array(z.enum(PROMO_SLOTS)).max(PROMO_SLOTS.length).optional(),
   portal: z.boolean(),
   bot: z.boolean(),
   descripcion: z.string().trim().max(MAX_PROMO_DESCRIPTION).optional(),
 });
 
 export type PromoScheduleEntry = z.infer<typeof promoScheduleEntrySchema>;
-export type PromoSchedule = Record<string, PromoScheduleEntry>;
+/** Entrada lista para evaluar: `ventanas` son los horarios de sus franjas (los completa `promoScheduleFromConfig`). */
+export type ResolvedPromoEntry = PromoScheduleEntry & { ventanas?: readonly TimeWindow[] };
+export type PromoSchedule = Record<string, ResolvedPromoEntry>;
 
 const uuidSchema = z.string().uuid();
 
@@ -59,6 +77,37 @@ export function parsePromoSchedule(raw: unknown): PromoSchedule {
     if (parsed.success) out[id] = parsed.data;
   }
   return out;
+}
+
+/** Lee los horarios guardados; lo que falte o esté mal queda en null sin afectar a la otra franja. */
+export function parsePromoSlots(raw: unknown): PromoSlots {
+  let value = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      value = null;
+    }
+  }
+  const source = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const read = (slot: PromoSlot): TimeWindow | null => slotHoursSchema.safeParse(source[slot]).data ?? null;
+  return { desayuno: read("desayuno"), merienda: read("merienda") };
+}
+
+/** Programación de `global_config` con los horarios de las franjas ya aplicados: es la que evalúan portal, pedidos y bot. */
+export function promoScheduleFromConfig(config: Readonly<Record<string, unknown>>): PromoSchedule {
+  const slots = parsePromoSlots(config[PROMO_SLOTS_KEY]);
+  return Object.fromEntries(
+    Object.entries(parsePromoSchedule(config[PROMO_SCHEDULE_KEY])).map(([id, entry]) => [
+      id,
+      entry.franjas?.length ? { ...entry, ventanas: entry.franjas.flatMap((f) => slots[f] ?? []) } : entry,
+    ]),
+  );
+}
+
+/** Franjas elegidas en alguna promo que todavía no tienen horario: esas promos no se mostrarían nunca. */
+export function slotsWithoutHours(schedule: PromoSchedule, slots: PromoSlots): PromoSlot[] {
+  return PROMO_SLOTS.filter((f) => slots[f] === null && Object.values(schedule).some((e) => e.franjas?.includes(f)));
 }
 
 // ---------------------------------------------------------------- hora de Buenos Aires
@@ -110,6 +159,13 @@ const EXCLUDED = /\bsena\b|\bsena evento\b|\badicional/;
 /** La categoría de Fudo que reúne las promos: «Promos» / «Promo», sin tildes ni mayúsculas. */
 export const isPromoCategory = (category: string | null | undefined): boolean => /^promos?$/.test(fold(category ?? "").trim());
 
+/**
+ * ¿Es una promo de Fudo? Las de la categoría «Promos» y las que empiezan con «Promo» en otra (las de Cafetería). Un
+ * «Jugo (Adicional Promo)» no lo es: es un extra.
+ */
+export const isFudoPromo = (product: { name: string; category: string | null | undefined }): boolean =>
+  isPromoCategory(product.category) || /^promos?\b/.test(fold(product.name).trim());
+
 /** Heurística actual: días nombrados, ALMUERZO solo antes de las 16, CENA desde las 18, sin señas ni adicionales. */
 export function heuristicShownNow(name: string, now: Date): boolean {
   const { weekday, hour } = argentinaClock(now);
@@ -141,7 +197,8 @@ export function heuristicDefaults(name: string): PromoScheduleEntry {
  * ¿Estamos dentro de los días y la ventana de la entrada? Con ventana que cruza la medianoche (ej. 20:00–01:00) la
  * madrugada pertenece al día en que arrancó: a las 00:30 del sábado vale el día «viernes».
  */
-export function scheduleAllowsNow(entry: Pick<PromoScheduleEntry, "dias" | "desde" | "hasta">, now: Date): boolean {
+export function scheduleAllowsNow(entry: Pick<ResolvedPromoEntry, "dias" | "desde" | "hasta" | "franjas" | "ventanas">, now: Date): boolean {
+  if (entry.franjas?.length) return (entry.ventanas ?? []).some((v) => scheduleAllowsNow({ dias: entry.dias, ...v }, now));
   const { weekday, hour, minute } = argentinaClock(now);
   const minutes = hour * 60 + minute;
   const from = entry.desde ? toMinutes(entry.desde) : null;
@@ -189,7 +246,7 @@ export function isEveryDayPromo(product: { id: string; name: string }, schedule:
     const folded = fold(product.name);
     return !EXCLUDED.test(folded) && !MEAL_SLOT.test(folded) && daysMentioned(folded).size === 0;
   }
-  return entry.activa && entry[channel] && entry.dias.length === 0 && entry.desde === null && entry.hasta === null;
+  return entry.activa && entry[channel] && entry.dias.length === 0 && entry.desde === null && entry.hasta === null && !entry.franjas?.length;
 }
 
 /** Descripción programada (si hay) o la del producto. */

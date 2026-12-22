@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AgentTool } from "../agent/loop.ts";
 import { productSales, normalizeProductName, type SalesRow } from "../reports/product-sales.ts";
-import { PROMO_SCHEDULE_KEY, parsePromoSchedule } from "../promos-schedule.ts";
+import { promoScheduleFromConfig } from "../promos-schedule.ts";
 import { RANGE_ONLY_PROPS, dayRange, defineTool, header, pct, periodOf, rangeOnly, rangeSchema, type ToolEnv } from "./tool-kit.ts";
 
 const BIG = 1000;
@@ -95,14 +95,14 @@ export function productosTools(env: ToolEnv): AgentTool[] {
         const p = periodOf(range, now);
         const d = await env.source.report();
         const sold = byName(productSales(d.orders, p.bounds, d.priceByName, BIG, d.comboRules).combos);
-        const schedule = parsePromoSchedule((await env.source.config())[PROMO_SCHEDULE_KEY]);
+        const schedule = promoScheduleFromConfig(await env.source.config());
         const catalog = new Map((await env.source.catalog()).map((c) => [c.id, c]));
         const scheduled = Object.entries(schedule).slice(0, 30).map(([id, s]) => {
           const prod = catalog.get(id);
           return {
             name: prod?.name ?? "(promo sin producto)",
             active: s.activa && (prod?.active ?? false),
-            days: s.dias, from: s.desde, to: s.hasta, portal: s.portal, bot: s.bot,
+            days: s.dias, from: s.desde, to: s.hasta, ...(s.franjas?.length ? { slots: s.franjas, slotHours: s.ventanas } : {}), portal: s.portal, bot: s.bot,
             unitsSold: prod ? (sold.get(normalizeProductName(prod.name))?.units ?? 0) : 0,
           };
         });

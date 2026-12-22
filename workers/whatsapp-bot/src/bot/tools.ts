@@ -5,7 +5,7 @@ import { describeSchedule } from "../../../../src/lib/agent/hours.ts";
 import { openNow, type BotSettings } from "./settings.ts";
 import { respuestaText } from "../../../../src/lib/agent/bot-respuestas.ts";
 import { coverageKm } from "./draft-checks.ts";
-import { firstName, promosForModel, promosToOffer } from "./greeting.ts";
+import { MAX_PROMOS_LIST, firstName, promosForModel, promosToOffer } from "./greeting.ts";
 import { cartaCategoryForModel, cartaMenuForModel, categoryForModel, menuForModel, MENU_RESULT_CHARS, optionGroupsForModel } from "./menu.ts";
 import { availableMethods } from "../../../../src/lib/payments/methods.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
@@ -260,11 +260,11 @@ function allTools(
     {
       name: "get_promos_hoy",
       description:
-        "Promos de HOY del catálogo (según el día y la hora de Argentina), con price_text ya formateado. Usala si preguntan qué promos hay." +
+        "Promos de HOY del catálogo (según el día y la hora de Argentina), con price_text ya formateado. Usala si preguntan qué promos hay. Si la descripción de la promo da algo a elegir (ej. la infusión), preguntale al cliente qué prefiere y mandalo en `notes`; si menciona un extra que se cobra aparte, ofrecelo y agregalo como otro producto SOLO si el cliente acepta." +
         (order ? " Con pedidos: cada promo trae su product_id y, si exige elegir opciones (ej. 2 gaseosas), `grupos` y `grupos_de_opciones` (mismo formato que get_menu): preguntale al cliente qué elige antes de cotizar." : ""),
       parameters: EMPTY,
       run: async () => {
-        const promos = promosToOffer(await repo.menu(), settings, new Date(now()));
+        const promos = promosToOffer(await repo.menu(), settings, new Date(now()), MAX_PROMOS_LIST);
         const base = promosForModel(promos, settings.promoSchedule);
         // Cerrado: solo vienen las de todos los días; el modelo tiene que aclararlo para no prometer la de un día.
         const closedNote = openNow(settings, new Date(now())) ? {} : { local_cerrado: true, aviso: "Estamos cerrados: decí el horario y que estas son las promos de todos los días." };

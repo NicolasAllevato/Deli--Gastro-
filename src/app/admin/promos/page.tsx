@@ -5,11 +5,12 @@ import { useEffect, useState } from "react";
 import { Lightbulb, Plus, Save, Tag, Trash2 } from "lucide-react";
 import { Switch } from "@/components/ui/Switch";
 import { DIAS_SEMANA, MAX_PROMOS, PROMO_CONFIG_KEY, parsePromos, promoListSchema, type Promo } from "@/lib/promos";
-import { PROMO_SCHEDULE_KEY, isPromoCategory, parsePromoSchedule, promoScheduleSchema, type PromoSchedule } from "@/lib/promos-schedule";
+import { PROMO_SCHEDULE_KEY, PROMO_SLOTS_KEY, PROMO_SLOT_LABELS, isFudoPromo, parsePromoSchedule, parsePromoSlots, promoScheduleSchema, promoSlotsSchema, slotsWithoutHours, type PromoSchedule, type PromoSlot } from "@/lib/promos-schedule";
 import { DEFAULT_DESTACADOS_LABEL, PORTAL_DESTACADOS_KEY, parsePortalDestacados, portalDestacadosSchema, type PortalDestacados } from "@/lib/portal-destacados";
 import { PORTAL_ORDEN_MENU_KEY, parsePortalOrdenMenu, portalOrdenMenuSchema } from "@/lib/portal-orden-menu";
 import { OrdenMenuSection } from "./_components/OrdenMenuSection";
 import { DestacadosSection } from "./_components/DestacadosSection";
+import { FranjasSection, draftFromSlots, slotsFromDraft, type SlotsDraft } from "./_components/FranjasSection";
 import { FudoPromosSection, type FudoPromo } from "./_components/FudoPromosSection";
 import { patchVisibility, type VisibilityKey } from "../_components/VisibilityBulkBar";
 
@@ -32,6 +33,7 @@ function PromosAdminPageContent() {
   const [promos, setPromos] = useState<Promo[] | null>(null);
   const [products, setProducts] = useState<ProductOption[]>([]);
   const [schedule, setSchedule] = useState<PromoSchedule>({});
+  const [slots, setSlots] = useState<SlotsDraft>(draftFromSlots(parsePromoSlots(null)));
   const [destacados, setDestacados] = useState<PortalDestacados>({ etiqueta: DEFAULT_DESTACADOS_LABEL, productos: [] });
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [ordenMenu, setOrdenMenu] = useState<string[]>([]);
@@ -51,15 +53,16 @@ function PromosAdminPageContent() {
         if (!alive) return;
         setPromos(parsePromos(config[PROMO_CONFIG_KEY]));
         setSchedule(parsePromoSchedule(config[PROMO_SCHEDULE_KEY]));
+        setSlots(draftFromSlots(parsePromoSlots(config[PROMO_SLOTS_KEY])));
         setDestacados(parsePortalDestacados(config[PORTAL_DESTACADOS_KEY]));
         setOrdenMenu(parsePortalOrdenMenu(config[PORTAL_ORDEN_MENU_KEY]));
         setCategories(catalog.categories.filter((c) => c.is_active !== false));
         const active = catalog.products.filter((p) => p.is_active);
         setProducts(active);
-        const promoCategories = new Set(catalog.categories.filter((c) => isPromoCategory(c.name)).map((c) => c.id));
+        const categoryName = new Map(catalog.categories.map((c) => [c.id, c.name]));
         setFudoPromos(
           active
-            .filter((p) => p.category_id !== null && promoCategories.has(p.category_id))
+            .filter((p) => isFudoPromo({ name: p.name, category: p.category_id && categoryName.get(p.category_id) }))
             .map((p) => ({ id: p.id, name: p.name, price: Number(p.price), showInPortal: p.show_in_portal !== false, showInSite: p.show_in_site !== false }))
             .sort((a, b) => a.name.localeCompare(b.name, "es")),
         );
@@ -98,6 +101,16 @@ function PromosAdminPageContent() {
       setError(scheduleParsed.error.issues[0]?.message ?? "Revisá los datos de las promos de Fudo.");
       return;
     }
+    const slotsParsed = promoSlotsSchema.safeParse(slotsFromDraft(slots));
+    if (!slotsParsed.success) {
+      setError("Completá desde y hasta, con horas distintas, en los horarios de desayuno y merienda.");
+      return;
+    }
+    const missing: PromoSlot[] = slotsWithoutHours(scheduleParsed.data, slotsParsed.data);
+    if (missing.length > 0) {
+      setError(`Hay promos en ${missing.map((f) => PROMO_SLOT_LABELS[f]).join(" y ")} y falta cargar ese horario.`);
+      return;
+    }
     const destacadosParsed = portalDestacadosSchema.safeParse(destacados);
     if (!destacadosParsed.success) {
       setError(destacadosParsed.error.issues[0]?.message ?? "Revisá los destacados del portal.");
@@ -114,7 +127,7 @@ function PromosAdminPageContent() {
       const res = await fetch("/api/config", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [PROMO_CONFIG_KEY]: parsed.data, [PROMO_SCHEDULE_KEY]: scheduleParsed.data, [PORTAL_DESTACADOS_KEY]: destacadosParsed.data, [PORTAL_ORDEN_MENU_KEY]: ordenParsed.data }),
+        body: JSON.stringify({ [PROMO_CONFIG_KEY]: parsed.data, [PROMO_SCHEDULE_KEY]: scheduleParsed.data, [PROMO_SLOTS_KEY]: slotsParsed.data, [PORTAL_DESTACADOS_KEY]: destacadosParsed.data, [PORTAL_ORDEN_MENU_KEY]: ordenParsed.data }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "No se pudo guardar.");
       setSchedule(scheduleParsed.data);
@@ -160,6 +173,8 @@ function PromosAdminPageContent() {
           onChange={(next) => { setNotice(null); setOrdenMenu(next); }}
         />
       )}
+
+      {promos && <FranjasSection value={slots} onChange={(next) => { setNotice(null); setSlots(next); }} />}
 
       {promos && <FudoPromosSection promos={fudoPromos} schedule={schedule} onChange={(next) => { setNotice(null); setSchedule(next); }} onVisibility={setVisibility} />}
 

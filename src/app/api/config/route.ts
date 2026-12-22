@@ -9,7 +9,7 @@ import { actorFromSession, dataFor, demoOrD1 } from "@/lib/data";
 import { promoListSchema } from "@/lib/promos";
 import { PORTAL_DESTACADOS_KEY, portalDestacadosSchema } from "@/lib/portal-destacados";
 import { PORTAL_ORDEN_MENU_KEY, portalOrdenMenuSchema } from "@/lib/portal-orden-menu";
-import { PROMO_SCHEDULE_KEY, promoScheduleSchema } from "@/lib/promos-schedule";
+import { PROMO_SCHEDULE_KEY, PROMO_SLOTS_KEY, promoScheduleSchema, promoSlotsSchema } from "@/lib/promos-schedule";
 import { COURIER_ASSIGN_MODES, COURIER_ASSIGN_MODE_KEY } from "@/lib/courier-assign";
 import { DAILY_SUMMARY_KEY, dailySummarySettingsSchema } from "@/lib/daily-summary/settings";
 import { isAllowedAppPhotoUrl } from "@/lib/gambeta/photos";
@@ -65,6 +65,7 @@ const configPatchSchema = z.object({
   niveles_lealtad: z.array(nivelSchema).max(20).optional(),
   promos_del_dia: promoListSchema.optional(),
   [PROMO_SCHEDULE_KEY]: promoScheduleSchema.optional(),
+  [PROMO_SLOTS_KEY]: promoSlotsSchema.optional(),
   [PORTAL_DESTACADOS_KEY]: portalDestacadosSchema.optional(),
   [PORTAL_ORDEN_MENU_KEY]: portalOrdenMenuSchema.optional(),
   [DAILY_SUMMARY_KEY]: dailySummarySettingsSchema.optional(),

@@ -7,7 +7,7 @@ import { PAYMENT_METHODS_KEY, readPaymentMethodsSetting, type PaymentMethodsSett
 import { CUSTOMER_INFO_TEXT_KEYS, CUSTOMER_INFO_TEXT_MAX, PEAK_DELAY_KEY, type CustomerInfoKey } from "../../../../src/lib/customer-info-keys.ts";
 import { sessionIdleMs } from "./session.ts";
 import { portalIdleHours } from "./portal.ts";
-import { parsePromoSchedule, PROMO_SCHEDULE_KEY, type PromoSchedule } from "../../../../src/lib/promos-schedule.ts";
+import { promoScheduleFromConfig, type PromoSchedule } from "../../../../src/lib/promos-schedule.ts";
 
 /** Carta online del local; con `?lang=en` o `?lang=pt` sale en inglés o portugués. */
 export const CARTA_URL = "https://pedidos.la-gambeta.com/carta";
@@ -101,7 +101,7 @@ export function settingsFromConfig(config: Record<string, unknown>): BotSettings
     sessionIdleMs: sessionIdleMs(config),
     portalHours: portalIdleHours(config),
     localAddress: localAddressFrom(config),
-    promoSchedule: parsePromoSchedule(config[PROMO_SCHEDULE_KEY]),
+    promoSchedule: promoScheduleFromConfig(config),
     schedule: scheduleSettingsFrom(config),
     paymentMethods: readPaymentMethodsSetting(config[PAYMENT_METHODS_KEY]),
     customerInfo: customerInfoFromConfig(config),
