@@ -18,6 +18,14 @@ routes = [{ pattern = "fudo.la-gambeta.com", custom_domain = true }]
 binding = "FUDO_KV"
 id = "a5d6ac94d9144d949badfd510690ae5e"
 
+# Fudo rechaza las consultas que salen de Asia (403 «RBAC: access denied»). [placement] solo vale para fetch: el cron entra por SELF.
+[placement]
+region = "aws:sa-east-1"
+
+[[services]]
+binding = "SELF"
+service = "fudo-gateway"
+
 [triggers]
 crons = ["* * * * *"]
 

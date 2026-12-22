@@ -176,17 +176,20 @@ export function promoShownNow(product: { id: string; name: string }, schedule: P
   return scheduleAllowsNow(entry, now);
 }
 
+/** Promo atada a un turno por su nombre. */
+const MEAL_SLOT = /\balmuerzo|\bcena\b/;
+
 /**
- * ¿Es una promo de todos los días (sin día marcado)? Con el local cerrado el bot ofrece solo estas: las de un día
- * puntual pueden no valer cuando el cliente vuelva a pedir.
+ * ¿Es una promo de todos los días y a toda hora? Con el local cerrado el bot ofrece solo estas: las de un día o de un
+ * turno (ALMUERZO, CENA) pueden no valer cuando el cliente vuelva a pedir.
  */
 export function isEveryDayPromo(product: { id: string; name: string }, schedule: PromoSchedule, channel: PromoChannel): boolean {
   const entry = schedule[product.id];
   if (!entry) {
     const folded = fold(product.name);
-    return !EXCLUDED.test(folded) && daysMentioned(folded).size === 0;
+    return !EXCLUDED.test(folded) && !MEAL_SLOT.test(folded) && daysMentioned(folded).size === 0;
   }
-  return entry.activa && entry[channel] && entry.dias.length === 0;
+  return entry.activa && entry[channel] && entry.dias.length === 0 && entry.desde === null && entry.hasta === null;
 }
 
 /** Descripción programada (si hay) o la del producto. */
