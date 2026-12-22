@@ -7,14 +7,23 @@ import { money } from "../orders/flow.ts";
 import { customerFirstName } from "./customer-name.ts";
 import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
 import { openNow, type BotSettings } from "./settings.ts";
-import { argentinaClock, daysMentioned, isEveryDayPromo, isPromoCategory, promoDescription, promoShownNow, type PromoSchedule } from "../../../../src/lib/promos-schedule.ts";
+import { argentinaClock, daysMentioned, isEveryDayPromo, isFudoPromo, isPromoCategory, promoDescription, promoShownNow, type PromoSchedule } from "../../../../src/lib/promos-schedule.ts";
 
 // La heurística por nombre y la regla única viven en el módulo compartido con la app.
 export { argentinaClock, daysMentioned };
 
 /** Si pasó más que esto desde el último mensaje del bot, la charla se considera nueva y se saluda de nuevo. */
 export const GREETING_GAP_MS = 2 * 60 * 60 * 1000;
+/** Tope del saludo. */
 export const MAX_PROMOS = 5;
+/** Tope cuando el cliente pregunta qué promos hay. */
+export const MAX_PROMOS_LIST = 25;
+
+/** Primero la categoría «Promos» y después las de Cafetería, que si no taparían a las demás en el saludo. */
+const fudoPromos = (menu: readonly MenuItem[]): MenuItem[] => {
+  const promos = menu.filter(isFudoPromo);
+  return [...promos.filter((p) => isPromoCategory(p.category)), ...promos.filter((p) => !isPromoCategory(p.category))];
+};
 const fold = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** true = hay que saludar: el bot nunca respondió en esta conversación o su último mensaje es de hace más de 2 h. */
@@ -56,27 +65,25 @@ export function greetingName(c: { clientId: string | null; displayName: string |
 }
 
 /**
- * Promos de hoy: categoría "Promos" del catálogo (activas y visibles; ya filtradas por `repo.menu()`) que la regla
+ * Promos de hoy: las promos de Fudo del catálogo (activas y visibles; ya filtradas por `repo.menu()`) que la regla
  * única muestra ahora en el canal bot: la programación guardada manda; sin ella, la heurística por nombre (día, ALMUERZO
- * antes de las 16, CENA desde las 18, sin señas ni adicionales). Máximo 5, en el orden del catálogo.
+ * antes de las 16, CENA desde las 18, sin señas ni adicionales). Hasta `max`.
  */
-export function promosForToday(menu: readonly MenuItem[], now: Date, schedule: PromoSchedule = {}): MenuItem[] {
-  return menu
-    .filter((p) => isPromoCategory(p.category))
+export function promosForToday(menu: readonly MenuItem[], now: Date, schedule: PromoSchedule = {}, max: number = MAX_PROMOS): MenuItem[] {
+  return fudoPromos(menu)
     .filter((p) => promoShownNow(p, schedule, "bot", now))
-    .slice(0, MAX_PROMOS);
+    .slice(0, max);
 }
 
 /**
  * Promos que el bot ofrece ahora: abierto, las de hoy; cerrado, solo las de todos los días (sin día marcado), así no
  * ofrece una promo de un día que ya no vale cuando el cliente pueda pedir.
  */
-export function promosToOffer(menu: readonly MenuItem[], settings: BotSettings, now: Date): MenuItem[] {
-  if (openNow(settings, now)) return promosForToday(menu, now, settings.promoSchedule);
-  return menu
-    .filter((p) => isPromoCategory(p.category))
+export function promosToOffer(menu: readonly MenuItem[], settings: BotSettings, now: Date, max: number = MAX_PROMOS): MenuItem[] {
+  if (openNow(settings, now)) return promosForToday(menu, now, settings.promoSchedule, max);
+  return fudoPromos(menu)
     .filter((p) => isEveryDayPromo(p, settings.promoSchedule, "bot"))
-    .slice(0, MAX_PROMOS);
+    .slice(0, max);
 }
 
 /** Promos en el formato que el modelo copia tal cual (price_text ya formateado). */

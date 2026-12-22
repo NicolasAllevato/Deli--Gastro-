@@ -17,7 +17,7 @@ import { PORTAL_ORDEN_MENU_KEY, parsePortalOrdenMenu } from "@/lib/portal-orden-
 import { AnimatedClock } from "./_components/AnimatedClock";
 import { TodayPicks } from "./_components/TodayPicks";
 import { PROMO_CONFIG_KEY, parsePromos, promosForToday } from "@/lib/promos";
-import { PROMO_SCHEDULE_KEY, isPromoCategory, parsePromoSchedule, promoDescription, promoShownNow } from "@/lib/promos-schedule";
+import { isFudoPromo, promoDescription, promoScheduleFromConfig, promoShownNow } from "@/lib/promos-schedule";
 import { customerFirstName } from "@/lib/customer-name";
 import { isPortalVisible } from "@/lib/catalog/visibility";
 import { loadPortalProductOptions } from "@/lib/portal-options-server";
@@ -49,11 +49,12 @@ export default async function ClienteDashboardPage() {
   const categories = (categoriesRes.data ?? []) as MenuCategory[];
   // Solo productos activos (is_active) que el admin marcó "Visible en el portal" (los nuevos de Fudo entran ocultos).
   // Una promo con programación guardada solo se ofrece en su día y horario: el servidor también la rechaza fuera de él.
-  const promoSchedule = parsePromoSchedule(config[PROMO_SCHEDULE_KEY]);
-  const promoCategoryIds = new Set(categories.filter((c) => isPromoCategory(c.name)).map((c) => c.id));
+  const promoSchedule = promoScheduleFromConfig(config);
+  const categoryName = new Map(categories.map((c) => [c.id, c.name]));
+  const isPromo = (p: { name: string; category_id: string | null }) => isFudoPromo({ name: p.name, category: p.category_id && categoryName.get(p.category_id) });
   const now = new Date();
   const visible = (productsRes.data ?? []).filter(
-    (p) => isPortalVisible(p) && !(p.category_id !== null && promoCategoryIds.has(p.category_id) && promoSchedule[p.id] && !promoShownNow(p, promoSchedule, "portal", now)),
+    (p) => isPortalVisible(p) && !(isPromo(p) && promoSchedule[p.id] && !promoShownNow(p, promoSchedule, "portal", now)),
   );
   const optionsByProduct = await loadPortalProductOptions(db, visible, config);
   const products = visible.map((p) => ({
@@ -84,9 +85,9 @@ export default async function ClienteDashboardPage() {
   const rewardPct = Math.min(100, Math.round((points / rewardTarget) * 100));
   const firstName = customerFirstName(client?.name) || undefined;
   const todayPromos = promosForToday(parsePromos(config[PROMO_CONFIG_KEY]));
-  // Promos de Fudo (categoría «Promos») vigentes ahora para el portal: la programación guardada manda; sin ella, el nombre.
+  // Promos de Fudo vigentes ahora para el portal: la programación guardada manda; sin ella, el nombre.
   const fudoPromos = products
-    .filter((p) => p.category_id !== null && promoCategoryIds.has(p.category_id) && promoShownNow(p, promoSchedule, "portal", now))
+    .filter((p) => isPromo(p) && promoShownNow(p, promoSchedule, "portal", now))
     .map((product) => ({ product, descripcion: promoDescription(product.id, product.description, promoSchedule) }));
   const recommendation = redeemRecommendation(points, REWARDS, numberConfig(config, "puntos_por_100", 0.5));
 

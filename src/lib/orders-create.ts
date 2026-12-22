@@ -16,7 +16,7 @@ import type { Fulfillment } from "@/lib/fulfillment";
 import { isMissingScheduledColumn, scheduleNote } from "@/lib/scheduling";
 import { docenaConfigFrom, loadModifierCatalog, loadPackContext } from "@/lib/order-options-server";
 import { unconfirmedOrderColumns, type AddressConfidence } from "@/lib/address-confidence";
-import { isPromoCategory, parsePromoSchedule, promoShownNow, PROMO_SCHEDULE_KEY, type PromoChannel } from "@/lib/promos-schedule";
+import { isFudoPromo, promoScheduleFromConfig, promoShownNow, type PromoChannel } from "@/lib/promos-schedule";
 
 /** Tope de `orders.notes` en la base. */
 const NOTES_MAX = 300;
@@ -141,8 +141,8 @@ export async function priceOrder(
     ? await db.from("categories").select("id, name, points_per_100").in("id", categoryIds)
     : { data: [], error: null };
   if (categoryError) return internalFail("leyendo categorías", categoryError);
-  const promoCategoryIds = new Set((categoryRows ?? []).filter((c) => isPromoCategory(c.name)).map((c) => c.id));
-  const promoSchedule = parsePromoSchedule(config[PROMO_SCHEDULE_KEY]);
+  const categoryName = new Map((categoryRows ?? []).map((c) => [c.id, c.name]));
+  const promoSchedule = promoScheduleFromConfig(config);
   const promoAt = opts.at ?? new Date();
   const promoChannel = opts.channel ?? "portal";
   const categoryRate = new Map((categoryRows ?? []).map((c) => [c.id, c.points_per_100 === null ? null : Number(c.points_per_100)]));
@@ -163,7 +163,7 @@ export async function priceOrder(
     const visible = product ? (isDocena ? !isOff(product.is_active) : isPortalVisible(product)) : false;
     if (!product || !visible) return fail(400, "Un producto del carrito ya no está disponible.", "product_unavailable");
     // Solo rige la programación guardada: la heurística por nombre decide qué se destaca, no qué se puede pedir.
-    if (product.category_id && promoCategoryIds.has(product.category_id) && promoSchedule[product.id] && !promoShownNow(product, promoSchedule, promoChannel, promoAt)) {
+    if (isFudoPromo({ name: product.name, category: product.category_id && categoryName.get(product.category_id) }) && promoSchedule[product.id] && !promoShownNow(product, promoSchedule, promoChannel, promoAt)) {
       return fail(409, `${product.name} no está disponible en este día u horario.`, PROMO_UNAVAILABLE);
     }
     const checked = validateLineOptions(

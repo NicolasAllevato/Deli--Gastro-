@@ -6,7 +6,7 @@ import { Switch } from "@/components/ui/Switch";
 import { formatMoney } from "@/lib/orders";
 import { VisibilityBulkBar, type VisibilityKey } from "../../_components/VisibilityBulkBar";
 import { DIAS_SEMANA } from "@/lib/promos";
-import { MAX_PROMO_DESCRIPTION, heuristicDefaults, type PromoSchedule, type PromoScheduleEntry } from "@/lib/promos-schedule";
+import { MAX_PROMO_DESCRIPTION, PROMO_SLOTS, PROMO_SLOT_LABELS, heuristicDefaults, type PromoSchedule, type PromoScheduleEntry } from "@/lib/promos-schedule";
 
 export interface FudoPromo { id: string; name: string; price: number; showInPortal: boolean; showInSite: boolean }
 
@@ -20,14 +20,16 @@ interface Props {
 
 function resumenProgramacion(entry: PromoScheduleEntry): string {
   const dias = entry.dias.length === 0 || entry.dias.length === 7 ? "Todos los días" : entry.dias.map((d) => DIAS_SEMANA[d]).join(" ");
-  const horas = entry.desde || entry.hasta ? `${entry.desde ?? "00:00"} a ${entry.hasta ?? "24:00"}` : "todo el día";
+  const horas = entry.franjas?.length
+    ? entry.franjas.map((f) => PROMO_SLOT_LABELS[f]).join(" y ")
+    : entry.desde || entry.hasta ? `${entry.desde ?? "00:00"} a ${entry.hasta ?? "24:00"}` : "todo el día";
   return `${entry.activa ? "" : "Inactiva · "}${dias} · ${horas}`;
 }
 
 const inputClass = "rounded-2xl px-3 py-2 text-sm text-gray-800 bg-white border border-gray-300";
 
 /**
- * Promos que vienen de Fudo (categoría «Promos»): nombre y precio de solo lectura, y su programación. Sin programación
+ * Promos que vienen de Fudo (ver `isFudoPromo`): nombre y precio de solo lectura, y su programación. Sin programación
  * guardada rige la heurística por nombre; al tocar cualquier campo se parte de lo que ella sugiere.
  */
 export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: Props) {
@@ -93,7 +95,7 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
       )}
 
       {promos.length === 0 && (
-        <p className="neumorphic-inset rounded-2xl p-6 text-sm text-gray-500 text-center">No hay productos activos en la categoría Promos.</p>
+        <p className="neumorphic-inset rounded-2xl p-6 text-sm text-gray-500 text-center">No hay promos activas en Fudo.</p>
       )}
 
       <ul className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -163,7 +165,30 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
                 <p className="mt-1.5 text-2xs text-gray-500">{entry.dias.length === 0 ? "Sin días marcados: todos los días." : "Solo los días marcados."}</p>
               </fieldset>
 
-              <div className="flex flex-wrap gap-3">
+              <fieldset>
+                <legend className="text-xs font-bold text-gray-600 uppercase tracking-widest">Franja</legend>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {PROMO_SLOTS.map((slot) => {
+                    const chosen = entry.franjas ?? [];
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        aria-pressed={chosen.includes(slot)}
+                        onClick={() => patch(promo, { franjas: PROMO_SLOTS.filter((f) => (f === slot ? !chosen.includes(f) : chosen.includes(f))) })}
+                        className="rounded-full px-3 py-1.5 max-sm:min-h-11 text-xs font-bold neumorphic text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
+                      >
+                        {PROMO_SLOT_LABELS[slot]}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-2xs text-gray-500">
+                  {entry.franjas?.length ? "Vale en el horario de cada franja, que se carga arriba." : "Sin franja: rige el horario de abajo."}
+                </p>
+              </fieldset>
+
+              {!entry.franjas?.length && <div className="flex flex-wrap gap-3">
                 <label className="text-xs font-bold text-gray-600 uppercase tracking-widest">
                   Desde
                   <input type="time" className={`${inputClass} mt-2 block normal-case tracking-normal font-normal`} value={entry.desde ?? ""} onChange={(e) => patch(promo, { desde: e.target.value || null })} />
@@ -173,7 +198,7 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
                   <input type="time" className={`${inputClass} mt-2 block normal-case tracking-normal font-normal`} value={entry.hasta ?? ""} onChange={(e) => patch(promo, { hasta: e.target.value || null })} />
                 </label>
                 <p className="text-2xs text-gray-500 self-end max-w-[220px]">Hora de Buenos Aires. Vacío = sin límite; «hasta» menor que «desde» cruza la medianoche.</p>
-              </div>
+              </div>}
 
               <fieldset className="flex flex-wrap gap-4">
                 <legend className="sr-only">Dónde se muestra</legend>
