@@ -175,7 +175,7 @@ function PromosAdminPageContent() {
         />
       )}
 
-      {promos && <FranjasSection value={slots} onChange={(next) => { setNotice(null); setSlots(next); }} />}
+      {promos && <FranjasSection value={slots} onChange={(next) => { setNotice(null); setSlots(next); }} promos={fudoPromos} schedule={schedule} onScheduleChange={(next) => { setNotice(null); setSchedule(next); }} />}
 
       {promos && <FudoPromosSection promos={fudoPromos} schedule={schedule} onChange={(next) => { setNotice(null); setSchedule(next); }} onVisibility={setVisibility} />}
 

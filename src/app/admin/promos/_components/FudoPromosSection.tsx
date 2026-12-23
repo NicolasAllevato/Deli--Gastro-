@@ -6,7 +6,7 @@ import { Switch } from "@/components/ui/Switch";
 import { formatMoney } from "@/lib/orders";
 import { VisibilityBulkBar, type VisibilityKey } from "../../_components/VisibilityBulkBar";
 import { DIAS_SEMANA } from "@/lib/promos";
-import { MAX_PROMO_DESCRIPTION, PROMO_SLOTS, PROMO_SLOT_LABELS, heuristicDefaults, type PromoSchedule, type PromoScheduleEntry } from "@/lib/promos-schedule";
+import { MAX_PROMO_DESCRIPTION, PROMO_SLOTS, PROMO_SLOT_LABELS, heuristicDefaults, toggleSlot, type PromoSchedule, type PromoScheduleEntry } from "@/lib/promos-schedule";
 
 export interface FudoPromo { id: string; name: string; price: number; showInPortal: boolean; showInSite: boolean }
 
@@ -168,20 +168,17 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
               <fieldset>
                 <legend className="text-xs font-bold text-gray-600 uppercase tracking-widest">Franja</legend>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {PROMO_SLOTS.map((slot) => {
-                    const chosen = entry.franjas ?? [];
-                    return (
-                      <button
-                        key={slot}
-                        type="button"
-                        aria-pressed={chosen.includes(slot)}
-                        onClick={() => patch(promo, { franjas: PROMO_SLOTS.filter((f) => (f === slot ? !chosen.includes(f) : chosen.includes(f))) })}
-                        className="rounded-full px-3 py-1.5 max-sm:min-h-11 text-xs font-bold neumorphic text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
-                      >
-                        {PROMO_SLOT_LABELS[slot]}
-                      </button>
-                    );
-                  })}
+                  {PROMO_SLOTS.map((slot) => (
+                    <button
+                      key={slot}
+                      type="button"
+                      aria-pressed={entry.franjas?.includes(slot) ?? false}
+                      onClick={() => onChange(toggleSlot(schedule, promo, slot))}
+                      className="rounded-full px-3 py-1.5 max-sm:min-h-11 text-xs font-bold neumorphic text-gray-600 aria-pressed:bg-brand-olive aria-pressed:text-white"
+                    >
+                      {PROMO_SLOT_LABELS[slot]}
+                    </button>
+                  ))}
                 </div>
                 <p className="mt-1.5 text-2xs text-gray-500">
                   {entry.franjas?.length ? "Vale en el horario de cada franja, que se carga arriba." : "Sin franja: rige el horario de abajo."}
