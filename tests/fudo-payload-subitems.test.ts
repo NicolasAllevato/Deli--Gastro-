@@ -9,7 +9,7 @@ const maps = { products: new Map([[DOCENA, 212], [PIZZA, 11]]), payments: new Ma
 
 const base = {
   id: "abcd0000-0000-4000-8000-000000000000",
-  delivery_fee: 0,
+  channel: "web", delivery_fee: 0,
   delivery_address: "Calle 1",
   payment_method: "Efectivo",
   notes: null,

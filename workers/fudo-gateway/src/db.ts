@@ -73,6 +73,7 @@ export async function claimOrder(env: DbEnv, orderId: string): Promise<ClaimedOr
     attempts: row.fudo_attempts + 1,
     order: {
       id: row.id,
+      channel: row.channel,
       total: Number(row.total),
       delivery_fee: Number(row.delivery_fee),
       delivery_address: row.delivery_address,

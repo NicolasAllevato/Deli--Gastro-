@@ -137,7 +137,7 @@ describe("retiro en el local: Fudo", () => {
 
   it("el pedido por la API de órdenes va como pickup sin dirección ni envío", () => {
     const r = buildFudoOrder(
-      { id: "o1", total: 1000, delivery_fee: 0, delivery_address: null, fulfillment: "pickup", payment_method: null, notes: null, client: null, items: [{ product_id: "p", name: "Muzza", qty: 1, unit_price: 1000 }] },
+      { id: "o1", total: 1000, channel: "web", delivery_fee: 0, delivery_address: null, fulfillment: "pickup", payment_method: null, notes: null, client: null, items: [{ product_id: "p", name: "Muzza", qty: 1, unit_price: 1000 }] },
       { products: new Map([["p", 7]]), payments: new Map() },
     );
     assert.ok(r.ok);

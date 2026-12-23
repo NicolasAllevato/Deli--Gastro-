@@ -18,7 +18,7 @@ const maps = {
 const order = (over: Partial<Parameters<typeof buildFudoOrder>[0]> = {}) => ({
   id: "abcd0000-0000-4000-8000-000000000000",
   total: 2 * 5000 + 1500 + 600,
-  delivery_fee: 600,
+  channel: "web", delivery_fee: 600,
   delivery_address: "Av. Corrientes 1234",
   payment_method: "Efectivo",
   notes: "Timbre B",
@@ -35,7 +35,7 @@ describe("buildFudoOrder", () => {
     const result = buildFudoOrder(order(), maps);
     assert.ok(result.ok);
     assert.deepEqual(result.body.order, {
-      externalId: "abcd0000-0000-4000-8000-000000000000",
+      externalId: "App Dely Web abcd0000-0000-4000-8000-000000000000",
       type: "delivery",
       typeOptions: { address: "Av. Corrientes 1234" },
       items: [

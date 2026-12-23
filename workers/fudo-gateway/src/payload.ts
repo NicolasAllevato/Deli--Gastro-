@@ -5,6 +5,7 @@ export interface OrderForFudo {
   total: number;
   delivery_fee: number;
   delivery_address: string | null;
+  channel: string | null;
   /** `pickup` = retiro en el local: va como pedido para retirar, sin dirección ni envío. */
   fulfillment?: "delivery" | "pickup";
   payment_method: string | null;
@@ -142,6 +143,14 @@ export function buildComment(base: string, promo: string): string {
   return head ? `${head} · ${clip(promo, room)}` : clip(promo, room);
 }
 
+const originLabel = (channel: string | null | undefined): string => (channel === "whatsapp" ? "App Dely WhatsApp" : "App Dely Web");
+
+/** Fudo muestra el `externalId` como «Origen» del pedido: lleva el canal delante del uuid. `orderIdFrom` lo deshace al volver en el webhook. */
+export const externalIdFor = (order: Pick<OrderForFudo, "id" | "channel">): string => `${originLabel(order.channel)} ${order.id}`;
+
+const TRAILING_UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const orderIdFrom = (externalId: string): string => externalId.trim().match(TRAILING_UUID)?.[0] ?? externalId;
+
 export function buildFudoOrder(order: OrderForFudo, maps: FudoMaps): BuildResult {
   if (order.items.length === 0) return { ok: false, reason: "El pedido no tiene líneas guardadas (order_items)." };
 
@@ -171,7 +180,7 @@ export function buildFudoOrder(order: OrderForFudo, maps: FudoMaps): BuildResult
   const paymentId = order.payment_method ? maps.payments.get(order.payment_method) : undefined;
   const body: FudoOrderBody = {
     order: {
-      externalId: order.id,
+      externalId: externalIdFor(order),
       ...(pickup
         ? { type: "pickup" as const }
         : { type: "delivery" as const, typeOptions: { address: clip(order.delivery_address!.trim(), 254) } }),
@@ -255,7 +264,7 @@ export function parseFudoWebhook(json: unknown, eventHeader: string | null): Par
   return {
     event: typeof event === "string" ? event.trim().toUpperCase().replace(/_/g, "-") : null,
     fudoOrderId: numericId(id),
-    externalId: typeof externalId === "string" ? externalId : null,
+    externalId: typeof externalId === "string" ? orderIdFrom(externalId) : null,
   };
 }
 
