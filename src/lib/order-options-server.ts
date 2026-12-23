@@ -8,6 +8,7 @@ import {
   type ModifierOptionRow,
   type ProductGroupRow,
 } from "@/lib/order-options";
+import { overlayPromoGroups, type EligibleProduct, type PromoGroupRow, type PromoItemRow } from "@/lib/promo-options";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -56,9 +57,7 @@ async function selectIn<T>(ids: readonly number[], query: (chunk: number[]) => P
   return rows;
 }
 
-/** Catálogo de modificadores de los productos dados (por id Fudo). Un error de lectura cuenta como "sin modificadores". */
-export async function loadModifierCatalog(db: Db, productFudoIds: readonly number[]): Promise<ModifierCatalog> {
-  if (productFudoIds.length === 0) return EMPTY_CATALOG;
+async function loadFudoCatalog(db: Db, productFudoIds: readonly number[]): Promise<ModifierCatalog> {
   const productGroups = await selectIn<ProductGroupRow>(productFudoIds, (chunk) =>
     db.from("fudo_product_groups").select("product_fudo_id, group_fudo_id").in("product_fudo_id", chunk),
   );
@@ -71,6 +70,93 @@ export async function loadModifierCatalog(db: Db, productFudoIds: readonly numbe
     ),
   ]);
   return buildModifierCatalog({ groups: groups ?? [], options: options ?? [], productGroups });
+}
+
+/**
+ * Productos de Fudo que se pueden elegir dentro de una promo: unión sin repetidos de `products` activos con `fudo_id` y de
+ * `fudo_modifier_options` activas (los gustos de empanada y varias latas existen solo ahí). El nombre siempre es el de Fudo.
+ * `ids` null = todos (catálogo del admin).
+ */
+export async function loadEligibleProducts(db: Db, ids: readonly number[] | null): Promise<Map<number, EligibleProduct>> {
+  type P = { id: string; fudo_id: number | null; name: string; is_active?: boolean | number | null };
+  type O = { product_fudo_id: number; name: string; is_active?: boolean | number | null };
+  const live = (v: boolean | number | null | undefined): boolean => v !== false && v !== 0;
+  const [products, options] =
+    ids === null
+      ? await Promise.all([
+          db.from("products").select("id, fudo_id, name, is_active").limit(5000),
+          db.from("fudo_modifier_options").select("product_fudo_id, name, is_active").limit(5000),
+        ]).then(([p, o]) => [(p.data ?? []) as P[], (o.data ?? []) as O[]] as const)
+      : await Promise.all([
+          selectIn<P>(ids, (chunk) => db.from("products").select("id, fudo_id, name, is_active").in("fudo_id", chunk)),
+          selectIn<O>(ids, (chunk) => db.from("fudo_modifier_options").select("product_fudo_id, name, is_active").in("product_fudo_id", chunk)),
+        ]).then(([p, o]) => [p ?? [], o ?? []] as const);
+  const out = new Map<number, EligibleProduct>();
+  for (const o of options) {
+    const id = Number(o.product_fudo_id);
+    const hit = out.get(id);
+    if (!hit || (!hit.active && live(o.is_active))) out.set(id, { fudo_id: id, name: o.name, active: live(o.is_active), app_product_id: hit?.app_product_id ?? null });
+  }
+  for (const p of products) {
+    if (p.fudo_id == null) continue;
+    const id = Number(p.fudo_id);
+    const hit = out.get(id);
+    // El producto de la app manda sobre la opción (mismo nombre de Fudo, y de ahí sale el id para los reportes); inactivo solo si ninguno está activo.
+    out.set(id, { fudo_id: id, name: p.name, active: live(p.is_active) || (hit?.active ?? false), app_product_id: p.id });
+  }
+  return out;
+}
+
+/** No se pudieron leer los grupos propios de las promos (no es «la tabla no existe»): ninguna promo se puede pedir hasta que se lea bien. */
+export class PromoOptionsUnavailable extends Error {}
+export const PROMO_OPTIONS_UNAVAILABLE = "options_unavailable";
+export const PROMO_OPTIONS_UNAVAILABLE_MESSAGE = "No pudimos cargar las opciones de las promos. Probá de nuevo en unos minutos.";
+
+const isMissingTable = (message: string): boolean => /no such table|does not exist/i.test(message);
+
+/** `null` = sin grupos propios (o la migración 0053 todavía no está aplicada). Cualquier otro error de lectura lanza `PromoOptionsUnavailable`. */
+async function loadPromoGroups(db: Db, promoFudoIds: readonly number[]): Promise<{ groups: PromoGroupRow[]; items: PromoItemRow[] } | null> {
+  const groups: PromoGroupRow[] = [];
+  for (let i = 0; i < promoFudoIds.length; i += IN_CHUNK) {
+    const { data, error } = await db.from("promo_option_groups").select("id, product_fudo_id, name, quantity, position").in("product_fudo_id", promoFudoIds.slice(i, i + IN_CHUNK));
+    if (error) {
+      if (isMissingTable(error.message)) return null;
+      throw new PromoOptionsUnavailable(error.message);
+    }
+    groups.push(...((data ?? []) as PromoGroupRow[]));
+  }
+  if (groups.length === 0) return null;
+  const items: PromoItemRow[] = [];
+  const groupIds = groups.map((g) => g.id);
+  for (let i = 0; i < groupIds.length; i += IN_CHUNK) {
+    const { data, error } = await db.from("promo_option_items").select("id, group_id, product_fudo_id, position").in("group_id", groupIds.slice(i, i + IN_CHUNK));
+    if (error) throw new PromoOptionsUnavailable(error.message);
+    items.push(...((data ?? []) as PromoItemRow[]));
+  }
+  return { groups, items };
+}
+
+export interface CatalogOptions {
+  /** Productos que nunca se reemplazan (la docena). */
+  skipPromoGroups?: ReadonlySet<number>;
+  /** false = no leer los grupos propios (el llamador ya sabe que fallaron y marca las promos como no disponibles). */
+  promoGroups?: boolean;
+}
+
+/**
+ * Catálogo de modificadores de los productos dados (por id Fudo), con los grupos propios de cada promo (admin) por encima
+ * de los de Fudo. Sin los grupos propios porque la tabla no existe (0053 sin aplicar) rige lo de Fudo; con cualquier otro
+ * error de lectura lanza `PromoOptionsUnavailable`, para que una promo nunca se pueda pedir sin elegir. Un error de lectura
+ * de los modificadores de Fudo cuenta como "sin modificadores".
+ */
+export async function loadModifierCatalog(db: Db, productFudoIds: readonly number[], options: CatalogOptions = {}): Promise<ModifierCatalog> {
+  if (productFudoIds.length === 0) return EMPTY_CATALOG;
+  const native = await loadFudoCatalog(db, productFudoIds);
+  if (options.promoGroups === false) return native;
+  const custom = await loadPromoGroups(db, productFudoIds);
+  if (!custom) return native;
+  const eligible = await loadEligibleProducts(db, [...new Set(custom.items.map((i) => i.product_fudo_id))]);
+  return overlayPromoGroups(native, { ...custom, eligible, skip: options.skipPromoGroups });
 }
 
 /**

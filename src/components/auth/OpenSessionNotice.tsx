@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserRoundX } from "lucide-react";
 import { createClient } from "@/utils/db/client";
+import { clearDeviceCart } from "@/lib/cart-storage";
 import { isDemoMode } from "@/lib/demo/mode";
 import { getUserRole } from "@/lib/auth/roles";
 import { openSessionNotice, roleServesDestination } from "@/lib/auth/portal-access";
@@ -38,6 +39,7 @@ export function OpenSessionNotice({ redirectTo, autoRedirect = false }: Props) {
   }, [redirectTo, autoRedirect, router]);
 
   const closeSession = async () => {
+    clearDeviceCart();
     await createClient().auth.signOut();
     setNotice(null);
     router.refresh();

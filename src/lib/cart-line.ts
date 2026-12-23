@@ -29,3 +29,18 @@ export const describeCartOptions = (options: readonly CartOption[] | undefined):
 /** Lo que manda el checkout a la API: sin nombres ni precios (el servidor los resuelve). */
 export const apiOptions = (options: readonly CartOption[] | undefined): Array<{ option_id: number; qty: number }> | undefined =>
   options && options.length > 0 ? options.map((o) => ({ option_id: o.option_id, qty: o.qty })) : undefined;
+
+export interface CartProduct {
+  id: string;
+  name: string;
+  price: number;
+  image_url: string;
+}
+
+export interface CartLine extends CartProduct {
+  /** Producto + opciones: identifica la línea (el `id` solo no alcanza, hay docenas con gustos distintos). */
+  key: string;
+  qty: number;
+  /** Elegidas en el selector; ausentes en productos sin opciones y en carritos guardados antes de existir. */
+  options?: CartOption[];
+}

@@ -50,6 +50,7 @@ const KNOWN_TABLES: readonly TableName[] = [
   "delivery_zones", "integration_secrets", "wa_conversations", "wa_messages", "wa_campaigns", "wa_campaign_recipients", "wa_invites", "wa_templates", "legal_acceptances",
   "payment_intents", "order_items", "courier_locations", "couriers",
   "fudo_product_map", "fudo_payment_map", "fudo_modifier_groups", "fudo_modifier_options", "fudo_product_groups",
+  "promo_option_groups", "promo_option_items",
   "client_addresses",
 ];
 
@@ -94,6 +95,8 @@ const DEFAULTS: Record<TableName, () => Row> = {
   fudo_modifier_groups: () => ({ min_qty: null, max_qty: null, required: 0, kind: null }),
   fudo_modifier_options: () => ({ price_cents: 0, position: 0, is_active: true }),
   fudo_product_groups: () => ({}),
+  promo_option_groups: () => ({ position: 0 }),
+  promo_option_items: () => ({ position: 0 }),
   client_addresses: () => ({ floor: "", between_streets: "", notes: "", is_default: false, last_used_at: null }),
   delivery_zones: () => ({ fee: 0, min_order: 0, sort_order: 0, is_active: true }),
   integration_secrets: () => ({}),

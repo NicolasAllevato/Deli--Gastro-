@@ -30,7 +30,7 @@ export default async function ClienteLayout({ children }: { children: React.Reac
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const noticeVersion = await legalNoticeVersion(user);
   return (
-    <CartProvider>
+    <CartProvider ownerId={user.id}>
     <PortalShell className="text-on-surface font-body min-h-screen">
       {/* Chrome dispara beforeinstallprompt antes de hidratar React: se guarda para el aviso de instalar. */}
       <script nonce={nonce} dangerouslySetInnerHTML={{ __html: INSTALL_PROMPT_CAPTURE_SCRIPT }} />

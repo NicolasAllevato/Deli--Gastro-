@@ -16,6 +16,8 @@ export interface ModifierGroupRow {
   name: string;
   min_qty: number | null;
   max_qty: number | null;
+  /** Grupo definido en el admin para la promo (cantidad exacta, $0). Si queda sin productos activos, la promo no se puede pedir. */
+  custom?: boolean;
 }
 
 export interface ModifierOptionRow {
@@ -27,6 +29,10 @@ export interface ModifierOptionRow {
   position?: number;
   /** D1 lo devuelve como boolean; el demo y Supabase pueden traer 0/1. */
   is_active?: boolean | number | null;
+  /** Solo opciones de grupos propios: grupo de Fudo de la promo que ya contiene este producto (va como subitem); null = va como ítem aparte. */
+  native_group_fudo_id?: number | null;
+  /** Solo opciones de grupos propios: producto de la app equivalente. */
+  app_product_id?: string | null;
 }
 
 export interface ProductGroupRow {
@@ -52,6 +58,8 @@ export interface ResolvedOption {
   price: number;
   /** Producto de la app equivalente al gusto (la empanada suelta), si se pudo resolver: así los reportes lo suman con las sueltas. */
   productId?: string | null;
+  /** Grupo propio (admin): su nombre y dónde viaja a Fudo. Ausentes en las opciones de grupos de Fudo. */
+  custom?: { groupName: string; nativeGroupFudoId: number | null };
 }
 
 export type OptionsOutcome = { ok: true; options: ResolvedOption[]; unitExtra: number } | { ok: false; message: string };
@@ -121,7 +129,29 @@ export function validateLineOptions(args: ValidateArgs, catalog: ModifierCatalog
       const valid = groupIds.flatMap((g) => activeIn(g).map((o) => o.name));
       return { ok: false, message: `Una opción elegida no corresponde a «${productName}». Opciones válidas: ${list(valid)}.` };
     }
-    resolved.push({ option_id: row.fudo_id, group_fudo_id: row.group_fudo_id, product_fudo_id: row.product_fudo_id, name: row.name, qty: c.qty, price: row.price_cents / 100 });
+    const owner = catalog.groups.get(row.group_fudo_id);
+    resolved.push({
+      option_id: row.fudo_id,
+      group_fudo_id: row.group_fudo_id,
+      product_fudo_id: row.product_fudo_id,
+      name: row.name,
+      qty: c.qty,
+      // Lo elegido en un grupo propio es parte del precio de la promo: nunca suma, venga lo que venga del cliente.
+      price: owner?.custom ? 0 : row.price_cents / 100,
+      ...(owner?.custom ? { productId: row.app_product_id ?? null, custom: { groupName: owner.name, nativeGroupFudoId: row.native_group_fudo_id ?? null } } : {}),
+    });
+  }
+
+  const customGroups = groupIds.map((g) => catalog.groups.get(g)).filter((g): g is ModifierGroupRow => g?.custom === true);
+  for (const group of customGroups) {
+    const available = activeIn(group.fudo_id);
+    if (available.length === 0) return { ok: false, message: `«${productName}» no se puede pedir por ahora: «${group.name}» no tiene productos disponibles.` };
+    const need = group.min_qty ?? 0;
+    const inGroup = resolved.filter((o) => o.group_fudo_id === group.fudo_id).reduce((sum, o) => sum + o.qty, 0);
+    if (inGroup !== need) {
+      const head = inGroup < need ? "Faltan" : "Sobran";
+      return { ok: false, message: `${head} opciones en «${productName}»: elegí exactamente ${need} de «${group.name}» (hay ${inGroup}): ${list(available.map((o) => o.name))}.` };
+    }
   }
 
   const total = resolved.reduce((sum, o) => sum + o.qty, 0);
@@ -135,7 +165,7 @@ export function validateLineOptions(args: ValidateArgs, catalog: ModifierCatalog
     for (const groupId of groupIds) {
       const group = catalog.groups.get(groupId);
       const available = activeIn(groupId);
-      if (!group || available.length === 0) continue;
+      if (!group || group.custom || available.length === 0) continue;
       const inGroup = resolved.filter((o) => o.group_fudo_id === groupId).reduce((sum, o) => sum + o.qty, 0);
       const min = group.min_qty;
       const max = group.max_qty;

@@ -496,6 +496,7 @@ const API_RULES: readonly ApiRule[] = [
   { prefix: "/api/admin/legal", tabs: ["configuracion.legal"] },
   // La campana del panel: la abre todo el personal; la ruta filtra cada fuente por la pestaña que corresponde.
   { prefix: "/api/admin/notificaciones", tabs: TAB_IDS },
+  { prefix: "/api/admin/promos-opciones", tabs: ["configuracion.promos"] },
   { prefix: "/api/admin/reclamos", tabs: ["comunicacion.reclamos"] },
   { prefix: "/api/admin/resenas-google", tabs: ["dashboard.informes"] },
   { prefix: "/api/admin/sitio", tabs: ["configuracion.sitio"] },

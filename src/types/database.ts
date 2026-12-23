@@ -368,6 +368,18 @@ export interface Database {
         Update: { group_fudo_id?: number }
         Relationships: []
       }
+      promo_option_groups: {
+        Row: { id: number; product_fudo_id: number; name: string; quantity: number; position: number }
+        Insert: { id: number; product_fudo_id: number; name: string; quantity: number; position?: number }
+        Update: { name?: string; quantity?: number; position?: number }
+        Relationships: []
+      }
+      promo_option_items: {
+        Row: { id: number; group_id: number; product_fudo_id: number; position: number }
+        Insert: { id: number; group_id: number; product_fudo_id: number; position?: number }
+        Update: { position?: number }
+        Relationships: []
+      }
       wa_campaigns: {
         Row: {
           id: string

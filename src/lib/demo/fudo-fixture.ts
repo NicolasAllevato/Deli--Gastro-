@@ -63,6 +63,7 @@ const FUDO_PRODUCTS: ReadonlyArray<readonly [number, string, number, boolean, bo
   [114, "Pizza Fugazzeta", 13900, true, true, 12], // nuevo: la app no lo tiene
   [115, "Extra cheddar", 500, true, false, 16], // modificador: no es un plato
   [116, "Menú viejo", 3000, false, true, 11], // inactivo y viejo: no se crea
+  [117, "Promo Pizza + bebida", 15900, true, true, 12], // promo vinculada: en el demo se le definen las opciones a elegir
 ];
 
 /** id de producto de Fudo según el nombre en la carta del demo (para vincular el seed). */
@@ -80,6 +81,7 @@ export const DEMO_LINKED_PRODUCT_NAMES: readonly string[] = [
   "Pizza Pepperoni",
   "Limonada con Menta",
   "Cerveza Artesanal IPA",
+  "Promo Pizza + bebida",
 ];
 
 /** Categorías que el seed deja vinculadas (Acompañamientos queda manual para ver el vínculo por nombre). */
