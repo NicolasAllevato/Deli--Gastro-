@@ -182,6 +182,7 @@ describe("claimOrder", () => {
     seedOrder(db);
     const claimed = await claimOrder({ DB: db }, "o1");
     assert.equal(claimed?.attempts, 1);
+    assert.equal(claimed?.order.channel, "web");
     assert.deepEqual(row(db), { s: "skipped", e: UNCONFIRMED_SEND_ERROR, a: 1, f: null });
     assert.equal(await claimOrder({ DB: db }, "o1"), null);
   });

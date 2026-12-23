@@ -46,7 +46,7 @@ stock, clientes. Para eso Fudo menciona "una API más extensa" (`soporte@fu.do`)
 | `discounts[].amount` | no | descuento del canje de puntos (`AppliedReward.discount`) | Monto fijo |
 | `payment.total` | sí (si va payment) | `orders.total` | |
 | `payment.paymentMethod.id` | no | `orders.payment_method` (Efectivo/Tarjeta/Mercado Pago) | **Falta mapeo** a IDs de medios de pago de Fudo (la API pública no los lista) |
-| `externalId` | no | `orders.id` (uuid) | Clave para cruzar webhooks; probar si Fudo deduplica |
+| `externalId` | no | `App Dely Web <uuid>` o `App Dely WhatsApp <uuid>` (`orders.id`) | Fudo lo muestra como «Origen» del pedido; el webhook recupera el uuid del final. Probar si Fudo deduplica |
 | `comment` | no | `orders.notes` | Máx. 254 (nuestro `notes` admite 300 → recortar) |
 | `people` | no | — | |
 

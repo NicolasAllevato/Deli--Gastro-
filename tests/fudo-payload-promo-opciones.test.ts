@@ -6,7 +6,7 @@ const { buildFudoOrder } = await import("../workers/fudo-gateway/src/payload.ts"
 
 const PROMO = "00000003-0000-4000-8000-000000000000";
 const maps = { products: new Map([[PROMO, 50]]), payments: new Map([["Efectivo", 1]]) };
-const base = { id: "abcd0000-0000-4000-8000-000000000000", delivery_fee: 0, delivery_address: "Calle 1", payment_method: "Efectivo", notes: "Sin cebolla", client: null };
+const base = { id: "abcd0000-0000-4000-8000-000000000000", channel: "web", delivery_fee: 0, delivery_address: "Calle 1", payment_method: "Efectivo", notes: "Sin cebolla", client: null };
 
 const options = [
   { qty: 4, name: "Carne", fudo_product_id: 31, group_fudo_id: null, as_item: true, price: 0 },
