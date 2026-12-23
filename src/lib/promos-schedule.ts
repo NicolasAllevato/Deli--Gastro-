@@ -191,6 +191,14 @@ export function heuristicDefaults(name: string): PromoScheduleEntry {
   };
 }
 
+/** Pone o saca una promo de una franja; si no tenía programación, parte de la que sugiere su nombre. */
+export function toggleSlot(schedule: PromoSchedule, product: { id: string; name: string }, slot: PromoSlot): PromoSchedule {
+  const entry = schedule[product.id] ?? heuristicDefaults(product.name);
+  const chosen = entry.franjas ?? [];
+  const franjas = PROMO_SLOTS.filter((f) => (f === slot ? !chosen.includes(f) : chosen.includes(f)));
+  return { ...schedule, [product.id]: { ...entry, franjas } };
+}
+
 // ---------------------------------------------------------------- regla única
 
 /**

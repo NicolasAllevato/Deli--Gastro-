@@ -39,10 +39,12 @@ test.describe("horarios de desayuno y merienda", () => {
     expect(creada.status, creada.body).toBeLessThan(300);
     await admin.reload();
 
-    const tarjeta = admin.getByRole("listitem").filter({ hasText: PROMO }).filter({ hasText: "Automático" });
-    await expect(tarjeta).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS });
+    const tilde = admin.getByRole("list", { name: "Promos de merienda" }).getByRole("checkbox", { name: PROMO });
+    await expect(tilde).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS });
+    await tilde.check();
+    const tarjeta = admin.getByRole("listitem").filter({ hasText: PROMO }).filter({ hasText: "Programación guardada" });
     await tarjeta.getByText("Programación y visibilidad").click();
-    await tarjeta.getByRole("button", { name: "Merienda" }).click();
+    await expect(tarjeta.getByRole("button", { name: "Merienda" })).toHaveAttribute("aria-pressed", "true");
 
     await admin.getByRole("button", { name: "Guardar", exact: true }).click();
     await expect(admin.getByRole("alert").filter({ hasText: "falta cargar ese horario" })).toBeVisible();
@@ -51,9 +53,13 @@ test.describe("horarios de desayuno y merienda", () => {
     await guardar(admin);
     for (const width of [1280, 360]) {
       await admin.setViewportSize({ width, height: 900 });
-      await admin.locator("#franjas-title").scrollIntoViewIfNeeded();
+      await admin.locator("#franjas-title").evaluate((el) => el.scrollIntoView({ block: "start" }));
+      if (process.env.CAPTURAS) await admin.screenshot({ path: `${process.env.CAPTURAS}/franjas-${width}.png` });
       expect(await admin.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     }
+
+    await admin.reload();
+    await expect(tilde).toBeChecked({ timeout: COLD_ROUTE_TIMEOUT_MS });
 
     const { page: cliente } = await loginAs(browser, "cliente");
     await cliente.goto("/cliente", { timeout: COLD_ROUTE_TIMEOUT_MS });
