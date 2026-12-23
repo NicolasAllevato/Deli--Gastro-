@@ -14,7 +14,7 @@ import { packEmpanadas } from "@/lib/agent/empanadas";
 import { describeOptions, optionsKey, validateLineOptions, type LineOptionInput, type ResolvedOption } from "@/lib/order-options";
 import type { Fulfillment } from "@/lib/fulfillment";
 import { isMissingScheduledColumn, scheduleNote } from "@/lib/scheduling";
-import { docenaConfigFrom, loadModifierCatalog, loadPackContext } from "@/lib/order-options-server";
+import { docenaConfigFrom, loadModifierCatalog, loadPackContext, PromoOptionsUnavailable, PROMO_OPTIONS_UNAVAILABLE, PROMO_OPTIONS_UNAVAILABLE_MESSAGE } from "@/lib/order-options-server";
 import { unconfirmedOrderColumns, type AddressConfidence } from "@/lib/address-confidence";
 import { isFudoPromo, promoScheduleFromConfig, promoShownNow, type PromoChannel } from "@/lib/promos-schedule";
 
@@ -149,7 +149,14 @@ export async function priceOrder(
 
   const docena = docenaConfigFrom(config);
   const fudoIds = (products ?? []).flatMap((p) => (p.fudo_id != null ? [Number(p.fudo_id)] : []));
-  const catalog = await loadModifierCatalog(db, fudoIds);
+  let catalog;
+  try {
+    catalog = await loadModifierCatalog(db, fudoIds, { skipPromoGroups: docena ? new Set([docena.docenaFudoId]) : undefined });
+  } catch (err) {
+    if (!(err instanceof PromoOptionsUnavailable)) throw err;
+    console.error("[orders-create] opciones de promos", err.message.slice(0, 200));
+    return fail(503, PROMO_OPTIONS_UNAVAILABLE_MESSAGE, PROMO_OPTIONS_UNAVAILABLE);
+  }
   // Opción de la docena → empanada suelta equivalente: así los gustos se cuentan junto a las sueltas en el reporte.
   const looseByOption = new Map([...(pack?.looseToOption ?? [])].map(([productId, optionId]) => [optionId, productId]));
 
@@ -182,7 +189,7 @@ export async function priceOrder(
       productRate: product.points_per_100 === null ? null : Number(product.points_per_100),
       categoryRate: (product.category_id && categoryRate.get(product.category_id)) || null,
       fudoProductId: fudoId,
-      ...(checked.options.length > 0 ? { options: checked.options.map((o) => ({ ...o, productId: looseByOption.get(o.option_id) ?? null })) } : {}),
+      ...(checked.options.length > 0 ? { options: checked.options.map((o) => ({ ...o, productId: o.productId ?? looseByOption.get(o.option_id) ?? null })) } : {}),
       units: qty * (isDocena ? docena.docenaUnits : 1),
     });
   }
@@ -414,9 +421,10 @@ const orderItemRow = (orderId: string) => (l: OrderLine) => ({
         name: o.name,
         product_id: o.productId ?? null,
         fudo_product_id: o.product_fudo_id,
-        group_fudo_id: o.group_fudo_id,
+        group_fudo_id: o.custom ? o.custom.nativeGroupFudoId : o.group_fudo_id,
         option_fudo_id: o.option_id,
         price: o.price,
+        ...(o.custom ? { group_name: o.custom.groupName, ...(o.custom.nativeGroupFudoId === null ? { as_item: true } : {}) } : {}),
       }))
     : null,
   is_combo: false,

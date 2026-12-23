@@ -6,7 +6,7 @@ import { openNow, type BotSettings } from "./settings.ts";
 import { respuestaText } from "../../../../src/lib/agent/bot-respuestas.ts";
 import { coverageKm } from "./draft-checks.ts";
 import { MAX_PROMOS_LIST, firstName, promosForModel, promosToOffer } from "./greeting.ts";
-import { cartaCategoryForModel, cartaMenuForModel, categoryForModel, menuForModel, MENU_RESULT_CHARS, optionGroupsForModel } from "./menu.ts";
+import { cartaCategoryForModel, cartaMenuForModel, categoryForModel, menuForModel, MENU_RESULT_CHARS, OPTIONS_OMITTED_NOTE, optionGroupsForModel } from "./menu.ts";
 import { availableMethods } from "../../../../src/lib/payments/methods.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { REWARDS } from "../../../../src/lib/rewards-catalog.ts";
@@ -14,6 +14,8 @@ import { deliveryNote, runCheckArea, type AreaTurn } from "../orders/area.ts";
 import { LEGACY_STATUS, MAX_LINE_QTY, money, runCancel, runConfirm, runPoints, runQuote, runStatus, type OrderTurn } from "../orders/flow.ts";
 
 const EMPTY = { type: "object", properties: {} };
+/** Tope del resultado de get_promos_hoy con opciones: el de la ejecución de herramientas (`MAX_TOOL_RESULT_CAP`). */
+const PROMOS_RESULT_CHARS = 24_000;
 
 /** Registro de errores de las herramientas (el turno pasa su `deps.log`). Nunca con datos del cliente. */
 export type ToolLog = (message: string, detail?: unknown) => void;
@@ -167,6 +169,30 @@ function describePayment(data: unknown): unknown {
   return { ...d, payment: d.awaiting_payment === true ? "pendiente: falta pagar con el link" : "acreditado" };
 }
 
+/**
+ * Resultado de get_promos_hoy con opciones: si entra entero, va entero; si no, entran las primeras promos que quepan con sus
+ * grupos y el resto se avisa (`promos_sin_opciones`) en vez de cortar el JSON o mandar una promo sin sus option_id.
+ */
+export function fitPromos<P extends object>(
+  promos: readonly P[],
+  groupsOf: ReadonlyArray<readonly number[]>,
+  grupos: Record<string, unknown>,
+  extra: Record<string, unknown>,
+  limit = PROMOS_RESULT_CHARS,
+): Record<string, unknown> {
+  const build = (count: number): Record<string, unknown> => {
+    const used = new Set(groupsOf.slice(0, count).flat().map(String));
+    const only = Object.fromEntries(Object.entries(grupos).filter(([id]) => used.has(id)));
+    return { promos: promos.slice(0, count), ...(Object.keys(only).length > 0 ? { grupos_de_opciones: only } : {}), ...extra };
+  };
+  const fits = (count: number) => JSON.stringify(build(count)).length <= limit;
+  if (fits(promos.length)) return build(promos.length);
+  let count = promos.length;
+  while (count > 0 && !fits(count)) count--;
+  const rest = promos.slice(count).map((p) => (p as { name?: string }).name ?? "");
+  return { ...build(count), promos_sin_opciones: rest, aviso_opciones: `${OPTIONS_OMITTED_NOTE} No entraron: ${rest.join(", ")}.` };
+}
+
 /** Herramientas de solo lectura y traspaso; con el flag de pedidos, `get_menu` incluye el id y `order_status` va por la app. */
 function allTools(
   repo: BotRepo, conversation: BotConversation, settings: BotSettings, now: () => number, order?: OrderTurn, guard?: AddressGuard, log: ToolLog = defaultLog, area?: AreaTurn,
@@ -177,7 +203,7 @@ function allTools(
       description:
         "Menú COMPLETO agrupado por categoría (con emoji): cada producto con nombre y price_text (ya formateado, copialo tal cual)" +
         (order
-          ? " y su id (product_id para quote_order). Los productos que exigen elegir opciones (ej. una promo con 2 bebidas) traen `grupos` (ids) y `grupos_de_opciones` explica cada grupo: nombre, min/max a elegir y sus opciones con id (option_id para quote_order)."
+          ? " y su id (product_id para quote_order). Los productos que exigen elegir opciones (ej. una promo con 2 bebidas) traen `grupos` (ids) y `grupos_de_opciones` explica cada grupo: nombre, min/max a elegir y sus opciones como [option_id, nombre] (option_id para quote_order)."
           : "."),
       parameters: EMPTY,
       maxResultChars: MENU_RESULT_CHARS,
@@ -189,7 +215,10 @@ function allTools(
         ]);
         const base = carta.length > 0 ? cartaMenuForModel(carta, menu, Boolean(order)) : menuForModel(menu, Boolean(order));
         const grupos = order ? optionGroupsForModel(menu, groups) : {};
-        return Object.keys(grupos).length > 0 ? { ...base, grupos_de_opciones: grupos } : base;
+        if (Object.keys(grupos).length === 0) return base;
+        const full = { ...base, grupos_de_opciones: grupos };
+        // Si con las opciones no entra el menú entero, van sin ellas y con el aviso: nunca se corta el JSON a la mitad.
+        return JSON.stringify(full).length <= MENU_RESULT_CHARS ? full : { ...base, aviso_opciones: OPTIONS_OMITTED_NOTE };
       },
     },
     {
@@ -261,8 +290,9 @@ function allTools(
       name: "get_promos_hoy",
       description:
         "Promos de HOY del catálogo (según el día y la hora de Argentina), con price_text ya formateado. Usala si preguntan qué promos hay. Si la descripción de la promo da algo a elegir (ej. la infusión), preguntale al cliente qué prefiere y mandalo en `notes`; si menciona un extra que se cobra aparte, ofrecelo y agregalo como otro producto SOLO si el cliente acepta." +
-        (order ? " Con pedidos: cada promo trae su product_id y, si exige elegir opciones (ej. 2 gaseosas), `grupos` y `grupos_de_opciones` (mismo formato que get_menu): preguntale al cliente qué elige antes de cotizar." : ""),
+        (order ? " Con pedidos: cada promo trae su product_id y, si exige elegir opciones (ej. 2 gaseosas), `grupos` y `grupos_de_opciones` (mismo formato que get_menu: opciones como [option_id, nombre]): preguntale al cliente qué elige antes de cotizar." : ""),
       parameters: EMPTY,
+      maxResultChars: PROMOS_RESULT_CHARS,
       run: async () => {
         const promos = promosToOffer(await repo.menu(), settings, new Date(now()), MAX_PROMOS_LIST);
         const base = promosForModel(promos, settings.promoSchedule);
@@ -272,11 +302,8 @@ function allTools(
         // Con pedidos, la promo trae lo mismo que en get_menu (id y grupos de opciones): el modelo no cotiza «sin elegir las bebidas».
         const groups = repo.optionGroups ? await repo.optionGroups().catch(() => ({})) : {};
         const grupos = optionGroupsForModel(promos, groups);
-        return {
-          promos: base.map((p, i) => ({ ...p, product_id: promos[i].id, ...(promos[i].groups?.length ? { grupos: promos[i].groups } : {}) })),
-          ...(Object.keys(grupos).length > 0 ? { grupos_de_opciones: grupos } : {}),
-          ...closedNote,
-        };
+        const withIds = base.map((p, i) => ({ ...p, product_id: promos[i].id, ...(promos[i].groups?.length ? { grupos: promos[i].groups } : {}) }));
+        return fitPromos(withIds, promos.map((p) => p.groups ?? []), grupos, closedNote);
       },
     },
     {

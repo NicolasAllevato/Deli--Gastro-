@@ -20,6 +20,7 @@ import { AddressSearchForm, type Place } from "@/components/cliente/AddressSearc
 import { AddressConfirmSummary } from "@/components/cliente/AddressConfirmSummary";
 import { useDeliveryQuote } from "@/components/cliente/useDeliveryQuote";
 import { useCart } from "../_components/CartProvider";
+import { useCartReview } from "./useCartReview";
 
 interface Props {
   /** «Mis direcciones» del cliente (la principal primero), con sus coordenadas. */
@@ -53,7 +54,9 @@ interface Props {
 
 export default function CheckoutClient({ addresses, maxAddresses, preferredPayment, defaultLocality, paused, showSamples, points, credit, productCategories, suggestions, methods, scheduleDays, closedMessage, mercadoPagoLeadMin }: Props) {
   const router = useRouter();
-  const { lines, subtotal, setQty, clear, rewardId, setReward } = useCart();
+  const { lines, subtotal, setQty, clear, rewardId, setReward, ready, updatePrices } = useCart();
+  const review = useCartReview(lines, ready, updatePrices);
+  const problemLines = lines.filter((l) => review.issues[l.key]);
   const picks = useMemo(() => pickSuggestions(suggestions, lines), [suggestions, lines]);
 
   // null = «otra dirección» (formulario). Con direcciones guardadas arranca en la principal.
@@ -139,7 +142,7 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
   const total = serverTotal && serverTotal.base === calculatedTotal ? serverTotal.value : calculatedTotal;
   // Con el saldo cubriendo todo no hay nada que pagar: no se abre Mercado Pago.
   const payOnline = payment === "Mercado Pago" && total > 0;
-  const canOrder = payment !== null && address !== null && addressReady && covered !== null && !belowMin && !quoting && !rewardBlocked && !scheduleMissing && !noScheduleWhileClosed;
+  const canOrder = payment !== null && address !== null && addressReady && covered !== null && !belowMin && !quoting && !rewardBlocked && !scheduleMissing && !noScheduleWhileClosed && problemLines.length === 0;
 
   const confirm = async () => {
     if (!address) return;
@@ -221,6 +224,9 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
     );
   }
 
+  // Todavía no se leyó el carrito guardado: sin esto parpadea «Tu carrito está vacío».
+  if (!ready) return <div className="px-4 py-6 max-w-2xl mx-auto"><div className="h-40 rounded-2xl shimmer" aria-hidden /></div>;
+
   if (lines.length === 0) {
     return (
       <div className="px-4 py-6 max-w-2xl mx-auto">
@@ -270,6 +276,12 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
         </p>
       )}
 
+      {review.repriced.length > 0 && (
+        <p role="status" className="px-4 py-3 rounded-2xl bg-yellow-50 border border-yellow-200 text-yellow-800 text-xs font-bold">
+          Actualizamos el precio de {review.repriced.join(", ")} al de hoy. Revisá el total antes de confirmar.
+        </p>
+      )}
+
       {reward && rewardOutcome && (
         <section
           aria-label="Canje de puntos"
@@ -314,6 +326,17 @@ export default function CheckoutClient({ addresses, maxAddresses, preferredPayme
                 <p className="text-xs text-gray-500 mt-0.5 line-clamp-3">{describeCartOptions(line.options)}</p>
               )}
               <p className="text-xs text-brand-orange font-black mt-0.5">{formatMoney(line.price * line.qty)}</p>
+              {review.warnings[line.key] && !review.issues[line.key] && (
+                <p role="status" className="mt-1 text-xs font-bold text-yellow-800">{review.warnings[line.key]}</p>
+              )}
+              {review.issues[line.key] && (
+                <div role="alert" className="mt-1 text-xs font-bold text-red-600">
+                  <p>{review.issues[line.key]!.message}{review.issues[line.key]!.kind === "options" ? " Quitalo y elegilo de nuevo desde el menú." : ""}</p>
+                  <button type="button" onClick={() => setQty(line.key, 0)} aria-label={`Quitar ${line.name} del carrito`} className="mt-1 min-h-11 sm:min-h-0 underline">
+                    Quitar del carrito
+                  </button>
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <button

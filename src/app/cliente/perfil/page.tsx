@@ -5,6 +5,7 @@ import { User, Phone, Info, Star, ShoppingBag, LogOut, ChevronRight, Bell } from
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/db/client";
+import { clearDeviceCart } from "@/lib/cart-storage";
 import { DeleteAccountCard } from "@/components/account/DeleteAccountCard";
 import { formatDateAR } from "@/lib/time-ar";
 import { BRAND } from "@/lib/brand";
@@ -84,6 +85,7 @@ export default function PerfilPage() {
   }, []);
 
   const handleSignOut = async () => {
+    clearDeviceCart();
     const supabase = createClient();
     await supabase.auth.signOut();
     router.push("/ingresar");

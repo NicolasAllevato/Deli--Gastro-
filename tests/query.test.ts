@@ -8,7 +8,7 @@ function emptyStore(): Tables {
     legal_acceptances: [],
     payment_intents: [],
     order_items: [],
-    courier_locations: [], couriers: [], fudo_product_map: [], fudo_payment_map: [], fudo_modifier_groups: [], fudo_modifier_options: [], fudo_product_groups: [], client_addresses: [],
+    courier_locations: [], couriers: [], fudo_product_map: [], fudo_payment_map: [], fudo_modifier_groups: [], fudo_modifier_options: [], fudo_product_groups: [], promo_option_groups: [], promo_option_items: [], client_addresses: [],
     clients: [],
     orders: [],
     points_ledger: [], credit_ledger: [],

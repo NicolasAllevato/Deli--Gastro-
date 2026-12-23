@@ -62,7 +62,7 @@ export function OptionsPicker({ productName, options, onClose, onConfirm }: Prop
           const hint =
             options.requiredTotal !== null
               ? null
-              : `Elegidos ${chosen}${group.max !== null ? ` de ${group.max}` : ""}${group.min > 0 ? ` · mínimo ${group.min}` : ""}`;
+              : `Elegidos ${chosen}${group.max !== null ? ` de ${group.max}` : ""}${group.min > 0 && !group.exact ? ` · mínimo ${group.min}` : ""}`;
           return (
             <section key={group.groupId} aria-label={group.name}>
               <div className="flex items-baseline justify-between gap-2 mb-2">

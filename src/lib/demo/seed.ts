@@ -39,6 +39,8 @@ export type TableName =
   | "fudo_modifier_groups"
   | "fudo_modifier_options"
   | "fudo_product_groups"
+  | "promo_option_groups"
+  | "promo_option_items"
   | "client_addresses";
 
 export type Tables = Record<TableName, Row[]>;
@@ -107,6 +109,7 @@ const PRODUCTS: ReadonlyArray<readonly [number, string, string, number, string, 
   [3, "Cerveza Artesanal IPA",      "Pinta 473 ml",                              4300,  "cerveza-ipa",     true],
   [4, "Volcán de Cacao",            "Chocolate caliente con helado de crema",    5600,  "volcan-cacao",    true],
   [4, "Cheesecake de Frutos Rojos", "Porción individual (sin stock hoy)",        5200,  "cheesecake",      false],
+  [1, "Promo Pizza + bebida",       "Una pizza y una bebida a elección",         15900, "pizza-margarita", true],
 ];
 
 // [nombre, teléfono, índice de dirección, nivel, puntos]
@@ -742,6 +745,7 @@ export function buildSeed(): Tables {
     couriers: demoCouriers(),
     fudo_product_map: fudoProductMap, fudo_payment_map: fudoPaymentMap,
     fudo_modifier_groups: [], fudo_modifier_options: [], fudo_product_groups: [],
+    promo_option_groups: [], promo_option_items: [],
     client_addresses,
   };
 }

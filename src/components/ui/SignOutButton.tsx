@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Loader2, LogOut } from "lucide-react";
 import { createClient } from "@/utils/db/client";
 import { loginPathFor } from "@/lib/auth/login-paths";
+import { clearDeviceCart } from "@/lib/cart-storage";
 
 interface Props {
   /** Solo ícono (cabeceras angostas en móvil). El texto queda para lectores de pantalla. */
@@ -20,6 +21,8 @@ export function SignOutButton({ compact = false, className = "" }: Props) {
 
   const signOut = async () => {
     setBusy(true);
+    // Cerrar sesión a propósito: el carrito de esta cuenta no se queda en un celular compartido.
+    clearDeviceCart();
     try {
       await createClient().auth.signOut();
     } finally {

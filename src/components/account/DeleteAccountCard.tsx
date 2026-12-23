@@ -1,5 +1,6 @@
 "use client";
 
+import { clearDeviceCart } from "@/lib/cart-storage";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { TriangleAlert, UserX } from "lucide-react";
@@ -105,6 +106,7 @@ export function DeleteAccountCard({ role = "admin" }: { role?: AccountRole }) {
     setError(null);
     try {
       await requestDeletion(byEmail ? { confirmEmail: secret.trim() } : { password: secret });
+      clearDeviceCart();
       // La sesión ya no existe: a la página pública de confirmación, y se refresca para soltar lo que el portal tenía cargado.
       router.replace("/cuenta-eliminada");
       router.refresh();

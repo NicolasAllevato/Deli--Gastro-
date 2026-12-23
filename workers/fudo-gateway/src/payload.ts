@@ -25,6 +25,12 @@ export interface OptionForFudo {
   /** Grupo de modificadores de Fudo (→ subitem.productGroupId). */
   group_fudo_id?: number | null;
   price?: number | null;
+  /**
+   * Opción de un grupo propio de la promo (admin) cuyo producto NO está en un grupo de Fudo de esa promo: va como ítem
+   * aparte a $0 (Fudo podría rechazar un subitem de un grupo ajeno). Sin esta marca, una opción sin grupo es un error.
+   * SIN VERIFICAR contra Fudo real, igual que los subitems.
+   */
+  as_item?: boolean;
 }
 
 export interface FudoMaps {
@@ -63,7 +69,16 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 type FudoItem = FudoOrderBody["order"]["items"][number];
 
-/** Opciones utilizables: con producto y grupo de Fudo y cantidad válida. */
+/** Opciones que viajan como ítem aparte a $0: con producto de Fudo, sin grupo y marcadas `as_item`. */
+function separateOptions(options: OptionForFudo[] | null | undefined): Array<{ qty: number; productId: number; name: string }> {
+  return (options ?? []).flatMap((o) =>
+    o.as_item === true && o.group_fudo_id == null && o.fudo_product_id != null && o.qty > 0
+      ? [{ qty: o.qty, productId: o.fudo_product_id, name: o.name?.trim() || "" }]
+      : [],
+  );
+}
+
+/** Opciones utilizables como subitem: con producto y grupo de Fudo y cantidad válida. */
 function usableOptions(options: OptionForFudo[] | null | undefined): Array<Required<Pick<OptionForFudo, "qty">> & { productId: number; groupId: number; price: number }> {
   return (options ?? []).flatMap((o) =>
     o.fudo_product_id != null && o.group_fudo_id != null && o.qty > 0
@@ -73,21 +88,58 @@ function usableOptions(options: OptionForFudo[] | null | undefined): Array<Requi
 }
 
 /**
- * Una línea sin opciones es un item. Una línea CON opciones se expande en `qty` items de cantidad 1, cada uno con
- * sus subitems (cantidad = la de la opción por unidad): así no depende de si Fudo multiplica los subitems por la
- * cantidad del item. El precio del item es el base (el `unit_price` de la línea menos lo que suman las opciones).
+ * Una línea sin opciones es un item. Una línea CON opciones de un grupo de Fudo se expande en `qty` items de cantidad 1,
+ * cada uno con sus subitems (cantidad = la de la opción por unidad): así no depende de si Fudo multiplica los subitems
+ * por la cantidad del item. El precio del item es el base (el `unit_price` de la línea menos lo que suman las opciones).
+ * Las opciones de un grupo propio de la promo que no están en un grupo de Fudo (`as_item`) van además como items aparte
+ * a $0, con cantidad = por unidad × cantidad de la línea.
  */
 function itemsFor(line: OrderForFudo["items"][number], fudoProductId: number): FudoItem[] {
+  const separate = separateOptions(line.fudo_options).map(
+    (o): FudoItem => ({ product: { id: o.productId }, quantity: o.qty * line.qty, price: 0 }),
+  );
   const options = usableOptions(line.fudo_options);
-  if (options.length === 0) return [{ product: { id: fudoProductId }, quantity: line.qty, price: round2(line.unit_price) }];
+  if (options.length === 0) return [{ product: { id: fudoProductId }, quantity: line.qty, price: round2(line.unit_price) }, ...separate];
   const extra = options.reduce((sum, o) => sum + o.price * o.qty, 0);
   const subitems: FudoSubitem[] = options.map((o) => ({ productId: o.productId, productGroupId: o.groupId, quantity: o.qty, price: o.price }));
-  return Array.from({ length: line.qty }, () => ({
-    product: { id: fudoProductId },
-    quantity: 1,
-    price: round2(line.unit_price - extra),
-    subitems: subitems.map((s) => ({ ...s })),
-  }));
+  return [
+    ...Array.from({ length: line.qty }, () => ({
+      product: { id: fudoProductId },
+      quantity: 1,
+      price: round2(line.unit_price - extra),
+      subitems: subitems.map((s) => ({ ...s })),
+    })),
+    ...separate,
+  ];
+}
+
+/** A cocina: a qué promo pertenece cada ítem aparte (Fudo no los agrupa). «Promo X (x2): por unidad 6 Carne, 1 Coca». */
+function promoNote(order: OrderForFudo): string {
+  return order.items
+    .flatMap((line) => {
+      const separate = separateOptions(line.fudo_options);
+      if (separate.length === 0) return [];
+      const all = (line.fudo_options ?? []).filter((o) => o.qty > 0).map((o) => `${o.qty} ${o.name?.trim() || "?"}`);
+      const label = /^promos?\b/i.test(line.name.trim()) ? line.name.trim() : `Promo ${line.name.trim()}`;
+      return [`${label}${line.qty > 1 ? ` (x${line.qty})` : ""}: ${line.qty > 1 ? "por unidad " : ""}${all.join(", ")}`];
+    })
+    .join(" | ");
+}
+
+const COMMENT_MAX = 254;
+/** Lo que sobra del comentario para la nota de promo; con menos que esto no vale la pena una nota cortada. */
+const MIN_PROMO_NOTE = 24;
+
+/**
+ * Comentario del pedido (máx. 254): primero lo que escribió el cliente y el pago, y al final la nota de promo con lo que
+ * sobre. Si no entra completa se corta o se omite: lo elegido viaja igual como items, la nota solo ayuda a cocina.
+ */
+export function buildComment(base: string, promo: string): string {
+  const head = clip(base, COMMENT_MAX);
+  if (!promo) return head;
+  const room = COMMENT_MAX - (head ? head.length + 3 : 0);
+  if (room < MIN_PROMO_NOTE) return head;
+  return head ? `${head} · ${clip(promo, room)}` : clip(promo, room);
 }
 
 export function buildFudoOrder(order: OrderForFudo, maps: FudoMaps): BuildResult {
@@ -97,7 +149,7 @@ export function buildFudoOrder(order: OrderForFudo, maps: FudoMaps): BuildResult
   if (unmapped.length > 0) return { ok: false, reason: `Productos sin mapear a Fudo: ${unmapped.join(", ")}` };
 
   const unmappedOptions = order.items.flatMap((i) =>
-    (i.fudo_options ?? []).filter((o) => o.qty > 0 && (o.fudo_product_id == null || o.group_fudo_id == null)).map((o) => o.name?.trim() || "(sin nombre)"),
+    (i.fudo_options ?? []).filter((o) => o.qty > 0 && (o.fudo_product_id == null || (o.group_fudo_id == null && o.as_item !== true))).map((o) => o.name?.trim() || "(sin nombre)"),
   );
   if (unmappedOptions.length > 0) return { ok: false, reason: `Opciones sin mapear a Fudo: ${[...new Set(unmappedOptions)].join(", ")}` };
 
@@ -136,10 +188,11 @@ export function buildFudoOrder(order: OrderForFudo, maps: FudoMaps): BuildResult
   if (!pickup && order.delivery_fee > 0) body.order.shippingCost = round2(order.delivery_fee);
   if (discount > 0) body.order.discounts = [{ amount: discount }];
 
-  const comment = [order.notes?.trim(), order.payment_method && paymentId === undefined ? `Pago: ${order.payment_method}` : null]
-    .filter(Boolean)
-    .join(" · ");
-  if (comment) body.order.comment = clip(comment, 254);
+  const comment = buildComment(
+    [order.notes?.trim(), order.payment_method && paymentId === undefined ? `Pago: ${order.payment_method}` : null].filter(Boolean).join(" · "),
+    promoNote(order),
+  );
+  if (comment) body.order.comment = comment;
   return { ok: true, body };
 }
 

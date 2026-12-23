@@ -17,12 +17,16 @@ export interface PortalOptionGroup {
   /** `null` = sin tope. */
   max: number | null;
   options: PortalOption[];
+  /** Grupo definido en el admin: cantidad exacta a elegir, sin recargo. */
+  exact?: boolean;
 }
 
 export interface ProductOptions {
   groups: PortalOptionGroup[];
   /** Docena: el total entre todos los grupos tiene que ser exactamente este. `null` = rige min/max por grupo. */
   requiredTotal: number | null;
+  /** Motivo por el que la promo no se puede pedir ahora (un grupo propio sin productos activos). El portal no deja agregarla. */
+  unavailable?: string;
 }
 
 /** Cantidad elegida por id de opción. */
@@ -40,6 +44,7 @@ export function buildProductOptions(
 ): ProductOptions | null {
   if (productFudoId === null) return null;
   const groups: PortalOptionGroup[] = [];
+  let unavailable: string | undefined;
   for (const groupId of catalog.groupsByProduct.get(productFudoId) ?? []) {
     const group = catalog.groups.get(groupId);
     if (!group) continue;
@@ -47,15 +52,22 @@ export function buildProductOptions(
       .filter((o: ModifierOptionRow) => o.group_fudo_id === groupId && isActive(o.is_active))
       .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
       .map((o) => ({ id: o.fudo_id, name: cleanOptionName(o.name), priceCents: o.price_cents }));
-    if (options.length === 0) continue;
+    if (options.length === 0) {
+      if (group.custom) unavailable = `No se puede pedir por ahora: «${cleanOptionName(group.name)}» no tiene productos disponibles.`;
+      continue;
+    }
+    if (group.custom) {
+      groups.push({ groupId, name: cleanOptionName(group.name), min: group.min_qty ?? 0, max: group.max_qty ?? null, options, exact: true });
+      continue;
+    }
     groups.push(
       docena.isDocena
         ? { groupId, name: cleanOptionName(group.name), min: 0, max: docena.units, options }
         : { groupId, name: cleanOptionName(group.name), min: Math.max(0, group.min_qty ?? 0), max: group.max_qty ?? null, options },
     );
   }
-  if (groups.length === 0) return null;
-  return { groups, requiredTotal: docena.isDocena ? docena.units : null };
+  if (groups.length === 0 && !unavailable) return null;
+  return { groups, requiredTotal: docena.isDocena ? docena.units : null, ...(unavailable ? { unavailable } : {}) };
 }
 
 export const groupCount = (group: PortalOptionGroup, selection: Selection): number =>
@@ -66,6 +78,7 @@ export const selectionTotal = (po: ProductOptions, selection: Selection): number
 
 /** Lo que falta o sobra para poder agregar; `null` si la selección ya cumple. Mismas reglas que `validateLineOptions`. */
 export function selectionProblem(po: ProductOptions, selection: Selection): string | null {
+  if (po.unavailable) return po.unavailable;
   if (po.requiredTotal !== null) {
     const total = selectionTotal(po, selection);
     if (total === po.requiredTotal) return null;
@@ -73,6 +86,7 @@ export function selectionProblem(po: ProductOptions, selection: Selection): stri
   }
   for (const g of po.groups) {
     const n = groupCount(g, selection);
+    if (g.exact && n !== g.min) return n < g.min ? `Faltan ${g.min - n} de «${g.name}»` : `Sobran ${n - g.min} de «${g.name}»`;
     if (n < g.min) return `Elegí ${g.min} de «${g.name}»`;
     if (g.max !== null && n > g.max) return `Hasta ${g.max} de «${g.name}»`;
   }

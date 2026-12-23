@@ -12,12 +12,15 @@ import { phoneTail, phoneVariants, resolveMatches } from "./phone-tail.ts";
 import { shortAddress } from "./short-address.ts";
 import { LINK_ANSWER_WINDOW_MS, arSenderTail, isLinkQuestionBody, isMissingLinkSchema, sameWhatsappNumber } from "../../../../src/lib/clients/link-code.ts";
 import { buildFtsQuery, likePatterns, NO_QUERY_LIMIT, SEARCH_LIMIT } from "./kb-search.ts";
+import { customGroupId, customOptionId } from "../../../../src/lib/promo-options.ts";
 import type { BotRepo, CartaSeccion, ComplaintCategory, ComplaintTicket, HistoryItem, InboundRepo, KnowledgeEntry, OptionGroup } from "./types.ts";
 
 type Log = (message: string, detail?: unknown) => void;
 type ConvRow = { id: string; client_phone: string; silenced: number };
 
 const MENU_LIMIT = 200;
+/** Filas de grupo × opción de las promos: 25 promos × 2 grupos × hasta 60 productos entran con margen. */
+const PROMO_GROUP_ROWS = 5000;
 /** Tope del glosario que va al prompt. */
 const VOCABULARY_LIMIT = 30;
 const now = () => new Date().toISOString();
@@ -102,6 +105,23 @@ async function productGroupsD1(db: SqlDatabase): Promise<Map<string, number[]>> 
   } catch {
     return new Map();
   }
+  // Los grupos propios de la promo (admin) REEMPLAZAN a los de Fudo. Sin la tabla (migración 0053) rige lo de Fudo; con otro error el menú
+  // muestra lo de Fudo, pero cotizar lo rechaza (la app no deja pedir una promo si no pudo leer sus grupos propios).
+  try {
+    const { results } = await db
+      .prepare(
+        `SELECT p.id AS id, g.id AS gid
+         FROM products p JOIN promo_option_groups g ON g.product_fudo_id = p.fudo_id
+         WHERE p.is_active = 1 AND COALESCE(p.show_in_portal, 1) = 1 ORDER BY p.id, g.position, g.id LIMIT ?`,
+      )
+      .bind(MENU_LIMIT * 4)
+      .all<{ id: string; gid: number }>();
+    const own = new Map<string, number[]>();
+    for (const r of results) own.set(r.id, [...(own.get(r.id) ?? []), customGroupId(r.gid)]);
+    for (const [id, gids] of own) out.set(id, gids);
+  } catch {
+    /* sin tabla: sin grupos propios */
+  }
   return out;
 }
 
@@ -120,6 +140,32 @@ async function optionGroupsD1(db: SqlDatabase): Promise<Record<string, OptionGro
     for (const r of results) {
       const g = out[String(r.gid)] ?? { name: r.gname, min: r.min_qty, max: r.max_qty, options: [] };
       out[String(r.gid)] = { ...g, options: [...g.options, { id: r.oid, name: r.oname }] };
+    }
+    return { ...out, ...(await promoOptionGroupsD1(db)) };
+  } catch {
+    return {};
+  }
+}
+
+/** Grupos propios de las promos (migración 0053): «elegir N de estos productos». Nombres siempre de Fudo; sin productos activos el grupo queda sin opciones. */
+async function promoOptionGroupsD1(db: SqlDatabase): Promise<Record<string, OptionGroup>> {
+  try {
+    const { results } = await db
+      .prepare(
+        `SELECT g.id AS gid, g.name AS gname, g.quantity AS quantity, i.id AS iid,
+                (SELECT p.name FROM products p WHERE p.fudo_id = i.product_fudo_id AND p.is_active = 1 LIMIT 1) AS pname,
+                (SELECT o.name FROM fudo_modifier_options o WHERE o.product_fudo_id = i.product_fudo_id AND o.is_active = 1 ORDER BY o.fudo_id LIMIT 1) AS oname
+         FROM promo_option_groups g LEFT JOIN promo_option_items i ON i.group_id = g.id
+         ORDER BY g.position, g.id, i.position, i.id LIMIT ?`,
+      )
+      .bind(PROMO_GROUP_ROWS)
+      .all<{ gid: number; gname: string; quantity: number; iid: number | null; pname: string | null; oname: string | null }>();
+    const out: Record<string, OptionGroup> = {};
+    for (const r of results) {
+      const key = String(customGroupId(r.gid));
+      const g = out[key] ?? { name: r.gname, min: r.quantity, max: r.quantity, options: [] };
+      const name = r.pname ?? r.oname;
+      out[key] = r.iid !== null && name ? { ...g, options: [...g.options, { id: customOptionId(r.iid), name }] } : g;
     }
     return out;
   } catch {

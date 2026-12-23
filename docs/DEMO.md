@@ -76,7 +76,8 @@ demo y en producción: sólo cambia el cliente de base de datos
 ## Cosas a tener en cuenta
 
 - Los datos viven en el proceso de Next: si el servidor se reinicia, se pierden.
-- El carrito vive en `sessionStorage` de la pestaña.
+- El carrito se guarda en `localStorage` del navegador (clave `deli-gastro-cart:v2`): sobrevive a cerrar la app, vence a los 7 días del último cambio y se borra al cerrar sesión. Pertenece a la cuenta que lo armó.
+- El demo trae «Promo Pizza + bebida» (vinculada a Fudo) para probar Admin → Promos del día → «Qué elige el cliente».
 - El demo está desactivado en producción de Vercel (`VERCEL_ENV=production`) y las
   rutas `/api/demo/*` responden 404 fuera de este modo.
 - Modo desarrollo normal (`npm run dev`) sigue usando Supabase real.

@@ -8,7 +8,7 @@ import type { CartaSeccion, MenuItem, OptionGroup } from "../repo/types.ts";
 import { cleanOptionName, money } from "../orders/flow.ts";
 
 /** Tope del resultado de get_menu: entra un menú de ~150 productos con margen. */
-export const MENU_RESULT_CHARS = 20_000;
+export const MENU_RESULT_CHARS = 24_000;
 const SHORT_DESC = 60;
 
 /** ¿El texto del cliente nombra algún producto del menú (por una palabra significativa)? Distingue «2 cafés y 4 medialunas» de «quiero pedir». */
@@ -85,7 +85,8 @@ export interface OptionGroupForModel {
   max: number | null;
   /** Cuántas opciones debe elegir el cliente, en palabras para el modelo (vacío si el grupo no fija cantidad). */
   elegir?: string;
-  opciones: { id: number; nombre: string }[];
+  /** `[option_id, nombre]`: forma compacta, para que 25 promos con 13 opciones cada una entren sin truncarse. */
+  opciones: Array<[number, string]>;
 }
 
 /**
@@ -100,11 +101,15 @@ export function chooseText(g: Pick<OptionGroup, "min" | "max">): { elegir: strin
   return {};
 }
 
+/** Aviso cuando las opciones no entran en el resultado: el modelo tiene que pedirlas, nunca inventar un option_id. */
+export const OPTIONS_OMITTED_NOTE =
+  "Las opciones de las promos no entraron en este resultado: llamá get_promos_hoy para ver cada promo con sus grupos y los option_id. Nunca inventes un option_id.";
+
 export function optionGroupsForModel(menu: readonly MenuItem[], groups: Readonly<Record<string, OptionGroup>>): Record<string, OptionGroupForModel> {
   const used = new Set(menu.flatMap((p) => p.groups ?? []).map(String));
   const out: Record<string, OptionGroupForModel> = {};
   for (const [id, g] of Object.entries(groups)) {
-    if (used.has(id) && g.options.length > 0) out[id] = { nombre: g.name, min: g.min, max: g.max, ...chooseText(g), opciones: g.options.map((o) => ({ id: o.id, nombre: cleanOptionName(o.name) })) };
+    if (used.has(id) && g.options.length > 0) out[id] = { nombre: g.name, min: g.min, max: g.max, ...chooseText(g), opciones: g.options.map((o): [number, string] => [o.id, cleanOptionName(o.name)]) };
   }
   return out;
 }

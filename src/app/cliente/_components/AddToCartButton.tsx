@@ -24,6 +24,9 @@ export function AddToCartButton({ product, variant = "card", disabled = false, o
   const [justAdded, setJustAdded] = useState(false);
   const [picking, setPicking] = useState(false);
   const hasOptions = options !== undefined;
+  // Una promo con un grupo de opciones sin productos activos no se puede pedir: se ve, pero no se agrega.
+  const unavailable = Boolean(options?.unavailable);
+  const off = disabled || unavailable;
   // Con opciones cada combinación es una línea propia: se ajusta desde el carrito, no desde el menú.
   const plain = lines.find((l) => l.key === product.id);
   const qty = hasOptions ? 0 : (plain?.qty ?? 0);
@@ -50,7 +53,7 @@ export function AddToCartButton({ product, variant = "card", disabled = false, o
       <>
         <button
           type="button"
-          disabled={disabled}
+          disabled={off}
           onClick={() => {
             if (hasOptions) {
               setPicking(true);
@@ -61,7 +64,7 @@ export function AddToCartButton({ product, variant = "card", disabled = false, o
           }}
           className="gb-btn"
         >
-          {hasOptions ? "Elegir y pedir" : "Pedir"} — {formatMoney(product.price)} <ArrowRight size={15} aria-hidden />
+          {unavailable ? "No disponible por ahora" : <>{hasOptions ? "Elegir y pedir" : "Pedir"} — {formatMoney(product.price)}</>} <ArrowRight size={15} aria-hidden />
         </button>
         {picker}
       </>
@@ -106,7 +109,7 @@ export function AddToCartButton({ product, variant = "card", disabled = false, o
   if (variant === "row") {
     return (
       <>
-        <button type="button" disabled={disabled} onClick={addOne} aria-label={`Agregar ${product.name} al carrito`} className="gb-add">
+        <button type="button" disabled={off} onClick={addOne} aria-label={unavailable ? `${product.name}: no disponible por ahora` : `Agregar ${product.name} al carrito`} className="gb-add disabled:opacity-40">
           <Icon size={20} aria-hidden />
         </button>
         {picker}
@@ -118,13 +121,13 @@ export function AddToCartButton({ product, variant = "card", disabled = false, o
     <>
       <button
         type="button"
-        disabled={disabled}
+        disabled={off}
         onClick={addOne}
-        aria-label={`Agregar ${product.name} al carrito`}
+        aria-label={unavailable ? `${product.name}: no disponible por ahora` : `Agregar ${product.name} al carrito`}
         className="gb-btn"
       >
         <Icon size={14} aria-hidden />
-        {justAdded ? "Agregado" : "Agregar"}
+        {unavailable ? "No disponible" : justAdded ? "Agregado" : "Agregar"}
       </button>
       {picker}
     </>

@@ -115,10 +115,10 @@ describe("menu() y get_menu con grupos de opciones", () => {
   it("get_menu: grupos_de_opciones solo con grupos usados por el menú visible", async () => {
     const repo = d1BotRepo(withPromo());
     const get = toolsFor("consulta_menu", repo, conversation, settingsFromConfig({}), Date.now, {} as never).find((t) => t.name === "get_menu")!;
-    const out = (await get.run({})) as { grupos_de_opciones?: Record<string, { nombre: string; opciones: { id: number; nombre: string }[] }>; otras_categorias?: unknown; categorias?: { productos: { id?: string; grupos?: number[] }[] }[] };
+    const out = (await get.run({})) as { grupos_de_opciones?: Record<string, { nombre: string; opciones: Array<[number, string]> }>; otras_categorias?: unknown; categorias?: { productos: { id?: string; grupos?: number[] }[] }[] };
     // El mundo del simulador trae además la promo «Baila Ahora» (grupo 3), visible: solo faltan los grupos de productos ocultos.
     assert.deepEqual(Object.keys(out.grupos_de_opciones ?? {}), ["3", "9"]);
-    assert.deepEqual(out.grupos_de_opciones?.["9"]?.opciones, [{ id: 31, nombre: "Sprite" }, { id: 30, nombre: "Coca-Cola" }]);
+    assert.deepEqual(out.grupos_de_opciones?.["9"]?.opciones, [[31, "Sprite"], [30, "Coca-Cola"]]);
     const promo = out.categorias?.flatMap((c) => c.productos).find((p) => p.id === "promo-1");
     assert.deepEqual(promo?.grupos, [9]);
     // El grupo de la docena (oculta) no se publica.

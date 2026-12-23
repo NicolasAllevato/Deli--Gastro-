@@ -12,6 +12,7 @@ import { OrdenMenuSection } from "./_components/OrdenMenuSection";
 import { DestacadosSection } from "./_components/DestacadosSection";
 import { FranjasSection, draftFromSlots, slotsFromDraft, type SlotsDraft } from "./_components/FranjasSection";
 import { FudoPromosSection, type FudoPromo } from "./_components/FudoPromosSection";
+import { PromoOpcionesSection } from "./_components/PromoOpcionesSection";
 import { patchVisibility, type VisibilityKey } from "../_components/VisibilityBulkBar";
 
 interface ProductOption { id: string; name: string; is_active: boolean; price: number; category_id: string | null; show_in_portal?: boolean; show_in_site?: boolean }
@@ -177,6 +178,8 @@ function PromosAdminPageContent() {
       {promos && <FranjasSection value={slots} onChange={(next) => { setNotice(null); setSlots(next); }} />}
 
       {promos && <FudoPromosSection promos={fudoPromos} schedule={schedule} onChange={(next) => { setNotice(null); setSchedule(next); }} onVisibility={setVisibility} />}
+
+      {promos && <PromoOpcionesSection />}
 
       {promos && (
         <>
