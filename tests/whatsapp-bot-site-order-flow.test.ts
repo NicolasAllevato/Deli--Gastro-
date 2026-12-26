@@ -109,6 +109,19 @@ describe("aviso de precio cambiado respecto del sitio", () => {
     assert.equal(chosenPayment(summary), "Efectivo");
   });
 
+  it("no avisa si el cliente cambió el pedido después: el total es otro porque el pedido es otro", async () => {
+    const first = inbound(site("Efectivo"));
+    const two = turnWith("mejor que sean 2", [first, bot("Resumen de tu pedido\n..."), inbound("mejor que sean 2")]);
+    await runQuote(two, { ...ARGS, items: [{ product_id: ID, qty: 2 }] });
+    assert.doesNotMatch(two.state.fixedReply ?? "", /cambiaron respecto del sitio/);
+    const later = turnWith("cambiame la dirección", [inbound(site("Efectivo", 22000)), bot("Resumen de tu pedido\n..."), inbound("cambiame la dirección")]);
+    await runQuote(later, ARGS);
+    assert.doesNotMatch(later.state.fixedReply ?? "", /cambiaron respecto del sitio/);
+    const missing = turnWith(site("Efectivo", 30000));
+    await runQuote(missing, { ...ARGS, not_available: ["Fainá"] });
+    assert.doesNotMatch(missing.state.fixedReply ?? "", /cambiaron respecto del sitio/);
+  });
+
   it("no rompe la lectura del resumen (pago pendiente, resumen final y vuelta atrás)", async () => {
     const t = turnWith(site(null, 22000));
     await runQuote(t, ARGS);

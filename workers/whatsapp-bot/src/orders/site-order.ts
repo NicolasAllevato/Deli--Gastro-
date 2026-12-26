@@ -35,8 +35,11 @@ const BULLET = /^\s*[•●▪‣]\s*(.+)$/;
 const SUBLINE = new RegExp(`^\\s*${DASH}\\s*(.+)$`);
 const KEY_LINE = /^\s*(total estimado|entrega|direccion|pago|nombre|aclaraciones?)\s*:\s*(.*)$/;
 const NOTES_LINE = /^[ \t]*aclaraciones?[ \t]*:.*$/gim;
-const HEADER = /(?:^|\n)[ \t]*(?:pedido(?:[ \t]+web)?(?:[ \t]*#[ \t]*(\d+))?[ \t]*\n\s*)?¡?hola\b[^\n]*?\bquisiera pedir\s*:/i;
-const PROMO_HEADER = /¡?hola\b[^\n]*?\bquiero pedir la promo\s+\*?([^*\n]+?)\*?\s*(?:\(\s*\$?\s*([\d.,]+)\s*\))?\s*:/i;
+/** Un renglón de producto más largo que esto no lo arma el sitio: acota el trabajo de las expresiones de abajo. */
+const MAX_ITEM_LINE = 600;
+const MAX_HEADER_LINE = 200;
+const NUMBER_LINE = /^pedido(?: web)?(?: ?# ?(\d{1,9}))?$/i;
+const PROMO_PRICE = / ?\(\$? ?([\d.,]{1,20})\)$/;
 const PRICE_TAIL = new RegExp(`^(.*\\S)\\s+${DASH}+\\s+(\\$\\s*[\\d.,]+|promo|delivery|sal[oó]n|retiro|env[ií]o|take ?away)\\s*$`, "i");
 
 const fold = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -82,27 +85,54 @@ function applyKey(order: ReturnType<typeof empty> & { total: number | null }, ke
   else order.notes = v;
 }
 
-const HEADER_ALL = new RegExp(HEADER.source, "gi");
-const PROMO_HEADER_ALL = new RegExp(PROMO_HEADER.source, "gi");
+type Header = { kind: "order" } | { kind: "promo"; name: string; price: number | null };
+
+/**
+ * Encabezado del sitio en un renglón ya recortado y con espacios simples. Se busca con `indexOf` y no con una sola expresión:
+ * con «.*» y espacios opcionales encadenados, un texto armado a propósito dejaba al bot trabado por minutos.
+ */
+function headerOf(line: string): Header | null {
+  if (line.length > MAX_HEADER_LINE) return null;
+  const f = fold(line);
+  if (!/^¡?hola\b/.test(f)) return null;
+  const order = f.indexOf("quisiera pedir");
+  if (order > 0 && f.slice(order + "quisiera pedir".length).trimStart().startsWith(":")) return { kind: "order" };
+  const PROMO = "quiero pedir la promo ";
+  const promo = f.indexOf(PROMO);
+  const colon = line.lastIndexOf(":");
+  if (promo < 0 || colon < promo) return null;
+  const raw = line.slice(promo + PROMO.length, colon).trim();
+  const price = PROMO_PRICE.exec(raw);
+  const name = (price ? raw.slice(0, price.index) : raw).replaceAll("*", "").trim();
+  return name ? { kind: "promo", name, price: price ? parseMoney(price[1]) : null } : null;
+}
 
 /** Pedido del sitio en el texto (puede venir precedido de otros mensajes del lote), o null si no lo es. Si hay varios, vale el último. */
 export function parseSiteOrder(text: string): SiteOrder | null {
-  const t = text.replace(/\r\n?/g, "\n").replace(/[  ]/g, " ");
-  const heads = [...t.matchAll(HEADER_ALL), ...t.matchAll(PROMO_HEADER_ALL)].sort((x, y) => (x.index ?? 0) - (y.index ?? 0));
-  const head = heads.at(-1);
+  const rows = text.normalize("NFC").replace(/\r\n?/g, "\n").split("\n").map((r) => r.replace(/[ \t\u00a0\u202f]+/g, " ").trim()).filter(Boolean);
+  const found = rows.flatMap((row, at) => {
+    const header = headerOf(row);
+    return header ? [{ header, at }] : [];
+  });
+  const head = found.at(-1);
   if (!head) return null;
-  const promo = PROMO_HEADER.test(head[0]) && !HEADER.test(head[0]) ? PROMO_HEADER.exec(head[0]) : null;
-  const fields = { ...empty(), total: promo?.[2] ? parseMoney(promo[2]) : null };
+  const numberAt = (at: number): RegExpExecArray | null => (at > 0 ? NUMBER_LINE.exec(rows[at - 1]) : null);
+  const promo = head.header.kind === "promo" ? head.header : null;
+  const fields = { ...empty(), total: promo?.price ?? null };
   const lines: SiteOrderLine[] = [];
   const promoComponents: string[] = [];
-  const outside: string[] = [t.slice(0, heads[0].index ?? 0).trim()];
+  const outside: string[] = rows.slice(0, found[0].at - (numberAt(found[0].at) ? 1 : 0));
   let current: SiteOrderLine | null = null;
 
-  for (const raw of t.slice((head.index ?? 0) + head[0].length).split("\n")) {
-    if (!raw.trim()) continue;
+  for (const raw of rows.slice(head.at + 1)) {
     const key = KEY_LINE.exec(fold(raw));
     if (key) {
       applyKey(fields, key[1], raw.slice(raw.indexOf(":") + 1));
+      current = null;
+      continue;
+    }
+    if (raw.length > MAX_ITEM_LINE) {
+      outside.push(raw);
       current = null;
       continue;
     }
@@ -111,25 +141,23 @@ export function parseSiteOrder(text: string): SiteOrder | null {
       if (promo) {
         const comp = /^(\d+)\s+(.+)$/.exec((PRICE_TAIL.exec(bullet[1].trim())?.[1] ?? bullet[1]).trim());
         if (comp) promoComponents.push(`${comp[1]} ${comp[2]}`);
-        else outside.push(raw.trim());
+        else outside.push(raw);
       } else {
         current = parseItem(bullet[1]);
         if (current) lines.push(current);
-        else outside.push(raw.trim());
+        else outside.push(raw);
       }
       continue;
     }
     const sub = SUBLINE.exec(raw);
     if (sub && current) current.components.push(...splitComponents(sub[1]));
-    else outside.push(raw.trim());
+    else outside.push(raw);
   }
 
-  if (promo) {
-    lines.push({ qty: 1, name: promo[1].trim(), option: null, components: promoComponents });
-  }
+  if (promo) lines.push({ qty: 1, name: promo.name, option: null, components: promoComponents });
   if (lines.length === 0 || (promo && promoComponents.length === 0)) return null;
-  const number = !promo && head[1] ? Number(head[1]) : null;
-  return { number, lines, ...fields, outside: outside.filter(Boolean).join("\n") };
+  const number = promo ? null : numberAt(head.at)?.[1];
+  return { number: number ? Number(number) : null, lines, ...fields, outside: outside.join("\n") };
 }
 
 /** El texto sin su línea de aclaraciones (el campo libre del pedido, el más expuesto a instrucciones disfrazadas). */

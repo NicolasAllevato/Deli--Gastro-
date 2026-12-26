@@ -985,24 +985,27 @@ const SITE_ORDER_CONTEXT_MS = 60 * 60_000;
  * Pedido del sitio de este turno o, si el turno es la respuesta a una pregunta del bot (la bebida de una promo), el último
  * de los mensajes recientes del cliente, con la forma de pago que quedó vigente: un pago explícito posterior gana.
  */
-async function siteOrderContext(t: OrderTurn): Promise<{ order: SiteOrder | null; payment: BotPaymentMethod | null }> {
+async function siteOrderContext(t: OrderTurn): Promise<{ order: SiteOrder | null; payment: BotPaymentMethod | null; quotedBefore: boolean }> {
   const current = parseSiteOrder(normalizeInbound(t.inboundText));
-  if (current) return { order: current, payment: current.payment };
+  if (current) return { order: current, payment: current.payment, quotedBefore: false };
   const history = await Promise.resolve().then(() => t.repo.history(t.conversation.id, 12, new Date(Date.now() - SITE_ORDER_CONTEXT_MS))).catch(() => []);
   let order: SiteOrder | null = null;
   let payment: BotPaymentMethod | null = null;
+  let quotedBefore = false;
   for (const m of history) {
     if (m.direction !== "in") {
       if (m.body.startsWith(CASH_MARKER) || m.body.startsWith(PAYMENT_LINK_MARKER)) [order, payment] = [null, null];
+      if (m.body.startsWith(QUOTE_MARKER)) quotedBefore = true;
       continue;
     }
     const found = parseSiteOrder(normalizeInbound(m.body));
     if (found) {
       order = found;
       payment = found.payment;
+      quotedBefore = false;
     } else if (order) payment = paymentChoice(m.body) ?? payment;
   }
-  return { order, payment };
+  return { order, payment, quotedBefore };
 }
 
 /** Los productos cuestan distinto que en el sitio: el resumen lo dice (el envío y el saldo a favor quedan fuera de la comparación). */
@@ -1062,7 +1065,10 @@ export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown>
   }
   const siteOrder = await siteOrderContext(t);
   const plain = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null, localAddressOf(t), notAvailable);
-  const rendered = plain && withPriceNotice(plain, siteOrder.order?.total, response.data.subtotal);
+  // Con un resumen previo, un faltante u otra cantidad, el total difiere porque cambió el pedido y no los precios.
+  const units = (rows: readonly { qty: number }[]): number => rows.reduce((n, r) => n + r.qty, 0);
+  const sameOrder = siteOrder.order !== null && !siteOrder.quotedBefore && !notAvailable?.length && units(siteOrder.order.lines) === units(items);
+  const rendered = plain && (sameOrder ? withPriceNotice(plain, siteOrder.order?.total, response.data.subtotal) : plain);
   const [only] = methods ?? [];
   const single = methods?.length === 1 ? only : undefined;
   // «efectivo» dicho antes del primer resumen: no se le vuelve a preguntar.
