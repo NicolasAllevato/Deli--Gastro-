@@ -5,6 +5,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
+import { PasswordField } from "@/components/ui/PasswordField";
 import { Switch } from "@/components/ui/Switch";
 import {
   DEFAULT_PERMISSIONS, STAFF_ROLE_LABELS,
@@ -130,9 +131,8 @@ export function UserFormModal({ user, currentUserId, viewerIsSuperOwner, onClose
           />
         )}
         {isSelf && (
-          <Field
+          <PasswordField
             label="Contraseña actual"
-            type="password"
             value={form.currentPassword}
             maxLength={128}
             onChange={(e) => patch({ currentPassword: e.target.value })}
@@ -149,9 +149,8 @@ export function UserFormModal({ user, currentUserId, viewerIsSuperOwner, onClose
           />
         )}
         {(!isNew || !form.sendWelcome) && (
-          <Field
+          <PasswordField
             label={isNew ? "Contraseña inicial" : "Nueva contraseña"}
-            type="password"
             required={isNew}
             value={form.password}
             maxLength={128}

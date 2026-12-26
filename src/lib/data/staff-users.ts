@@ -9,6 +9,7 @@
  * - Un dueño puede cambiar su nombre y su contraseña (pidiendo la actual); no su rol ni bloquearse.
  * - El sistema nunca se queda sin dueño activo: el UPDATE que degrada o bloquea a un dueño lleva la
  *   condición "queda otro dueño activo" dentro del mismo SQL (atómico, sin carrera entre dos pedidos).
+ * - Cambiar la contraseña también levanta el bloqueo por intentos fallidos del login (igual que /reset-password).
  * - Cambiar rol, permisos, bloqueo o contraseña corta las sesiones abiertas de ese usuario. Los permisos
  *   se leen de la base en cada pedido, así que el corte solo asegura que el menú y la sesión se renueven.
  */
@@ -23,6 +24,7 @@ import {
 } from "../auth/owner-rules.ts";
 import { requireStaff, type Actor } from "./actor.ts";
 import type { Auth } from "./auth.ts";
+import { clearAllLoginAttempts } from "./login-attempts.ts";
 import { revokeResetTokensStatement } from "./reset-tokens.ts";
 import { nowIso, type SqlDatabase, type SqlStatement, type SqlValue } from "./sql.ts";
 
@@ -315,6 +317,7 @@ export async function updateStaffUser(
   if (patch.password !== undefined || (nextBanned && !currentBanned)) after.push(revokeResetTokensStatement(db, id));
   if (revokeSessions) after.push(db.prepare(`DELETE FROM "session" WHERE userId = ?`).bind(id));
   if (after.length > 0) await db.batch(after);
+  if (patch.password !== undefined) await clearAllLoginAttempts(db, target.email);
 
   const row = await findUserRow(db, id);
   return row ? { ok: true, value: toStaffUser(row, rules, opts) } : fail(404, "Usuario no encontrado.");
