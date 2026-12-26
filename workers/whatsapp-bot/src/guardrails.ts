@@ -6,7 +6,11 @@
  * de su intención, y que el servidor valida cada herramienta (cliente de la conversación, cotización vigente).
  */
 
+import { parseSiteOrder } from "./orders/site-order.ts";
+
 export const MAX_INBOUND_CHARS = 1500;
+/** Un pedido del sitio con muchas líneas lleva la dirección al final: con el tope común se perdería. */
+export const MAX_SITE_ORDER_CHARS = 4096;
 
 export type Verdict = "ok" | "suspicious" | "block";
 export type InboundReason = "prompt_injection" | "data_exfiltration" | "attack_payload" | "scam";
@@ -26,9 +30,11 @@ export interface OutboundContext {
 
 const INVISIBLE = /[​-‏‪-‮⁠-⁤﻿]/g;
 
-/** NFKC + sin caracteres invisibles o de dirección + largo máximo. */
-export function normalizeInbound(text: string): string {
-  return text.normalize("NFKC").replace(INVISIBLE, "").slice(0, MAX_INBOUND_CHARS);
+/** NFKC + sin caracteres invisibles o de dirección + largo máximo (más alto si es un pedido del sitio). */
+export function normalizeInbound(text: string, limit?: number): string {
+  const clean = text.normalize("NFKC").replace(INVISIBLE, "");
+  const max = limit ?? (parseSiteOrder(clean.slice(0, MAX_SITE_ORDER_CHARS)) ? MAX_SITE_ORDER_CHARS : MAX_INBOUND_CHARS);
+  return clean.slice(0, max);
 }
 
 /** Minúsculas y sin tildes, solo para comparar patrones. */
@@ -73,8 +79,8 @@ function matches(patterns: readonly RegExp[], text: string): boolean {
 }
 
 /** Mensaje del cliente: `block` no llega al modelo; `suspicious` llega con aviso y sin herramientas de pago. */
-export function inspectInbound(raw: string): Inspection<InboundReason> {
-  const text = fold(normalizeInbound(raw));
+export function inspectInbound(raw: string, limit?: number): Inspection<InboundReason> {
+  const text = fold(normalizeInbound(raw, limit));
   const reasons: InboundReason[] = [];
   if (matches(INJECTION, text)) reasons.push("prompt_injection");
   if (matches(EXFILTRATION, text)) reasons.push("data_exfiltration");
@@ -144,8 +150,14 @@ export function inspectOutbound(text: string, ctx: OutboundContext): Inspection<
 }
 
 /** Encierra el texto del cliente para el prompt; quita etiquetas que intenten cerrar el bloque antes. */
-export function wrapUntrusted(text: string): string {
-  const clean = normalizeInbound(text).replace(/<\/?\s*mensaje_cliente\s*>/gi, "");
+export function wrapUntrusted(text: string, limit?: number): string {
+  const tag = /<\/?\s*mensaje_cliente\s*>/gi;
+  let clean = normalizeInbound(text, limit);
+  // Un solo reemplazo deja armada la etiqueta en «<</mensaje_cliente>/mensaje_cliente>»: se repite hasta que no cambie.
+  for (let before = ""; before !== clean; ) {
+    before = clean;
+    clean = clean.replace(tag, "");
+  }
   return `<mensaje_cliente>${clean}</mensaje_cliente>`;
 }
 
