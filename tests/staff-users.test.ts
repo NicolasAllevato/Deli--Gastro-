@@ -235,6 +235,41 @@ describe("edición", () => {
   });
 });
 
+describe("bloqueo por intentos fallidos", () => {
+  const IP = "10.8.8.8";
+  async function blockedGerente() {
+    const db = createTestDb();
+    const auth = createAuth({
+      database: db.raw, loginAttemptsDb: db, secret: SECRET, baseURL: BASE, sendResetPassword: async () => {},
+    });
+    const ctx = { db, auth };
+    insertUser(ctx, "dueno", "admin", "admin");
+    const g = expectOk(await createStaffUser(db, auth, asAdmin("dueno"), {
+      name: "Gerardo", email: "g@local.test", password: PASSWORD, staffRole: "gerente",
+    }));
+    const login = (password: string) => auth.handler(new Request(`${BASE}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": IP },
+      body: JSON.stringify({ email: "g@local.test", password }),
+    }));
+    for (let i = 0; i < 3; i++) assert.notEqual((await login("clave-equivocada-1")).status, 200);
+    assert.equal((await login(PASSWORD)).status, 429, "bloqueado aunque la clave sea correcta");
+    return { ctx, g, login };
+  }
+
+  it("cambiar la contraseña desde el admin levanta el bloqueo (misma IP)", async () => {
+    const { ctx, g, login } = await blockedGerente();
+    expectOk(await updateStaffUser(ctx.db, ctx.auth, asAdmin("dueno"), g.id, { password: "contrasena-nueva-99" }));
+    assert.equal((await login("contrasena-nueva-99")).status, 200);
+  });
+
+  it("editar solo el nombre no levanta el bloqueo", async () => {
+    const { ctx, g, login } = await blockedGerente();
+    expectOk(await updateStaffUser(ctx.db, ctx.auth, asAdmin("dueno"), g.id, { name: "Gerardo P." }));
+    assert.equal((await login(PASSWORD)).status, 429);
+  });
+});
+
 describe("protecciones", () => {
   it("repartidores: no se tocan desde acá; clientes y ids inexistentes: no encontrado", async () => {
     const ctx = setup();

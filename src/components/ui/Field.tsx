@@ -14,6 +14,8 @@ interface FieldBase {
   error?: string;
   required?: boolean;
   icon?: ReactNode;
+  /** Elemento interactivo a la derecha del input (p. ej. ojo de contraseña). */
+  action?: ReactNode;
 }
 
 interface InputFieldProps
@@ -36,7 +38,7 @@ export function Field(props: FieldProps) {
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
 
-  const { label, hint, error, required, icon, as, className, ...rest } = props;
+  const { label, hint, error, required, icon, action, as, className, ...rest } = props;
 
   const labelEl = (
     <label
@@ -55,6 +57,7 @@ export function Field(props: FieldProps) {
   const controlClasses = cn(
     "w-full px-4 py-3 md:px-5 md:py-2.5 rounded-xl neumorphic-inset text-gray-800 outline-none focus:ring-2 focus:ring-brand-orange/50 transition-ui font-bold",
     as === "textarea" && "resize-none",
+    action !== undefined && "pr-14 md:pr-14",
     className
   );
 
@@ -91,6 +94,9 @@ export function Field(props: FieldProps) {
           <span className="absolute right-5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none">
             {icon}
           </span>
+        )}
+        {action !== undefined && (
+          <span className="absolute right-1 top-1/2 -translate-y-1/2 flex">{action}</span>
         )}
       </div>
       {error !== undefined && (
