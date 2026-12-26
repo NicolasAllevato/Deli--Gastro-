@@ -79,8 +79,8 @@ function matches(patterns: readonly RegExp[], text: string): boolean {
 }
 
 /** Mensaje del cliente: `block` no llega al modelo; `suspicious` llega con aviso y sin herramientas de pago. */
-export function inspectInbound(raw: string): Inspection<InboundReason> {
-  const text = fold(normalizeInbound(raw));
+export function inspectInbound(raw: string, limit?: number): Inspection<InboundReason> {
+  const text = fold(normalizeInbound(raw, limit));
   const reasons: InboundReason[] = [];
   if (matches(INJECTION, text)) reasons.push("prompt_injection");
   if (matches(EXFILTRATION, text)) reasons.push("data_exfiltration");
