@@ -5,6 +5,9 @@
  * y le devuelve al modelo qué corregir. Heurístico y conservador: ante la duda (texto ambiguo, docenas, sin menú) no marca nada.
  */
 
+import { normalizeInbound } from "../guardrails.ts";
+import { parseSiteOrder, siteProductText, type SiteOrder } from "./site-order.ts";
+
 interface MenuName { id: string; name: string }
 interface QuoteLine { product_id: string; qty: number }
 
@@ -199,9 +202,37 @@ function halfDozenError(text: string, lines: readonly QuoteLine[], byId: Readonl
   return `El cliente pidió «media docena»: son 6 empanadas sueltas de ese gusto, NO el producto «${byId.get(dozen.product_id)}». Cotizá cada gusto como empanada suelta con su cantidad exacta. No se lo menciones al cliente.`;
 }
 
+/** Palabras que identifican un producto, para reconocer el mismo producto escrito distinto en el pedido y en la carta. */
+const sameProduct = (a: string, b: string): boolean => {
+  const [x, y] = [keyPrefixes(a), keyPrefixes(b)];
+  return x.size > 0 && y.size > 0 && ([...x].every((k) => y.has(k)) || [...y].every((k) => x.has(k)));
+};
+
+/**
+ * Un componente de una promo del pedido del sitio ya viene incluido en el precio de la promo: si se cotiza como línea propia
+ * sin que el cliente lo haya pedido aparte (o en mayor cantidad que la pedida) se cobra dos veces.
+ */
+function componentError(site: SiteOrder, lines: readonly QuoteLine[], byId: ReadonlyMap<string, string>): string | null {
+  const components = site.lines.flatMap((l) => l.components.map((c) => c.replace(/^\d+\s+/, "")));
+  if (components.length === 0) return null;
+  const qtyById = new Map<string, number>();
+  for (const l of lines) qtyById.set(l.product_id, (qtyById.get(l.product_id) ?? 0) + l.qty);
+  for (const [id, qty] of qtyById) {
+    const name = byId.get(id);
+    if (!name || !components.some((c) => sameProduct(name, c))) continue;
+    const own = site.lines.filter((l) => sameProduct(name, l.name)).reduce((n, l) => n + l.qty, 0);
+    if (own > 0 && qty <= own) continue;
+    return `«${name}» es un componente de una promo del pedido del sitio y ya está en su precio: no se cotiza como línea propia (el cliente no lo pidió aparte${own > 0 ? ` en esa cantidad: pidió ${own}` : ""}). Va en \`options\` de la línea de la promo (option_id de grupos_de_opciones). Corregí la cotización. No se lo menciones al cliente.`;
+  }
+  return null;
+}
+
 /** Mensaje de error para el modelo si la cotización contradice el texto del cliente; null si cuadra o no se puede saber. */
-export function checkQuoteAgainstText(text: string, lines: readonly QuoteLine[], menu: readonly MenuName[]): string | null {
+export function checkQuoteAgainstText(rawText: string, lines: readonly QuoteLine[], menu: readonly MenuName[]): string | null {
+  // Pedido del sitio: solo cuentan sus líneas de producto; los componentes de una promo, el total y la dirección no son productos pedidos.
+  const site = parseSiteOrder(normalizeInbound(rawText));
+  const text = site ? siteProductText(site) : rawText;
   if (!text.trim() || menu.length === 0) return null;
   const byId = new Map(menu.map((m) => [m.id, m.name] as const));
-  return halfDozenError(text, lines, byId) ?? variantError(text, lines, menu, byId) ?? quantityError(text, lines, menu, byId) ?? ambiguityError(text, lines, menu, byId);
+  return (site ? componentError(site, lines, byId) : null) ?? halfDozenError(text, lines, byId) ?? variantError(text, lines, menu, byId) ?? quantityError(text, lines, menu, byId) ?? ambiguityError(text, lines, menu, byId);
 }

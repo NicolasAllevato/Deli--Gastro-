@@ -5,6 +5,7 @@
 import { MAX_DEACTIVATION_RATIO } from "../shared/deactivation-guard.ts";
 import { formatPesos, identityOutcome, isNewId, resolveEdit, type EditPrice, type EditProduct, type EditVariant } from "./products-model.ts";
 import type { SiteCategory, SiteProduct, SitePromotion } from "./schemas.ts";
+import { describeAvailability, parseSiteAvailability, promoAvailability, sameAvailability, type PromoSchedule } from "../promos-schedule.ts";
 
 export { formatPesos, MAX_DEACTIVATION_RATIO };
 
@@ -112,6 +113,8 @@ export interface PlanInput {
   onlySiteIds?: readonly string[];
   /** Un admin confirmó aplicar las bajas que el tope frenaba. Salta el tope solo en esa corrida. */
   allowMassDeactivation?: boolean;
+  /** Programación de promos ya resuelta. Sin ella no se publica la disponibilidad de las promos. */
+  promoSchedule?: PromoSchedule;
 }
 
 /** Canal de las promos del sitio que cubre salón y delivery. */
@@ -416,6 +419,16 @@ function planPromotions(input: PlanInput, apps: ReadonlyMap<string, PlanAppProdu
     if ((promo.channel ?? "").trim().toLowerCase() !== PROMO_CHANNEL) {
       body.channel = PROMO_CHANNEL;
       changes.push(`Promo ${promo.name}: canal ${promo.channel ?? "sin definir"} → salón y delivery`);
+    }
+    // El sitio sin el campo `availability` (versión vieja) no recibe nada: mandarlo podría rechazar todo el PUT.
+    if (input.promoSchedule && promo.availability !== undefined) {
+      const first = apps.get(linked[0].appProductId)!;
+      const wanted = promoAvailability(first, input.promoSchedule);
+      const current = parseSiteAvailability(promo.availability);
+      if (current === undefined || !sameAvailability(current, wanted)) {
+        body.availability = wanted;
+        changes.push(`Promo ${promo.name}: disponibilidad → ${describeAvailability(wanted)}`);
+      }
     }
     const shouldBeActive = linked.some((l) => sellsOnSite(apps.get(l.appProductId)!));
     const deactivates = !shouldBeActive && isOn(promo.active);

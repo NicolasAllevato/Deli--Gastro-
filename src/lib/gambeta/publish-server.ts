@@ -9,6 +9,7 @@ import { createGambetaClient, readGambetaApiKey } from "./client";
 import type { CategoriesSource } from "./categories";
 import { runPublish, runPublishBusiness, runPublishCategories, runPublishTexts, type PublishDeps, type PublishOutcome, type PublishOptions } from "./publish";
 import { promosSource } from "./promos-server";
+import { promoScheduleFromConfig } from "@/lib/promos-schedule";
 
 /** Config del local y número del proveedor activo (en vivo: el número no se guarda en la app). */
 export function businessSource(actor: Actor): BusinessSource {
@@ -50,6 +51,7 @@ export async function publishDeps(actor: Actor): Promise<PublishDeps> {
     categories: await categoriesSource(actor),
     promos: await promosSource(actor),
     products: (await siteProductsApp.repo(actor)).source,
+    promoSchedule: async () => promoScheduleFromConfig(Object.fromEntries((await (await dataFor(actor)).catalog.listConfig()).map((r) => [r.key, r.value]))),
     store: await sitePublishApp.store(actor),
     client: createGambetaClient({ apiKey: readGambetaApiKey() }),
     publicBaseUrl: process.env.R2_PUBLIC_BASE_URL,
@@ -93,6 +95,20 @@ export function publishAfterCatalogSync(): void {
       if (outcome.status === "ocupado") console.warn("[sitio-publish] tras sync de Fudo: había otra publicación en curso; la recoge la próxima corrida");
     })
     .catch((err: unknown) => console.error("[sitio-publish] tras sync de Fudo", err instanceof Error ? err.message : err));
+  void inBackground(task);
+}
+
+/**
+ * La programación o las franjas de las promos cambiaron (Admin → Promos): se publica todo al sitio, que es donde se
+ * calcula la disponibilidad de cada promo vinculada. Si hay otra corrida en curso, la recoge la siguiente. Nunca lanza.
+ */
+export function publishPromoScheduleChange(): void {
+  if (!readGambetaApiKey()) return;
+  const task = runPublishAs(systemActor("publicación al sitio por cambio de la programación de promos"), { trigger: "cambio" })
+    .then((outcome) => {
+      if (outcome.status === "ocupado") console.warn("[sitio-publish] programación de promos: había otra publicación en curso; la recoge la próxima corrida");
+    })
+    .catch((err: unknown) => console.error("[sitio-publish] programación de promos", err instanceof Error ? err.message : err));
   void inBackground(task);
 }
 

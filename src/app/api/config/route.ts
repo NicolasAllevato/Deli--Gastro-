@@ -14,7 +14,7 @@ import { COURIER_ASSIGN_MODES, COURIER_ASSIGN_MODE_KEY } from "@/lib/courier-ass
 import { DAILY_SUMMARY_KEY, dailySummarySettingsSchema } from "@/lib/daily-summary/settings";
 import { isAllowedAppPhotoUrl } from "@/lib/gambeta/photos";
 import { LOGO_URL_MAX, SITE_BRAND_KEYS, SITE_LOGO_KEY, SITE_TEXTS_KEY, siteTextsSchema } from "@/lib/gambeta/texts";
-import { publishBusinessChange, publishTextsChange } from "@/lib/gambeta/publish-server";
+import { publishBusinessChange, publishPromoScheduleChange, publishTextsChange } from "@/lib/gambeta/publish-server";
 import { OPEN_DAYS_KEY } from "@/lib/agent/hours";
 import { SITE_BUSINESS_KEYS } from "@/lib/gambeta/business";
 import { localConfigFields, openDaysSchema } from "@/lib/local-config";
@@ -160,5 +160,6 @@ export async function PATCH(req: NextRequest) {
   }
   if (rows.some((r) => SITE_BUSINESS_KEYS.has(r.key))) publishBusinessChange();
   if (rows.some((r) => SITE_BRAND_KEYS.has(r.key))) publishTextsChange();
+  if (rows.some((r) => r.key === PROMO_SCHEDULE_KEY || r.key === PROMO_SLOTS_KEY)) publishPromoScheduleChange();
   return NextResponse.json({ ok: true });
 }

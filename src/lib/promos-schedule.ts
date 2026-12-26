@@ -261,3 +261,94 @@ export function isEveryDayPromo(product: { id: string; name: string }, schedule:
 export function promoDescription(productId: string, productDescription: string | null | undefined, schedule: PromoSchedule): string | null {
   return schedule[productId]?.descripcion?.trim() || productDescription?.trim() || null;
 }
+
+// ---------------------------------------------------------------- disponibilidad para el sitio
+
+/** Campo `availability` del PUT /promotions/:id del sitio. null = siempre; días 0 = domingo; `to` exclusivo; hora de Buenos Aires. */
+export interface SiteAvailability {
+  enabled: boolean;
+  /** Vacío = todos los días. */
+  days: number[];
+  /** Vacío = todo el día. */
+  windows: Array<{ from: string | null; to: string | null }>;
+}
+
+type AvailabilityWindow = SiteAvailability["windows"][number];
+
+const DISABLED: SiteAvailability = { enabled: false, days: [], windows: [] };
+
+type WindowKind = AvailabilityWindow | "all" | "never";
+
+/**
+ * Una ventana de la app en el contrato del sitio. Con `desde` y `hasta` distintos va tal cual, aunque `hasta` sea menor
+ * (cruza la medianoche y la madrugada cuenta como el día en que empezó, igual que en la app). `hasta` «00:00» es fin de día
+ * (to null); sin `desde` esa ventana no admite ninguna hora, como en `scheduleAllowsNow`.
+ */
+function siteWindow(desde: string | null, hasta: string | null): WindowKind {
+  if ((desde === null && hasta === null) || desde === hasta) return "all";
+  if (hasta === "00:00") return desde === null ? "never" : { from: desde, to: null };
+  return { from: desde, to: hasta };
+}
+
+function build(days: readonly number[], windows: readonly WindowKind[]): SiteAvailability | null {
+  const uniqueDays = [...new Set(days)].sort((a, b) => a - b);
+  const allDays = uniqueDays.length === 0 || uniqueDays.length === 7;
+  const allDay = windows.some((w) => w === "all");
+  const real = windows.filter((w): w is AvailabilityWindow => typeof w === "object");
+  if (!allDay && real.length === 0) return DISABLED;
+  if (allDays && allDay) return null;
+  return { enabled: true, days: allDays ? [] : uniqueDays, windows: allDay ? [] : real };
+}
+
+/** La misma regla de `promoShownNow` para el canal «bot» (el que toma los pedidos del sitio), expresada como `availability`. */
+export function promoAvailability(product: { id: string; name: string }, schedule: PromoSchedule): SiteAvailability | null {
+  const entry = schedule[product.id];
+  if (!entry) {
+    const folded = fold(product.name);
+    if (EXCLUDED.test(folded)) return DISABLED;
+    const almuerzo = /\balmuerzo/.test(folded);
+    const cena = /\bcena\b/.test(folded);
+    if (almuerzo && cena) return DISABLED;
+    return build([...daysMentioned(folded)], [almuerzo ? { from: null, to: "16:00" } : cena ? { from: "18:00", to: null } : "all"]);
+  }
+  if (!entry.activa || !entry.bot) return DISABLED;
+  if (entry.franjas?.length) {
+    if (!entry.ventanas?.length) return DISABLED;
+    return build(entry.dias, entry.ventanas.map((v) => siteWindow(v.desde, v.hasta)));
+  }
+  return build(entry.dias, [siteWindow(entry.desde, entry.hasta)]);
+}
+
+/** Forma canónica para comparar: lo que el sitio guarda y lo que la app calcula pueden diferir en forma y no en significado. */
+function canonicalAvailability(a: SiteAvailability | null): SiteAvailability | null {
+  if (a === null) return null;
+  if (!a.enabled) return DISABLED;
+  return build(a.days, a.windows.length === 0 ? ["all"] : [...a.windows].sort((x, y) => `${x.from}|${x.to}`.localeCompare(`${y.from}|${y.to}`)));
+}
+
+export function sameAvailability(a: SiteAvailability | null, b: SiteAvailability | null): boolean {
+  return JSON.stringify(canonicalAvailability(a)) === JSON.stringify(canonicalAvailability(b));
+}
+
+const availabilityShape = z.object({
+  enabled: z.boolean(),
+  days: z.array(z.number().int().min(0).max(6)).default([]),
+  windows: z.array(z.object({ from: z.string().nullable(), to: z.string().nullable() })).default([]),
+});
+
+/** Lee el `availability` que devuelve el sitio: undefined = no es un valor válido (se vuelve a publicar el de la app). */
+export function parseSiteAvailability(raw: unknown): SiteAvailability | null | undefined {
+  if (raw === null) return null;
+  const parsed = availabilityShape.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** Texto corto para la vista previa de la publicación. */
+export function describeAvailability(a: SiteAvailability | null): string {
+  if (a === null) return "siempre disponible";
+  if (!a.enabled) return "no disponible en el sitio";
+  const names = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+  const days = a.days.length > 0 ? a.days.map((d) => names[d]).join(", ") : "todos los días";
+  const hours = a.windows.map((w) => `${w.from ?? "apertura"}–${w.to ?? "cierre"}`).join(" y ");
+  return hours ? `${days}, ${hours}` : days;
+}

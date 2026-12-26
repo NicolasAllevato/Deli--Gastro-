@@ -7,10 +7,11 @@ import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { NO_METHODS_MESSAGE } from "../../../../src/lib/payments/methods.ts";
 import { REWARDS } from "../../../../src/lib/rewards-catalog.ts";
-import { trustedPaymentUrl } from "../guardrails.ts";
+import { normalizeInbound, trustedPaymentUrl } from "../guardrails.ts";
 import type { BotConversation, BotRepo, MenuItem } from "../repo/types.ts";
 import type { OrderFailure, OrderResponse, OrdersClient } from "./client.ts";
 import { checkQuoteAgainstText } from "./quote-check.ts";
+import { parseSiteOrder, type SiteOrder } from "./site-order.ts";
 
 export const QUOTE_MARKER = "Resumen de tu pedido";
 export const CANCEL_MARKER = "¿Confirmás que querés cancelar tu pedido?";
@@ -588,10 +589,12 @@ export function renderCashConfirmation(orderCode: string, total: number | null, 
   return `${CASH_MARKER} ✅ Número de pedido: ${oneLine(orderCode, 20)}.${amount}${eta}\nTe avisamos por acá cuando salga 🛵`;
 }
 
+export const PAYMENT_LINK_MARKER = "¡Listo! Para confirmar";
+
 export function renderPaymentMessage(paymentUrl: string, total: number | null, scheduledText?: string): string {
   const amount = total !== null ? ` por ${money(total)}` : "";
   const programado = scheduledText ? ` Queda programado para ${oneLine(scheduledText, 60)}.` : "";
-  return `¡Listo! Para confirmar tu pedido${amount} pagá con Mercado Pago acá: ${paymentUrl}\nTu pedido se confirma cuando se acredite el pago.${programado} El link vence en 30 minutos.`;
+  return `${PAYMENT_LINK_MARKER} tu pedido${amount} pagá con Mercado Pago acá: ${paymentUrl}\nTu pedido se confirma cuando se acredite el pago.${programado} El link vence en 30 minutos.`;
 }
 
 /** Pregunta si retira en el local o lo mandan (con la dirección del local). */
@@ -975,6 +978,39 @@ export function resolveInventedIds(args: unknown, menu: readonly MenuItem[], tex
   return { ...(args as object), items: resolved };
 }
 
+/** Pasado este rato, un pedido del sitio sin cerrar se da por abandonado: su pago y su total no valen para el pedido de ahora. */
+const SITE_ORDER_CONTEXT_MS = 60 * 60_000;
+
+/**
+ * Pedido del sitio de este turno o, si el turno es la respuesta a una pregunta del bot (la bebida de una promo), el último
+ * de los mensajes recientes del cliente, con la forma de pago que quedó vigente: un pago explícito posterior gana.
+ */
+async function siteOrderContext(t: OrderTurn): Promise<{ order: SiteOrder | null; payment: BotPaymentMethod | null }> {
+  const current = parseSiteOrder(normalizeInbound(t.inboundText));
+  if (current) return { order: current, payment: current.payment };
+  const history = await Promise.resolve().then(() => t.repo.history(t.conversation.id, 12, new Date(Date.now() - SITE_ORDER_CONTEXT_MS))).catch(() => []);
+  let order: SiteOrder | null = null;
+  let payment: BotPaymentMethod | null = null;
+  for (const m of history) {
+    if (m.direction !== "in") {
+      if (m.body.startsWith(CASH_MARKER) || m.body.startsWith(PAYMENT_LINK_MARKER)) [order, payment] = [null, null];
+      continue;
+    }
+    const found = parseSiteOrder(normalizeInbound(m.body));
+    if (found) {
+      order = found;
+      payment = found.payment;
+    } else if (order) payment = paymentChoice(m.body) ?? payment;
+  }
+  return { order, payment };
+}
+
+/** Los productos cuestan distinto que en el sitio: el resumen lo dice (el envío y el saldo a favor quedan fuera de la comparación). */
+function withPriceNotice(summary: string, siteTotal: number | null | undefined, subtotal: unknown): string {
+  if (typeof siteTotal !== "number" || !isNum(subtotal) || siteTotal === subtotal) return summary;
+  return summary.replace(/^(Subtotal: .*)$/m, `$1\nLos precios cambiaron respecto del sitio: antes ${money(siteTotal)} en productos.`);
+}
+
 export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown> {
   let args = rawArgs;
   const invented = inventedProductIds(args);
@@ -1024,11 +1060,13 @@ export async function runQuote(t: OrderTurn, rawArgs: unknown): Promise<unknown>
     t.state.fixedReply = NO_METHODS_MESSAGE;
     return SENT;
   }
-  const rendered = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null, localAddressOf(t), notAvailable);
+  const siteOrder = await siteOrderContext(t);
+  const plain = renderQuoteSummary(response.data, address, pickup ? t.estimatedMinutes ?? null : null, localAddressOf(t), notAvailable);
+  const rendered = plain && withPriceNotice(plain, siteOrder.order?.total, response.data.subtotal);
   const [only] = methods ?? [];
   const single = methods?.length === 1 ? only : undefined;
   // «efectivo» dicho antes del primer resumen: no se le vuelve a preguntar.
-  const early = paymentChoice(t.inboundText);
+  const early = paymentChoice(t.inboundText) ?? siteOrder.payment;
   const chosen = early && (!methods || methods.includes(early)) ? early : null;
   const summary = !rendered || coversAll(rendered) ? rendered
     : single ? summaryForOnlyMethod(rendered, single, requestedPayment(t.inboundText))
