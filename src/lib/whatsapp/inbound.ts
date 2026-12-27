@@ -5,6 +5,7 @@ import type { InboundMessage, OutboundEcho, WebhookEvent } from "./payload.ts";
 import { normalizePhone } from "./phone.ts";
 import { arSenderTail, isMissingLinkSchema, sameWhatsappNumber } from "../clients/link-code.ts";
 import type { WhatsAppSettings } from "./config.ts";
+import { insertWithSender } from "./sender.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
 type Conversation = Database["public"]["Tables"]["wa_conversations"]["Row"];
@@ -137,14 +138,15 @@ async function handleEcho(db: Db, echo: OutboundEcho, settings: WhatsAppSettings
 
   const conversation = await upsertConversation(db, { from: echo.to, name: null });
   const { content } = echo;
-  const { error } = await db.from("wa_messages").insert({
+  const { error } = await insertWithSender("local", (extra) => db.from("wa_messages").insert({
     conversation_id: conversation.id,
     wamid: echo.wamid,
     direction: "out",
     type: content.type === "unsupported" ? "unsupported" : content.type,
     body: content.type === "text" ? content.text : null,
     status: "sent",
-  });
+    ...extra,
+  }));
   if (error && error.code !== UNIQUE_VIOLATION) {
     throw new Error(`No se pudo guardar el mensaje enviado: ${error.message}`);
   }

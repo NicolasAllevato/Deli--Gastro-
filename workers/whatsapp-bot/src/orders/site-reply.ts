@@ -110,11 +110,46 @@ function matchName(query: readonly string[], options: readonly { name: string }[
   return { index: plainest.length === 1 ? plainest[0]!.i : -1, quality: 1 };
 }
 
+/** Posición de la opción que se muestra; -1 = la última. */
+const ORDINALS: Readonly<Record<string, number>> = { primera: 0, primero: 0, segunda: 1, segundo: 1, tercera: 2, tercero: 2, cuarta: 3, cuarto: 3, quinta: 4, quinto: 4, sexta: 5, sexto: 5, ultima: -1, ultimo: -1 };
+export const ORDINAL_WORDS: readonly string[] = Object.keys(ORDINALS);
+const LEAD_NOISE: ReadonlySet<string> = new Set(["ok", "dale", "mejor"]);
+
+function trimFiller(toks: readonly string[]): string[] {
+  let out = [...toks];
+  while (out.length > 0 && FILLER.has(out[0]!)) out = out.slice(1);
+  while (out.length > 0 && FILLER.has(out[out.length - 1]!)) out = out.slice(0, -1);
+  return out;
+}
+
+/** «ok la zero», «la 1 nomás» → sin la muletilla. */
+function trimNoise(toks: readonly string[]): string[] {
+  let out = [...toks];
+  while (out.length > 0 && LEAD_NOISE.has(out[0]!)) out = trimFiller(out.slice(1));
+  while (out.length > 0 && out[out.length - 1] === "nomas") out = trimFiller(out.slice(0, -1));
+  return out;
+}
+
+function ordinalHit(word: string, scope: readonly number[], doubts: readonly Doubt[]): Hit[] | null {
+  const at = ORDINALS[word];
+  if (at === undefined || scope.length !== 1) return null;
+  const d = doubts[scope[0]!]!;
+  if (d.kind === "missing" || d.kind === "split") return null;
+  const index = at < 0 ? d.options.length - 1 : at;
+  return index < d.options.length ? [{ doubt: scope[0]!, index, qty: 1, explicit: false }] : null;
+}
+
 /** Un tramo («1 pepsi», «la 3», «zero»): sus aciertos, o null si no se entiende. */
 function readPiece(piece: string, scope: readonly number[], doubts: readonly Doubt[], taken: readonly Hit[]): Hit[] | null {
-  let toks = words(piece);
-  while (toks.length > 0 && FILLER.has(toks[0]!)) toks = toks.slice(1);
-  while (toks.length > 0 && FILLER.has(toks[toks.length - 1]!)) toks = toks.slice(0, -1);
+  const toks = trimFiller(words(piece));
+  // Primero tal cual: un nombre de opción con esas palabras gana sobre la muletilla.
+  const whole = readTokens(toks, scope, doubts, taken);
+  if (whole) return whole;
+  const bare = trimNoise(toks);
+  return bare.length < toks.length ? readTokens(bare, scope, doubts, taken) : null;
+}
+
+function readTokens(toks: readonly string[], scope: readonly number[], doubts: readonly Doubt[], taken: readonly Hit[]): Hit[] | null {
   if (toks.length === 0) return null;
   const first = toks[0]!;
   const qtyWord = /^\d{1,3}$/.test(first) ? Number(first) : NUMBER_WORDS[first] ?? (first === "ambas" || first === "ambos" ? -1 : null);
@@ -137,8 +172,9 @@ function readPiece(piece: string, scope: readonly number[], doubts: readonly Dou
   });
   const best = Math.max(0, ...matches.map((m) => m.quality));
   const top = matches.filter((m) => m.quality === best);
+  if (top.length === 0) return qtyWord === null && rest.length === 1 ? ordinalHit(rest[0]!, scope, doubts) : null;
   // Ambiguo en la primera duda que lo nombra: no se pasa a la siguiente.
-  if (top.length === 0 || top[0]!.index < 0) return null;
+  if (top[0]!.index < 0) return null;
   const pick = top[0]!;
   const d = doubts[pick.di] as Extract<Doubt, { options: unknown }>;
   const qty = qtyWord === null ? 1 : qtyWord === -1 ? d.need : qtyWord;

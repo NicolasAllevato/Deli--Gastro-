@@ -9,17 +9,18 @@ import { esQueja } from "../../../../src/lib/reclamos/categoria.ts";
 import { normalizeInbound } from "../guardrails.ts";
 import { REPLIES } from "../bot/prompts.ts";
 import { cleanOrderName } from "../bot/customer-name.ts";
+import { stripLinks } from "../repo/short-address.ts";
 import { isPureGreeting } from "../bot/greeting.ts";
 import type { HistoryItem, MenuItem, OptionGroup, SiteLink } from "../repo/types.ts";
 import type { OrderFailure } from "./client.ts";
 import {
-  CASH_MARKER, disabledReply, ORDER_REPLIES, PAYMENT_LINK_MARKER, QUOTE_MARKER, common, coversAll, errorReply, fail, handOff, hasStreetNumber, isAffirmation, isAffirmativeReplyNoise, isOutsidePilot, isTransient, localAddressOf, money,
+  CASH_MARKER, chosenPayment, disabledReply, ORDER_REPLIES, PAYMENT_LINK_MARKER, QUOTE_MARKER, common, coversAll, errorReply, fail, handOff, hasStreetNumber, isAffirmation, isAffirmativeReplyNoise, isOutsidePilot, isTransient, localAddressOf, money, normalizeAnswer, paymentChoice,
   paymentMethodsOf, renderFinalSummary, renderQuoteSummary, summaryForOnlyMethod, wantsPickup, withPriceNotice, type BotPaymentMethod, type OrderTurn,
 } from "./flow.ts";
 import { fold, nameWords, optionWords } from "./site-names.ts";
 import type { SiteCatalog } from "./site-catalog.ts";
 import { parseSiteOrder, type SiteOrder } from "./site-order.ts";
-import { FILLER, isInstruction, parseReply, renderDoubts, renderSimpler, SITE_ASK_MARKER, SITE_REPEAT_MARKER, MAX_DOUBTS_PER_MESSAGE } from "./site-reply.ts";
+import { FILLER, isInstruction, ORDINAL_WORDS, parseReply, renderDoubts, renderSimpler, SITE_ASK_MARKER, SITE_REPEAT_MARKER, MAX_DOUBTS_PER_MESSAGE } from "./site-reply.ts";
 import { applyPicks, buildPlan, choiceNotes, doubtsToAsk, pendingDoubts, planItems, skippedNames, type Doubt, type SitePlan } from "./site-resolve.ts";
 import { asksPerson, isSafeJoined, isSafeSiteOrder, screenInbound, siteOrderSummary } from "./site-screen.ts";
 
@@ -147,7 +148,7 @@ const UNIT_WORD = "piso|depto|dpto|dto|departamento|casa|timbre|torre|lote|local
 /** «Thames 1234, piso: 8, depto: A» → «Thames 1234 piso 8 depto A»: el resumen solo reconoce el piso y el depto sin los dos puntos ni la coma de por medio. */
 export function tidySiteAddress(address: string | null): string | null {
   if (!address) return null;
-  return address.replace(new RegExp(`,\\s*(?=(?:${UNIT_WORD})\\b)`, "gi"), " ").replace(new RegExp(`\\b(${UNIT_WORD})\\s*:\\s*`, "gi"), "$1 ").replace(/\s+/g, " ").trim();
+  return stripLinks(address).replace(new RegExp(`,\\s*(?=(?:${UNIT_WORD})\\b)`, "gi"), " ").replace(new RegExp(`\\b(${UNIT_WORD})\\s*:\\s*`, "gi"), "$1 ").replace(/\s+/g, " ").trim();
 }
 
 interface State {
@@ -170,7 +171,9 @@ const namesOption = (text: string, doubts: readonly Doubt[]): boolean => {
   return doubts.some((d) => (d.kind === "product" || d.kind === "options") && d.options.some((o) => [...optionWords(o.name)].some((w) => said.has(w))));
 };
 
-const ANSWER_FILLER = nameWords([...FILLER, "ver", "ah", "eh", "si", "dale", "ok", "bueno", "mejor", "cada", "ambas", "ambos", "con", "letra", "un", "uno", "una", "dos", "tres", "cuatro", "cinco", "seis"].join(" "));
+const ORDINAL = nameWords(ORDINAL_WORDS.join(" "));
+const picksByPosition = (text: string): boolean => /\d/.test(text) || [...nameWords(text)].some((w) => ORDINAL.has(w));
+const ANSWER_FILLER = nameWords([...FILLER, ...ORDINAL_WORDS, "nomas", "ver", "ah", "eh", "si", "dale", "ok", "bueno", "mejor", "cada", "ambas", "ambos", "con", "letra", "un", "uno", "una", "dos", "tres", "cuatro", "cinco", "seis"].join(" "));
 
 /** Sacando números, letras de pregunta, relleno y palabras de las opciones no queda nada. */
 function onlyAnswerWords(text: string, doubts: readonly Doubt[]): boolean {
@@ -178,8 +181,8 @@ function onlyAnswerWords(text: string, doubts: readonly Doubt[]): boolean {
   return [...nameWords(text)].every((w) => /^x?\d+x?$/.test(w) || /^[a-f]$/.test(w) || ANSWER_FILLER.has(w) || offered.has(w));
 }
 
-/** Un número sin nombrar una opción: si el bot habló de otra cosa después de preguntar, puede ser de esa otra cosa. */
-const isBareNumber = (text: string, doubts: readonly Doubt[]): boolean => /\d/.test(text) && onlyAnswerWords(text, doubts) && !namesOption(text, doubts);
+/** Un número u ordinal sin nombrar una opción: si el bot habló de otra cosa después de preguntar, puede ser de esa otra cosa. */
+const isBareNumber = (text: string, doubts: readonly Doubt[]): boolean => picksByPosition(text) && onlyAnswerWords(text, doubts) && !namesOption(text, doubts);
 
 function applyDoubts(state: State, text: string, single: boolean, direct: boolean): Applied {
   const asked = askedDoubts(state, single);
@@ -203,11 +206,21 @@ const NOT_STREET = /^(?:(?:y|ah|eh|che|no|ok|dale|bueno|tambien)[\s,]+)*(?:agreg
 const QUANTITY = /\s\d{1,2}\s+(?!(?:piso|depto|dpto|dto|departamento|timbre|torre|lote|casa|local|entre|esq|nro)\b)[a-zñ]{3,}/;
 const CHANGE_INSIDE = /\b(?:agreg\w+|sumale|sumame|quiero)\b|\b(?:a|para|tipo|desde|hasta) las? \d/;
 
+/** «si, Thames 1234», «Perdón, …»: la muletilla solo se saca si la separa una puntuación. */
+const COURTESY_LEAD = /^\s*(?:(?:s[ií]|dale|ok|perd[oó]n)\s*[,.;:!]+\s*)+/i;
+const ARTICLE_BEFORE_DATE = /^el\s+(?=\d{1,2}\s+de\s+[a-z])/i;
+
+/** «Thames1234», «Thames N° 1234» y «nro» quedan como «Thames 1234»; con menos de tres letras o una cifra no se toca («3B»). */
+const spacedNumber = (text: string): string => text.replace(/(\p{L})\s+(?:n[°º]|nro\b\.?)\s*(?=\d)/giu, "$1 ").replace(/(\p{L}{3,})(?=\d{2,5}(?![\p{L}\d]))/gu, "$1 ");
+
+/** La esquina que sigue a la altura es parte de la dirección; «estoy en la esquina» no. */
+const CORNER = /(\d)\s+(?:esquina|esq\.?)\s+/gi;
+
 /** Una dirección con calle y altura escrita en el mensaje («es Santa Fe 1234», «mandalo a Thames 500»); null si es otra cosa («llego en 30 minutos»). */
 function newAddressOf(text: string): string | null {
-  const stripped = text.replace(ADDRESS_LEAD, "").trim().slice(0, 200);
+  const stripped = spacedNumber(text.slice(0, 200).replace(COURTESY_LEAD, "").replace(ADDRESS_LEAD, "").replace(ARTICLE_BEFORE_DATE, "").trim());
   const folded = fold(stripped);
-  if (TIME_WORDS.test(stripped) || ONLY_NUMBER.test(stripped) || /[?¿]/.test(stripped) || !STREET.test(stripped) || NOT_STREET.test(folded) || QUANTITY.test(folded) || CHANGE_INSIDE.test(folded)) return null;
+  if (TIME_WORDS.test(stripped.replace(CORNER, "$1 ")) || ONLY_NUMBER.test(stripped) || /[?¿]/.test(stripped) || !STREET.test(stripped) || NOT_STREET.test(folded) || QUANTITY.test(folded) || CHANGE_INSIDE.test(folded)) return null;
   return tidySiteAddress(stripped);
 }
 
@@ -336,9 +349,20 @@ function extraText(outside: string): string {
 const sameOrder = (a: SiteOrder, b: SiteOrder): boolean =>
   JSON.stringify([a.lines, a.fulfillment, a.address, a.payment, a.name, a.notes]) === JSON.stringify([b.lines, b.fulfillment, b.address, b.payment, b.name, b.notes]);
 
+const REPEATS_PICKUP = /^(?:(?:si|dale|es|para|por) )*(?:(?:lo |la )?(?:retiro|retirar|busco|paso a buscar|voy a buscar|voy a retirar)|take ?away|para llevar)(?: (?:en|por) el local)?(?: (?:por favor|porfa|gracias))?$/;
+const REPEATS_DELIVERY = /^(?:(?:si|dale|es|para|por|con) )*(?:delivery|envio|envio a domicilio|a domicilio)(?: (?:por favor|porfa|gracias))?$/;
+
+/** «pago en efectivo» con el resumen ya en Efectivo (o «delivery» en un envío) no agrega nada que anotar. */
+function repeatsSummary(line: string, summary: string, pickup: boolean): boolean {
+  const paid = paymentChoice(line);
+  if (paid) return paid === chosenPayment(summary);
+  return (pickup ? REPEATS_PICKUP : REPEATS_DELIVERY).test(normalizeAnswer(line));
+}
+
 /** Avisos que van en el resumen, antes del pedido de SÍ: el texto que llegó junto al pedido y el pedido anterior que se descartó. */
-function withNotices(summary: string, order: SiteOrder): string {
-  const extra = isSafeJoined(`${siteOrderSummary(order)}\n${order.outside}`) ? extraText(order.outside) : "";
+function withNotices(summary: string, order: SiteOrder, pickup: boolean): string {
+  const said = order.outside.split("\n").filter((l) => !repeatsSummary(l, summary, pickup)).join("\n");
+  const extra = isSafeJoined(`${siteOrderSummary(order)}\n${order.outside}`) ? extraText(said) : "";
   const notices = [
     ...(order.replaces && !sameOrder(order, order.replaces) ? ["Me llegaron dos pedidos del sitio juntos: tomé el último. Si querés el otro, decímelo."] : []),
     ...(extra ? [`También me escribiste: «${extra}». Eso todavía no está en el pedido: si lo querés, decímelo antes de confirmar.`] : []),
@@ -390,7 +414,7 @@ async function quoteSite(t: OrderTurn, state: State, order: SiteOrder): Promise<
     : single ? summaryForOnlyMethod(noticed, single, order.payment)
     : chosen ? renderFinalSummary(noticed, chosen)
     : noticed;
-  t.state.fixedReply = summary ? withNotices(summary, order) : null;
+  t.state.fixedReply = summary ? withNotices(summary, order, state.pickup) : null;
   if (!t.state.fixedReply) await handOff(t, SITE_FAILED);
 }
 
@@ -404,7 +428,7 @@ const unitsOf = (order: SiteOrder): number => order.lines.reduce((n, l) => n + l
 function looksLikeAnswer(text: string, state: State, kind: AskKind, single: boolean): boolean {
   if (wantsPickup(text)) return true;
   const asked = kind === "doubts" ? askedDoubts(state, single) : [];
-  if (/\d/.test(text)) return !TIME_WORDS.test(text) && onlyAnswerWords(text, asked);
+  if (picksByPosition(text)) return !TIME_WORDS.test(text) && onlyAnswerWords(text, asked);
   return namesOption(text, asked);
 }
 

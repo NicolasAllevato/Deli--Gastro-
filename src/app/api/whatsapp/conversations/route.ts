@@ -26,20 +26,22 @@ export async function GET(req: NextRequest) {
     clientIds.length > 0 ? db.from("clients").select("id, name").in("id", clientIds) : Promise.resolve({ data: [] }),
     db
       .from("wa_messages")
-      .select("conversation_id, direction, type, body, created_at")
+      // «*» y no la lista de columnas: `sender` no existe hasta aplicar la 0054.
+      .select("*")
       .in("conversation_id", list.map((c) => c.id))
       .order("created_at", { ascending: false })
       .limit(LIST_LIMIT * 5),
   ]);
 
   const names = new Map((clients ?? []).map((c) => [c.id, c.name]));
-  const lastByConversation = new Map<string, { direction: string; text: string; at: string }>();
+  const lastByConversation = new Map<string, { direction: string; text: string; at: string; sender: string | null }>();
   for (const m of messages ?? []) {
     if (!lastByConversation.has(m.conversation_id)) {
       lastByConversation.set(m.conversation_id, {
         direction: m.direction,
         text: m.body ?? (m.type === "audio" ? "🎤 Audio" : "Mensaje"),
         at: m.created_at,
+        sender: m.sender ?? null,
       });
     }
   }

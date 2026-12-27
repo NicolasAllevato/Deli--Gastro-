@@ -1,4 +1,5 @@
 import { resetDemoFudo } from "@/lib/demo/fudo-fixture";
+import { withSampleChat } from "@/lib/demo/sample-chat";
 import { buildSeed, type Tables } from "@/lib/demo/seed";
 
 /**
@@ -14,7 +15,7 @@ export function getStore(): Tables {
   const g = globalThis as GlobalWithStore;
   const store = g[GLOBAL_KEY];
   if (!store) {
-    g[GLOBAL_KEY] = buildSeed();
+    g[GLOBAL_KEY] = withSampleChat(buildSeed());
     return g[GLOBAL_KEY];
   }
   // Un store creado antes de sumar una tabla (hot-reload) no la tiene: se completa con el seed.
@@ -33,5 +34,5 @@ let checkedTables = false;
 
 export function resetStore(): void {
   resetDemoFudo();
-  (globalThis as GlobalWithStore)[GLOBAL_KEY] = buildSeed();
+  (globalThis as GlobalWithStore)[GLOBAL_KEY] = withSampleChat(buildSeed());
 }

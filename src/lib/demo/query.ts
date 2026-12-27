@@ -103,7 +103,7 @@ const DEFAULTS: Record<TableName, () => Row> = {
   wa_conversations: () => ({
     client_id: null, contact_name: null, state: {}, human_takeover: false, last_inbound_at: null,
   }),
-  wa_messages: () => ({ wamid: null, body: null, status: null, tokens: null }),
+  wa_messages: () => ({ wamid: null, body: null, status: null, tokens: null, sender: null }),
   wa_campaigns: () => ({ status: "sending", recipients: 0, sent: 0, failed: 0, finished_at: null, kind: null, stopped_at: null, stop_reason: null, template_name: null }),
   wa_campaign_recipients: () => ({ client_id: null, status: "pending", wamid: null, error_code: null, claimed_at: null, sent_at: null }),
   wa_invites: () => ({}),

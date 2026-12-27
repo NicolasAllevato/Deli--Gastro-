@@ -10,6 +10,7 @@ import { TAKEOVER_KEY, takeoverMinutesFromConfig } from "../bot/settings.ts";
 import { SIGNUP_TIP_MARKER } from "../bot/signup-tip.ts";
 import { phoneTail, phoneVariants, resolveMatches } from "./phone-tail.ts";
 import { shortAddress } from "./short-address.ts";
+import { withSenderColumn } from "../../../../src/lib/whatsapp/sender.ts";
 import { LINK_ANSWER_WINDOW_MS, arSenderTail, isLinkQuestionBody, isMissingLinkSchema, sameWhatsappNumber } from "../../../../src/lib/clients/link-code.ts";
 import { buildFtsQuery, likePatterns, NO_QUERY_LIMIT, SEARCH_LIMIT } from "./kb-search.ts";
 import { customGroupId, customOptionId } from "../../../../src/lib/promo-options.ts";
@@ -313,10 +314,12 @@ export function d1InboundRepo(db: SqlDatabase, log: Log = () => {}): InboundRepo
     },
 
     async saveEcho(conversationId, message) {
-      const r = await db
-        .prepare("INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, status) VALUES (?, ?, ?, 'out', ?, ?, 'sent') ON CONFLICT (wamid) DO NOTHING")
+      const r = await withSenderColumn((withColumn) => db
+        .prepare(withColumn
+          ? "INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, status, sender) VALUES (?, ?, ?, 'out', ?, ?, 'sent', 'local') ON CONFLICT (wamid) DO NOTHING"
+          : "INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, status) VALUES (?, ?, ?, 'out', ?, ?, 'sent') ON CONFLICT (wamid) DO NOTHING")
         .bind(crypto.randomUUID(), conversationId, message.wamid, message.type, message.body)
-        .run();
+        .run());
       return r.meta.changes > 0;
     },
 
@@ -639,10 +642,12 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
     },
 
     async saveOutbound(conversationId, wamid, body) {
-      await db
-        .prepare("INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, status) VALUES (?, ?, ?, 'out', 'text', ?, 'sent') ON CONFLICT (wamid) DO NOTHING")
+      await withSenderColumn((withColumn) => db
+        .prepare(withColumn
+          ? "INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, status, sender) VALUES (?, ?, ?, 'out', 'text', ?, 'sent', 'bot') ON CONFLICT (wamid) DO NOTHING"
+          : "INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, status) VALUES (?, ?, ?, 'out', 'text', ?, 'sent') ON CONFLICT (wamid) DO NOTHING")
         .bind(crypto.randomUUID(), conversationId, wamid, body)
-        .run();
+        .run());
     },
 
     async saveTranscript(wamid, text) {

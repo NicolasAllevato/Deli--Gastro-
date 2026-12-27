@@ -14,7 +14,7 @@ export interface ConversationItem {
   /** Pausa del bot por un mensaje escrito desde la app WhatsApp Business (ISO). */
   botPausedUntil?: string | null;
   lastInboundAt: string | null;
-  last: { direction: string; text: string; at: string } | null;
+  last: { direction: string; text: string; at: string; sender?: string | null } | null;
 }
 
 export interface ThreadMessage {
@@ -25,7 +25,16 @@ export interface ThreadMessage {
   status: string | null;
   tokens: number | null;
   created_at: string;
+  sender?: string | null;
 }
+
+const SENDER_LABELS: Readonly<Record<string, string>> = { bot: "Bot", local: "Local", sistema: "Automático" };
+
+/** Quién escribió un saliente; null si no se sabe (anterior a la migración 0054). */
+export const senderLabel = (sender: string | null | undefined): string | null => (sender ? SENDER_LABELS[sender] ?? null : null);
+
+/** Lo que antecede al último mensaje en la lista: los del cliente no llevan nada. */
+export const previewPrefix = (direction: string, sender: string | null | undefined): string => (direction === "out" ? `${senderLabel(sender) ?? "Vos"}: ` : "");
 
 export type ConversationFilter = "todas" | "agente" | "persona" | "abiertas";
 

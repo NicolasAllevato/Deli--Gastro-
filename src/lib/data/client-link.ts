@@ -381,10 +381,6 @@ export async function confirmLink(db: SqlDatabase, actor: Actor, opts: MergeOpti
   }
 }
 
-/**
- * Corre al confirmar el correo: ejecuta la unión que dejó el registro con el link del bot (el teléfono lo probó el token firmado). Nunca antes de
- * que el correo esté confirmado. Si la unión no se puede hacer (otra cuenta ya tiene el número, Fudo, vencida) la fila queda rechazada.
- */
 /** Últimos 4 dígitos del WhatsApp que se unirá a la cuenta con ese email al confirmarlo (unión pendiente del alta con el link del bot); null si no hay. */
 export async function pendingSignupLast4(db: SqlDatabase, email: string, now: Date = new Date()): Promise<string | null> {
   const row = await db
@@ -399,6 +395,10 @@ export async function pendingSignupLast4(db: SqlDatabase, email: string, now: Da
   return digits.length >= 4 ? digits.slice(-4) : null;
 }
 
+/**
+ * Corre al confirmar el correo: ejecuta la unión que dejó el registro con el link del bot (el teléfono lo probó el token firmado). Nunca antes de
+ * que el correo esté confirmado. Si la unión no se puede hacer (otra cuenta ya tiene el número, Fudo, vencida) la fila queda rechazada.
+ */
 export async function completeSignupLink(db: SqlDatabase, userId: string, opts: MergeOptions & { requireInvalidated?: boolean } = {}): Promise<ConfirmResult> {
   const now = (opts.now ?? (() => new Date()))();
   try {

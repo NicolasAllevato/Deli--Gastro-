@@ -527,6 +527,7 @@ export interface Database {
           status: string | null
           tokens: number | null
           created_at: string
+          sender: 'bot' | 'local' | 'sistema' | null
         }
         Insert: {
           id?: string
@@ -537,6 +538,7 @@ export interface Database {
           body?: string | null
           status?: string | null
           tokens?: number | null
+          sender?: 'bot' | 'local' | 'sistema' | null
         }
         Update: {
           status?: string | null

@@ -7,6 +7,7 @@ import { isPickupOrder } from "@/lib/fulfillment";
 import { formatMoney, formatOrderId } from "@/lib/orders";
 import { loadAgentSettings } from "@/lib/agent/settings";
 import { clientFor, loadWhatsAppSettings } from "./config.ts";
+import { insertWithSender } from "./sender.ts";
 import { normalizePhone } from "./phone.ts";
 import { runSurveys, type SurveyResult } from "./surveys.ts";
 import { renderPreview, sanitizeParam, templateByName } from "./templates.ts";
@@ -89,13 +90,14 @@ async function sendTemplateTo(db: Db, conversation: Conversation, templateName: 
   if ((previous ?? []).length > 0) return true;
 
   const wamid = await wa.sendTemplate(conversation.client_phone, template.name, template.language, clean);
-  await db.from("wa_messages").insert({
+  await insertWithSender("sistema", (extra) => db.from("wa_messages").insert({
     conversation_id: conversation.id,
     wamid,
     direction: "out",
     type: "template",
     body,
-  });
+    ...extra,
+  }));
   return true;
 }
 

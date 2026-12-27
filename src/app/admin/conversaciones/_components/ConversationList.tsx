@@ -7,6 +7,7 @@ import {
   filterConversations,
   isWindowOpen,
   personAttends,
+  previewPrefix,
   type ConversationFilter,
   type ConversationItem,
 } from "./conversation-utils";
@@ -82,7 +83,7 @@ export function ConversationList({ list, loaded, selected, now, onSelect }: Conv
                 {c.last && <span className="text-2xs text-gray-500 shrink-0">{shortTime(c.last.at, now)}</span>}
               </span>
               <span className="block text-xs text-gray-500 truncate mt-0.5">
-                {c.last ? `${c.last.direction === "out" ? "Vos: " : ""}${c.last.text}` : "Sin mensajes"}
+                {c.last ? `${previewPrefix(c.last.direction, c.last.sender)}${c.last.text}` : "Sin mensajes"}
               </span>
             </button>
           </li>

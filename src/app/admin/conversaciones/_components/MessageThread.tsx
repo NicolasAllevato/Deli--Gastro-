@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, Check, CheckCheck, CircleAlert, Mic } from "lucide-react";
 import { FormattedText } from "./FormattedText";
-import { dayLabel, groupByDay, type ThreadMessage } from "./conversation-utils";
+import { dayLabel, groupByDay, senderLabel, type ThreadMessage } from "./conversation-utils";
 import { formatTimeAR } from "@/lib/time-ar";
 
 /** Distancia al fondo (px) dentro de la cual el hilo sigue pegado a los mensajes nuevos. */
@@ -19,6 +19,7 @@ function StatusIcon({ status }: { status: string | null }) {
 
 function Bubble({ m }: { m: ThreadMessage }) {
   const out = m.direction === "out";
+  const author = out ? senderLabel(m.sender) : null;
   const time = formatTimeAR(m.created_at, { hour: "2-digit", minute: "2-digit" });
   return (
     <div className={`max-w-[85%] ${out ? "ml-auto" : ""}`}>
@@ -28,6 +29,7 @@ function Bubble({ m }: { m: ThreadMessage }) {
         )}
         {m.body ? <FormattedText text={m.body} /> : m.type === "audio" ? "Audio sin transcribir" : "Mensaje no soportado"}
         <span className={`flex items-center justify-end gap-1 text-2xs mt-1 ${out ? "text-white/80" : "text-gray-500"}`}>
+          {author && <span className="font-bold text-white">{author} ·</span>}
           {time}
           {out && <StatusIcon status={m.status} />}
         </span>

@@ -7,6 +7,7 @@ import { WhatsAppApiError } from "@/lib/whatsapp/client";
 import { OpenWAApiError, createOpenWAClient, openwaConfigFromEnv } from "@/lib/whatsapp/openwa";
 import { chooseManualSender, OPENWA_SEND_FAILED } from "@/lib/whatsapp/manual-sender";
 import { safeError } from "@/lib/whatsapp/privacy";
+import { insertWithSender } from "@/lib/whatsapp/sender";
 import { WHATSAPP_PROVIDER_KEY, parseWhatsAppProvider } from "@/lib/whatsapp/provider";
 
 const idSchema = z.string().uuid();
@@ -39,7 +40,8 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 
   const { data: messages } = await db
     .from("wa_messages")
-    .select("id, direction, type, body, status, tokens, created_at")
+    // «*» y no la lista de columnas: `sender` no existe hasta aplicar la 0054.
+    .select("*")
     .eq("conversation_id", id)
     .order("created_at", { ascending: false })
     .limit(THREAD_LIMIT);
@@ -51,7 +53,9 @@ export async function GET(req: NextRequest, ctx: Ctx) {
       humanTakeover: conversation.human_takeover,
       botPausedUntil: conversation.bot_paused_until ?? null,
     },
-    messages: [...(messages ?? [])].reverse(),
+    messages: [...(messages ?? [])].reverse().map((m) => ({
+      id: m.id, direction: m.direction, type: m.type, body: m.body, status: m.status, tokens: m.tokens, created_at: m.created_at, sender: m.sender ?? null,
+    })),
   });
 }
 
@@ -114,9 +118,9 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
   try {
     const wamid = await wa.sendText(conversation.client_phone, parsed.data.text);
-    await db.from("wa_messages").insert({
-      conversation_id: id, wamid, direction: "out", type: "text", body: parsed.data.text,
-    });
+    await insertWithSender("local", (extra) => db.from("wa_messages").insert({
+      conversation_id: id, wamid, direction: "out", type: "text", body: parsed.data.text, ...extra,
+    }));
     return NextResponse.json({ ok: true });
   } catch (error: unknown) {
     console.error("[conversations] envío manual", safeError(error));
