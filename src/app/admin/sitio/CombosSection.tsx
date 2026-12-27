@@ -35,6 +35,20 @@ export function CombosSection({ onChanged }: { onChanged: () => void }) {
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Se guardan los desmarcados y no los marcados: así siguen sin marcar al recargar la vista previa entre tandas.
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
+
+  const toggle = (id: string) =>
+    setExcluded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const creates = preview?.create.filter((c) => !excluded.has(c.appProductId)) ?? [];
+  const links = preview?.link.filter((l) => !excluded.has(l.appProductId)) ?? [];
+  const selectedIds = [...creates, ...links].map((c) => c.appProductId);
+  const perRun = preview?.perRun ?? 20;
+  const nextBatch = Math.min(creates.length, perRun);
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -51,7 +65,7 @@ export function CombosSection({ onChanged }: { onChanged: () => void }) {
   const loadPreview = () => run(async () => { setResult(null); setPreview(await call<Preview>("GET")); });
   const confirm = () =>
     run(async () => {
-      const r = await call<Result>("POST", { confirm: true });
+      const r = await call<Result>("POST", { confirm: true, appProductIds: selectedIds });
       setResult(r);
       setPreview(await call<Preview>("GET"));
       onChanged();
@@ -60,7 +74,7 @@ export function CombosSection({ onChanged }: { onChanged: () => void }) {
   const pending = preview ? preview.create.length + preview.link.length : 0;
 
   return (
-    <section aria-labelledby="combos-title" className="neumorphic rounded-2xl p-5 flex flex-col gap-3">
+    <section id="combos" aria-labelledby="combos-title" className="scroll-mt-24 neumorphic rounded-2xl p-5 flex flex-col gap-3">
       <div>
         <h3 id="combos-title" className="font-headline text-lg font-black text-gray-800">Combos en el sitio web</h3>
         <p className="text-sm text-gray-500 mt-1 max-w-2xl">
@@ -76,8 +90,8 @@ export function CombosSection({ onChanged }: { onChanged: () => void }) {
           Ver combos sin publicar
         </Button>
         {preview && pending > 0 && (
-          <Button size="sm" onClick={() => void confirm()} disabled={busy}>
-            Publicar {preview.nextBatch} combo(s) al sitio{preview.link.length > 0 ? ` y vincular ${preview.link.length}` : ""}
+          <Button size="sm" onClick={() => void confirm()} disabled={busy || selectedIds.length === 0}>
+            Publicar {nextBatch} combo(s) al sitio{links.length > 0 ? ` y vincular ${links.length}` : ""}
           </Button>
         )}
       </div>
@@ -87,16 +101,34 @@ export function CombosSection({ onChanged }: { onChanged: () => void }) {
           {pending === 0 && <p>No hay combos pendientes: todos los combos activos ya están en el sitio.</p>}
           {preview.create.length > 0 && (
             <div>
-              <p className="font-bold">Se darían de alta ({preview.create.length}{preview.remaining > 0 ? `; ahora los primeros ${preview.nextBatch}, quedan ${preview.remaining}` : ""}):</p>
-              <ul className="list-disc pl-5 max-h-48 overflow-y-auto">
-                {preview.create.slice(0, preview.nextBatch).map((c) => <li key={c.appProductId}>{c.name} — {formatMoney(c.price)}</li>)}
+              <p className="font-bold">
+                Se darían de alta ({creates.length} de {preview.create.length} marcados{creates.length > nextBatch ? `; ahora los primeros ${nextBatch}, quedan ${creates.length - nextBatch}` : ""}):
+              </p>
+              <ul className="max-h-48 overflow-y-auto">
+                {preview.create.map((c) => (
+                  <li key={c.appProductId}>
+                    <label className="flex items-center gap-2 py-1 max-sm:min-h-11">
+                      <input type="checkbox" checked={!excluded.has(c.appProductId)} onChange={() => toggle(c.appProductId)} disabled={busy} />
+                      {c.name} — {formatMoney(c.price)}
+                    </label>
+                  </li>
+                ))}
               </ul>
             </div>
           )}
           {preview.link.length > 0 && (
             <div>
               <p className="font-bold">Ya existen en el sitio, solo se vinculan ({preview.link.length}):</p>
-              <ul className="list-disc pl-5">{preview.link.map((l) => <li key={l.appProductId}>{l.name} ↔ {l.siteName}</li>)}</ul>
+              <ul>
+                {preview.link.map((l) => (
+                  <li key={l.appProductId}>
+                    <label className="flex items-center gap-2 py-1 max-sm:min-h-11">
+                      <input type="checkbox" checked={!excluded.has(l.appProductId)} onChange={() => toggle(l.appProductId)} disabled={busy} />
+                      {l.name} ↔ {l.siteName}
+                    </label>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
           {preview.skipped.length > 0 && (

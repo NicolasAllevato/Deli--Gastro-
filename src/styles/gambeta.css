@@ -371,6 +371,9 @@
   box-shadow: 0 4px 0 var(--gb-shadow-hard);
   transition: transform 0.14s ease-out, box-shadow 0.14s ease-out;
 }
+@media (max-width: 399.98px) {
+  .gb-tab { letter-spacing: 0; }
+}
 .gb-tab[aria-current="page"] {
   border-color: var(--gb-btn-edge);
   background: linear-gradient(180deg, var(--gb-btn-top), var(--gb-btn-mid) 50%, var(--gb-btn-bottom));

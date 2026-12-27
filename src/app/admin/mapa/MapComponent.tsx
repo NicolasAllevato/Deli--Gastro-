@@ -112,7 +112,7 @@ export default function MapComponent({ orders, zones = [], local = RESTAURANT_LO
 
         <ZoneLayers zones={zones} />
 
-        <Marker position={[local.lat, local.lng]} icon={HOME_ICON}>
+        <Marker position={[local.lat, local.lng]} icon={HOME_ICON} title={`${RESTAURANT_LOCATION.name} (local)`} alt={`${RESTAURANT_LOCATION.name} (local)`}>
           <Popup><p className="font-bold text-sm">{RESTAURANT_LOCATION.name} (local)</p></Popup>
         </Marker>
 
@@ -127,7 +127,7 @@ export default function MapComponent({ orders, zones = [], local = RESTAURANT_LO
                   pathOptions={{ color, weight: 3, dashArray: "6 8", opacity: 0.7 }}
                 />
               )}
-              <Marker position={position} icon={dot(color)}>
+              <Marker position={position} icon={dot(color)} title={`Pedido ${formatOrderId(order.id)} de ${order.client_name}`} alt={`Pedido ${formatOrderId(order.id)} de ${order.client_name}`}>
                 <Popup>
                   <div className="text-sm space-y-0.5">
                     <p className="font-bold text-gray-800">{order.client_name} · {formatOrderId(order.id)}</p>
@@ -145,7 +145,7 @@ export default function MapComponent({ orders, zones = [], local = RESTAURANT_LO
         <DeliveredLayer delivered={delivered} local={local} />
 
         {couriers.map((c) => (
-          <Marker key={c.courierName} position={[c.lat, c.lng]} icon={dot(COURIER_COLOR, escapeHtml(initials(c.courierName)))} zIndexOffset={1000}>
+          <Marker key={c.courierName} position={[c.lat, c.lng]} icon={dot(COURIER_COLOR, escapeHtml(initials(c.courierName)))} zIndexOffset={1000} title={`Repartidor ${c.courierName}`} alt={`Repartidor ${c.courierName}`}>
             <Popup>
               <div className="text-sm space-y-0.5">
                 <p className="font-bold text-gray-800">{c.courierName}</p>
@@ -232,7 +232,7 @@ function DeliveredLayer({ delivered, local }: { delivered: readonly DeliveredIte
             {withLines && order.delivery_lat !== null && (
               <Polyline positions={[[local.lat, local.lng], [point.lat, point.lng]]} pathOptions={{ color: "#64748b", weight: 2, opacity: 0.4 }} />
             )}
-            <Marker position={[point.lat, point.lng]} icon={CHANNEL_ICON[deliveredChannel(order)]}>
+            <Marker position={[point.lat, point.lng]} icon={CHANNEL_ICON[deliveredChannel(order)]} title={`Entrega ${formatOrderId(order.id)}`} alt={`Entrega ${formatOrderId(order.id)}`}>
               <Popup><DeliveredPopup order={order} point={point} /></Popup>
             </Marker>
           </span>

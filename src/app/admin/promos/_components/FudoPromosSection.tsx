@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, RotateCcw } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, ChevronDown, RotateCcw } from "lucide-react";
 import { Switch } from "@/components/ui/Switch";
 import { formatMoney } from "@/lib/orders";
 import { VisibilityBulkBar, type VisibilityKey } from "../../_components/VisibilityBulkBar";
@@ -16,6 +17,8 @@ interface Props {
   onChange: (next: PromoSchedule) => void;
   /** Guarda «Mostrar en el portal / sitio web» de uno o varios combos (API de productos). Lanza si falla. */
   onVisibility: (ids: readonly string[], key: VisibilityKey, next: boolean) => Promise<void>;
+  /** Ids sin vínculo con el sitio web; vacío para quien no puede ver esa pantalla. */
+  unlinkedIds: ReadonlySet<string>;
 }
 
 function resumenProgramacion(entry: PromoScheduleEntry): string {
@@ -32,7 +35,7 @@ const inputClass = "rounded-2xl px-3 py-2 text-sm text-gray-800 bg-white border 
  * Promos que vienen de Fudo (ver `isFudoPromo`): nombre y precio de solo lectura, y su programación. Sin programación
  * guardada rige la heurística por nombre; al tocar cualquier campo se parte de lo que ella sugiere.
  */
-export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: Props) {
+export function FudoPromosSection({ promos, schedule, onChange, onVisibility, unlinkedIds }: Props) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
@@ -120,6 +123,12 @@ export function FudoPromosSection({ promos, schedule, onChange, onVisibility }: 
               </label>
 
               <p className="text-xs text-gray-500">{resumenProgramacion(entry)}</p>
+
+              {promo.showInSite && unlinkedIds.has(promo.id) && (
+                <Link href="/admin/sitio" className="badge-yellow self-start inline-flex items-center gap-1.5 rounded-full px-3 py-1 max-sm:min-h-11 text-xs font-bold underline">
+                  <AlertTriangle size={14} aria-hidden /> Falta sumarla al sitio
+                </Link>
+              )}
 
               <details className="group">
                 <summary className="cursor-pointer list-none inline-flex items-center gap-1.5 text-xs font-bold text-gray-700 rounded-full neumorphic px-3 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/60">

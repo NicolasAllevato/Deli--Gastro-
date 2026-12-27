@@ -1,6 +1,8 @@
 "use client";
 
-import { EditableArea } from "../_components/AdminAccess";
+import { EditableArea, useAdminAccess } from "../_components/AdminAccess";
+import { useUnlinked } from "../_components/useUnlinked";
+import { canAccessPath } from "@/lib/auth/permissions";
 import { useEffect, useState } from "react";
 import { Lightbulb, Plus, Save, Tag, Trash2 } from "lucide-react";
 import { Switch } from "@/components/ui/Switch";
@@ -42,6 +44,9 @@ function PromosAdminPageContent() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const access = useAdminAccess();
+  const { data: unlinked, error: unlinkedError, reload: reloadUnlinked } = useUnlinked(canAccessPath(access, "/admin/sitio"));
+  const unlinkedIds = new Set([...(unlinked?.promos ?? []), ...(unlinked?.products ?? [])].map((i) => i.appProductId));
 
   useEffect(() => {
     // Una carga descartada (el efecto corre dos veces en desarrollo) no puede pisar lo que ya se editó.
@@ -80,6 +85,7 @@ function PromosAdminPageContent() {
     const field = key === "show_in_portal" ? "showInPortal" : "showInSite";
     const changed = new Set(ids);
     setFudoPromos((prev) => prev.map((p) => (changed.has(p.id) ? { ...p, [field]: next } : p)));
+    if (key === "show_in_site") void reloadUnlinked();
   };
 
   const update = (id: string, patch: Partial<Promo>) => {
@@ -156,6 +162,7 @@ function PromosAdminPageContent() {
 
       {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
       {notice && <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100">{notice}</p>}
+      {unlinkedError && <p role="alert" className="badge-yellow text-xs font-bold px-3 py-2 rounded-lg">{unlinkedError}</p>}
       {!promos && !error && <div className="h-40 rounded-2xl shimmer" aria-hidden />}
 
       {promos && (
@@ -177,7 +184,7 @@ function PromosAdminPageContent() {
 
       {promos && <FranjasSection value={slots} onChange={(next) => { setNotice(null); setSlots(next); }} promos={fudoPromos} schedule={schedule} onScheduleChange={(next) => { setNotice(null); setSchedule(next); }} />}
 
-      {promos && <FudoPromosSection promos={fudoPromos} schedule={schedule} onChange={(next) => { setNotice(null); setSchedule(next); }} onVisibility={setVisibility} />}
+      {promos && <FudoPromosSection promos={fudoPromos} schedule={schedule} onChange={(next) => { setNotice(null); setSchedule(next); }} onVisibility={setVisibility} unlinkedIds={unlinkedIds} />}
 
       {promos && <PromoOpcionesSection />}
 

@@ -54,8 +54,8 @@ function RestablecerContent() {
     <form onSubmit={submit} className="space-y-4">
       <label htmlFor="new-pass" className="gb-label text-2xs font-bold text-gray-500 uppercase tracking-widest ml-1">Contraseña nueva</label>
       <div className="relative">
-        <input id="new-pass" type={show ? "text" : "password"} required minLength={MIN_PASSWORD} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-4 py-3 pr-11 rounded-xl neumorphic-inset gb-field text-sm text-gray-700 outline-none focus:ring-2 focus:ring-brand-orange/40" />
-        <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Ocultar contraseña" : "Mostrar contraseña"} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-brand-orange">
+        <input id="new-pass" type={show ? "text" : "password"} required minLength={MIN_PASSWORD} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-4 py-3 pr-14 rounded-xl neumorphic-inset gb-field text-sm text-gray-700 outline-none focus:ring-2 focus:ring-brand-orange/40" />
+        <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Ocultar contraseña" : "Mostrar contraseña"} className="absolute right-0.5 top-1/2 -translate-y-1/2 flex min-h-[44px] min-w-[44px] items-center justify-center text-gray-500 hover:text-brand-orange">
           {show ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
         </button>
       </div>

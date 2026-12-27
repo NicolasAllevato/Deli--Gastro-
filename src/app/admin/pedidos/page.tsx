@@ -162,7 +162,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
         </div>
       ) : (
         <>
-        <ul className="md:hidden flex flex-col gap-2 max-h-[70dvh] overflow-y-auto pr-1" aria-label="Pedidos">
+        <ul className="xl:hidden md:grid md:grid-cols-2 flex flex-col gap-2 max-h-[70dvh] overflow-y-auto pr-1" aria-label="Pedidos">
           {pedidos.map((pedido) => (
             <li key={pedido.id} className="neumorphic rounded-2xl p-4 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
@@ -192,7 +192,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
             </li>
           ))}
         </ul>
-        <div className="hidden md:block neumorphic rounded-2xl overflow-hidden">
+        <div className="hidden xl:block neumorphic rounded-2xl overflow-hidden">
           <div className="overflow-x-auto max-h-[calc(100dvh-16rem)] overflow-y-auto">
             <table className="w-full text-left border-collapse">
               <thead className="sticky top-0 z-10 bg-[var(--app-bg)]">
