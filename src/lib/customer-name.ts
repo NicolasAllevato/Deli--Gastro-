@@ -23,6 +23,30 @@ export function cleanCustomerName(name: string | null | undefined): string | nul
   return text.length > 0 ? text : null;
 }
 
+const MAX_ORDER_NAME_LENGTH = 60;
+const MAX_ORDER_NAME_WORDS = 4;
+
+/**
+ * Nombre dicho por el cliente al pedir, listo para guardar en su ficha: primer renglón, solo letras, espacios, apóstrofo, punto y guion,
+ * hasta 4 palabras y 60 caracteres. null si no queda un nombre usable (nunca lanza: un nombre malo no puede hacer fallar un pedido).
+ */
+export function cleanOrderName(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const firstLine = raw.slice(0, 500).split(/[\r\n\u2028\u2029]/)[0] ?? "";
+  // Un punto entre letras es un dominio («evil.com»), no un nombre; el punto solo va al final de una palabra («Ana.»).
+  if (/\p{L}\.\p{L}/u.test(firstLine)) return null;
+  const base = cleanCustomerName(firstLine);
+  if (!base) return null;
+  const words = base
+    .replace(/[^\p{L}\p{M}'’.\- ]+/gu, " ")
+    .split(/\s+/)
+    .filter((word) => /\p{L}/u.test(word))
+    .slice(0, MAX_ORDER_NAME_WORDS);
+  const name = words.join(" ").slice(0, MAX_ORDER_NAME_LENGTH).trim();
+  const letters = Array.from(name).filter((ch) => /\p{L}/u.test(ch)).length;
+  return letters >= 2 ? name : null;
+}
+
 /** Nombre para el parámetro {{1}} de una plantilla: Meta rechaza parámetros vacíos, así que sin nombre usable va «cliente». */
 export function templateFirstName(name: string | null | undefined): string {
   return customerFirstName(name) || "cliente";

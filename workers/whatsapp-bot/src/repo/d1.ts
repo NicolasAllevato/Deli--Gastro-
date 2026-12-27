@@ -13,7 +13,7 @@ import { shortAddress } from "./short-address.ts";
 import { LINK_ANSWER_WINDOW_MS, arSenderTail, isLinkQuestionBody, isMissingLinkSchema, sameWhatsappNumber } from "../../../../src/lib/clients/link-code.ts";
 import { buildFtsQuery, likePatterns, NO_QUERY_LIMIT, SEARCH_LIMIT } from "./kb-search.ts";
 import { customGroupId, customOptionId } from "../../../../src/lib/promo-options.ts";
-import type { BotRepo, CartaSeccion, ComplaintCategory, ComplaintTicket, HistoryItem, InboundRepo, KnowledgeEntry, OptionGroup } from "./types.ts";
+import type { BotRepo, CartaSeccion, ComplaintCategory, ComplaintTicket, HistoryItem, InboundRepo, KnowledgeEntry, OptionGroup, SiteLink } from "./types.ts";
 
 type Log = (message: string, detail?: unknown) => void;
 type ConvRow = { id: string; client_phone: string; silenced: number };
@@ -202,6 +202,17 @@ async function verifiedAccountByPhone(db: SqlDatabase, phone: string): Promise<s
   }
 }
 
+/** Sin la migración 0046 (la columna no existe) ninguna ficha está vinculada. */
+async function isAccountLinked(db: SqlDatabase, clientId: string): Promise<boolean> {
+  try {
+    const row = await db.prepare("SELECT 1 AS ok FROM clients WHERE id = ? AND user_id IS NOT NULL AND phone_verified_at IS NOT NULL").bind(clientId).first<{ ok: number }>();
+    return Boolean(row);
+  } catch (error: unknown) {
+    if (isMissingLinkSchema(error)) return false;
+    throw error;
+  }
+}
+
 type FichaRow = { id: string; phone: string | null };
 
 /**
@@ -345,7 +356,8 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
       if (!found) return null;
       if (found.duplicates > 0) log("[whatsapp-bot] varias conversaciones comparten el teléfono (últimos 10 dígitos)", { duplicates: found.duplicates });
       const { primary } = found;
-      return { id: primary.id, phone: primary.client_phone, clientId: primary.client_id, displayName: primary.name, clientName: primary.client_name, contactName: primary.contact_name, humanTakeover: found.silenced };
+      const accountLinked = primary.client_id ? await isAccountLinked(db, primary.client_id) : false;
+      return { id: primary.id, phone: primary.client_phone, clientId: primary.client_id, displayName: primary.name, clientName: primary.client_name, contactName: primary.contact_name, accountLinked, humanTakeover: found.silenced };
     },
 
     async history(conversationId, limit, since) {
@@ -421,6 +433,15 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
 
     async carta() {
       return cartaD1(db);
+    },
+
+    async siteLinks() {
+      try {
+        const { results } = await db.prepare("SELECT app_product_id, kind, site_id, site_variant_id FROM site_links ORDER BY linked_at LIMIT 1000").all<SiteLink>();
+        return results;
+      } catch {
+        return [];
+      }
     },
 
     async zones() {

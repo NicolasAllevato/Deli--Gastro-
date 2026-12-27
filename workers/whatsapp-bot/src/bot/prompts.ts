@@ -99,7 +99,7 @@ export function lessonLines(lessons: readonly string[]): string[] {
 const flatClip = (s: string, max: number): string => s.replace(/\s+/g, " ").replace(/"""/g, "").trim().slice(0, max);
 
 /**
- * Bloque "Cliente habitual / registrado": nombre, pedidos previos y UNA sola dirección (la última). La dirección se ofrece
+ * Bloque "Cliente conocido": nombre, pedidos previos y UNA sola dirección (la última). La dirección se ofrece
  * como pregunta y nunca se usa para cotizar sin que el cliente la confirme (lo controla `profileAddressUnconfirmed`;
  * además el turno reemplaza la pregunta del modelo por `savedAddressQuestion`). Sin pedidos ni dirección no hay bloque.
  */
@@ -107,7 +107,7 @@ export function customerProfileLines(profile: CustomerProfile | null | undefined
   if (!profile) return [];
   const address = profile.lastAddress ? flatClip(profile.lastAddress, 120) : null;
   if (profile.orderCount < 1 && !address) return [];
-  const lines = ["Cliente registrado (datos de ESTE cliente, de esta conversación; nunca los menciones a otra persona):"];
+  const lines = ["Cliente conocido (datos de ESTE cliente, de esta conversación; nunca los menciones a otra persona):"];
   const profileName = firstName(profile.name);
   if (profileName) lines.push(`- Se llama ${profileName}: saludalo por su nombre.`);
   if (profile.orderCount >= 1) lines.push(`- Ya hizo ${profile.orderCount} ${profile.orderCount === 1 ? "pedido" : "pedidos"}.`);

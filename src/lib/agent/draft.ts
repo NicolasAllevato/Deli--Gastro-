@@ -32,6 +32,10 @@ const draftSchema = z.object({
   rewardDiscount: z.number().finite().nonnegative().optional(),
   /** Indicaciones del cliente dichas al armar el pedido («sin cebolla», «tocar timbre»): pasan a orders.notes al confirmar. */
   notes: z.string().min(1).max(300).optional(),
+  /** Nombre dicho por el cliente (ya limpio): con él se crea su ficha al confirmar. Ausente en borradores viejos o si no lo dio. */
+  customerName: z.string().min(1).max(60).optional(),
+  /** De dónde vino el pedido cuando no se armó hablando con el bot («Pedido del sitio #57»): va a la bitácora del pedido. */
+  origin: z.string().min(1).max(60).optional(),
   /** Pedido programado: hora pedida (ISO UTC), ya validada contra el horario y la anticipación. Ausente = lo antes posible. */
   scheduledFor: z.string().min(1).max(40).optional(),
   /** Mensaje del cliente que disparó la cotización. */

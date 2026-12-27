@@ -5,6 +5,7 @@ import { parseCoexistence } from "../../../src/lib/whatsapp/coexistence.ts";
 import { verifySignature } from "../../../src/lib/whatsapp/signature.ts";
 import { processTurn } from "./bot/turn.ts";
 import { createOrdersClient } from "./orders/client.ts";
+import { createSiteCatalogReader } from "./orders/site-catalog.ts";
 import { audioTranscriber, whatsappClient } from "./bot/channels.ts";
 import type { RunModel } from "./ai/models.ts";
 import { openAiRunModel, routedRunModel } from "./ai/openai.ts";
@@ -51,6 +52,8 @@ export interface Env extends OpenWAEnv {
   BOT_INTERNAL_SECRET?: string;
   /** Secret (wrangler secret put OPENAI_API_KEY). Clasificador y respondedor (gpt-6-luna) y aprendizaje nocturno; sin él el bot usa Workers AI. */
   OPENAI_API_KEY?: string;
+  /** URL pública del sitio (su catálogo da el nombre de lo que el cliente pidió allá). Sin ella, https://www.la-gambeta.com. */
+  SITE_PUBLIC_URL?: string;
   /** Bucket privado de fotos de reclamos (deli-gastro-reclamos). Sin él las fotos no se guardan; el reclamo sí. */
   RECLAMOS?: R2Bucket;
 }
@@ -152,6 +155,11 @@ async function receiveOpenWAWebhook(req: Request, env: Env, ctx: ExecutionContex
   return new Response("OK");
 }
 
+/** Lector del catálogo del sitio: la caché vive mientras viva el Worker, así no se pide en cada pedido. */
+let siteCatalogReader: ReturnType<typeof createSiteCatalogReader> | null = null;
+const siteCatalogFor = (env: Env): ReturnType<typeof createSiteCatalogReader> =>
+  (siteCatalogReader ??= createSiteCatalogReader({ baseUrl: env.SITE_PUBLIC_URL?.trim() || undefined }));
+
 /** Cliente de pedidos solo si hay un secreto utilizable (>= 32 caracteres, igual que exige la app). */
 function ordersClientFor(env: Env) {
   const secret = env.BOT_INTERNAL_SECRET?.trim() ?? "";
@@ -218,6 +226,7 @@ async function consumeTurns(batch: MessageBatch<InboundTurn>, env: Env): Promise
     appUrl: env.APP_URL,
     portalUrl: env.PORTAL_URL,
     orders: ordersClientFor(env),
+    siteCatalog: siteCatalogFor(env),
     signupLinkSecret: env.BOT_INTERNAL_SECRET?.trim() || undefined,
     storePhoto: env.RECLAMOS && wa ? photoStore(env.RECLAMOS, wa) : undefined,
     log: workerLog,

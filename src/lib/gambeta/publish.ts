@@ -11,6 +11,7 @@ import { settleNewIds } from "./products.ts";
 import type { ProductsSource } from "../data/site-products.ts";
 import type { EditProduct } from "./products-model.ts";
 import type { PromoSchedule } from "../promos-schedule.ts";
+import type { SiteChoice } from "./promo-choices.ts";
 import { planPublish, planLines, unownedPriceWarnings, type PublishOp, type PublishPlan } from "./publish-plan.ts";
 import { previewTexts, publishTexts, textsLine, type TextsResult, type TextsSource } from "./texts.ts";
 import { previewPromos, promosLine, publishPromos, type PromosResult } from "./promos.ts";
@@ -45,6 +46,8 @@ export interface PublishDeps {
   products?: ProductsSource;
   /** Programación de promos (Admin → Promos); sin ella no se publica la disponibilidad de las promos vinculadas. */
   promoSchedule?: () => Promise<PromoSchedule>;
+  /** Elecciones de cada promo vinculada (por id de la app); sin ella no se publican. */
+  promoChoices?: () => Promise<ReadonlyMap<string, SiteChoice[] | null>>;
 }
 
 export interface PublishOptions {
@@ -118,7 +121,7 @@ async function loadState(
   deps: PublishDeps,
   opts: Omit<PublishOptions, "trigger">,
 ): Promise<{ plan: PublishPlan; links: PublishLink[]; catalog: SiteCategory[]; edits: EditProduct[] }> {
-  const [appProducts, links, catalog, promotions, edits, promoSchedule] = await Promise.all([
+  const [appProducts, links, catalog, promotions, edits, promoSchedule, promoChoices] = await Promise.all([
     deps.store.listAppProducts(),
     deps.store.listLinks(),
     deps.client.getCatalog(),
@@ -128,9 +131,13 @@ async function loadState(
       console.error("[sitio-publish] no se pudo leer la programación de promos", err instanceof Error ? err.message : err);
       return undefined;
     }) : Promise.resolve(undefined),
+    deps.promoChoices ? deps.promoChoices().catch((err: unknown) => {
+      console.error("[sitio-publish] no se pudieron leer las elecciones de las promos", err instanceof Error ? err.message : err);
+      return undefined;
+    }) : Promise.resolve(undefined),
   ]);
   const plan = planPublish({
-    appProducts, links, catalog, promotions, edits, promoSchedule,
+    appProducts, links, catalog, promotions, edits, promoSchedule, promoChoices,
     onlyAppProductIds: opts.onlyAppProductIds, onlySiteIds: opts.onlySiteIds, confirmDeletes: opts.confirmDeletes,
     allowMassDeactivation: opts.allowMassDeactivation,
   });

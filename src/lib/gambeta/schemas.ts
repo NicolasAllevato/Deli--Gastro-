@@ -88,6 +88,8 @@ export const sitePromotionSchema = z
     image_url: nullableString,
     /** Disponibilidad por día y horario (ver `SiteAvailability`). Ausente = el sitio todavía no la devuelve. */
     availability: z.unknown().optional(),
+    /** Qué elige el cliente dentro de la promo (ver `SiteChoice`). Ausente = el sitio todavía no lo devuelve: no se manda. */
+    choices: z.unknown().optional(),
     items: z.array(sitePromotionItemSchema).default([]),
   })
   .passthrough();

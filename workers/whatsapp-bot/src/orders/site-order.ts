@@ -28,6 +28,8 @@ export interface SiteOrder {
   total: number | null;
   /** Texto que no es parte del pedido: lo previo al encabezado, viñetas que no se pudieron leer y renglones sueltos. */
   outside: string;
+  /** Otro pedido del sitio que venía antes en el mismo texto (una ráfaga): este es el último y el que vale. */
+  replaces: SiteOrder | null;
 }
 
 const DASH = "[-–—‒―−]";
@@ -72,7 +74,7 @@ function parseItem(rest: string): SiteOrderLine | null {
   return qty > 0 ? { qty, name: paren[1].trim(), option: grouped ? null : inner || null, components: grouped ? splitComponents(inner) : [] } : null;
 }
 
-const empty = (): Omit<SiteOrder, "lines" | "number" | "total" | "outside"> => ({ fulfillment: null, address: null, payment: null, name: null, notes: null });
+const empty = (): Omit<SiteOrder, "lines" | "number" | "total" | "outside" | "replaces"> => ({ fulfillment: null, address: null, payment: null, name: null, notes: null });
 
 function applyKey(order: ReturnType<typeof empty> & { total: number | null }, key: string, value: string): void {
   const v = value.trim();
@@ -157,7 +159,8 @@ export function parseSiteOrder(text: string): SiteOrder | null {
   if (promo) lines.push({ qty: 1, name: promo.name, option: null, components: promoComponents });
   if (lines.length === 0 || (promo && promoComponents.length === 0)) return null;
   const number = promo ? null : numberAt(head.at)?.[1];
-  return { number: number ? Number(number) : null, lines, ...fields, outside: outside.join("\n") };
+  const before = head.at > 0 && found.length > 1 ? parseSiteOrder(rows.slice(0, head.at).join("\n")) : null;
+  return { number: number ? Number(number) : null, lines, ...fields, outside: outside.join("\n"), replaces: before };
 }
 
 /** El texto sin su línea de aclaraciones (el campo libre del pedido, el más expuesto a instrucciones disfrazadas). */
@@ -170,4 +173,11 @@ const optionWord = (option: string): string => (/^entera$/i.test(option) ? "gran
 /** Solo las líneas de producto («2 Promo X», «1 Muzzarella grande»): sin componentes, total, nombre ni dirección. */
 export function siteProductText(order: SiteOrder): string {
   return order.lines.map((l) => `${l.qty} ${l.name}${l.option ? ` ${optionWord(l.option)}` : ""}`).join("\n");
+}
+
+export type OrderOrigin = "sitio" | "whatsapp";
+
+/** De dónde viene el pedido: solo un mensaje con el formato exacto del sitio es del sitio; lo demás se atiende como un pedido hablado. */
+export function orderOrigin(text: string): OrderOrigin {
+  return parseSiteOrder(text) ? "sitio" : "whatsapp";
 }

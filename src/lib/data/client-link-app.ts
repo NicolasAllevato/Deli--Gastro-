@@ -2,7 +2,8 @@
 import { expireStaleLinks, sweepIncomplete, SWEEP_DAY_KEY_PREFIX, type SweepResult } from "./client-link-sweep.ts";
 import { runOncePerDay, type OncePerDay } from "../daily-claim.ts";
 import type { createAdminClient } from "@/utils/db/admin";
-import { answerLink, askLink, expireStaleLink, unlinkByConversation, type AnswerResult, type AskResult, type UnlinkByConversationResult } from "./client-link.ts";
+import type { SqlDatabase } from "./sql.ts";
+import { answerLink, askLink, expireStaleLink, isMissingLinkSchema, pendingSignupLast4, unlinkByConversation, type AnswerResult, type AskResult, type UnlinkByConversationResult } from "./client-link.ts";
 
 const MIN_SECRET_LENGTH = 32;
 
@@ -30,6 +31,17 @@ export function linkPortalUrl(): string | undefined {
 async function appDb() {
   const { getDb } = await import("./db.ts");
   return getDb();
+}
+
+/** Para el mail de confirmación del alta (y de todo reenvío): a qué WhatsApp se unirá la cuenta. Tira si no se puede saber. */
+export async function pendingSignupLast4App(email: string, open: () => Promise<SqlDatabase> = appDb): Promise<string | null> {
+  try {
+    return await pendingSignupLast4(await open(), email);
+  } catch (error: unknown) {
+    // Sin la migración no existe ninguna unión pendiente.
+    if (isMissingLinkSchema(error)) return null;
+    throw error;
+  }
 }
 
 export const clientLinkBotApp = {

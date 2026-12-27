@@ -30,6 +30,10 @@ const MAX_SOURCES = 40;
 const MAX_AUDIT_IDS = 1000;
 const DAY_MS = 86_400_000;
 
+/** Prefijo del code_hash de la unión pendiente que deja el registro con el link del bot: ningún hash real (hex) lo tiene, así que nadie puede canjearla como código. */
+export const SIGNUP_LINK_PREFIX = "signup:";
+export const SIGNUP_LINK_TTL_MS = 24 * 60 * 60_000;
+
 export const LINK_REPLIES = {
   invalid: "No pude usar ese código. Generá uno nuevo desde tu perfil en el portal y mandalo de nuevo.",
   locked: "Hubo demasiados intentos con códigos que no sirven. Probá de nuevo más tarde.",
@@ -88,7 +92,7 @@ export async function createLinkCode(db: SqlDatabase, actor: Actor, opts: LinkOp
     const verified = await db.prepare("SELECT phone_verified_at AS v FROM clients WHERE id = ?").bind(client.id).first<{ v: string | null }>();
     if (verified?.v) return { ok: false, reason: "already_linked" };
     const recent = await db
-      .prepare("SELECT COUNT(*) AS n FROM client_link_codes WHERE client_id = ? AND created_at > ?")
+      .prepare("SELECT COUNT(*) AS n FROM client_link_codes WHERE client_id = ? AND created_at > ? AND code_hash NOT LIKE 'signup:%'")
       .bind(client.id, iso(new Date(now.getTime() - 60 * 60_000)))
       .first<{ n: number }>();
     if (Number(recent?.n ?? 0) >= CODES_PER_HOUR) return { ok: false, reason: "rate" };
@@ -118,11 +122,28 @@ export interface LinkStatus {
   pending: { phone: string } | null;
 }
 
+export interface LinkStatusOptions extends MergeOptions {
+  /** Se llama cuando este estado completó la unión pendiente del alta (avisos al WhatsApp y al mail). Un fallo no rompe el estado. */
+  onLinked?: (result: Extract<ConfirmResult, { kind: "linked" }>) => Promise<void>;
+}
+
+/** Marca que la contraseña del alta se invalidó al confirmar el mail: sin la marca un reintento no une (hasta entonces quien se registró aún la conoce). */
+export async function markSignupInvalidated(db: SqlDatabase, userId: string): Promise<void> {
+  const client = await db.prepare("SELECT id FROM clients WHERE user_id = ? AND is_anonymous = 0").bind(userId).first<{ id: string }>();
+  if (client) await db.prepare("INSERT INTO audit_log (id, actor_id, actor_email, action, detail) VALUES (?, ?, NULL, 'cliente.alta_clave_invalidada', ?)").bind(randomUUID(), userId, JSON.stringify({ cuenta: client.id })).run();
+}
+
 /** Estado de la cuenta de la sesión. Sin la migración 0046: sin número y sin vincular. */
-export async function linkStatus(db: SqlDatabase, actor: Actor, opts: MergeOptions = {}): Promise<LinkStatus> {
+export async function linkStatus(db: SqlDatabase, actor: Actor, opts: LinkStatusOptions = {}): Promise<LinkStatus> {
   if (actor.kind !== "cliente") throw new ForbiddenError();
   const now = (opts.now ?? (() => new Date()))();
   try {
+    // Una unión del alta que falló por un error pasajero queda pendiente: se reintenta acá (solo con el mail confirmado y sin vencer; es idempotente).
+    const retried = await completeSignupLink(db, actor.userId, { ...opts, requireInvalidated: true }).catch((error: unknown) => {
+      console.error("[vinculación] reintento de la unión del alta", error instanceof Error ? error.message.slice(0, 200) : "error");
+      return null;
+    });
+    if (retried?.kind === "linked" && !retried.replayed) await opts.onLinked?.(retried).catch(() => undefined);
     const row = await db
       .prepare("SELECT id, client_number, phone, phone_verified_at FROM clients WHERE user_id = ? AND is_anonymous = 0")
       .bind(actor.userId)
@@ -133,7 +154,7 @@ export async function linkStatus(db: SqlDatabase, actor: Actor, opts: MergeOptio
       const wait = await db
         .prepare(
           `SELECT c.client_phone AS phone FROM client_link_codes k JOIN wa_conversations c ON c.id = k.conversation_id
-           WHERE k.client_id = ? AND k.confirmed_at IS NOT NULL AND k.used_at IS NULL AND k.confirmed_at > ?
+           WHERE k.client_id = ? AND k.confirmed_at IS NOT NULL AND k.used_at IS NULL AND k.confirmed_at > ? AND k.code_hash NOT LIKE 'signup:%'
            ORDER BY k.confirmed_at DESC LIMIT 1`,
         )
         .bind(row.id, iso(new Date(now.getTime() - LINK_CONFIRM_WINDOW_MS)))
@@ -342,7 +363,7 @@ export async function confirmLink(db: SqlDatabase, actor: Actor, opts: MergeOpti
   try {
     const row = await db
       .prepare(
-        `SELECT id, client_id, expires_at, conversation_id, used_at, asked_at, confirmed_at, outcome FROM client_link_codes WHERE client_id = ? AND confirmed_at IS NOT NULL AND used_at IS NULL ORDER BY confirmed_at DESC LIMIT 1`,
+        `SELECT id, client_id, expires_at, conversation_id, used_at, asked_at, confirmed_at, outcome FROM client_link_codes WHERE client_id = ? AND confirmed_at IS NOT NULL AND used_at IS NULL AND code_hash NOT LIKE 'signup:%' ORDER BY confirmed_at DESC LIMIT 1`,
       )
       .bind(client.id)
       .first<CodeRow>();
@@ -354,6 +375,56 @@ export async function confirmLink(db: SqlDatabase, actor: Actor, opts: MergeOpti
     const conversation = await conversationOf(db, row.conversation_id);
     if (!conversation) return { kind: "none" };
     return await mergeIntoAccount(db, { codeId: row.id, destId: client.id, conversation }, now);
+  } catch (error: unknown) {
+    if (isMissingLinkSchema(error)) return { kind: "unavailable" };
+    throw error;
+  }
+}
+
+/**
+ * Corre al confirmar el correo: ejecuta la unión que dejó el registro con el link del bot (el teléfono lo probó el token firmado). Nunca antes de
+ * que el correo esté confirmado. Si la unión no se puede hacer (otra cuenta ya tiene el número, Fudo, vencida) la fila queda rechazada.
+ */
+/** Últimos 4 dígitos del WhatsApp que se unirá a la cuenta con ese email al confirmarlo (unión pendiente del alta con el link del bot); null si no hay. */
+export async function pendingSignupLast4(db: SqlDatabase, email: string, now: Date = new Date()): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT c.client_phone AS phone FROM client_link_codes k JOIN clients cl ON cl.id = k.client_id JOIN "user" u ON u.id = cl.user_id
+       JOIN wa_conversations c ON c.id = k.conversation_id
+       WHERE u.email = ? AND k.code_hash LIKE 'signup:%' AND k.used_at IS NULL AND k.expires_at > ? ORDER BY k.created_at DESC LIMIT 1`,
+    )
+    .bind(email, iso(now))
+    .first<{ phone: string }>();
+  const digits = row?.phone.replace(/\D/g, "") ?? "";
+  return digits.length >= 4 ? digits.slice(-4) : null;
+}
+
+export async function completeSignupLink(db: SqlDatabase, userId: string, opts: MergeOptions & { requireInvalidated?: boolean } = {}): Promise<ConfirmResult> {
+  const now = (opts.now ?? (() => new Date()))();
+  try {
+    const verified = await db.prepare(`SELECT emailVerified AS v FROM "user" WHERE id = ?`).bind(userId).first<{ v: number | boolean | null }>();
+    if (!verified?.v) return { kind: "none" };
+    const client = await db.prepare("SELECT id FROM clients WHERE user_id = ? AND is_anonymous = 0").bind(userId).first<{ id: string }>();
+    if (!client) return { kind: "none" };
+    // Un reintento solo une si quedó registrado que la contraseña del alta se invalidó al confirmar el mail.
+    if (opts.requireInvalidated && !(await db.prepare("SELECT 1 AS n FROM audit_log WHERE action = 'cliente.alta_clave_invalidada' AND json_extract(detail, '$.cuenta') = ? LIMIT 1").bind(client.id).first())) return { kind: "none" };
+    const row = await db
+      .prepare(
+        `SELECT id, client_id, expires_at, conversation_id, used_at, asked_at, confirmed_at, outcome FROM client_link_codes
+         WHERE client_id = ? AND code_hash LIKE 'signup:%' AND used_at IS NULL ORDER BY created_at DESC LIMIT 1`,
+      )
+      .bind(client.id)
+      .first<CodeRow>();
+    if (!row) return { kind: "none" };
+    const reject = () => db.prepare("UPDATE client_link_codes SET used_at = ?, outcome = 'rejected' WHERE id = ? AND used_at IS NULL").bind(iso(now), row.id).run();
+    const conversation = row.conversation_id ? await conversationOf(db, row.conversation_id) : null;
+    if (!conversation || row.expires_at <= iso(now)) {
+      await reject();
+      return { kind: "expired" };
+    }
+    const result = await mergeIntoAccount(db, { codeId: row.id, destId: client.id, conversation }, now);
+    if (result.kind !== "linked") await reject();
+    return result;
   } catch (error: unknown) {
     if (isMissingLinkSchema(error)) return { kind: "unavailable" };
     throw error;
@@ -374,19 +445,42 @@ export async function cancelLink(db: SqlDatabase, actor: Actor, opts: MergeOptio
   }
 }
 
+/** Las altas con el link del bot que quedaron esperando el mail de OTRA ficha con ese número ya no valen: la cuenta que se une primero se lleva el número. */
+export function rejectPendingSignups(db: SqlDatabase, withNine: string, withoutNine: string, at: string, exceptCodeId: string | null): SqlStatement {
+  return db
+    .prepare(
+      `UPDATE client_link_codes SET used_at = ?, outcome = 'rejected'
+       WHERE code_hash LIKE 'signup:%' AND used_at IS NULL AND (? IS NULL OR id <> ?)
+         AND conversation_id IN (SELECT id FROM wa_conversations WHERE client_phone IN (?, ?))`,
+    )
+    .bind(at, exceptCodeId, exceptCodeId, withNine, withoutNine);
+}
+
 /** Limpia la verificación y suelta las conversaciones de la cuenta. No devuelve los puntos ya unidos: eso lo hace el admin con revertLink (client-link-revert.ts). */
 async function releaseWhatsapp(
   db: SqlDatabase, clientId: string, actorId: string | null, via: "portal" | "whatsapp" | "vencimiento", now: Date, expectVerifiedAt?: string,
 ): Promise<void> {
+  const account = await db.prepare("SELECT phone, phone_verified_at FROM clients WHERE id = ?").bind(clientId).first<{ phone: string | null; phone_verified_at: string | null }>();
+  const tail = account?.phone ? arSenderTail(account.phone) : null;
+  const [withNine, withoutNine] = tail ? arSenderNumbers(tail) : ["", ""];
+  // El teléfono del perfil lo escribe el cliente: sin verificarlo, no puede tocar las altas de ese número.
+  const linked = await db.prepare("SELECT client_phone FROM wa_conversations WHERE client_id = ?").bind(clientId).all<{ client_phone: string }>();
+  const proven = new Set([...(account?.phone_verified_at ? [tail] : []), ...linked.results.map((c) => arSenderTail(c.client_phone))].filter((t) => t !== null));
   await db.batch([
     // Si la vinculación cambió desde que se leyó, el lote entero falla y no pisa la nueva.
     ...(expectVerifiedAt === undefined ? [] : [db.prepare(GUARD("(SELECT phone_verified_at FROM clients WHERE id = ?) = ?")).bind(clientId, expectVerifiedAt)]),
     db.prepare("UPDATE client_link_codes SET used_at = ?, outcome = 'rejected' WHERE client_id = ? AND used_at IS NULL").bind(iso(now), clientId),
+    // Sin esto, el link de alta de otra ficha con este número se confirmaría después y se llevaría el número recién liberado.
+    ...[...proven].map((t) => rejectPendingSignups(db, ...arSenderNumbers(t), iso(now), null)),
+    // Antes de soltar las conversaciones: el alta con el link del bot reconoce el número por ellas (sin guardar el teléfono).
+    db
+      .prepare(
+        `INSERT INTO audit_log (id, actor_id, actor_email, action, detail) VALUES (?, ?, NULL, 'cliente.desvinculo_whatsapp', json_object('cuenta', ?, 'via', ?, 'conversaciones',
+           json((SELECT json_group_array(id) FROM wa_conversations WHERE client_id = ? OR (client_phone IN (?, ?) AND (SELECT phone_verified_at FROM clients WHERE id = ?) IS NOT NULL)))))`,
+      )
+      .bind(randomUUID(), actorId, clientId, via, clientId, withNine, withoutNine, clientId),
     db.prepare("UPDATE wa_conversations SET client_id = NULL WHERE client_id = ?").bind(clientId),
     db.prepare("UPDATE clients SET phone_verified_at = NULL WHERE id = ?").bind(clientId),
-    db
-      .prepare("INSERT INTO audit_log (id, actor_id, actor_email, action, detail) VALUES (?, ?, NULL, 'cliente.desvinculo_whatsapp', ?)")
-      .bind(randomUUID(), actorId, JSON.stringify({ cuenta: clientId, via })),
   ]);
 }
 
@@ -588,6 +682,7 @@ async function mergeIntoAccount(db: SqlDatabase, input: { codeId: string; destId
     db.prepare(GUARD("EXISTS (SELECT 1 FROM clients WHERE id = ? AND user_id IS NOT NULL)")).bind(destId),
     db.prepare(GUARD(`NOT EXISTS (SELECT 1 FROM clients WHERE id IN (SELECT value FROM json_each(?)) AND user_id IS NOT NULL)`)).bind(allIds),
     db.prepare("UPDATE client_link_codes SET used_at = ?, outcome = 'linked' WHERE id = ? AND used_at IS NULL").bind(at, codeId),
+    rejectPendingSignups(db, withNine, withoutNine, at, codeId),
     // Los triggers de saldo solo corren en INSERT: al mover filas por UPDATE los totales se trasladan a mano.
     db
       .prepare(

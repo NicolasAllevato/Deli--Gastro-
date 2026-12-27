@@ -346,11 +346,23 @@ describe("askTestAgent (app)", () => {
     assert.equal(await fails(async () => { throw new Error("net"); }), false);
   });
 
-  it("timeout: corta y lo informa como timeout", async () => {
+  it("timeout: corta y lo informa como timeout", async (t) => {
+    // El recolector de Node puede llevarse la señal o el Request antes del corte: sin estas referencias el test se cuelga a veces.
+    const held: unknown[] = [];
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    t.mock.method(AbortSignal, "timeout", (ms: number) => {
+      const signal = timeout(ms);
+      held.push(signal);
+      return signal;
+    });
     const slow: WhatsappBotBinding = {
-      fetch: (req) => new Promise((_, reject) => req.signal.addEventListener("abort", () => reject(req.signal.reason))),
+      fetch: (req) => new Promise((_, reject) => {
+        held.push(req);
+        req.signal.addEventListener("abort", () => reject(req.signal.reason));
+      }),
     };
     assert.deepEqual(await askTestAgent(history, { binding: slow, secret: SECRET, timeoutMs: 20 }), { ok: false, failure: "timeout" });
+    assert.equal(held.length, 2);
   });
 
   it("el tiempo límite alcanza para un turno completo", () => {

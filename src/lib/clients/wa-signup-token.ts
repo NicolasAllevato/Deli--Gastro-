@@ -29,6 +29,13 @@ function fromB64Url(text: string): Uint8Array<ArrayBuffer> | null {
 const hmacKey = (secret: string, usage: "sign" | "verify"): Promise<CryptoKey> =>
   crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [usage]);
 
+/** Cuándo se emitió el token (vence a las 24 h de emitido), sin verificar la firma: quien llama ya la verificó. null si no tiene la forma. */
+export function waTokenIssuedAt(token: string): number | null {
+  const bytes = fromB64Url(token.split(".")[0] ?? "");
+  const exp = Number((bytes ? new TextDecoder().decode(bytes) : "").split("|")[1]);
+  return Number.isFinite(exp) && exp > 0 ? exp * 1000 - WA_SIGNUP_TOKEN_TTL_MS : null;
+}
+
 /** Token para ese teléfono (dígitos con o sin «+»); null si el secreto falta o el teléfono no es E.164. */
 export async function signWaSignupToken(secret: string, phone: string, nowMs: number = Date.now()): Promise<string | null> {
   const e164 = `+${phone.replace(/\D/g, "")}`;
@@ -46,6 +53,8 @@ export async function verifyWaSignupToken(secret: string, token: string, nowMs: 
   const sigBytes = fromB64Url(sig);
   const payloadBytes = fromB64Url(payload);
   if (!sigBytes || !payloadBytes) return null;
+  // El último carácter base64url tiene bits sin usar: otra escritura de la misma firma sería un segundo token válido.
+  if (toB64Url(sigBytes) !== sig) return null;
   // crypto.subtle.verify compara en tiempo constante.
   const valid = await crypto.subtle.verify("HMAC", await hmacKey(secret, "verify"), sigBytes, message(payload));
   if (!valid) return null;

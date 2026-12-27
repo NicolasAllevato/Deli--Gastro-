@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { ForbiddenError, isStaff, type Actor } from "./actor.ts";
 import { nowIso, type SqlDatabase } from "./sql.ts";
 import { isMissingLinkSchema } from "../clients/link-code.ts";
@@ -148,7 +149,24 @@ export async function updateClient(
   // WhatsApp de la cuenta (apuntaban al número viejo). Sin la migración las columnas no existen y queda la edición de siempre.
   const newDigits = phoneDigits(patch.phone as string | null);
   try {
-    const [, res] = await db.batch([
+    const actorId = "userId" in actor ? actor.userId : null;
+    const [, , , res] = await db.batch([
+      // Primero la auditoría y las altas pendientes del número viejo: después ya no se sabe cuál era.
+      db
+        .prepare(
+          `INSERT INTO audit_log (id, actor_id, actor_email, action, detail)
+           SELECT ?, ?, NULL, 'cliente.verificacion_borrada', json_object('cuenta', clients.id, 'conversaciones',
+             json((SELECT json_group_array(w.id) FROM wa_conversations w WHERE w.client_id = clients.id OR w.client_phone IN ('549' || clients.phone_digits, '54' || clients.phone_digits))))
+           FROM clients WHERE ${where} AND phone_verified_at IS NOT NULL AND phone_digits IS NOT ?`,
+        )
+        .bind(randomUUID(), actorId, ...params, newDigits),
+      db
+        .prepare(
+          `UPDATE client_link_codes SET used_at = ?, outcome = 'rejected'
+           WHERE code_hash LIKE 'signup:%' AND used_at IS NULL AND conversation_id IN (
+             SELECT w.id FROM wa_conversations w JOIN (SELECT phone_digits AS d FROM clients WHERE ${where} AND phone_verified_at IS NOT NULL AND phone_digits IS NOT ?) o ON w.client_phone IN ('549' || o.d, '54' || o.d))`,
+        )
+        .bind(nowIso(), ...params, newDigits),
       db
         .prepare(`UPDATE wa_conversations SET client_id = NULL WHERE client_id = ? AND EXISTS (SELECT 1 FROM clients WHERE ${where} AND phone_verified_at IS NOT NULL AND phone_digits IS NOT ?)`)
         .bind(clientId, ...params, newDigits),

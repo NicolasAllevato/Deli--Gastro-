@@ -17,7 +17,7 @@
 import { randomUUID } from "node:crypto";
 import { arSenderNumbers, arSenderTail } from "../clients/link-code.ts";
 import { ForbiddenError, type Actor } from "./actor.ts";
-import { GUARD, tierParams } from "./client-link.ts";
+import { GUARD, rejectPendingSignups, tierParams } from "./client-link.ts";
 import type { SqlDatabase, SqlStatement } from "./sql.ts";
 
 const LINK_ACTION = "cliente.vinculo_whatsapp";
@@ -244,12 +244,13 @@ async function revertStatements(db: SqlDatabase, plan: Plan, actorId: string, ti
     db
       .prepare("UPDATE wa_conversations SET client_id = ? WHERE client_id = ? AND (id = ? OR client_phone IN (?, ?))")
       .bind(principal, destId, detail.conversacion ?? "", withNine, withoutNine),
+    rejectPendingSignups(db, withNine, withoutNine, new Date().toISOString(), null),
     db
       .prepare("INSERT INTO audit_log (id, actor_id, actor_email, action, detail) VALUES (?, ?, NULL, ?, ?)")
       .bind(
         revertAuditId(plan.auditId), actorId, REVERT_ACTION,
         JSON.stringify({
-          auditoria: plan.auditId, destino: destId, origenes: origins.map((o) => o.id),
+          auditoria: plan.auditId, destino: destId, conversacion: detail.conversacion, origenes: origins.map((o) => o.id),
           puntos: plan.puntos, saldo_cents: plan.saldoCents, pedidos: origins.reduce((n, o) => n + o.ids.pedidos.length, 0),
           faltante_puntos: plan.faltantePuntos, faltante_saldo_cents: plan.faltanteSaldoCents,
         }),

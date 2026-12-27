@@ -5,6 +5,7 @@
 import { MAX_DEACTIVATION_RATIO } from "../shared/deactivation-guard.ts";
 import { formatPesos, identityOutcome, isNewId, resolveEdit, type EditPrice, type EditProduct, type EditVariant } from "./products-model.ts";
 import type { SiteCategory, SiteProduct, SitePromotion } from "./schemas.ts";
+import { describeChoices, parseSiteChoices, sameChoices, type SiteChoice } from "./promo-choices.ts";
 import { describeAvailability, parseSiteAvailability, promoAvailability, sameAvailability, type PromoSchedule } from "../promos-schedule.ts";
 
 export { formatPesos, MAX_DEACTIVATION_RATIO };
@@ -115,6 +116,8 @@ export interface PlanInput {
   allowMassDeactivation?: boolean;
   /** Programación de promos ya resuelta. Sin ella no se publica la disponibilidad de las promos. */
   promoSchedule?: PromoSchedule;
+  /** Elecciones de cada promo (por id de la app). Sin ellas no se publican; una promo sin entrada se publica sin elecciones. */
+  promoChoices?: ReadonlyMap<string, SiteChoice[] | null>;
 }
 
 /** Canal de las promos del sitio que cubre salón y delivery. */
@@ -428,6 +431,14 @@ function planPromotions(input: PlanInput, apps: ReadonlyMap<string, PlanAppProdu
       if (current === undefined || !sameAvailability(current, wanted)) {
         body.availability = wanted;
         changes.push(`Promo ${promo.name}: disponibilidad → ${describeAvailability(wanted)}`);
+      }
+    }
+    // Igual que `availability`: si el sitio no devuelve `choices` (versión vieja), no se le manda.
+    if (input.promoChoices && promo.choices !== undefined) {
+      const wanted = input.promoChoices.get(linked[0].appProductId) ?? null;
+      if (!sameChoices(parseSiteChoices(promo.choices), wanted)) {
+        body.choices = wanted;
+        changes.push(`Promo ${promo.name}: qué se elige → ${describeChoices(wanted)}`);
       }
     }
     const shouldBeActive = linked.some((l) => sellsOnSite(apps.get(l.appProductId)!));

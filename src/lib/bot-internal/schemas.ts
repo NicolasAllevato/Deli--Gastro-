@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FULFILLMENTS } from "../fulfillment.ts";
+import { cleanOrderName } from "../customer-name.ts";
 import { REWARDS } from "../rewards-catalog.ts";
 
 /** Topes del borde. Los precios, totales y el cliente NUNCA vienen del Worker: se derivan en el servidor. */
@@ -45,6 +46,10 @@ export const quoteSchema = z
     scheduled_for: z.string().trim().min(10).max(40).optional(),
     /** Canje de puntos: solo el id de la recompensa. Quién es el cliente y cuántos puntos tiene lo decide el servidor. */
     reward_id: z.enum(REWARD_IDS).optional(),
+    /** Nombre que dijo el cliente (o el del pedido del sitio). Un valor inservible se ignora: nunca rechaza la cotización. */
+    customer_name: z.unknown().transform((v) => cleanOrderName(v) ?? undefined).optional(),
+    /** El cliente armó el pedido en el sitio y llegó por WhatsApp; `number` es su «Pedido web #N». Solo queda registrado en el pedido. */
+    site_order: z.object({ number: z.number().int().positive().max(999_999_999).optional() }).strict().optional(),
   })
   .strict()
   .refine((q) => q.fulfillment === "pickup" || q.address !== undefined, { message: "Falta la dirección de entrega.", path: ["address"] });

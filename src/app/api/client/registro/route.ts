@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
   const verified = parsed.data.wa ? await verifyWaSignupToken(process.env.BOT_INTERNAL_SECRET?.trim() ?? "", parsed.data.wa) : null;
   const waPhone = verified && normalizeArPhone(verified) ? verified : null;
   const input = waPhone ? { ...parsed.data, telefono: waPhone } : parsed.data;
-  const result = await withMinDuration(MIN_SIGNUP_MS, () => clientSignupApp.register(input, sendVerificationEmail, waPhone));
+  const result = await withMinDuration(MIN_SIGNUP_MS, () => clientSignupApp.register(input, sendVerificationEmail, waPhone, waPhone ? parsed.data.wa ?? null : null));
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({ ok: true }, { status: 201 });
 }

@@ -28,6 +28,14 @@ describe("token de registro desde WhatsApp", () => {
     for (const bad of ["", "abc", "a.b.c", `${payload}.`, "%%%.%%%"]) assert.equal(await verifyWaSignupToken(SECRET, bad, NOW), null);
   });
 
+  it("rechaza otra escritura de la misma firma (bits sin usar del último carácter)", async () => {
+    const token = (await signWaSignupToken(SECRET, "5491155550142", NOW))!;
+    const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const alias = token.slice(0, -1) + abc[abc.indexOf(token.slice(-1)) ^ 1];
+    assert.notEqual(alias, token);
+    assert.equal(await verifyWaSignupToken(SECRET, alias, NOW), null);
+  });
+
   it("no firma teléfonos inválidos ni sin secreto", async () => {
     assert.equal(await signWaSignupToken(SECRET, "12", NOW), null);
     assert.equal(await signWaSignupToken("", "5491156194690", NOW), null);

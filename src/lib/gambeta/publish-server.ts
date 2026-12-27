@@ -10,6 +10,7 @@ import type { CategoriesSource } from "./categories";
 import { runPublish, runPublishBusiness, runPublishCategories, runPublishTexts, type PublishDeps, type PublishOutcome, type PublishOptions } from "./publish";
 import { promosSource } from "./promos-server";
 import { promoScheduleFromConfig } from "@/lib/promos-schedule";
+import { promoChoicesSource } from "./promo-choices-server";
 
 /** Config del local y número del proveedor activo (en vivo: el número no se guarda en la app). */
 export function businessSource(actor: Actor): BusinessSource {
@@ -45,14 +46,16 @@ export async function writeConfigRows(actor: Actor, rows: Array<{ key: string; v
 }
 
 export async function publishDeps(actor: Actor): Promise<PublishDeps> {
+  const store = await sitePublishApp.store(actor);
   return {
     business: businessSource(actor),
     texts: textsSource(actor),
     categories: await categoriesSource(actor),
     promos: await promosSource(actor),
     products: (await siteProductsApp.repo(actor)).source,
+    promoChoices: () => promoChoicesSource(store),
     promoSchedule: async () => promoScheduleFromConfig(Object.fromEntries((await (await dataFor(actor)).catalog.listConfig()).map((r) => [r.key, r.value]))),
-    store: await sitePublishApp.store(actor),
+    store,
     client: createGambetaClient({ apiKey: readGambetaApiKey() }),
     publicBaseUrl: process.env.R2_PUBLIC_BASE_URL,
   };

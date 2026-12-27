@@ -129,6 +129,7 @@ export function orderTools(order: OrderTurn, guard?: AddressGuard): BotTool[] {
           notes: { type: "string", maxLength: 300 },
           not_available: { type: "array", maxItems: 5, items: { type: "string", maxLength: 60 }, description: "Productos que el cliente pidió y no están en la carta, con sus palabras; obligatorio si alguno falta. No se cotizan: el resumen le avisa al cliente." },
           reward_id: { type: "string", enum: REWARDS.map((r) => r.id), description: "Recompensa que el cliente pide canjear con sus puntos. Solo si la pide; el sistema valida sus puntos." },
+          customer_name: { type: "string", maxLength: 60, description: "Nombre que el cliente dijo para el pedido, solo si lo dijo. No lo inventes ni lo saques de otro lado." },
           scheduled_for: { type: "string", minLength: 10, maxLength: 40, description: "Hora pedida en hora de Argentina, formato AAAA-MM-DDTHH:mm (ej.: 2026-12-02T21:30). Solo si el cliente pide una hora puntual." },
         },
         ["items"],

@@ -221,6 +221,8 @@ export interface NewDeliveryOrder {
   channel: OrderChannel;
   /** Quién lo crea, para la bitácora (cliente | agente). */
   actor: string;
+  /** Origen del pedido si no se armó en el canal (p. ej. «Pedido del sitio #57»): queda en la bitácora. */
+  origin?: string;
   /** Total que el cliente vio y aceptó (ya con el canje): si el recálculo da otro monto, no se crea el pedido. */
   expectedTotal?: number;
   /** Recompensa de puntos a canjear en este pedido; los puntos se descuentan al crearlo. */
@@ -339,6 +341,8 @@ export interface OrderSnapshot {
   scheduledFor?: string;
   channel: OrderChannel;
   actor: string;
+  /** Ver `NewDeliveryOrder.origin`. */
+  origin?: string;
   /** Canje de puntos aplicado: se cobra al crear el pedido. */
   reward: { id: string; nombre: string; puntos: number } | null;
 }
@@ -402,6 +406,7 @@ export async function prepareDeliveryOrder(db: Db, input: NewDeliveryOrder): Pro
       ...(input.scheduledFor ? { scheduledFor: input.scheduledFor } : {}),
       channel: input.channel,
       actor: input.actor,
+      ...(input.origin ? { origin: input.origin } : {}),
       reward: applied ? { id: applied.reward.id, nombre: applied.reward.nombre, puntos: applied.reward.puntosRequeridos } : null,
     },
   };
@@ -539,6 +544,7 @@ export async function placeOrder(db: Db, snapshot: OrderSnapshot, event = "Recib
 
   // La bitácora no debe tumbar el pedido ya creado.
   await db.from("order_events").insert({ order_id: order.id, event, actor: snapshot.actor });
+  if (snapshot.origin) await db.from("order_events").insert({ order_id: order.id, event: "Origen", actor: snapshot.actor, detail: snapshot.origin });
 
   // Fudo no debe demorar ni tumbar el pedido: si el Worker no responde, su cron lo reintenta.
   // Un pedido programado NO se manda a Fudo ahora: el cron del gateway lo toma cuando falta `programados_aviso_min` para su hora.
