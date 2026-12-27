@@ -36,12 +36,23 @@ function box(title, rows) {
   return out.join('\n');
 }
 
+// Límites para el panel del equipo (scripts/equipo-servidor.mjs), solo si el proyecto tiene .claude/equipo.
+function saveTeamLimits(input) {
+  // Antes de la primera respuesta no vienen límites: guardar null borraría los últimos conocidos.
+  if (!input.rate_limits) return;
+  const dir = path.join(__dirname, '..', 'equipo');
+  if (!fs.existsSync(dir)) return;
+  const data = { actualizado: new Date().toISOString(), modelo: (input.model && input.model.display_name) || null, rate_limits: input.rate_limits };
+  fs.writeFileSync(path.join(dir, 'limites.json'), JSON.stringify(data, null, 1));
+}
+
 let raw = '';
 process.stdin.on('data', (c) => { raw += c; });
 process.stdin.on('end', () => {
   let input = {};
   try { input = JSON.parse(raw); } catch (e) { /* sin datos */ }
   try { U.record(input); } catch (e) { /* no frenar la barra */ }
+  try { saveTeamLimits(input); } catch (e) { /* no frenar la barra */ }
 
   const rows = [];
   const model = input.model && (input.model.display_name || input.model.id);

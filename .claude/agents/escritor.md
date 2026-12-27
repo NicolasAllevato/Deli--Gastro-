@@ -1,7 +1,7 @@
 ---
 name: escritor
 description: Escritor de código. Implementa un plan ya definido por el orquestador (Opus): edita archivos, escribe tests y corre typecheck/tests. No decide arquitectura ni despliega.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 tools: Read, Write, Edit, Grep, Glob, Bash
 ---
 
