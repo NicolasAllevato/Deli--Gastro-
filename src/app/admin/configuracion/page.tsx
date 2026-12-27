@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_LOCAL_ADDRESS, LOCAL_TEXT_MAX, localAddressFrom } from "@/lib/fulfillment";
-import { LEGAL_INFO_KEYS, legalInfoErrors, LOCAL_CONDICIONES_MAX, LOCAL_INSTAGRAM_MAX, LOCAL_WHATSAPP_MENSAJE_MAX } from "@/lib/local-config";
+import { legalInfoErrors, LOCAL_CONDICIONES_MAX, LOCAL_INSTAGRAM_MAX, LOCAL_WHATSAPP_MENSAJE_MAX } from "@/lib/local-config";
 import { normalizeCuit } from "@/lib/cuit";
 import { EditableArea, useAdminAccess } from "../_components/AdminAccess";
 import { MercadoPagoTab } from "./MercadoPagoTab";
@@ -495,11 +495,17 @@ function ConfiguracionPageContent() {
   // Lo que vino del servidor: al guardar solo se mandan las claves que cambiaron (nunca defaults no guardados).
   const [loaded, setLoaded] = useState<{ config: ConfigState; niveles: string } | null>(null);
 
+  const [readAttempt, setReadAttempt] = useState(0);
+  const readFailed = !isLoading && !loaded;
+
   useEffect(() => {
     // Una lectura descartada que llega tarde pisaría lo que ya se está editando.
     let active = true;
     fetch("/api/config")
-      .then(r => r.json())
+      .then(r => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
       .then((data: Record<string, unknown>) => {
         if (!active) return;
         const fromServer: ConfigState = {
@@ -528,10 +534,15 @@ function ConfiguracionPageContent() {
         setNiveles(nivelesFromServer);
         setLoaded({ config: fromServer, niveles: JSON.stringify(nivelesFromServer) });
       })
-      .catch(() => { /* usa defaults */ })
+      .catch((err: unknown) => console.error("[configuracion] lectura", err instanceof Error ? err.message : err))
       .finally(() => { if (active) setIsLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [readAttempt]);
+
+  const retryRead = () => {
+    setIsLoading(true);
+    setReadAttempt(n => n + 1);
+  };
 
   const [importing, setImporting] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
@@ -564,6 +575,7 @@ function ConfiguracionPageContent() {
   }, []);
 
   const handleSave = async () => {
+    if (!loaded) return;
     if (Object.keys(legalInfoErrors(config)).length > 0) {
       setActiveTab("general");
       return;
@@ -579,14 +591,12 @@ function ConfiguracionPageContent() {
       };
       const payload: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(next)) {
-        // Sin lo guardado a la vista, un vacío borraría del sitio los datos legales.
-        if (!loaded && value === "" && (LEGAL_INFO_KEYS as string[]).includes(key)) continue;
-        if (!loaded || loaded.config[key as keyof ConfigState] !== value) payload[key] = value;
+        if (loaded.config[key as keyof ConfigState] !== value) payload[key] = value;
       }
       for (const key of CUSTOMER_INFO_KEYS) {
         if (key in payload) payload[key] = customerInfoPayloadValue(key as CustomerInfoKey, String(payload[key]));
       }
-      if (!loaded || loaded.niveles !== JSON.stringify(niveles)) payload.niveles_lealtad = niveles;
+      if (loaded.niveles !== JSON.stringify(niveles)) payload.niveles_lealtad = niveles;
       if (Object.keys(payload).length === 0) {
         setSavedOk(true);
         setTimeout(() => setSavedOk(false), 3000);
@@ -621,7 +631,7 @@ function ConfiguracionPageContent() {
           type="button"
           leftIcon={<Save size={14} />}
           size="sm"
-          disabled={isSaving || isLoading}
+          disabled={isSaving || !loaded}
           onClick={handleSave}
         >
           {isSaving ? "Guardando..." : savedOk ? "¡Guardado!" : "Guardar cambios"}
@@ -652,6 +662,13 @@ function ConfiguracionPageContent() {
       {isLoading ? (
         <div className="neumorphic rounded-2xl p-10 text-center">
           <p className="text-gray-500 text-sm">Cargando configuración...</p>
+        </div>
+      ) : readFailed && activeTab !== "pagos" ? (
+        <div className="neumorphic rounded-2xl p-10 text-center space-y-4">
+          <p role="alert" className="text-gray-700 text-sm">
+            No se pudo leer la configuración guardada. Para no pisarla, no se puede guardar hasta que cargue.
+          </p>
+          <Button type="button" variant="secondary" size="sm" onClick={retryRead}>Reintentar</Button>
         </div>
       ) : (
         <div
