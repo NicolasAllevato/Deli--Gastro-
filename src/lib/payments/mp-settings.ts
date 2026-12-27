@@ -39,6 +39,18 @@ async function readStored(read: StoredReader): Promise<Map<string, string>> {
   }
 }
 
+function configFrom(stored: Map<string, string>, env: Env): MpConfig | null {
+  const accessToken = resolve(stored, env, MP_KEYS.accessToken, "MP_ACCESS_TOKEN").value;
+  const webhookSecret = resolve(stored, env, MP_KEYS.webhookSecret, "MP_WEBHOOK_SECRET").value;
+  const baseUrl = resolve(stored, env, MP_KEYS.publicUrl, "PUBLIC_URL").value;
+  return accessToken && webhookSecret && baseUrl ? { accessToken, webhookSecret, baseUrl } : null;
+}
+
+/** ¿Se puede cobrar? Sin caché y lanzando si la base falla, para no confundir un error con «sin credenciales». */
+export async function mpReadyStrict(env: Env = process.env, read: StoredReader = defaultReader): Promise<boolean> {
+  return configFrom(await read(Object.values(MP_KEYS)), env) !== null;
+}
+
 const CACHE_TTL_MS = 60_000;
 let cache: { at: number; cfg: MpConfig | null } | null = null;
 
@@ -51,11 +63,7 @@ function invalidateMpCache(): void {
 export async function loadMpConfig(env: Env = process.env, read: StoredReader = defaultReader): Promise<MpConfig | null> {
   const cacheable = read === defaultReader;
   if (cacheable && cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.cfg;
-  const stored = await readStored(read);
-  const accessToken = resolve(stored, env, MP_KEYS.accessToken, "MP_ACCESS_TOKEN").value;
-  const webhookSecret = resolve(stored, env, MP_KEYS.webhookSecret, "MP_WEBHOOK_SECRET").value;
-  const baseUrl = resolve(stored, env, MP_KEYS.publicUrl, "PUBLIC_URL").value;
-  const cfg = accessToken && webhookSecret && baseUrl ? { accessToken, webhookSecret, baseUrl } : null;
+  const cfg = configFrom(await readStored(read), env);
   if (cacheable) cache = { at: Date.now(), cfg };
   return cfg;
 }

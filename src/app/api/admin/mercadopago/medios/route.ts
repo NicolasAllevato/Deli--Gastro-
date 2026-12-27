@@ -3,6 +3,7 @@ import { createAdminClient } from "@/utils/db/admin";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
 import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
 import { actorFromSession, dataFor, demoOrD1, usesD1 } from "@/lib/data";
+import { publishBusinessChange } from "@/lib/gambeta/publish-server";
 import { readPaymentMethodsSettingStrict } from "@/lib/payments/available-methods";
 import { PAYMENT_METHODS_KEY, type PaymentMethodsSetting } from "@/lib/payments/methods";
 import { paymentMethodsBodySchema } from "@/lib/payments/methods-schema";
@@ -55,6 +56,7 @@ export async function PUT(req: NextRequest) {
     console.error("[medios-pago] escritura", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "No se pudo guardar." }, { status: 500 });
   }
+  publishBusinessChange();
 
   if (usesD1()) {
     // Mejor esfuerzo: la auditoría nunca rompe el guardado.
