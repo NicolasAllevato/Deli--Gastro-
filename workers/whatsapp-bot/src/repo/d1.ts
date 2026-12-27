@@ -315,7 +315,9 @@ export function d1InboundRepo(db: SqlDatabase, log: Log = () => {}): InboundRepo
 
     async saveEcho(conversationId, message) {
       const r = await withSenderColumn((withColumn) => db
-        .prepare(`INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, status${withColumn ? ", sender" : ""}) VALUES (?, ?, ?, 'out', ?, ?, 'sent'${withColumn ? ", 'local'" : ""}) ON CONFLICT (wamid) DO NOTHING`)
+        .prepare(withColumn
+          ? "INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, status, sender) VALUES (?, ?, ?, 'out', ?, ?, 'sent', 'local') ON CONFLICT (wamid) DO NOTHING"
+          : "INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, status) VALUES (?, ?, ?, 'out', ?, ?, 'sent') ON CONFLICT (wamid) DO NOTHING")
         .bind(crypto.randomUUID(), conversationId, message.wamid, message.type, message.body)
         .run());
       return r.meta.changes > 0;
@@ -641,7 +643,9 @@ export function d1BotRepo(db: SqlDatabase, log: Log = () => {}): BotRepo {
 
     async saveOutbound(conversationId, wamid, body) {
       await withSenderColumn((withColumn) => db
-        .prepare(`INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, status${withColumn ? ", sender" : ""}) VALUES (?, ?, ?, 'out', 'text', ?, 'sent'${withColumn ? ", 'bot'" : ""}) ON CONFLICT (wamid) DO NOTHING`)
+        .prepare(withColumn
+          ? "INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, status, sender) VALUES (?, ?, ?, 'out', 'text', ?, 'sent', 'bot') ON CONFLICT (wamid) DO NOTHING"
+          : "INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, status) VALUES (?, ?, ?, 'out', 'text', ?, 'sent') ON CONFLICT (wamid) DO NOTHING")
         .bind(crypto.randomUUID(), conversationId, wamid, body)
         .run());
     },

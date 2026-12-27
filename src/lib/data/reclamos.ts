@@ -324,7 +324,9 @@ export async function registrarMensajeReclamo(
   await withSenderColumn((withColumn) => db.batch([
     eventoStmt(db, input.id, "mensaje", input.texto, "admin"),
     db
-      .prepare(`INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, created_at${withColumn ? ", sender" : ""}) VALUES (?, ?, ?, 'out', 'text', ?, ?${withColumn ? ", 'local'" : ""}) ON CONFLICT (wamid) DO NOTHING`)
+      .prepare(withColumn
+          ? "INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, created_at, sender) VALUES (?, ?, ?, 'out', 'text', ?, ?, 'local') ON CONFLICT (wamid) DO NOTHING"
+          : "INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, created_at) VALUES (?, ?, ?, 'out', 'text', ?, ?) ON CONFLICT (wamid) DO NOTHING")
       .bind(crypto.randomUUID(), input.conversationId, input.wamid, input.texto, now),
     db.prepare("UPDATE reclamos SET updated_at = ? WHERE id = ?").bind(now, input.id),
   ]));
