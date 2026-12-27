@@ -1,10 +1,12 @@
 "use client";
 
 import { DEFAULT_LOCAL_ADDRESS, LOCAL_TEXT_MAX, localAddressFrom } from "@/lib/fulfillment";
-import { LOCAL_CONDICIONES_MAX, LOCAL_INSTAGRAM_MAX, LOCAL_WHATSAPP_MENSAJE_MAX } from "@/lib/local-config";
+import { LEGAL_INFO_KEYS, legalInfoErrors, LOCAL_CONDICIONES_MAX, LOCAL_INSTAGRAM_MAX, LOCAL_WHATSAPP_MENSAJE_MAX } from "@/lib/local-config";
+import { normalizeCuit } from "@/lib/cuit";
 import { EditableArea, useAdminAccess } from "../_components/AdminAccess";
 import { MercadoPagoTab } from "./MercadoPagoTab";
 import { CustomerInfoCard, customerInfoFromConfig, customerInfoPayloadValue, EMPTY_CUSTOMER_INFO, type CustomerInfoValues } from "./CustomerInfoCard";
+import { EMPTY_LEGAL_INFO, LegalInfoCard, legalInfoFromConfig, type LegalInfoValues } from "./LegalInfoCard";
 import { CUSTOMER_INFO_KEYS, type CustomerInfoKey } from "@/lib/customer-info-keys";
 import Link from "next/link";
 import { useState, useEffect, useCallback, type ReactNode, type Dispatch, type SetStateAction } from "react";
@@ -33,7 +35,7 @@ interface Nivel {
   multiplicador: number;
 }
 
-interface ConfigState extends CustomerInfoValues {
+interface ConfigState extends CustomerInfoValues, LegalInfoValues {
   cancelacion_min: number;
   google_maps_url: string;
   google_place_id: string;
@@ -73,6 +75,7 @@ const DEFAULT_CONFIG: ConfigState = {
   local_instagram: "",
   local_condiciones_delivery: "",
   ...EMPTY_CUSTOMER_INFO,
+  ...EMPTY_LEGAL_INFO,
 };
 
 const ASSIGN_MODE_TEXT: Record<CourierAssignMode, { label: string; hint: string }> = {
@@ -303,6 +306,8 @@ function TabGeneral({
         </div>
       </div>
 
+      <LegalInfoCard values={config} onChange={onChange} />
+
       <CustomerInfoCard values={config} onChange={onChange} />
 
       <div className="pt-2 border-t border-gray-200/60">
@@ -491,9 +496,12 @@ function ConfiguracionPageContent() {
   const [loaded, setLoaded] = useState<{ config: ConfigState; niveles: string } | null>(null);
 
   useEffect(() => {
+    // Una lectura descartada que llega tarde pisaría lo que ya se está editando.
+    let active = true;
     fetch("/api/config")
       .then(r => r.json())
       .then((data: Record<string, unknown>) => {
+        if (!active) return;
         const fromServer: ConfigState = {
           cancelacion_min:         Number(data.cancelacion_min         ?? DEFAULT_CONFIG.cancelacion_min),
           google_maps_url:         String(data.google_maps_url         ?? ""),
@@ -513,6 +521,7 @@ function ConfiguracionPageContent() {
           local_instagram:         String(data.local_instagram         ?? ""),
           local_condiciones_delivery: String(data.local_condiciones_delivery ?? ""),
           ...customerInfoFromConfig(data),
+          ...legalInfoFromConfig(data),
         };
         const nivelesFromServer = Array.isArray(data.niveles_lealtad) ? (data.niveles_lealtad as Nivel[]) : DEFAULT_NIVELES;
         setConfig(fromServer);
@@ -520,7 +529,8 @@ function ConfiguracionPageContent() {
         setLoaded({ config: fromServer, niveles: JSON.stringify(nivelesFromServer) });
       })
       .catch(() => { /* usa defaults */ })
-      .finally(() => setIsLoading(false));
+      .finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
   }, []);
 
   const [importing, setImporting] = useState(false);
@@ -554,6 +564,10 @@ function ConfiguracionPageContent() {
   }, []);
 
   const handleSave = async () => {
+    if (Object.keys(legalInfoErrors(config)).length > 0) {
+      setActiveTab("general");
+      return;
+    }
     setIsSaving(true);
     setSavedOk(false);
     try {
@@ -561,9 +575,12 @@ function ConfiguracionPageContent() {
         ...config,
         // La dirección no puede quedar vacía: si la borraron, se guarda la de por defecto.
         local_direccion: localAddressFrom({ local_direccion: config.local_direccion }),
+        local_cuit: normalizeCuit(config.local_cuit) ?? "",
       };
       const payload: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(next)) {
+        // Sin lo guardado a la vista, un vacío borraría del sitio los datos legales.
+        if (!loaded && value === "" && (LEGAL_INFO_KEYS as string[]).includes(key)) continue;
         if (!loaded || loaded.config[key as keyof ConfigState] !== value) payload[key] = value;
       }
       for (const key of CUSTOMER_INFO_KEYS) {
@@ -581,7 +598,9 @@ function ConfiguracionPageContent() {
         body: JSON.stringify(payload),
       });
       if (res.ok) {
-        setLoaded({ config: { ...config, local_direccion: String(next.local_direccion) }, niveles: JSON.stringify(niveles) });
+        const local_cuit = String(next.local_cuit);
+        setConfig(prev => (prev.local_cuit === config.local_cuit ? { ...prev, local_cuit } : prev));
+        setLoaded({ config: { ...config, local_direccion: String(next.local_direccion), local_cuit }, niveles: JSON.stringify(niveles) });
         setSavedOk(true);
         setTimeout(() => setSavedOk(false), 3000);
       }

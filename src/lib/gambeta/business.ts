@@ -5,6 +5,7 @@
 import { describeOpenDays, OPEN_DAYS_KEY, parseOpenDays } from "../agent/hours.ts";
 import { WHATSAPP_PROVIDER_KEY } from "../whatsapp/provider.ts";
 import { localAddressFrom } from "../fulfillment.ts";
+import { LEGAL_INFO_KEYS, legalInfoFields, type LegalInfoKey } from "../local-config.ts";
 import { availableMethods, PAYMENT_METHODS_KEY, readPaymentMethodsSetting } from "../payments/methods.ts";
 import { normalizeInstagram } from "../instagram.ts";
 import { GambetaError, type GambetaClient } from "./client.ts";
@@ -16,7 +17,7 @@ export interface OpeningHours {
   time: string;
 }
 
-/** Campos de `PUT /business` que publica la app (todos opcionales: solo se mandan los que tienen valor). */
+/** Campos de `PUT /business` que publica la app (todos opcionales; null = sin dato o borrar). */
 export interface BusinessPatch {
   address?: string;
   phone?: string;
@@ -32,11 +33,24 @@ export interface BusinessPatch {
   maps_url?: string;
   /** El carrito del sitio solo ofrece Mercado Pago con true. */
   mercadopago_enabled?: boolean;
+  /** Datos legales: null = borrarlo del sitio. */
+  legal_name?: string | null;
+  legal_cuit?: string | null;
+  legal_address?: string | null;
+  privacy_email?: string | null;
 }
+
+const LEGAL_SITE_FIELDS = {
+  local_razon_social: "legal_name",
+  local_cuit: "legal_cuit",
+  local_domicilio_legal: "legal_address",
+  local_email_datos: "privacy_email",
+} as const satisfies Record<LegalInfoKey, keyof BusinessPatch>;
+const LEGAL_SITE_KEYS: ReadonlySet<string> = new Set(Object.values(LEGAL_SITE_FIELDS));
 
 /** Claves de config que viajan al sitio como «Datos del local»; el proveedor cuenta porque define el destino del enlace de WhatsApp. */
 export const SITE_BUSINESS_KEYS: ReadonlySet<string> = new Set([
-  "local_direccion", "local_telefono", "local_whatsapp_mensaje", "local_instagram", "local_condiciones_delivery", "horario_apertura", "horario_cierre", OPEN_DAYS_KEY, "local_lat", "local_lng", "google_maps_url", WHATSAPP_PROVIDER_KEY, PAYMENT_METHODS_KEY,
+  "local_direccion", "local_telefono", "local_whatsapp_mensaje", "local_instagram", "local_condiciones_delivery", "horario_apertura", "horario_cierre", OPEN_DAYS_KEY, "local_lat", "local_lng", "google_maps_url", WHATSAPP_PROVIDER_KEY, PAYMENT_METHODS_KEY, ...LEGAL_INFO_KEYS,
 ]);
 
 const LABELS: Readonly<Record<keyof BusinessPatch, string>> = {
@@ -52,6 +66,10 @@ const LABELS: Readonly<Record<keyof BusinessPatch, string>> = {
   map_lng: "ubicación",
   maps_url: "link de Google Maps",
   mercadopago_enabled: "Mercado Pago",
+  legal_name: "razón social",
+  legal_cuit: "CUIT",
+  legal_address: "domicilio legal",
+  privacy_email: "mail de datos personales",
 };
 
 const DEFAULT_OPEN = "11:00";
@@ -88,14 +106,25 @@ export function whatsappDigits(display: string | null | undefined): string | nul
   return /^549\d{10}$/.test(normalized) ? normalized : null;
 }
 
+/** Clave nunca guardada o inválida = no se manda; guardada vacía = null, para que no quede lo viejo publicado. */
+function legalPatchFrom(config: Record<string, unknown>): BusinessPatch {
+  const patch: BusinessPatch = {};
+  for (const key of LEGAL_INFO_KEYS) {
+    if (config[key] === undefined) continue;
+    const parsed = legalInfoFields[key].safeParse(str(config[key]));
+    if (parsed.success) patch[LEGAL_SITE_FIELDS[key]] = parsed.data || null;
+  }
+  return patch;
+}
+
 /**
- * Lo que la app quiere publicar: solo campos con valor. El sitio MUESTRA el número del local (`whatsapp_number`) y el
+ * Lo que la app quiere publicar: solo campos con valor (salvo los legales, ver `legalPatchFrom`). El sitio MUESTRA el número del local (`whatsapp_number`) y el
  * enlace va al número del proveedor activo (`whatsapp_link_number`): null si ese proveedor no da número (el sitio cae
  * al del local); undefined si no se pudo leer, para no pisar el enlace por un fallo pasajero. `mpReady` undefined =
  * no se sabe si hay credenciales: Mercado Pago no se toca.
  */
 export function businessPatchFrom(config: Record<string, unknown>, providerNumber?: string | null, mpReady?: boolean): BusinessPatch {
-  const patch: BusinessPatch = { address: localAddressFrom(config) };
+  const patch: BusinessPatch = { address: localAddressFrom(config), ...legalPatchFrom(config) };
   if (mpReady !== undefined) {
     const methods = availableMethods(readPaymentMethodsSetting(config[PAYMENT_METHODS_KEY]), mpReady);
     patch.mercadopago_enabled = methods.includes("Mercado Pago");
@@ -145,6 +174,8 @@ function sameValue(wanted: unknown, current: unknown): boolean {
 export function diffBusiness(patch: BusinessPatch, current: Record<string, unknown>): BusinessPatch {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(patch)) {
+    // Sin el campo, el sitio todavía no lo admite (ver `sameValue`).
+    if (LEGAL_SITE_KEYS.has(key) && current[key] === undefined) continue;
     if (!sameValue(value, current[key])) out[key] = value;
   }
   return out as BusinessPatch;
