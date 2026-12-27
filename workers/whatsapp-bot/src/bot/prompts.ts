@@ -3,6 +3,7 @@ import { describeNowAr } from "../../../../src/lib/scheduling.ts";
 import { respuestaText, type RespuestaKey } from "../../../../src/lib/agent/bot-respuestas.ts";
 import type { Intent } from "../ai/classifier.ts";
 import { firstName } from "./greeting.ts";
+import { stripLinks } from "../repo/short-address.ts";
 import { openNow, type BotSettings } from "./settings.ts";
 import type { CustomerProfile, KnowledgeEntry } from "../repo/types.ts";
 
@@ -120,7 +121,7 @@ export function customerProfileLines(profile: CustomerProfile | null | undefined
 }
 
 /** Pregunta fija con la dirección registrada del cliente (la arma el código, no el modelo). */
-export const savedAddressQuestion = (address: string): string => `¿Te lo enviamos a ${flatClip(address, 120)}?`;
+export const savedAddressQuestion = (address: string): string => `¿Te lo enviamos a ${flatClip(stripLinks(address), 120)}?`;
 
 const normAddr = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const AFFIRM = /^\s*(s[ií]+|dale|ok|okay|perfecto|de una|claro|exacto|correcto|esa|esa misma|ah[ií]|la misma|a la misma|confirmo)(?![\p{L}])/iu;

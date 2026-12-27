@@ -14,6 +14,7 @@ import { readCreditConfig } from "./credit-admin.ts";
 import { toCents } from "./money.ts";
 import { addPointsStatement } from "./points.ts";
 import { nowIso, type SqlDatabase, type SqlStatement } from "./sql.ts";
+import { withSenderColumn } from "../whatsapp/sender.ts";
 
 export const RECLAMO_CATEGORIAS = ["demora", "llego_frio", "faltante", "pedido_equivocado", "cobro", "atencion", "otro"] as const;
 export const RECLAMO_ESTADOS = ["abierto", "en_curso", "resuelto"] as const;
@@ -320,13 +321,13 @@ export async function registrarMensajeReclamo(
 ): Promise<void> {
   requireStaff(actor);
   const now = nowIso();
-  await db.batch([
+  await withSenderColumn((withColumn) => db.batch([
     eventoStmt(db, input.id, "mensaje", input.texto, "admin"),
     db
-      .prepare("INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, created_at) VALUES (?, ?, ?, 'out', 'text', ?, ?) ON CONFLICT (wamid) DO NOTHING")
+      .prepare(`INSERT INTO wa_messages (id, conversation_id, wamid, direction, type, body, created_at${withColumn ? ", sender" : ""}) VALUES (?, ?, ?, 'out', 'text', ?, ?${withColumn ? ", 'local'" : ""}) ON CONFLICT (wamid) DO NOTHING`)
       .bind(crypto.randomUUID(), input.conversationId, input.wamid, input.texto, now),
     db.prepare("UPDATE reclamos SET updated_at = ? WHERE id = ?").bind(now, input.id),
-  ]);
+  ]));
 }
 
 export interface ResolucionResultado {

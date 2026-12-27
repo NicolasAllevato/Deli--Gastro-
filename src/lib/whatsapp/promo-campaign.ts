@@ -7,6 +7,7 @@ import { normalizePhone, phoneKey } from "./phone.ts";
 import { safeError } from "./privacy.ts";
 import type { Recipient, Segment } from "./segments.ts";
 import { paramCount, renderPreview, sanitizeParam, type TemplateDef } from "./templates.ts";
+import { insertWithSender } from "./sender.ts";
 
 type Db = ReturnType<typeof createAdminClient>;
 type Sender = Pick<WhatsAppClient, "sendTemplate">;
@@ -78,8 +79,8 @@ export function preparePromo(db: Db, wa: Sender, template: TemplateDef, message:
         const wamid = await wa.sendTemplate(to, template.name, template.language, params);
         // El mensaje ya salió: si no queda en el historial de la conversación, no se cuenta como falla.
         try {
-          const logged = await db.from("wa_messages")
-            .insert({ conversation_id: conversation.id, wamid, direction: "out", type: "template", body: renderPreview(template, params) });
+          const logged = await insertWithSender("sistema", (extra) => db.from("wa_messages")
+            .insert({ conversation_id: conversation.id, wamid, direction: "out", type: "template", body: renderPreview(template, params), ...extra }));
           if (logged.error) console.error("[campaña] no quedó en el historial", safeError(logged.error));
         } catch (error: unknown) {
           console.error("[campaña] no quedó en el historial", safeError(error));

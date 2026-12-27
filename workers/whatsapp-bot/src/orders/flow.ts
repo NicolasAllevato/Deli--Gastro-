@@ -9,6 +9,7 @@ import { NO_METHODS_MESSAGE } from "../../../../src/lib/payments/methods.ts";
 import { REWARDS } from "../../../../src/lib/rewards-catalog.ts";
 import { normalizeInbound, trustedPaymentUrl } from "../guardrails.ts";
 import { cleanOrderName } from "../bot/customer-name.ts";
+import { stripLinks } from "../repo/short-address.ts";
 import type { BotConversation, BotRepo, MenuItem } from "../repo/types.ts";
 import type { OrderFailure, OrderResponse, OrdersClient } from "./client.ts";
 import { checkQuoteAgainstText } from "./quote-check.ts";
@@ -410,7 +411,8 @@ const EXTRA_RE = /\b(?:piso\s*\S+|p\.?\s*\d+\S*|(?:dto|dpto|depto|departamento)\
  * que escribió el cliente. Si no se puede interpretar, se usa lo que escribió el cliente.
  */
 export function shortAddress(resolved: string, typed?: string): string {
-  const parts = resolved.split(",").map((p) => p.trim()).filter(Boolean);
+  const written = typed ? stripLinks(typed) : "";
+  const parts = stripLinks(resolved).split(",").map((p) => p.trim()).filter(Boolean);
   const abbr = (s: string) => s.replace(/^avenida\s+/i, "Av. ");
   let street = "";
   let barrio: string | undefined;
@@ -427,8 +429,8 @@ export function shortAddress(resolved: string, typed?: string): string {
     }
   }
   // Sin la coma o el punto que el cliente pegó al escribir «depto A,»: si no, el resumen sale con «,,».
-  const extra = (typed?.match(EXTRA_RE) ?? []).map((e) => e.trim().replace(/[,;.\s]+$/, "")).join(" ");
-  if (!street) return oneLine(typed && typed.trim() ? typed : resolved, 120);
+  const extra = (written.match(EXTRA_RE) ?? []).map((e) => e.trim().replace(/[,;.\s]+$/, "")).join(" ");
+  if (!street) return oneLine(written || stripLinks(resolved), 120);
   const pieces = [street, extra, barrio && !CITY_LIKE.test(barrio) ? barrio : ""].filter(Boolean);
   return oneLine(pieces.join(", "), 120);
 }
