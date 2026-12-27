@@ -14,6 +14,7 @@ import { SAMPLE_ADDRESSES } from "@/lib/restaurant";
 import { ensureClientForConversation } from "@/lib/whatsapp/clients";
 import { loadDeliverySettings } from "@/lib/zones-server";
 import { updateConversationState } from "./conversation-state.ts";
+import { cleanOrderName } from "../customer-name.ts";
 import { draftTotal, mayConfirm, parseDraft, withDraft, type OrderDraft } from "./draft.ts";
 import { pointsAccess, type RelinkTarget } from "./points-account.ts";
 import type { Fulfillment } from "@/lib/fulfillment";
@@ -104,6 +105,10 @@ export interface QuoteInput {
   scheduled_for?: string;
   /** Canje de puntos (id de `REWARDS`). Solo con cuenta y teléfono verificados; la identidad la deduce el servidor. */
   reward_id?: string;
+  /** Nombre dicho por el cliente (ya limpio). Sin él, una recotización conserva el del borrador anterior. */
+  customer_name?: string;
+  /** El pedido lo armó el cliente en el sitio web: queda registrado en la bitácora del pedido. */
+  site_order?: { number?: number };
 }
 
 export interface QuoteResult {
@@ -308,6 +313,7 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
     applied = resolved.value;
   }
   const discount = applied?.discount ?? 0;
+  const customerName = cleanOrderName(input.customer_name) ?? parseDraft(conversation.state)?.customerName;
   // El saldo a favor (menos lo reservado en pagos pendientes) paga parte del pedido, envío incluido, después del canje.
   const creditApplied = conversation.client_id ? Math.min(await availableCredit(db, conversation.client_id), subtotal - discount + fee) : 0;
   const draft: OrderDraft = {
@@ -323,6 +329,8 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
     ...(applied ? { rewardId: applied.reward.id, rewardDiscount: discount } : {}),
     ...(creditApplied > 0 ? { creditApplied } : {}),
     ...(input.notes ? { notes: input.notes.slice(0, 300) } : {}),
+    ...(customerName ? { customerName } : {}),
+    ...(input.site_order ? { origin: `Pedido del sitio${input.site_order.number ? ` #${input.site_order.number}` : ""}` } : {}),
     ...(schedule ? { scheduledFor: schedule.scheduledFor } : {}),
     quotedByMessageId: deps.messageId,
     quotedAt: clock(deps).toISOString(),
@@ -441,13 +449,14 @@ async function createFromDraft(
   const scheduledText = draft.scheduledFor ? describeScheduled(draft.scheduledFor, clock(deps)) : undefined;
   const scheduled = scheduledText ? { scheduled_text: scheduledText } : {};
   const order = {
-    clientId: await ensureClientForConversation(db, conversation),
+    clientId: await ensureClientForConversation(db, conversation, draft.customerName),
     items: draft.items,
     fulfillment: draft.fulfillment ?? ("delivery" as const),
     address: draft.address !== undefined && draft.lat !== undefined && draft.lng !== undefined ? { address: draft.address, lat: draft.lat, lng: draft.lng } : null,
     paymentMethod: input.payment_method,
     notes: input.notes || draft.notes,
     channel: "whatsapp" as const,
+    ...(draft.origin ? { origin: draft.origin } : {}),
     ...(draft.scheduledFor ? { scheduledFor: draft.scheduledFor } : {}),
     actor: actorOf(deps),
     // Lo que el cliente aceptó: con el canje y el saldo a favor ya descontados. Si cambiaron, el total no coincide y se recotiza.

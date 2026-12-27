@@ -57,15 +57,22 @@ async function selectIn<T>(ids: readonly number[], query: (chunk: number[]) => P
   return rows;
 }
 
-async function loadFudoCatalog(db: Db, productFudoIds: readonly number[]): Promise<ModifierCatalog> {
-  const productGroups = await selectIn<ProductGroupRow>(productFudoIds, (chunk) =>
+/** Con `strict` una lectura fallida lanza; sin él devuelve null y se sigue sin esas filas. */
+async function readIn<T>(strict: boolean, ids: readonly number[], query: Parameters<typeof selectIn>[1]): Promise<T[] | null> {
+  const rows = await selectIn<T>(ids, query);
+  if (rows === null && strict) throw new Error("No se pudieron leer los modificadores de Fudo.");
+  return rows;
+}
+
+async function loadFudoCatalog(db: Db, productFudoIds: readonly number[], strict: boolean): Promise<ModifierCatalog> {
+  const productGroups = await readIn<ProductGroupRow>(strict, productFudoIds, (chunk) =>
     db.from("fudo_product_groups").select("product_fudo_id, group_fudo_id").in("product_fudo_id", chunk),
   );
   if (!productGroups || productGroups.length === 0) return EMPTY_CATALOG;
   const groupIds = [...new Set(productGroups.map((r) => r.group_fudo_id))];
   const [groups, options] = await Promise.all([
-    selectIn<ModifierGroupRow>(groupIds, (chunk) => db.from("fudo_modifier_groups").select("fudo_id, name, min_qty, max_qty").in("fudo_id", chunk)),
-    selectIn<ModifierOptionRow>(groupIds, (chunk) =>
+    readIn<ModifierGroupRow>(strict, groupIds, (chunk) => db.from("fudo_modifier_groups").select("fudo_id, name, min_qty, max_qty").in("fudo_id", chunk)),
+    readIn<ModifierOptionRow>(strict, groupIds, (chunk) =>
       db.from("fudo_modifier_options").select("fudo_id, group_fudo_id, product_fudo_id, name, price_cents, position, is_active").in("group_fudo_id", chunk),
     ),
   ]);
@@ -77,7 +84,7 @@ async function loadFudoCatalog(db: Db, productFudoIds: readonly number[]): Promi
  * `fudo_modifier_options` activas (los gustos de empanada y varias latas existen solo ahí). El nombre siempre es el de Fudo.
  * `ids` null = todos (catálogo del admin).
  */
-export async function loadEligibleProducts(db: Db, ids: readonly number[] | null): Promise<Map<number, EligibleProduct>> {
+export async function loadEligibleProducts(db: Db, ids: readonly number[] | null, strict = false): Promise<Map<number, EligibleProduct>> {
   type P = { id: string; fudo_id: number | null; name: string; is_active?: boolean | number | null };
   type O = { product_fudo_id: number; name: string; is_active?: boolean | number | null };
   const live = (v: boolean | number | null | undefined): boolean => v !== false && v !== 0;
@@ -88,8 +95,8 @@ export async function loadEligibleProducts(db: Db, ids: readonly number[] | null
           db.from("fudo_modifier_options").select("product_fudo_id, name, is_active").limit(5000),
         ]).then(([p, o]) => [(p.data ?? []) as P[], (o.data ?? []) as O[]] as const)
       : await Promise.all([
-          selectIn<P>(ids, (chunk) => db.from("products").select("id, fudo_id, name, is_active").in("fudo_id", chunk)),
-          selectIn<O>(ids, (chunk) => db.from("fudo_modifier_options").select("product_fudo_id, name, is_active").in("product_fudo_id", chunk)),
+          readIn<P>(strict, ids, (chunk) => db.from("products").select("id, fudo_id, name, is_active").in("fudo_id", chunk)),
+          readIn<O>(strict, ids, (chunk) => db.from("fudo_modifier_options").select("product_fudo_id, name, is_active").in("product_fudo_id", chunk)),
         ]).then(([p, o]) => [p ?? [], o ?? []] as const);
   const out = new Map<number, EligibleProduct>();
   for (const o of options) {
@@ -141,21 +148,24 @@ export interface CatalogOptions {
   skipPromoGroups?: ReadonlySet<number>;
   /** false = no leer los grupos propios (el llamador ya sabe que fallaron y marca las promos como no disponibles). */
   promoGroups?: boolean;
+  /** true = un error al leer los modificadores de Fudo lanza, para quien no puede tomarlo por «sin modificadores». */
+  strict?: boolean;
 }
 
 /**
  * Catálogo de modificadores de los productos dados (por id Fudo), con los grupos propios de cada promo (admin) por encima
  * de los de Fudo. Sin los grupos propios porque la tabla no existe (0053 sin aplicar) rige lo de Fudo; con cualquier otro
  * error de lectura lanza `PromoOptionsUnavailable`, para que una promo nunca se pueda pedir sin elegir. Un error de lectura
- * de los modificadores de Fudo cuenta como "sin modificadores".
+ * de los modificadores de Fudo cuenta como "sin modificadores", salvo con `strict`.
  */
 export async function loadModifierCatalog(db: Db, productFudoIds: readonly number[], options: CatalogOptions = {}): Promise<ModifierCatalog> {
   if (productFudoIds.length === 0) return EMPTY_CATALOG;
-  const native = await loadFudoCatalog(db, productFudoIds);
+  const strict = options.strict === true;
+  const native = await loadFudoCatalog(db, productFudoIds, strict);
   if (options.promoGroups === false) return native;
   const custom = await loadPromoGroups(db, productFudoIds);
   if (!custom) return native;
-  const eligible = await loadEligibleProducts(db, [...new Set(custom.items.map((i) => i.product_fudo_id))]);
+  const eligible = await loadEligibleProducts(db, [...new Set(custom.items.map((i) => i.product_fudo_id))], strict);
   return overlayPromoGroups(native, { ...custom, eligible, skip: options.skipPromoGroups });
 }
 

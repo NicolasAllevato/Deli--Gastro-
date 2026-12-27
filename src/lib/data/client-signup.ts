@@ -9,14 +9,17 @@
  * Teléfono repetido: NO se vincula a una ficha existente. Un teléfono no verificado no prueba que sea del que se
  * registra; vincular le daría el historial, puntos y dirección de otra persona (sobre todo en clientes de Fudo).
  * Web y WhatsApp ya conviven con fichas distintas por teléfono (clientIdsWithPhone).
- * Única excepción: el link con token firmado que manda el bot (`waPhone`) prueba que el teléfono es el del chat, y ahí sí se une la conversación.
+ * Única excepción: el link con token firmado que manda el bot (`waPhone`) prueba que el teléfono es el del chat: deja una unión pendiente que se
+ * ejecuta recién al confirmar el mail (completeSignupLink). La conversación apunta a la cuenta solo entonces.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { normalizeArPhone, signupAddressForm, type ClientSignupInput } from "../clients/signup-schema.ts";
 import { formatAddressText, normalizeAddressForm } from "../client-address.ts";
 import type { Auth } from "./auth.ts";
 import { arSenderNumbers, arSenderTail } from "../clients/link-code.ts";
+import { waTokenIssuedAt } from "../clients/wa-signup-token.ts";
 import { phoneDigits } from "./clients.ts";
+import { SIGNUP_LINK_PREFIX, SIGNUP_LINK_TTL_MS } from "./client-link.ts";
 import { nowIso, type SqlDatabase } from "./sql.ts";
 
 /** Después de confirmar el mail se llega a /ingresar (sin sesión) con el aviso de que falta elegir la contraseña. */
@@ -32,6 +35,8 @@ export interface RegisterOptions {
   background?: (task: Promise<unknown>) => void;
   /** Teléfono de WhatsApp ya verificado por el token del link del bot (E.164). Con él, la conversación de ese número queda vinculada a la ficha nueva. */
   waPhone?: string | null;
+  /** El token firmado del link (ya verificado): su hash queda en la unión pendiente y el mismo link no vale para dos uniones. */
+  waToken?: string | null;
 }
 
 export async function registerClient(
@@ -73,7 +78,7 @@ export async function registerClient(
     return { ok: false, status: 500, error: "No pudimos crear la cuenta. Intentá de nuevo en unos minutos." };
   }
 
-  if (opts.waPhone) await linkConversation(db, clientId, opts.waPhone);
+  if (opts.waPhone) await queueSignupLink(db, clientId, opts.waPhone, opts.waToken ?? null);
 
   // El mail sale recién ahora que la ficha existe: un rollback no deja un link a un usuario borrado.
   const send = auth.api
@@ -85,20 +90,57 @@ export async function registerClient(
 }
 
 /**
- * Une la conversación de WhatsApp de ese número con la ficha nueva (así las campañas la alcanzan). Solo si todavía no tiene cliente
- * y con los mismos números que el bot (celular argentino con y sin el 9). Un fallo no deshace el alta.
+ * Deja pendiente la unión de las compras previas de ese número con la ficha nueva (puntos, pedidos de WhatsApp, conversación). Se ejecuta recién
+ * al confirmar el correo (completeSignupLink): hasta entonces nadie probó que el correo sea de quien se registró. Un fallo no deshace el alta.
  */
-async function linkConversation(db: SqlDatabase, clientId: string, waPhone: string): Promise<void> {
+async function queueSignupLink(db: SqlDatabase, clientId: string, waPhone: string, token: string | null): Promise<void> {
   const tail = arSenderTail(waPhone);
   if (!tail) return;
   try {
+    // Solo la parte firmada: la firma no puede distinguir un link de otro.
+    const hash = token ? createHash("sha256").update(token.split(".")[0]!).digest("hex") : null;
+    if (hash && (await tokenSpent(db, hash, tail, waTokenIssuedAt(token!)))) return;
+    const conversation = await db
+      .prepare("SELECT id FROM wa_conversations WHERE client_phone IN (?, ?) LIMIT 1")
+      .bind(...arSenderNumbers(tail))
+      .first<{ id: string }>();
+    if (!conversation) return;
+    const now = Date.now();
     await db
-      .prepare("UPDATE wa_conversations SET client_id = ? WHERE client_id IS NULL AND client_phone IN (?, ?)")
-      .bind(clientId, ...arSenderNumbers(tail))
+      .prepare("INSERT INTO client_link_codes (id, client_id, code_hash, created_at, expires_at, conversation_id, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(
+        randomUUID(), clientId, hash ? `${SIGNUP_LINK_PREFIX}${hash}:${randomUUID()}` : `${SIGNUP_LINK_PREFIX}${randomUUID()}`, new Date(now).toISOString(),
+        new Date(now + SIGNUP_LINK_TTL_MS).toISOString(), conversation.id, new Date(now).toISOString(),
+      )
       .run();
   } catch (error: unknown) {
-    console.error("[registro] vincular WhatsApp", error instanceof Error ? error.message : "error");
+    console.error("[registro] unión pendiente", error instanceof Error ? error.message : "error");
   }
+}
+
+/**
+ * El link ya no sirve: una unión hecha con él ya se resolvió, o el número se vinculó o desvinculó después de emitirlo. Repetir el alta con
+ * un link cuya unión nunca se resolvió (el mail estaba mal escrito y la cuenta se purgó) sí se permite.
+ */
+async function tokenSpent(db: SqlDatabase, hash: string, tail: string, issuedAt: number | null): Promise<boolean> {
+  const used = await db.prepare("SELECT 1 AS n FROM client_link_codes WHERE code_hash LIKE ? AND used_at IS NOT NULL LIMIT 1").bind(`${SIGNUP_LINK_PREFIX}${hash}:%`).first();
+  if (used) return true;
+  if (issuedAt === null) return false;
+  // Por conversación, porque el cliente edita el teléfono de su ficha: esa comparación queda solo para las filas viejas, sin conversación.
+  const changed = await db
+    .prepare(
+      `SELECT 1 AS n FROM audit_log
+       WHERE action IN ('cliente.vinculo_whatsapp', 'cliente.desvinculo_whatsapp', 'cliente.vinculo_revertido', 'cliente.verificacion_borrada')
+         AND created_at > ?
+         AND (json_extract(detail, '$.conversacion') IN (SELECT id FROM wa_conversations WHERE client_phone IN (?, ?))
+           OR EXISTS (SELECT 1 FROM json_each(detail, '$.conversaciones') j WHERE j.value IN (SELECT id FROM wa_conversations WHERE client_phone IN (?, ?)))
+           OR (json_extract(detail, '$.conversacion') IS NULL AND json_type(detail, '$.conversaciones') IS NULL
+             AND coalesce(json_extract(detail, '$.cuenta'), json_extract(detail, '$.destino')) IN (SELECT id FROM clients WHERE phone_digits = ?)))
+       LIMIT 1`,
+    )
+    .bind(new Date(issuedAt).toISOString(), ...arSenderNumbers(tail), ...arSenderNumbers(tail), tail)
+    .first();
+  return Boolean(changed);
 }
 
 /** Borra la cuenta de cliente sin confirmar de más de 1 h con ese email (cascada: ficha, cuenta y sesiones). */

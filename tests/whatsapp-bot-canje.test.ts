@@ -167,6 +167,20 @@ describe("get_points", () => {
     assert.match(await accountRequiredReply(turn().t), /https:\/\/pedidos\.test\/registro\b/);
   });
 
+  it("la plantilla no contradice el tip: con el link firmado y un celular argentino los puntos pasan a la cuenta", async () => {
+    const { t } = turn({}, { signupLink: async () => "https://pedidos.test/registro?wa=abc.def" });
+    const text = await accountRequiredReply(t);
+    assert.doesNotMatch(text, /Para sumar y canjear/);
+    assert.match(text, /van sumando puntos/);
+    assert.match(text, /se pasan a tu cuenta/);
+  });
+
+  it("sin link firmado, o con un número que no es argentino, no promete que los puntos se pasan", async () => {
+    assert.doesNotMatch(await accountRequiredReply(turn().t), /se pasan a tu cuenta/);
+    const { t } = turn({}, { signupLink: async () => "https://pedidos.test/registro?wa=abc.def", conversation: { id: "c1", phone: "14155550123", clientId: null, displayName: null, humanTakeover: false } });
+    assert.doesNotMatch(await accountRequiredReply(t), /se pasan a tu cuenta/);
+  });
+
   it("al cotizar con canje sin cuenta, el cliente recibe la misma plantilla", async () => {
     const { t } = turn({ quote: async () => ({ ok: false, kind: "api", status: 403, code: "account_required", error: "x" }) });
     await runQuote(t, { items: [{ product_id: PID, qty: 1 }], address: "Corrientes 1234", reward_id: "descuento" });

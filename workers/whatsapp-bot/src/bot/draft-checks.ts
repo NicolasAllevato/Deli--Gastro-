@@ -216,3 +216,26 @@ export function falsePickupOnly(draft: string, turnText: string, menu: readonly 
   const scope = mentions(/\bporcion/.test(claim) ? [...whole.matchAll(PORTION_OF)].map((m) => m[1]).join(" ") : whole);
   return scope.marked ? null : scope.sendable;
 }
+
+const PERSON = "(?:el |la |un |una |al )?(?:local|persona|humano|alguien|equipo|asesor|encargad[oa]|personal)";
+
+/** Ofrecer o condicionar una derivación («¿querés que…?», «si querés…», «cuando…») no es decir que se hizo; «Sí, te paso…» sí lo es. */
+const HYPOTHETICAL = /\?\s*$|^\W*(?:si\b(?!\s*,)|cuando\b)|\bsi (?:queres|quieres|preferis)\b\W*$/;
+/** «Para eventos te contacta el local»: cuenta cómo funciona, no promete nada de ahora. */
+const HOW_IT_WORKS = /^\W*para (?!solucionar|resolver|revisar|ayudar)[^,]*\b(?:contacta|contactan|escribe|escriben|responde|responden)\b/;
+
+const HANDOFF_CLAIMS: readonly RegExp[] = [
+  new RegExp(`\\b(?:te|lo|la) (?:derivo|derivamos|paso|pasamos|transfiero|transferimos) (?:con|a|al) ${PERSON}\\b`),
+  new RegExp(`\\b(?:derive|derivamos|derivo|pase|pasamos) (?:tu |el |la )?(?:pedido |consulta |caso |charla )?(?:con|a|al|a la) ${PERSON}`),
+  /\bproblema (?:del sistema|tecnico|de sistema)\b|\b(?:falla|error) (?:del sistema|tecnic[oa])\b/,
+  /\b(?:un|una) (?:asesor|asesora|encargad[oa]|persona|humano|integrante)\b[^.\n]{0,25}\bte (?:va a |van a )?(?:contactar|contacta|escribir|escribe|responder|responde)/,
+  /\b(?:te|se) (?:contacta|contactan|escribe|escriben|responde|responden) (?:el local|una persona|alguien)\b/,
+];
+
+/** El borrador dice que deriva al local o que hubo un problema del sistema: solo vale si de verdad se derivó. */
+export function claimsHandoff(draft: string): boolean {
+  return sentences(fold(draft))
+    .map((s) => s.replace(/\s+/g, " ").trim())
+    .filter((s) => !HYPOTHETICAL.test(s) && !HOW_IT_WORKS.test(s))
+    .some((s) => HANDOFF_CLAIMS.some((re) => re.test(s)));
+}

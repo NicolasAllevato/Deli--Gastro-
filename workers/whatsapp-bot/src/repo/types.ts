@@ -51,6 +51,8 @@ export interface BotConversation {
   clientName?: string | null;
   /** Nombre del perfil de WhatsApp (`wa_conversations.contact_name`). */
   contactName?: string | null;
+  /** true solo si el cliente de la conversación tiene cuenta del portal con el WhatsApp verificado. Sin dato (repos viejos, esquema sin 0046) se trata como no vinculada. */
+  accountLinked?: boolean;
   humanTakeover: boolean;
 }
 
@@ -81,6 +83,14 @@ export interface OptionGroup {
   min: number | null;
   max: number | null;
   options: { id: number; name: string }[];
+}
+
+/** Vínculo de un producto o promo del sitio con un producto de la app (`site_links`): un producto del sitio puede tener varios (gaseosa «línea Pepsi»). */
+export interface SiteLink {
+  app_product_id: string;
+  kind: "product" | "promotion";
+  site_id: string;
+  site_variant_id: string | null;
 }
 
 /** Línea de la carta estructurada (carta impresa): precio vivo del producto vinculado; null = sin precio. */
@@ -180,6 +190,8 @@ export interface BotRepo {
   optionGroups?(): Promise<Record<string, OptionGroup>>;
   /** Carta estructurada activa (vacía = no hay, se usa el menú por categorías). Opcional como `knowledge`. */
   carta?(): Promise<CartaSeccion[]>;
+  /** Vínculos sitio → app (`site_links`). Opcional: sin la tabla o en tests viejos no hay vínculos y se resuelve por nombres. */
+  siteLinks?(): Promise<SiteLink[]>;
   zones(): Promise<ZoneInfo[]>;
   /** Glosario activo (categoría vocabulario, máx. 30): va al prompt. Opcional: sin la tabla (backend Supabase, tests viejos) no hay glosario. */
   vocabulary?(): Promise<KnowledgeEntry[]>;

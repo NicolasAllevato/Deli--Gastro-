@@ -335,7 +335,7 @@ async function runQuote(ctx: Context, body: Parsed<"quote">): Promise<BotRespons
   // Los topes se evalúan antes de que quoteOrder guarde el borrador: uno fuera de tope nunca se persiste.
   const checkQuote: OrderActionDeps["checkQuote"] = (q) =>
     q.units > config.maxUnits || q.total > config.maxTotal ? { error: LIMIT_MESSAGE, code: "limit_exceeded" } : null;
-  const result = await quoteOrder({ ...actionDeps(ctx, body.inboundWamid), checkQuote }, { items: body.items, address: body.address, fulfillment: body.fulfillment, notes: body.notes || undefined, scheduled_for: body.scheduled_for, reward_id: body.reward_id });
+  const result = await quoteOrder({ ...actionDeps(ctx, body.inboundWamid), checkQuote }, { items: body.items, address: body.address, fulfillment: body.fulfillment, notes: body.notes || undefined, scheduled_for: body.scheduled_for, reward_id: body.reward_id, customer_name: body.customer_name, site_order: body.site_order });
   if (isActionError(result)) return actionFailure(ctx, result, 422);
   return reply(200, { ...result, ok: true });
 }

@@ -12,6 +12,7 @@ import { createAuth, type Auth } from "./auth.ts";
 import { isStaffRole, type StaffRole } from "../auth/permissions.ts";
 import type { SqlDatabase } from "./sql.ts";
 import { backgroundHandler } from "../background-task.ts";
+import { completeSignupLink, markSignupInvalidated } from "./client-link.ts";
 
 /** Roles de la app (src/lib/auth/roles.ts). No existe "staff": cualquier otro valor queda como cliente. */
 const AUTH_ROLES = new Set(["admin", "cliente", "repartidor"]);
@@ -159,6 +160,22 @@ export function runtimeSignupAuth(db: SqlDatabase, sendVerificationEmail?: MailS
   return buildRuntimeAuth(db, { sendVerificationEmail, allowSignUp: true });
 }
 
+/**
+ * Al confirmar el mail: ejecuta la unión pendiente del alta con el link del bot y, si se unió (y no es un reintento), avisa al WhatsApp y al mail.
+ * Mejor esfuerzo: un fallo del aviso no puede deshacer la unión ni romper la confirmación del mail.
+ */
+export function onEmailConfirmedFor(db: SqlDatabase): (userId: string) => Promise<void> {
+  return async (userId) => {
+    // Esta función corre solo si la contraseña del alta ya se invalidó: queda la marca para que un reintento posterior pueda unir.
+    await markSignupInvalidated(db, userId);
+    const result = await completeSignupLink(db, userId);
+    if (result.kind !== "linked" || result.replayed) return;
+    const row = await db.prepare(`SELECT email FROM "user" WHERE id = ?`).bind(userId).first<{ email: string | null }>().catch(() => null);
+    const { sendSignupLinkedNotices } = await import("../whatsapp/signup-linked-send.ts");
+    await sendSignupLinkedNotices(row?.email ?? null, result);
+  };
+}
+
 function buildRuntimeAuth(
   db: SqlDatabase,
   opts: { sendResetPassword?: MailSender; sendVerificationEmail?: MailSender; allowSignUp: boolean },
@@ -175,6 +192,7 @@ function buildRuntimeAuth(
     backgroundTask: backgroundHandler,
     allowSignUp: opts.allowSignUp,
     loginAttemptsDb: db,
+    onEmailConfirmed: onEmailConfirmedFor(db),
     turnstileSecret: process.env.TURNSTILE_SECRET_KEY?.trim() || undefined,
     turnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || undefined,
   });

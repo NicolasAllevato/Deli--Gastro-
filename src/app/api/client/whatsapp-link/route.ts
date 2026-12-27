@@ -9,6 +9,7 @@ import { whatsappUrlFromBotNumber } from "@/lib/chat-unavailable";
 import { readBotWhatsappNumberCached } from "@/lib/whatsapp/bot-number";
 import { sendWhatsappLinkedMail } from "@/lib/email/auth-mail";
 import { sendLinkedNotice } from "@/lib/whatsapp/link-notice";
+import { sendSignupLinkedNotices } from "@/lib/whatsapp/signup-linked-send";
 import { envioDepsActuales } from "@/lib/reclamos/server";
 
 const TOO_MANY = "Pediste varios códigos seguidos. Esperá un rato y probá de nuevo.";
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
   if (!usesD1()) return NextResponse.json(NOT_AVAILABLE);
 
   try {
-    const status = await (await dataFor({ kind: "cliente", userId: auth.user.id })).clientLink.status();
+    const status = await (await dataFor({ kind: "cliente", userId: auth.user.id })).clientLink.status({ onLinked: (result) => sendSignupLinkedNotices(auth.user.email ?? null, result) });
     return NextResponse.json({
       available: status.available,
       clientNumber: status.clientNumber,

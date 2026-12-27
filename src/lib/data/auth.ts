@@ -58,6 +58,8 @@ export interface AuthEnv {
    * no se activa (tests de otras capas); el runtime siempre la pasa.
    */
   loginAttemptsDb?: SqlDatabase;
+  /** Corre al confirmar el correo, después de cerrar sesiones e invalidar la contraseña. Un fallo se registra y no rompe la confirmación. */
+  onEmailConfirmed?: (userId: string) => Promise<void>;
   /** Solo tests: reemplaza fetch en la validación de Turnstile del login. */
   turnstileFetch?: typeof fetch;
 }
@@ -198,10 +200,23 @@ export function createAuth(env: AuthEnv) {
    */
   afterConfirmed = async (user) => {
     const ctx = await auth.$context;
-    await ctx.internalAdapter.deleteUserSessions(user.id);
-    await ctx.internalAdapter.updatePassword(user.id, await ctx.password.hash(randomUUID() + randomUUID()));
-    const found = await ctx.internalAdapter.findUserByEmail(user.email);
-    await auth.api.requestPasswordReset({ body: { email: user.email, redirectTo: resetRedirectFor(found?.user) } });
+    let invalidated = false;
+    try {
+      await ctx.internalAdapter.deleteUserSessions(user.id);
+      await ctx.internalAdapter.updatePassword(user.id, await ctx.password.hash(randomUUID() + randomUUID()));
+      invalidated = true;
+      const found = await ctx.internalAdapter.findUserByEmail(user.email);
+      await auth.api.requestPasswordReset({ body: { email: user.email, redirectTo: resetRedirectFor(found?.user) } });
+    } finally {
+      // Con la contraseña del alta todavía vigente, quien la puso podría entrar a una cuenta ya unida a un WhatsApp ajeno.
+      if (invalidated) {
+        try {
+          await env.onEmailConfirmed?.(user.id);
+        } catch (error: unknown) {
+          console.error("[auth] después de confirmar el correo", error instanceof Error ? error.message : "error");
+        }
+      }
+    }
   };
   return auth;
 }

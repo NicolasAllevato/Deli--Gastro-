@@ -84,6 +84,10 @@ export interface QuoteRequest extends CommonFields {
   notes?: string;
   /** Canje de puntos (id de la recompensa). Quién es el cliente y cuántos puntos tiene lo decide la app. */
   reward_id?: string;
+  /** Nombre del cliente (ya limpio): con él la app crea su ficha. La app nueva lo acepta; se publica antes que el bot. */
+  customer_name?: string;
+  /** El pedido lo armó el cliente en el sitio y llegó por WhatsApp: queda registrado en el pedido. `number` es el «Pedido web #N» si lo traía. */
+  site_order?: { number?: number };
 }
 
 export interface ConfirmRequest extends CommonFields {
