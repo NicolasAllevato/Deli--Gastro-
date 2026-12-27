@@ -7,6 +7,7 @@ import { formatOrderId, pointsForTotal } from "@/lib/orders";
 import { numberConfig, readConfig } from "@/lib/orders-server";
 import { clientEarnedByOrder, clientOrders, clientReviewedOrderIds, orFallback } from "@/lib/client-reads";
 import { statusLabelFor } from "@/lib/fulfillment";
+import { TRACKING_STEPS } from "@/lib/orders";
 import { formatDateAR } from "@/lib/time-ar";
 import { describeScheduled } from "@/lib/scheduling";
 
@@ -17,6 +18,8 @@ const ESTADO_CONFIG: Record<string, { icon: React.ReactNode; classes: string }> 
   Recibidos:        { icon: <Clock size={12} />,      classes: "badge-yellow" },
   "En Camino":      { icon: <Clock size={12} />,      classes: "badge-orange" },
 };
+
+const DELIVERED_LABEL = TRACKING_STEPS.find((s) => s.status === "Finalizados")?.label;
 
 function formatDate(iso: string) {
   return formatDateAR(iso, {
@@ -86,6 +89,7 @@ export default async function ClientePedidosPage() {
         <div className="space-y-3">
           {pedidos.map((pedido, i) => {
             const cfg = ESTADO_CONFIG[pedido.status] ?? ESTADO_CONFIG["En Preparación"];
+            const statusLabel = statusLabelFor(pedido, pedido.status);
             return (
               <div
                 key={pedido.id}
@@ -97,7 +101,7 @@ export default async function ClientePedidosPage() {
                     <p className="text-2xs text-gray-500 mt-0.5">{formatDate(pedido.created_at)}</p>
                   </div>
                   <span className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-2xs font-bold flex-shrink-0 ${cfg.classes}`}>
-                    {cfg.icon}{statusLabelFor(pedido, pedido.status)}
+                    {cfg.icon}{statusLabel === "Finalizados" ? DELIVERED_LABEL : statusLabel}
                   </span>
                 </div>
 

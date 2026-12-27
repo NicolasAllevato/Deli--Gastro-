@@ -6,8 +6,10 @@ export interface ChartPalette {
   text: string;
   tooltipBg: string;
   tooltipBorder: string;
-  series: [string, string, string];
+  series: readonly string[];
 }
+
+const SERIES = ["var(--app-chart-1)", "var(--app-chart-2)", "var(--app-chart-3)", "var(--app-chart-4)", "var(--app-chart-5)", "var(--app-chart-6)", "var(--app-chart-7)", "var(--app-chart-8)"];
 
 const LIGHT: ChartPalette = {
   axis: "#475569",
@@ -15,7 +17,7 @@ const LIGHT: ChartPalette = {
   text: "#0f172a",
   tooltipBg: "#ffffff",
   tooltipBorder: "#cbd5e1",
-  series: ["#6d28d9", "#1d4ed8", "#b45309"],
+  series: SERIES,
 };
 
 const DARK: ChartPalette = {
@@ -24,7 +26,7 @@ const DARK: ChartPalette = {
   text: "#f1f5f9",
   tooltipBg: "#151e30",
   tooltipBorder: "#33435f",
-  series: ["#c4b5fd", "#93c5fd", "#fcd34d"],
+  series: SERIES,
 };
 
 export const chartPalette = (theme: ExecTheme): ChartPalette => (theme === "dark" ? DARK : LIGHT);

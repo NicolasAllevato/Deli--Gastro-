@@ -56,10 +56,10 @@ export function FeaturedHero({ label, featured, firstName, paused }: Props) {
         <span className="badge-orange gb-badge text-2xs font-black tracking-widest uppercase px-3 py-1.5 rounded-full mb-3 inline-block">
           {label}
         </span>
-        <h2 className="font-headline text-3xl sm:text-4xl font-bold uppercase text-gray-800 leading-tight mb-3">
+        <h2 className={`font-headline text-3xl sm:text-4xl font-bold uppercase text-gray-800 leading-tight mb-3 break-words ${product?.image_url ? "max-w-[calc(100%-128px)] sm:max-w-none" : ""}`}>
           {product?.name ?? FALLBACK_TITLE}
         </h2>
-        <p className="text-gray-500 text-sm max-w-[240px] mb-5 leading-relaxed">
+        <p className={`text-gray-500 text-sm mb-5 leading-relaxed ${product?.image_url ? "max-w-[min(240px,calc(100%-128px))] sm:max-w-[240px]" : "max-w-[240px]"}`}>
           {product?.description ?? FALLBACK_TEXT}
         </p>
         {product && <AddToCartButton variant="hero" product={product} options={product.options} disabled={paused} />}

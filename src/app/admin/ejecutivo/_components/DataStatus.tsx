@@ -29,15 +29,15 @@ export function DataStatus({ loading, error, orders }: Props) {
   if (!online) {
     icon = <CloudOff size={14} aria-hidden="true" />;
     text = "Sin conexión a internet: los datos pueden estar desactualizados.";
-    tone = "text-red-500";
+    tone = "text-[var(--app-bad)]";
   } else if (error) {
     icon = <AlertTriangle size={14} aria-hidden="true" />;
     text = `No se pudo leer la base de datos: ${error}`;
-    tone = "text-red-500";
+    tone = "text-[var(--app-bad)]";
   } else if (!loading && orders !== null) {
     icon = <CheckCircle2 size={14} aria-hidden="true" />;
     text = `Conectado a la base · ${orders} pedido${orders === 1 ? "" : "s"} en el período`;
-    tone = "text-green-500";
+    tone = "text-[var(--app-good)]";
   } else if (loading && orders !== null) {
     text = "Actualizando datos…";
   }

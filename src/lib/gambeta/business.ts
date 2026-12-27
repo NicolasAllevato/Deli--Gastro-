@@ -5,6 +5,7 @@
 import { describeOpenDays, OPEN_DAYS_KEY, parseOpenDays } from "../agent/hours.ts";
 import { WHATSAPP_PROVIDER_KEY } from "../whatsapp/provider.ts";
 import { localAddressFrom } from "../fulfillment.ts";
+import { availableMethods, PAYMENT_METHODS_KEY, readPaymentMethodsSetting } from "../payments/methods.ts";
 import { normalizeInstagram } from "../instagram.ts";
 import { GambetaError, type GambetaClient } from "./client.ts";
 
@@ -29,11 +30,13 @@ export interface BusinessPatch {
   map_lat?: number;
   map_lng?: number;
   maps_url?: string;
+  /** El carrito del sitio solo ofrece Mercado Pago con true. */
+  mercadopago_enabled?: boolean;
 }
 
 /** Claves de config que viajan al sitio como «Datos del local»; el proveedor cuenta porque define el destino del enlace de WhatsApp. */
 export const SITE_BUSINESS_KEYS: ReadonlySet<string> = new Set([
-  "local_direccion", "local_telefono", "local_whatsapp_mensaje", "local_instagram", "local_condiciones_delivery", "horario_apertura", "horario_cierre", OPEN_DAYS_KEY, "local_lat", "local_lng", "google_maps_url", WHATSAPP_PROVIDER_KEY,
+  "local_direccion", "local_telefono", "local_whatsapp_mensaje", "local_instagram", "local_condiciones_delivery", "horario_apertura", "horario_cierre", OPEN_DAYS_KEY, "local_lat", "local_lng", "google_maps_url", WHATSAPP_PROVIDER_KEY, PAYMENT_METHODS_KEY,
 ]);
 
 const LABELS: Readonly<Record<keyof BusinessPatch, string>> = {
@@ -48,6 +51,7 @@ const LABELS: Readonly<Record<keyof BusinessPatch, string>> = {
   map_lat: "ubicación",
   map_lng: "ubicación",
   maps_url: "link de Google Maps",
+  mercadopago_enabled: "Mercado Pago",
 };
 
 const DEFAULT_OPEN = "11:00";
@@ -87,10 +91,15 @@ export function whatsappDigits(display: string | null | undefined): string | nul
 /**
  * Lo que la app quiere publicar: solo campos con valor. El sitio MUESTRA el número del local (`whatsapp_number`) y el
  * enlace va al número del proveedor activo (`whatsapp_link_number`): null si ese proveedor no da número (el sitio cae
- * al del local); undefined si no se pudo leer, para no pisar el enlace por un fallo pasajero.
+ * al del local); undefined si no se pudo leer, para no pisar el enlace por un fallo pasajero. `mpReady` undefined =
+ * no se sabe si hay credenciales: Mercado Pago no se toca.
  */
-export function businessPatchFrom(config: Record<string, unknown>, providerNumber?: string | null): BusinessPatch {
+export function businessPatchFrom(config: Record<string, unknown>, providerNumber?: string | null, mpReady?: boolean): BusinessPatch {
   const patch: BusinessPatch = { address: localAddressFrom(config) };
+  if (mpReady !== undefined) {
+    const methods = availableMethods(readPaymentMethodsSetting(config[PAYMENT_METHODS_KEY]), mpReady);
+    patch.mercadopago_enabled = methods.includes("Mercado Pago");
+  }
   const phone = str(config.local_telefono);
   if (phone) patch.phone = phone;
   const shown = whatsappDigits(/^0?\d{10}$/.test(phone.replace(/\D/g, "")) ? `54 9 ${phone.replace(/\D/g, "").slice(-10)}` : phone);
@@ -127,6 +136,8 @@ function sameValue(wanted: unknown, current: unknown): boolean {
     return norm(wanted) === norm(current);
   }
   if (typeof wanted === "number") return finiteNumber(current) === wanted;
+  // Sin el campo, el sitio todavía no lo admite: mandarlo publicaría lo mismo en cada corrida.
+  if (typeof wanted === "boolean") return current === undefined || wanted === (current === true || current === 1);
   return str(current) === str(wanted);
 }
 
@@ -190,6 +201,8 @@ export interface BusinessSource {
   readConfig(): Promise<Record<string, unknown>>;
   /** Número conectado del proveedor activo; null si no hay; lanza si no se pudo leer. */
   readWhatsappNumber(): Promise<string | null>;
+  /** ¿Hay credenciales de Mercado Pago para cobrar? Lanza si no se pudo leer. */
+  readMercadoPagoReady?(): Promise<boolean>;
 }
 
 /** Tope para leer el número del proveedor: si vence se publica sin tocar el enlace en vez de demorar todo. */
@@ -210,13 +223,23 @@ async function readProviderNumber(source: BusinessSource, timeoutMs: number): Pr
   }
 }
 
+async function readMpReady(source: BusinessSource): Promise<boolean | undefined> {
+  try {
+    return await source.readMercadoPagoReady?.();
+  } catch {
+    console.warn("[sitio-publish] no se pudo leer si Mercado Pago tiene credenciales");
+    return undefined;
+  }
+}
+
 async function planBusiness(client: GambetaClient, source: BusinessSource, timeoutMs: number): Promise<BusinessPatch> {
-  const [config, number, current] = await Promise.all([
+  const [config, number, mpReady, current] = await Promise.all([
     source.readConfig(),
     readProviderNumber(source, timeoutMs),
+    readMpReady(source),
     client.getBusiness(),
   ]);
-  return diffBusiness(businessPatchFrom(config, number), current);
+  return diffBusiness(businessPatchFrom(config, number, mpReady), current);
 }
 
 /** Vista previa: qué se publicaría ahora. Lanza si el sitio no responde (la ruta lo muestra). */

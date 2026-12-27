@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { rateLimit, getClientIp } from "@/utils/rate-limit";
+import { publishBusinessChange } from "@/lib/gambeta/publish-server";
 import { requireRole, isAuthorizationError } from "@/lib/auth/requireRole";
 import { clearMpCredentials, mpStatus, saveMpCredentials, testMpConnection, validateMpInput } from "@/lib/payments/mp-settings";
 
@@ -44,6 +45,7 @@ export async function PUT(req: NextRequest) {
   } catch (error: unknown) {
     return saveFailure(error);
   }
+  publishBusinessChange();
   return NextResponse.json(await mpStatus());
 }
 
@@ -55,6 +57,7 @@ export async function DELETE(req: NextRequest) {
   } catch (error: unknown) {
     return saveFailure(error);
   }
+  publishBusinessChange();
   return NextResponse.json(await mpStatus());
 }
 

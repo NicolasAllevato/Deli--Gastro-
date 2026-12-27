@@ -18,7 +18,7 @@ export function ClienteBottomNav() {
 
   return (
     <nav aria-label="Navegación" className="gb-bottom-nav fixed inset-x-0 bottom-0 z-50">
-      <div className="mx-auto flex max-w-2xl items-stretch justify-around gap-1.5 px-2 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+      <div className="mx-auto flex max-w-2xl items-stretch justify-around gap-1 px-1 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         {navItems.map(({ href, icon: Icon, label, exact }) => {
           const isActive = exact ? pathname === href : pathname.startsWith(href);
           return (

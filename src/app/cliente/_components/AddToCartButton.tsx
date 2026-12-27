@@ -124,9 +124,9 @@ export function AddToCartButton({ product, variant = "card", disabled = false, o
         disabled={off}
         onClick={addOne}
         aria-label={unavailable ? `${product.name}: no disponible por ahora` : `Agregar ${product.name} al carrito`}
-        className="gb-btn"
+        className="gb-btn shrink-0"
       >
-        <Icon size={14} aria-hidden />
+        <Icon size={14} className="shrink-0" aria-hidden />
         {unavailable ? "No disponible" : justAdded ? "Agregado" : "Agregar"}
       </button>
       {picker}

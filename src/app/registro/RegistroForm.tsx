@@ -80,8 +80,8 @@ export function RegistroForm({ waPhone = null, waToken = null }: RegistroFormPro
   return (
     <PortalShell>
     <div aria-hidden className="gb-guarda" />
-    <main className="min-h-screen flex items-center justify-center px-4 py-8">
-      <div className="fixed top-4 right-4 z-10">
+    <main className="relative min-h-screen flex items-center justify-center px-4 pb-8 pt-20 sm:pt-8">
+      <div className="absolute top-4 right-4 z-10">
         <ThemeToggle compact />
       </div>
       <div className="w-full max-w-sm fade-up">

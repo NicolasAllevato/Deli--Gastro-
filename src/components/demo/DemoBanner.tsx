@@ -35,7 +35,7 @@ export function DemoBanner() {
         onClick={reset}
         disabled={busy}
         aria-label="Reiniciar datos de ejemplo"
-        className="ml-1 flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 transition-colors disabled:opacity-50"
+        className="ml-1 flex items-center gap-1 px-2 py-0.5 rounded-md border border-current hover:underline disabled:opacity-50"
       >
         <RotateCcw size={11} aria-hidden />
         Reiniciar

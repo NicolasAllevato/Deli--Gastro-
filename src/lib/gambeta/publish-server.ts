@@ -2,6 +2,7 @@
 import { dataFor, demoOrD1, siteCategoriesApp, siteProductsApp, sitePublishApp, systemActor, type Actor } from "@/lib/data";
 import { createAdminClient } from "@/utils/db/admin";
 import { readActiveBotWhatsappNumber } from "@/lib/whatsapp/bot-number";
+import { mpReadyStrict } from "@/lib/payments/mp-settings";
 import type { Json } from "@/types/database";
 import type { BusinessSource } from "./business";
 import type { TextsSource } from "./texts";
@@ -17,6 +18,7 @@ export function businessSource(actor: Actor): BusinessSource {
   return {
     readConfig: async () => Object.fromEntries((await (await dataFor(actor)).catalog.listConfig()).map((r) => [r.key, r.value])),
     readWhatsappNumber: readActiveBotWhatsappNumber,
+    readMercadoPagoReady: () => mpReadyStrict(),
   };
 }
 

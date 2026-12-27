@@ -10,6 +10,8 @@ import { idsWithSimilarName, readSitioParam, readVincularParam, selectValueOf, v
 import { MAX_DEACTIVATION_RATIO } from "@/lib/shared/deactivation-guard";
 import { formatDateTimeAR } from "@/lib/time-ar";
 import { EditableArea } from "../_components/AdminAccess";
+import { useUnlinked } from "../_components/useUnlinked";
+import { UnlinkedNotice } from "./UnlinkedNotice";
 import { CategoriesSection } from "./CategoriesSection";
 import { TextsSection } from "./TextsSection";
 import { FotosSection } from "./FotosSection";
@@ -153,8 +155,10 @@ function SitioContent() {
   const vincularId = readVincularParam(params);
   const sitioTarget = readSitioParam(params);
   const handled = useRef<string | null>(null);
+  const { data: unlinked, error: unlinkedError, reload: reloadUnlinked } = useUnlinked(true);
 
   const load = useCallback(async () => {
+    void reloadUnlinked();
     try {
       const next = await api<SitioState>("/api/admin/sitio");
       setState(next);
@@ -163,7 +167,7 @@ function SitioContent() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar.");
     }
-  }, []);
+  }, [reloadUnlinked]);
 
   const loadPreview = useCallback(async () => {
     try {
@@ -315,6 +319,8 @@ function SitioContent() {
         {error && <div role="alert" className="badge-red text-xs font-bold px-3 py-2 rounded-lg">{error}</div>}
         {notice && <div role="status" className="badge-green text-xs font-bold px-3 py-2 rounded-lg">{notice}</div>}
 
+        <UnlinkedNotice data={unlinked} error={unlinkedError} />
+
         {!state && !error && (
           <p className="text-sm text-gray-500 flex items-center gap-2"><Loader2 size={14} className="animate-spin" aria-hidden /> Cargando…</p>
         )}
@@ -403,7 +409,7 @@ function SitioContent() {
                 <TextsSection onChanged={() => void loadPreview()} />
                 <FotosSection />
                 <PromosSection onChanged={() => void loadPreview()} />
-                <CombosSection onChanged={() => void loadPreview()} />
+                <CombosSection onChanged={() => { void loadPreview(); void reloadUnlinked(); }} />
 
                 <CategoriesSection onChanged={() => void loadPreview()} />
                 <Suspense fallback={null}><ProductsSection onChanged={() => void loadPreview()} /></Suspense>

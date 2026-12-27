@@ -132,6 +132,20 @@ export interface CombosResult {
 
 const createdSchema = z.object({ id: z.string() }).passthrough();
 
+/** Cuerpo del alta: sin `appProductIds` se publica toda la vista previa. */
+export const comboSelectionSchema = z.object({
+  confirm: z.literal(true),
+  appProductIds: z.array(z.string().trim().min(1).max(64)).min(1).max(500).optional(),
+});
+
+function selectFromPlan(plan: CombosPlan, ids: readonly string[] | undefined): { plan: CombosPlan; unknown: number } {
+  if (!ids) return { plan, unknown: 0 };
+  const wanted = new Set(ids);
+  const create = plan.create.filter((c) => wanted.has(c.appProductId));
+  const link = plan.link.filter((l) => wanted.has(l.appProductId));
+  return { plan: { ...plan, create, link }, unknown: wanted.size - create.length - link.length };
+}
+
 type LinkDeps = Pick<PublishDeps, "store" | "now">;
 
 async function saveLink(deps: LinkDeps, appProductId: string, siteId: string, linkedBy: string | null, pushedImageUrl: string | null): Promise<void> {
@@ -165,6 +179,8 @@ async function createOnSite(deps: PublishDeps, combo: ComboCreate): Promise<{ si
     } catch (err) {
       warning = `${combo.name}: se creó sin foto (${shortError(err)}).`;
     }
+  } else {
+    warning = `${combo.name}: se creó sin foto porque el producto no tiene ninguna.`;
   }
   const body = { name: combo.name, active: true, channel: PROMO_CHANNEL, price: combo.price, ...(imageUrl ? { image_url: imageUrl } : {}) };
   let siteId: string;
@@ -178,10 +194,10 @@ async function createOnSite(deps: PublishDeps, combo: ComboCreate): Promise<{ si
 }
 
 /**
- * Da de alta (y vincula) la próxima tanda de combos. Solo con confirmación explícita del admin (la ruta lo exige);
- * `now` y la tanda son los de `deps`. Nunca lanza: el resultado lleva los errores por combo.
+ * Da de alta (y vincula) la próxima tanda de combos, o de los elegidos en `selectedIds`. Solo con confirmación
+ * explícita del admin (la ruta lo exige). Nunca lanza: el resultado lleva los errores por combo.
  */
-export async function publishCombos(deps: PublishDeps, linkedBy: string | null): Promise<CombosResult> {
+export async function publishCombos(deps: PublishDeps, linkedBy: string | null, selectedIds?: readonly string[]): Promise<CombosResult> {
   const empty: CombosResult = { status: "ok", created: 0, linked: 0, remaining: 0, errors: [], warnings: [] };
   if (!deps.client.hasKey) return { ...empty, status: "sin_clave" };
   const now = deps.now ?? (() => new Date());
@@ -190,7 +206,8 @@ export async function publishCombos(deps: PublishDeps, linkedBy: string | null):
   await deps.store.startRun(runId, "manual", now().toISOString());
   const result: CombosResult = { ...empty, errors: [], warnings: [] };
   try {
-    const plan = await loadPlan(deps);
+    const { plan, unknown } = selectFromPlan(await loadPlan(deps), selectedIds);
+    if (unknown > 0) result.warnings.push(`${unknown} elegido(s) ya no estaban pendientes y se ignoraron.`);
     const batch = plan.create.slice(0, COMBOS_PER_RUN);
     result.remaining = plan.create.length - batch.length;
     for (const l of plan.link) {

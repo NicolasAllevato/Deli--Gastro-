@@ -6,7 +6,7 @@ import { systemActor } from "../src/lib/data/actor.ts";
 
 const { createGambetaClient } = await import("../src/lib/gambeta/client.ts");
 const { createPublishStore } = await import("../src/lib/data/site-publish.ts");
-const { planCombos, previewCombos, publishCombos, COMBOS_PER_RUN } = await import("../src/lib/gambeta/combos-publish.ts");
+const { planCombos, previewCombos, publishCombos, comboSelectionSchema, COMBOS_PER_RUN } = await import("../src/lib/gambeta/combos-publish.ts");
 const { planPublish } = await import("../src/lib/gambeta/publish-plan.ts");
 const { bulkVisibilitySchema, bulkPatch } = await import("../src/lib/catalog/bulk-visibility.ts");
 
@@ -189,5 +189,61 @@ describe("ruta de combos (contrato)", () => {
   it("el GET solo previsualiza", () => {
     const get = src.slice(src.indexOf("export async function GET"), src.indexOf("export async function POST"));
     assert.ok(!get.includes("publishCombos("));
+  });
+});
+
+describe("alta de combos con elección", () => {
+  it("publica solo los elegidos; los repetidos cuentan una vez y los ajenos se avisan", async () => {
+    const t = setup(3);
+    const s = fakeSite();
+    const r = await publishCombos(deps(t, s.client), "u1", ["p1", "p1", "no-existe"]);
+    assert.equal(r.created, 1);
+    assert.equal(r.remaining, 0);
+    assert.equal(r.status, "ok");
+    assert.deepEqual(s.posts.map((p) => p.name), ["Promo 01"]);
+    assert.deepEqual(t.links().map((l) => l.app_product_id), ["p1"]);
+    assert.ok(r.warnings.some((w) => w.startsWith("1 elegido")));
+  });
+
+  it("también limita las vinculaciones con promos existentes", async () => {
+    const t = setup(2);
+    const s = fakeSite([{ id: "ya", name: "promo 00" }]);
+    const r = await publishCombos(deps(t, s.client), "u1", ["p1"]);
+    assert.equal(r.linked, 0);
+    assert.equal(r.created, 1);
+    assert.deepEqual(t.links().map((l) => l.app_product_id), ["p1"]);
+  });
+
+  it("la tanda y lo que queda se cuentan sobre los elegidos", async () => {
+    const t = setup(30);
+    const s = fakeSite();
+    const ids = Array.from({ length: 23 }, (_, i) => `p${i}`);
+    const r = await publishCombos(deps(t, s.client), "u1", ids);
+    assert.equal(r.created, COMBOS_PER_RUN);
+    assert.equal(r.remaining, 3);
+  });
+
+  it("el cuerpo admite no mandar ids y rechaza lista vacía o con basura", () => {
+    assert.ok(comboSelectionSchema.safeParse({ confirm: true }).success);
+    assert.ok(comboSelectionSchema.safeParse({ confirm: true, appProductIds: ["p0"] }).success);
+    for (const appProductIds of [[], [""], [5], "p0", null, Array(501).fill("p0")]) {
+      assert.ok(!comboSelectionSchema.safeParse({ confirm: true, appProductIds }).success, JSON.stringify(appProductIds)?.slice(0, 40));
+    }
+  });
+
+  it("la ruta valida los ids antes de publicar", () => {
+    const src = readFileSync(new URL("../src/app/api/admin/sitio/combos/route.ts", import.meta.url), "utf8");
+    assert.ok(src.indexOf("comboSelectionSchema.safeParse") > 0);
+    assert.ok(src.indexOf("comboSelectionSchema.safeParse") < src.indexOf("publishCombos(await"));
+  });
+});
+
+describe("aviso de combo sin foto", () => {
+  it("se da de alta igual y queda el aviso", async () => {
+    const t = setup(1);
+    const s = fakeSite();
+    const r = await publishCombos(deps(t, s.client), "u1");
+    assert.equal(r.created, 1);
+    assert.deepEqual(r.warnings, ["Promo 00: se creó sin foto porque el producto no tiene ninguna."]);
   });
 });

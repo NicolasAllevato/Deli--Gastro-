@@ -108,12 +108,13 @@ export const siteBusinessSchema = z
     map_lat: z.number().nullish(),
     map_lng: z.number().nullish(),
     maps_url: nullableString,
+    mercadopago_enabled: z.union([z.boolean(), z.number()]).nullish(),
   })
   .passthrough();
 
 /** Lo que la app puede mandar en `PUT /business` (parcial). */
 export const businessPatchSchema = siteBusinessSchema
-  .pick({ address: true, phone: true, whatsapp_number: true, whatsapp_link_number: true, whatsapp_default_message: true, instagram: true, delivery_terms: true, opening_hours: true, map_lat: true, map_lng: true, maps_url: true })
+  .pick({ address: true, phone: true, whatsapp_number: true, whatsapp_link_number: true, whatsapp_default_message: true, instagram: true, delivery_terms: true, opening_hours: true, map_lat: true, map_lng: true, maps_url: true, mercadopago_enabled: true })
   .partial();
 
 /** Marca y textos del sitio (`GET /brand`): logo y textos editables; el resto (colores, tipografías) pasa sin tocarse. */

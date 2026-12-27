@@ -157,12 +157,12 @@ export function CredentialsLogin({ redirectTo, verifyCallbackURL, justConfirmed 
             required
             autoComplete="current-password"
             placeholder="••••••••"
-            className="w-full pl-4 pr-11 py-3 rounded-xl neumorphic-inset gb-field text-sm outline-none transition-ui"
+            className="w-full pl-4 pr-14 py-3 rounded-xl neumorphic-inset gb-field text-sm outline-none transition-ui"
           />
           <button
             type="button"
             onClick={() => setShowPass(v => !v)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600 transition-colors"
+            className="absolute right-0.5 top-1/2 -translate-y-1/2 flex min-h-[44px] min-w-[44px] items-center justify-center text-gray-500 hover:text-gray-600 transition-colors"
             aria-label={showPass ? "Ocultar contraseña" : "Mostrar contraseña"}
           >
             {showPass ? <EyeOff size={16} /> : <Eye size={16} />}

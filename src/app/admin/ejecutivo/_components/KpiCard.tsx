@@ -33,7 +33,7 @@ function TrendBadge({ kpi, trend }: { kpi: KpiKey; trend: Trend }) {
       <Icon size={15} aria-hidden="true" />
       <span>{text}</span>
       <span className="sr-only">{`${word}${verdict} respecto del período anterior`}</span>
-      <span className="exec-muted font-medium" aria-hidden="true">
+      <span className="exec-muted font-medium max-sm:hidden" aria-hidden="true">
         vs. anterior
       </span>
     </p>
