@@ -61,6 +61,7 @@
 
 /* ── Tipografía y controles base (en capas para que las utilidades puedan ajustar) ── */
 @layer components {
+  :where(.gb-panel) :where([class^="badge-"]) { padding: 2px 8px; border-radius: 999px; }
   :where(.gb-panel) :where(button, th, [role="tab"], summary, .gb-nav-link, .gb-section-tab, .gb-bottom-nav a) {
     font-family: var(--font-display);
     font-weight: 500;
