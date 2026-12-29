@@ -1,5 +1,5 @@
 /** Más de 180 días sin movimientos: los puntos no se consultan ni se canjean por WhatsApp hasta vincular de nuevo. */
-import { describe, it } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { callBot } from "./helpers/bot-call.ts";
 import type { DemoDb } from "./helpers/demo-db.ts";
@@ -31,6 +31,10 @@ const addLedger = (demo: DemoDb, delta: number, createdAt: string) =>
 const points = (demo: DemoDb, deps = {}) => call(demo, "points", { conversationId: CONV, inboundWamid: "w3" }, deps);
 
 describe("vencimiento de la vinculación (180 días)", () => {
+  // El corte de 180 días usa la hora del sistema: sin fijarla, las fechas de abajo vencen solas con el paso del tiempo.
+  before(() => mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-20T15:00:00.000Z") }));
+  after(() => mock.timers.reset());
+
   it("el plazo es de 180 días", () => assert.equal(RELINK_AFTER_DAYS, 180));
 
   it("sin movimientos desde antes del corte: relink_required (403) y se desvincula con la cuenta y la vinculación leída", async () => {
