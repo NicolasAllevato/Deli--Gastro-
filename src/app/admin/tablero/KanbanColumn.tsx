@@ -33,7 +33,7 @@ export const COLUMNS: readonly ColumnConfig[] = [
   {
     status: "Recibidos",
     title: "Recibidos",
-    dot: "bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.6)]",
+    dot: "bg-red-500 text-red-500",
     chip: "text-red-600 bg-red-50 border-red-100",
     chipIcon: History,
     accentTop: "border-t-red-500",
@@ -49,7 +49,7 @@ export const COLUMNS: readonly ColumnConfig[] = [
   {
     status: "En Preparación",
     title: "Preparación",
-    dot: "bg-yellow-400 shadow-[0_0_10px_rgba(250,204,21,0.6)]",
+    dot: "bg-yellow-400 text-yellow-400",
     chip: "text-yellow-700 bg-yellow-50 border-yellow-100",
     chipIcon: Flame,
     accentTop: "border-t-yellow-400",
@@ -58,14 +58,14 @@ export const COLUMNS: readonly ColumnConfig[] = [
     action: {
       label: "Listo para enviar",
       next: "En Camino",
-      className: "bg-yellow-400 text-gray-900 hover:bg-yellow-500",
+      className: "gb-action-prep bg-yellow-400 text-gray-900 hover:bg-yellow-500",
     },
     cancellable: true,
   },
   {
     status: "En Camino",
     title: "En Camino",
-    dot: "bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.6)]",
+    dot: "bg-blue-500 text-blue-500",
     chip: "text-blue-700 bg-blue-50 border-blue-100",
     chipIcon: Bike,
     accentTop: "border-t-blue-500",
@@ -74,14 +74,14 @@ export const COLUMNS: readonly ColumnConfig[] = [
     action: {
       label: "Entregado",
       next: "Finalizados",
-      className: "bg-blue-600 text-white hover:bg-blue-700",
+      className: "gb-action-route bg-blue-600 text-white hover:bg-blue-700",
     },
     cancellable: true,
   },
   {
     status: "Finalizados",
     title: "Finalizados",
-    dot: "bg-brand-green shadow-[0_0_10px_rgba(75,253,57,0.6)]",
+    dot: "bg-brand-green text-brand-green",
     chip: "",
     chipIcon: History,
     accentTop: "border-t-brand-green",
@@ -137,7 +137,7 @@ export function KanbanColumn({ config, orders, busyId, now, onMove, couriers = [
     >
       <header className={cn("flex items-center justify-between gap-2 px-3 py-2.5 shrink-0", config.headerTint)}>
         <span className="flex items-center gap-2 min-w-0">
-          <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", config.dot)} aria-hidden />
+          <span className={cn("w-2.5 h-2.5 rounded-full shrink-0 shadow-[0_0_10px_color-mix(in_srgb,currentColor_60%,transparent)]", config.dot)} aria-hidden />
           <h3 className="text-xs font-black uppercase tracking-widest text-gray-800 truncate">{config.title}</h3>
         </span>
         <span className="flex items-center gap-1.5 shrink-0">

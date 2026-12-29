@@ -11,25 +11,18 @@ export interface ChartPalette {
 
 const SERIES = ["var(--app-chart-1)", "var(--app-chart-2)", "var(--app-chart-3)", "var(--app-chart-4)", "var(--app-chart-5)", "var(--app-chart-6)", "var(--app-chart-7)", "var(--app-chart-8)"];
 
-const LIGHT: ChartPalette = {
-  axis: "#475569",
-  grid: "#e3e8f0",
-  text: "#0f172a",
-  tooltipBg: "#ffffff",
-  tooltipBorder: "#cbd5e1",
+// Los tokens cambian solos con el tema, así que una paleta sirve para los dos.
+const PALETTE: ChartPalette = {
+  axis: "var(--app-text-muted)",
+  grid: "var(--app-border)",
+  text: "var(--app-text)",
+  tooltipBg: "var(--app-surface)",
+  tooltipBorder: "var(--app-control-border)",
   series: SERIES,
 };
 
-const DARK: ChartPalette = {
-  axis: "#b4c0d3",
-  grid: "#26344d",
-  text: "#f1f5f9",
-  tooltipBg: "#151e30",
-  tooltipBorder: "#33435f",
-  series: SERIES,
-};
-
-export const chartPalette = (theme: ExecTheme): ChartPalette => (theme === "dark" ? DARK : LIGHT);
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const chartPalette = (_theme: ExecTheme): ChartPalette => PALETTE;
 
 export function tooltipStyle(p: ChartPalette) {
   return {

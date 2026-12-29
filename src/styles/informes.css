@@ -9,7 +9,7 @@
   --inf-good: var(--app-good);
   --inf-warn: var(--app-warn);
   --inf-bad: var(--app-bad);
-  /* Violeta de marca: blanco encima da 5.7:1 en ambos temas. */
+  /* Color de marca: blanco encima pasa 4.5:1 en ambos temas. */
   --inf-brand: var(--color-brand-orange);
   --inf-brand-ink: #ffffff;
   --inf-zebra: color-mix(in srgb, var(--app-inset) 45%, transparent);

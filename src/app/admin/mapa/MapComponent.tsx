@@ -97,7 +97,7 @@ export default function MapComponent({ orders, zones = [], local = RESTAURANT_LO
   const courierByName = new Map(couriers.map((c) => [c.courierName, c]));
 
   return (
-    <div className="relative w-full h-full rounded-2xl overflow-hidden shadow-[inset_5px_5px_10px_#d1d5db,inset_-5px_-5px_10px_#ffffff]">
+    <div className="relative w-full h-full rounded-2xl overflow-hidden border border-[var(--app-border)]">
       <MapContainer
         center={[local.lat, local.lng]}
         zoom={13}

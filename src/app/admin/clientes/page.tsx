@@ -11,7 +11,7 @@ export default function ClientesPage() {
   return (
     <div className="space-y-5 max-w-5xl pb-10">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="w-10 h-10 rounded-full neumorphic flex items-center justify-center text-brand-orange">
+        <div className="w-10 h-10 shrink-0 rounded-full neumorphic flex items-center justify-center text-brand-orange">
           <Users size={20} aria-hidden />
         </div>
         <div className="mr-auto">

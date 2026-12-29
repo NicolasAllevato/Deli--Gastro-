@@ -1,0 +1,323 @@
+/* ── Panel de administración: identidad La Gambeta en pantallas densas ──
+   Cuelga de .gb-panel (AdminShell y sus modales), sobre los tokens de gambeta.css. Los hex viven solo en estos tokens. */
+[data-portal="gambeta"].gb-panel {
+  --app-control-border: var(--gb-line);
+  --app-chart-1: #9a223a;
+  --app-chart-2: #087eaa;
+  --app-chart-3: #8a6414;
+  --app-chart-4: #4d6b1f;
+  --app-chart-5: #c2410c;
+  --app-chart-6: #171411;
+  --app-chart-7: #0f766e;
+  --app-chart-8: #7d6f5f;
+  --gb-card-line: color-mix(in srgb, var(--gb-line) 55%, transparent);
+  --app-edge: var(--gb-card-line);
+  --gb-panel-shadow: rgba(107, 92, 78, 0.45);
+  --gb-card-gloss: rgba(255, 255, 255, 0.7);
+  --gb-hover-veil: rgba(154, 34, 58, 0.1);
+  --gb-scroll-thumb: #9a223a;
+  --gb-scroll-thumb-hover: #711b2b;
+  --gb-scroll-track: var(--app-inset);
+  --gb-backdrop: rgba(23, 20, 17, 0.6);
+  --app-card-shadow: 0 3px 0 var(--gb-panel-shadow);
+  --color-brand-green: #3f7a2a;
+  --gb-danger-top: #b83a2e;
+  --gb-danger-mid: #9c2a20;
+  --gb-danger-bottom: #7f1f18;
+  --gb-danger-edge: #5e150f;
+  --gb-danger-foot: #47100b;
+  --gb-danger-text: #faf3e6;
+  --gb-prep-top: #e0b963;
+  --gb-prep-mid: #c79a43;
+  --gb-prep-bottom: #b4872f;
+  --gb-prep-foot: #7d5c18;
+  --gb-prep-text: #171411;
+  --gb-route-top: #077099;
+  --gb-route-mid: #066488;
+  --gb-route-bottom: #055273;
+  --gb-route-foot: #033a52;
+  --gb-route-text: #faf3e6;
+}
+
+:root[data-theme="dark"] [data-portal="gambeta"].gb-panel {
+  --app-chart-1: #f0a3b0;
+  --app-chart-2: #5cc4e8;
+  --app-chart-3: #e0b050;
+  --app-chart-4: #a3c46c;
+  --app-chart-5: #f08a4b;
+  --app-chart-6: #faf3e6;
+  --app-chart-7: #2dd4bf;
+  --app-chart-8: #a39380;
+  --app-edge: var(--gb-card-line);
+  --gb-panel-shadow: #000000;
+  --gb-card-gloss: rgba(240, 223, 197, 0.07);
+  --gb-hover-veil: rgba(240, 223, 197, 0.12);
+  --gb-scroll-thumb: #c79a43;
+  --gb-scroll-thumb-hover: #f0dfc5;
+  --gb-backdrop: rgba(0, 0, 0, 0.72);
+  --app-card-shadow: 0 3px 0 var(--gb-panel-shadow);
+  --color-brand-green: #8fc27a;
+}
+
+/* ── Tipografía y controles base (en capas para que las utilidades puedan ajustar) ── */
+@layer components {
+  :where(.gb-panel) :where(button, th, [role="tab"], summary, .gb-nav-link, .gb-section-tab, .gb-bottom-nav a) {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: 0.015em;
+  }
+  /* Solo enlaces y labels con forma de botón: las tarjetas clickeables siguen en la fuente de cuerpo. */
+  :where(.gb-panel) :where(a.rounded-full, label.rounded-full, a.inline-flex[class*="rounded"], :is(a, label).neumorphic-hover.inline-flex, .inf-btn, .exec-chip) {
+    font-family: var(--font-display);
+    letter-spacing: 0.015em;
+  }
+  :where(.gb-panel) :where(label, legend, p.uppercase, .inf-kl, .uppercase[class*="tracking-"]) {
+    font-family: var(--font-display);
+    font-weight: 600;
+  }
+  :where(.gb-panel) :where(input, select, textarea) {
+    font-family: var(--font-body);
+    font-weight: 400;
+    letter-spacing: normal;
+  }
+  :where(.gb-panel) :where(table) { font-variant-numeric: tabular-nums; }
+  :where(.gb-panel) :where(button, [role="tab"], [role="button"], summary, select, label[for]):not(:disabled) { cursor: pointer; }
+  :where(.gb-panel) :where(button, a, select, summary, [role="tab"]) {
+    transition-property: color, background-color, border-color, box-shadow, transform, filter;
+    transition-duration: 0.15s;
+  }
+  :where(.gb-panel) .neumorphic-inset:where(:not(input, select, textarea)) { border: 1px solid var(--gb-card-line); }
+}
+
+[data-portal="gambeta"].gb-panel :where(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+  accent-color: var(--app-accent-text);
+}
+
+/* ── Textura y tarjetas ── */
+[data-portal="gambeta"].gb-panel [data-scroll-main],
+[data-portal="gambeta"].gb-panel .exec-page {
+  background-image: radial-gradient(var(--gb-dot) 1px, transparent 1px);
+  background-size: 6px 6px;
+}
+[data-portal="gambeta"].gb-panel .neumorphic:where(:not([class*="shadow-"]):not([role="switch"] > *)) {
+  box-shadow: inset 0 1px 0 var(--gb-card-gloss), 0 3px 0 var(--gb-panel-shadow);
+}
+/* Con clases border-* propias (franjas de columna, avisos) manda la utilidad. */
+[data-portal="gambeta"].gb-panel .neumorphic:where(:not([class*="border-"]):not([role="switch"] > *)) {
+  border: 1.5px solid var(--gb-card-line);
+}
+[data-portal="gambeta"].gb-panel .neumorphic .neumorphic:where(:not([class*="shadow-"]):not([role="switch"] > *)) {
+  box-shadow: inset 0 1px 0 var(--gb-card-gloss), 0 2px 0 var(--gb-panel-shadow);
+}
+[data-portal="gambeta"].gb-panel .neumorphic-inset:where(:not([class*="shadow-"]):not(input, select, textarea)) {
+  box-shadow: inset 0 2px 0 var(--gb-dot);
+}
+
+/* ── Botones ── */
+[data-portal="gambeta"].gb-panel .btn-glow {
+  min-height: 38px;
+  border-radius: 10px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+@media (pointer: coarse), (max-width: 767px) {
+  [data-portal="gambeta"].gb-panel .btn-glow { min-height: 44px; }
+}
+[data-portal="gambeta"].gb-panel :is(button, a).bg-brand-orange {
+  background: linear-gradient(180deg, var(--gb-btn-top), var(--gb-btn-mid) 50%, var(--gb-btn-bottom));
+  color: var(--gb-on-primary);
+  text-shadow: 0 1px 0 var(--gb-text-shadow);
+  box-shadow: inset 0 1px 0 var(--gb-btn-gloss), 0 2px 0 var(--gb-btn-foot);
+}
+[data-portal="gambeta"].gb-panel :is(button, a, label).neumorphic-hover:not(.bg-brand-orange, .btn-glow, .btn-danger, [role="switch"]) {
+  background: linear-gradient(180deg, var(--gb-ghost-top), var(--gb-ghost-mid) 55%, var(--gb-ghost-bottom));
+  box-shadow: inset 0 1px 0 var(--gb-ghost-gloss), 0 3px 0 var(--gb-ghost-foot);
+}
+[data-portal="gambeta"].gb-panel :is(button, a, label).neumorphic-hover:where(:not([class*="border-"], .bg-brand-orange, .btn-glow)) {
+  border: 1.5px solid var(--gb-ghost-edge);
+}
+[data-portal="gambeta"].gb-panel :is(button, a, label).neumorphic-hover:active:not(.bg-brand-orange, .btn-glow, .btn-danger, :disabled) {
+  box-shadow: inset 0 3px 8px var(--gb-pressed);
+  transform: translateY(2px);
+}
+[data-portal="gambeta"].gb-panel :is(button, a).btn-danger {
+  border: 1.5px solid var(--gb-danger-edge);
+  background: linear-gradient(180deg, var(--gb-danger-top), var(--gb-danger-mid) 50%, var(--gb-danger-bottom));
+  color: var(--gb-danger-text);
+  text-shadow: 0 1px 0 var(--gb-text-shadow);
+  box-shadow: inset 0 1px 0 var(--gb-sheen), 0 3px 0 var(--gb-danger-foot);
+}
+[data-portal="gambeta"].gb-panel :is(button, a).btn-danger:active:not(:disabled) {
+  box-shadow: inset 0 3px 8px var(--gb-pressed);
+  transform: translateY(2px);
+}
+
+[data-portal="gambeta"].gb-panel :is(button, [role="tab"]):is([aria-pressed="true"], [aria-selected="true"]):is(.bg-brand-olive, .bg-brand-orange, [class*="aria-pressed:bg-brand-"], [class*="aria-selected:bg-brand-"]) {
+  background: linear-gradient(180deg, var(--gb-btn-top), var(--gb-btn-mid) 50%, var(--gb-btn-bottom));
+  color: var(--gb-on-primary);
+  text-shadow: 0 1px 0 var(--gb-text-shadow);
+  box-shadow: inset 0 1px 0 var(--gb-btn-gloss), 0 2px 0 var(--gb-btn-foot);
+}
+[data-portal="gambeta"].gb-panel button.gb-action-prep {
+  background: linear-gradient(180deg, var(--gb-prep-top), var(--gb-prep-mid) 50%, var(--gb-prep-bottom));
+  color: var(--gb-prep-text);
+  box-shadow: inset 0 1px 0 var(--gb-sheen), 0 2px 0 var(--gb-prep-foot);
+}
+[data-portal="gambeta"].gb-panel button.gb-action-route {
+  background: linear-gradient(180deg, var(--gb-route-top), var(--gb-route-mid) 50%, var(--gb-route-bottom));
+  color: var(--gb-route-text);
+  text-shadow: 0 1px 0 var(--gb-text-shadow);
+  box-shadow: inset 0 1px 0 var(--gb-btn-gloss), 0 2px 0 var(--gb-route-foot);
+}
+
+[data-portal="gambeta"].gb-panel :is(.exec-chip, .inf-chip)[aria-pressed="true"] {
+  border-color: var(--gb-btn-edge);
+  background: linear-gradient(180deg, var(--gb-btn-top), var(--gb-btn-mid) 50%, var(--gb-btn-bottom));
+  color: var(--gb-on-primary);
+}
+
+/* ── Interruptores ── */
+[data-portal="gambeta"].gb-panel [role="switch"][aria-checked="true"] {
+  border-color: var(--gb-btn-edge);
+  background: var(--gb-btn-mid);
+}
+[data-portal="gambeta"].gb-panel [role="switch"][aria-checked="true"] > span { background: var(--gb-on-primary); }
+[data-portal="gambeta"].gb-panel [role="switch"][aria-checked="false"] { background: var(--app-inset); }
+[data-portal="gambeta"].gb-panel [role="switch"][aria-checked="false"] > span { background: var(--app-control-border); }
+
+/* ── Menú lateral, barra inferior y pestañas ── */
+[data-portal="gambeta"].gb-panel :is(.gb-nav-link, .gb-section-tab)[aria-current="page"],
+[data-portal="gambeta"].gb-panel .gb-bottom-nav [aria-current="page"] {
+  background: linear-gradient(180deg, var(--gb-btn-top), var(--gb-btn-mid) 50%, var(--gb-btn-bottom));
+  color: var(--gb-on-primary);
+  font-weight: 600;
+  text-shadow: 0 1px 0 var(--gb-text-shadow);
+}
+[data-portal="gambeta"].gb-panel .gb-nav-link[aria-current="page"] { box-shadow: inset 3px 0 0 var(--gb-gold); }
+[data-portal="gambeta"].gb-panel .gb-section-tab[aria-current="page"],
+[data-portal="gambeta"].gb-panel .gb-bottom-nav [aria-current="page"] { box-shadow: inset 0 -3px 0 var(--gb-gold); }
+[data-portal="gambeta"].gb-panel [aria-current="page"] > span.bg-brand-orange {
+  background: var(--gb-on-primary);
+  color: var(--gb-btn-bottom);
+  text-shadow: none;
+}
+[data-portal="gambeta"].gb-panel [aria-current="page"] > span.bg-red-600 { box-shadow: 0 0 0 1.5px var(--gb-on-primary); }
+
+/* El overflow horizontal recorta la sombra de la barra de pestañas. */
+[data-portal="gambeta"].gb-panel .gb-section-tabs {
+  margin-bottom: calc(0.75rem - 4px);
+  padding-bottom: 4px;
+}
+
+/* ── Hover, pulsado y foco ── */
+@media (hover: hover) and (pointer: fine) {
+  [data-portal="gambeta"].gb-panel :where(button, [role="tab"], [role="button"], summary, select, label[for], label.cursor-pointer, a.neumorphic, a.neumorphic-inset, a[class*="rounded"], .leaflet-bar a, .exec-chip, .inf-chip, .inf-btn):hover:not(.btn-glow, .neumorphic-hover, .bg-brand-orange, .btn-danger, .gb-btn, .gb-action-prep, .gb-action-route, [role="switch"], [aria-current="page"], [class*="aria-pressed:bg-brand-"][aria-pressed="true"], .bg-brand-olive[aria-pressed="true"], .bg-brand-olive[aria-selected="true"], :is(.exec-chip, .inf-chip)[aria-pressed="true"], :disabled, [aria-disabled="true"]) {
+    background-image: linear-gradient(var(--gb-hover-veil) 0 0);
+  }
+  [data-portal="gambeta"].gb-panel tr.cursor-pointer:hover > td { background-image: linear-gradient(var(--gb-hover-veil) 0 0); }
+  [data-portal="gambeta"].gb-panel :is(button, a, label, [role="button"]):is(.text-white, .bg-yellow-400, .bg-brand-orange, .btn-danger, .inf-send, .gb-action-prep, [class*="aria-pressed:bg-brand-"][aria-pressed="true"], .bg-brand-olive[aria-pressed="true"], :is(.exec-chip, .inf-chip)[aria-pressed="true"]):hover:not(:disabled, [aria-disabled="true"]) {
+    filter: brightness(1.08) saturate(1.12);
+  }
+  [data-portal="gambeta"].gb-panel :is(.neumorphic-hover, .card-hover-lift, [role="switch"], .exec-chip, .inf-chip, .inf-btn, .inf-select, .exec-theme select):hover:not(:disabled, [aria-disabled="true"]) {
+    border-color: var(--app-accent-text);
+  }
+  [data-portal="gambeta"].gb-panel :is(.neumorphic-hover, .card-hover-lift):hover:not(:disabled, [aria-disabled="true"]) {
+    box-shadow: inset 0 1px 0 var(--gb-card-gloss), 0 5px 0 var(--gb-panel-shadow);
+    transform: translateY(-2px);
+  }
+  [data-portal="gambeta"].gb-panel :is(button, a, label).neumorphic-hover:hover:not(.bg-brand-orange, .btn-glow, .btn-danger, [class*="aria-pressed:bg-brand-"][aria-pressed="true"], :disabled, [aria-disabled="true"]) {
+    box-shadow: inset 0 1px 0 var(--gb-ghost-gloss), 0 5px 0 var(--gb-ghost-foot);
+  }
+  [data-portal="gambeta"].gb-panel .neumorphic-hover:is(:disabled, [aria-disabled="true"]):hover { transform: none; }
+  [data-portal="gambeta"].gb-panel :is(button, a).btn-danger:hover:not(:disabled) { filter: brightness(1.08) saturate(1.12); }
+  [data-portal="gambeta"].gb-panel :is(.inf-select, .exec-theme select, .inf-send, .inf-btn):hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+  [data-portal="gambeta"].gb-panel :is(.gb-nav-link, .gb-section-tab):not([aria-current="page"]):hover { color: var(--app-accent-text); }
+  [data-portal="gambeta"].gb-panel :is(.gb-nav-link, .gb-section-tab)[aria-current="page"]:hover { filter: brightness(1.08) saturate(1.12); }
+}
+[data-portal="gambeta"].gb-panel :where(button, a[class*="rounded"], [role="tab"], .exec-chip, .inf-chip, .inf-btn):active:not(:disabled, [aria-disabled="true"], .neumorphic-hover, .btn-glow, .btn-danger) {
+  transform: translateY(1px);
+}
+[data-portal="gambeta"].gb-panel :is(button, a, select, summary, [role="tab"], [role="button"]):focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+/* El radio va oculto y el box-shadow de .neumorphic tapa el anillo de Tailwind. */
+[data-portal="gambeta"].gb-panel label:has(> input:focus-visible) {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-portal="gambeta"].gb-panel :is(.neumorphic-hover, .card-hover-lift, .btn-glow, .btn-danger, button, a, [role="tab"]):is(:hover, :active):not(.gb-hidden) {
+    transform: none;
+  }
+}
+
+/* ── Campos ── */
+[data-portal="gambeta"].gb-panel :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea):is(.neumorphic-inset, .inf-input, .inf-select) {
+  background: var(--gb-field-bg);
+}
+[data-portal="gambeta"].gb-panel :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea).neumorphic-inset:not(:focus, .ring-red-500) {
+  box-shadow: inset 0 2px 0 var(--gb-dot);
+}
+[data-portal="gambeta"].gb-panel :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea):is(.neumorphic-inset, .inf-input, .inf-select):focus:not(.ring-red-500) {
+  border-color: var(--gb-focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gb-focus-ring) 45%, transparent);
+}
+[data-portal="gambeta"].gb-panel :is(input, select, textarea)[aria-invalid="true"] { border-color: var(--app-bad); }
+[data-portal="gambeta"].gb-panel :is(input, select, textarea).ring-red-500 {
+  border: 1px solid var(--app-bad);
+  box-shadow: 0 0 0 2px var(--app-bad);
+}
+
+[data-portal="gambeta"].gb-panel :is(label.neumorphic-inset:has(> input), div.neumorphic-inset:has(> input[type="search"])) {
+  border: 1px solid var(--app-control-border);
+  background: var(--gb-field-bg);
+}
+[data-portal="gambeta"].gb-panel :is(label.neumorphic-inset:has(> input), div.neumorphic-inset:has(> input[type="search"])):focus-within {
+  border-color: var(--gb-focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gb-focus-ring) 45%, transparent);
+}
+
+/* ── Barras de desplazamiento ── */
+[data-portal="gambeta"].gb-panel::-webkit-scrollbar,
+[data-portal="gambeta"].gb-panel *::-webkit-scrollbar { width: 10px; height: 10px; }
+[data-portal="gambeta"].gb-panel::-webkit-scrollbar-track,
+[data-portal="gambeta"].gb-panel *::-webkit-scrollbar-track { background: var(--gb-scroll-track); border-radius: 999px; }
+[data-portal="gambeta"].gb-panel::-webkit-scrollbar-thumb,
+[data-portal="gambeta"].gb-panel *::-webkit-scrollbar-thumb {
+  background: var(--gb-scroll-thumb);
+  border: 2px solid var(--gb-scroll-track);
+  border-radius: 999px;
+}
+[data-portal="gambeta"].gb-panel::-webkit-scrollbar-thumb:hover,
+[data-portal="gambeta"].gb-panel *::-webkit-scrollbar-thumb:hover { background: var(--gb-scroll-thumb-hover); }
+[data-portal="gambeta"].gb-panel .scroll-wide::-webkit-scrollbar { width: 14px; height: 14px; }
+/* En Chrome scrollbar-color anula ::-webkit-scrollbar. */
+@supports not selector(::-webkit-scrollbar) {
+  [data-portal="gambeta"].gb-panel,
+  [data-portal="gambeta"].gb-panel * { scrollbar-color: var(--gb-scroll-thumb) var(--gb-scroll-track); }
+}
+
+/* ── Tablero ejecutivo e informes ── */
+[data-portal="gambeta"].gb-panel .exec-copilot {
+  background:
+    linear-gradient(var(--ex-surface), var(--ex-surface)) padding-box,
+    linear-gradient(135deg, var(--gb-btn-mid), var(--gb-gold) 55%, var(--gb-blue)) border-box;
+}
+
+/* ── Modales y mapas ── */
+[data-portal="gambeta"].gb-panel[class*="bg-gray-900/"],
+[data-portal="gambeta"].gb-panel [class*="bg-gray-900/"] { background-color: var(--gb-backdrop); }
+[data-portal="gambeta"].gb-panel .leaflet-bar { border: 1.5px solid var(--gb-line); box-shadow: 0 3px 0 var(--gb-panel-shadow); }
+[data-portal="gambeta"].gb-panel .leaflet-bar a {
+  background-color: var(--app-surface);
+  border-color: var(--gb-card-line);
+  color: var(--app-text);
+}
+[data-portal="gambeta"].gb-panel :is(.leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-tooltip) {
+  border: 1px solid var(--gb-line);
+  background: var(--app-surface);
+  color: var(--app-text);
+}

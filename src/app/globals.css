@@ -11,6 +11,7 @@
 @import "../styles/gambeta.css";
 @import "../styles/ejecutivo.css";
 @import "../styles/informes.css";
+@import "../styles/gambeta-panel.css";
 
 /* iOS: con font-size < 16px Safari hace zoom al enfocar un campo. */
 @media (max-width: 767px) {

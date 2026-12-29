@@ -38,7 +38,7 @@ export function SectionTabs({ label, tabs }: SectionTabsProps) {
     <nav
       ref={navRef}
       aria-label={label}
-      className="mb-3 overflow-x-auto custom-scrollbar snap-x snap-proximity max-md:[mask-image:var(--tabs-fade)] max-md:[-webkit-mask-image:var(--tabs-fade)]"
+      className="gb-section-tabs mb-3 overflow-x-auto custom-scrollbar snap-x snap-proximity max-md:[mask-image:var(--tabs-fade)] max-md:[-webkit-mask-image:var(--tabs-fade)]"
       style={{ "--tabs-fade": FADE_MASK } as React.CSSProperties}
     >
       <ul className="flex gap-1.5 w-max min-w-full p-1.5 neumorphic rounded-2xl">
@@ -49,10 +49,8 @@ export function SectionTabs({ label, tabs }: SectionTabsProps) {
               ref={tab.active ? activeRef : undefined}
               aria-current={tab.active ? "page" : undefined}
               className={cn(
-                "block px-4 py-2.5 sm:py-1.5 rounded-xl text-sm font-medium whitespace-nowrap transition-ui duration-200",
-                tab.active
-                  ? "neumorphic-inset text-brand-orange font-bold"
-                  : "text-gray-500 hover:text-gray-800 hover:bg-white/40",
+                "gb-section-tab block px-4 py-2.5 sm:py-1.5 rounded-xl text-sm whitespace-nowrap transition-ui duration-200",
+                !tab.active && "text-gray-600",
               )}
             >
               {tab.label}

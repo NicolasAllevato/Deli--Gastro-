@@ -14,7 +14,7 @@ const VARIANT: Record<ButtonVariant, string> = {
   // Ghost — texto oliva sobre fondo transparente; color por tema (globals.css)
   ghost:     "rounded-full text-[var(--app-btn-ghost)] hover:text-[var(--app-accent-text)] hover:bg-[var(--app-btn-ghost-hover)]",
   // Danger — rojo sobrio con sombra contenida
-  danger:    "rounded-full text-white bg-[#c0392b] hover:bg-[#a93226] shadow-[0_4px_12px_rgba(192,57,43,0.28)]",
+  danger:    "btn-danger rounded-full text-white bg-[#c0392b] hover:bg-[#a93226] shadow-[0_4px_12px_rgba(192,57,43,0.28)]",
   // Icon — estado hover en oliva en lugar de naranja
   icon:      "rounded-full neumorphic neumorphic-hover text-gray-500 hover:text-[var(--app-accent-text)]",
 };
