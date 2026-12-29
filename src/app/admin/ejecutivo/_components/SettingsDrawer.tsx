@@ -44,23 +44,25 @@ function SettingsForm({ onClose, settings, zoneOptions, zoneRows, saveSettings }
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="max-h-[60dvh] overflow-y-auto pr-1 flex flex-col gap-6 custom-scrollbar">
+      <div className="pr-1 flex flex-col gap-6">
         <SettingsKpiSection draft={draft} onChange={setDraft} />
         <SettingsZonesSection draft={draft} zones={zones} onChange={setDraft} />
         <SettingsCopilotSection draft={draft} onChange={setDraft} />
       </div>
-      {error && (
-        <p role="alert" className="text-sm font-bold text-red-700 break-words">
-          {error}
-        </p>
-      )}
-      <div className="flex justify-end gap-3 border-t border-gray-300 pt-4">
-        <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
-          Cancelar
-        </Button>
-        <Button type="button" onClick={handleSave} loading={saving}>
-          Guardar ajustes
-        </Button>
+      <div className="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-gray-300 bg-[var(--app-surface)] pt-4 pb-1.5">
+        {error && (
+          <p role="alert" className="text-sm font-bold text-red-700 break-words">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-3">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
+            Cancelar
+          </Button>
+          <Button type="button" onClick={handleSave} loading={saving}>
+            Guardar ajustes
+          </Button>
+        </div>
       </div>
     </div>
   );

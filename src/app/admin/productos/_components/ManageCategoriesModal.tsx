@@ -29,7 +29,7 @@ export function ManageCategoriesModal({ categories, products, onClose, onAdd, on
         </Button>
       }
     >
-      <div className="max-h-[55vh] overflow-y-auto pr-1 space-y-3">
+      <div className="pr-1 space-y-3">
         {categories.length === 0 ? (
           <div className="text-center py-8 text-gray-500 font-bold">
             No hay categorías. Crea una nueva.

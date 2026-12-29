@@ -119,7 +119,7 @@ export function UserFormModal({ user, currentUserId, viewerIsSuperOwner, onClose
         </>
       }
     >
-      <form id={FORM_ID} onSubmit={submit} className="flex flex-col gap-4 max-h-[60vh] overflow-y-auto pr-1 -mr-1 custom-scrollbar">
+      <form id={FORM_ID} onSubmit={submit} className="flex flex-col gap-4 pr-1">
         {isSelf && (
           <p className="text-xs text-gray-600 rounded-xl neumorphic-inset px-4 py-2.5" role="note">{selfNote(user)}</p>
         )}
