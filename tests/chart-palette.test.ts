@@ -43,3 +43,29 @@ describe("colores de las series de los gráficos", () => {
     });
   }
 });
+
+const style = (name: string): string => readFileSync(new URL(`../src/styles/${name}`, import.meta.url), "utf8").replace(/\r/g, "");
+const ruleBody = (file: string, selector: string): string => {
+  const start = file.indexOf(`\n${selector} {`);
+  assert.ok(start >= 0, selector);
+  return file.slice(start, file.indexOf("\n}", start));
+};
+
+describe("series de los gráficos en el panel La Gambeta", () => {
+  const panel = style("gambeta-panel.css");
+  const brand = style("gambeta.css");
+  const light = ruleBody(brand, '[data-portal="gambeta"]');
+  const themes = [
+    ["light", '[data-portal="gambeta"].gb-panel', value(light, "--gb-paper")],
+    ["dark", ':root[data-theme="dark"] [data-portal="gambeta"].gb-panel', value(ruleBody(brand, ':root[data-theme="dark"] [data-portal="gambeta"]'), "--app-surface")],
+  ] as const;
+
+  for (const [theme, selector, surface] of themes) {
+    it(`${theme}: ocho tokens distintos y visibles sobre la tarjeta`, () => {
+      const body = ruleBody(panel, selector);
+      const colors = chartPalette(theme).series.map((ref) => value(body, ref.slice("var(".length, -1)));
+      assert.equal(new Set(colors).size, 8);
+      for (const c of colors) assert.ok(contrast(c, surface) >= 3, `${theme} ${c}`);
+    });
+  }
+});

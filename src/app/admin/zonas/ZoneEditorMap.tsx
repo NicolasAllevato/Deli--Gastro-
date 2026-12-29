@@ -5,7 +5,7 @@ import { MapContainer, Marker, Polyline, TileLayer, Circle, useMapEvents } from 
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { ZoneLayers } from "@/components/zones/ZoneLayers";
-import { BRAND_VIOLET } from "@/lib/brandColors";
+import { BRAND_STROKE } from "@/lib/brandColors";
 import type { DeliveryZone, GeoPoint, ZoneShape } from "@/lib/zones";
 
 const HOME_ICON = L.divIcon({
@@ -22,7 +22,7 @@ const VERTEX_ICON = L.divIcon({
   html: `<span style="display:block;width:12px;height:12px;border-radius:9999px;background:var(--color-brand-orange);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></span>`,
 });
 
-const DRAFT_STYLE = { color: BRAND_VIOLET, weight: 3, dashArray: "4 6", fillOpacity: 0.2 } as const;
+const DRAFT_STYLE = { color: BRAND_STROKE, weight: 3, dashArray: "4 6", fillOpacity: 0.2 } as const;
 
 function ClickHandler({ onPick }: { onPick: (point: GeoPoint) => void }) {
   useMapEvents({ click: (e) => onPick({ lat: e.latlng.lat, lng: e.latlng.lng }) });

@@ -1,5 +1,5 @@
-/* ── Portal del cliente y app del repartidor: identidad visual de la-gambeta.com ──
-   Todo cuelga de [data-portal="gambeta"] (PortalShell, y a mano en /login). El admin no lo usa y sigue en Opsyn.
+/* ── Identidad visual de la-gambeta.com: portal del cliente, repartidor, ingreso y admin ──
+   Todo cuelga de [data-portal="gambeta"] (PortalShell, AdminShell y a mano en /login). El panel suma gambeta-panel.css.
    Claro por defecto (crema/papel con bordó); el oscuro usa los tonos tinta del sitio. Los hex viven solo en estos tokens. */
 [data-portal="gambeta"] {
   --gb-cream: #f0dfc5;
@@ -433,12 +433,13 @@
 }
 
 /* ── Tarjetas, filas y reveal ── */
-[data-portal="gambeta"] .neumorphic {
+/* El panel (.gb-panel) define sus propias tarjetas, más livianas. */
+[data-portal="gambeta"]:where(:not(.gb-panel)) .neumorphic {
   background: var(--app-surface);
   border: 2px solid var(--gb-line);
   box-shadow: 0 4px 0 var(--gb-shadow-hard);
 }
-[data-portal="gambeta"] .neumorphic-inset {
+[data-portal="gambeta"]:where(:not(.gb-panel)) .neumorphic-inset {
   background: var(--app-inset);
   border: 1.5px solid var(--gb-line);
   box-shadow: inset 0 2px 0 var(--gb-dot);

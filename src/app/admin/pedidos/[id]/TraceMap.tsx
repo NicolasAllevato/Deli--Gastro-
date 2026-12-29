@@ -3,7 +3,7 @@
 import { MapContainer, TileLayer, Marker, Polyline, Popup } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { BRAND_VIOLET } from "@/lib/brandColors";
+import { BRAND_STROKE } from "@/lib/brandColors";
 
 interface Point {
   lat: number;
@@ -52,7 +52,7 @@ export default function TraceMap({ requested, delivered }: { requested: Point | 
           </Marker>
         )}
         {requested && delivered && (
-          <Polyline positions={[[requested.lat, requested.lng], [delivered.lat, delivered.lng]]} pathOptions={{ color: BRAND_VIOLET, dashArray: "6 6" }} />
+          <Polyline positions={[[requested.lat, requested.lng], [delivered.lat, delivered.lng]]} pathOptions={{ color: BRAND_STROKE, dashArray: "6 6" }} />
         )}
       </MapContainer>
     </div>

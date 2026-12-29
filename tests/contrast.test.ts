@@ -12,7 +12,7 @@ const TEXT = 4.5;
 const UI = 3;
 
 type Rgba = readonly [number, number, number, number];
-type Theme = "light" | "dark" | "gambeta-light" | "gambeta-dark";
+type Theme = "light" | "dark" | "gambeta-light" | "gambeta-dark" | "panel-light" | "panel-dark";
 type Tokens = Readonly<Record<string, string>>;
 
 function readCss(): string {
@@ -61,7 +61,22 @@ const GAMBETA_DARK: Tokens = {
   ...GAMBETA_LIGHT,
   ...blocks(':root\\[data-theme="dark"\\] \\[data-portal="gambeta"\\]'),
 };
-const TOKENS: Record<Theme, Tokens> = { light: LIGHT, dark: DARK, "gambeta-light": GAMBETA_LIGHT, "gambeta-dark": GAMBETA_DARK };
+// Panel de administración: el portal más los tokens de .gb-panel (gambeta-panel.css).
+const PANEL_LIGHT_BLOCK = blocks('\\[data-portal="gambeta"\\]\\.gb-panel');
+const PANEL_LIGHT: Tokens = { ...GAMBETA_LIGHT, ...PANEL_LIGHT_BLOCK };
+const PANEL_DARK: Tokens = {
+  ...GAMBETA_DARK,
+  ...PANEL_LIGHT_BLOCK,
+  ...blocks(':root\\[data-theme="dark"\\] \\[data-portal="gambeta"\\]\\.gb-panel'),
+};
+const TOKENS: Record<Theme, Tokens> = {
+  light: LIGHT,
+  dark: DARK,
+  "gambeta-light": GAMBETA_LIGHT,
+  "gambeta-dark": GAMBETA_DARK,
+  "panel-light": PANEL_LIGHT,
+  "panel-dark": PANEL_DARK,
+};
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -229,6 +244,31 @@ const GAMBETA_PAIRS: readonly Pair[] = (["gambeta-light", "gambeta-dark"] as con
   { name: "anillo de foco sobre surface", theme, fg: "--app-focus", bg: "--app-surface", min: UI },
 ]);
 
+const PANEL_PAIRS: readonly Pair[] = (["panel-light", "panel-dark"] as const).flatMap((theme): Pair[] => [
+  { name: "--app-control-border sobre surface", theme, fg: "--app-control-border", bg: "--app-surface", min: UI },
+  { name: "--app-control-border sobre inset", theme, fg: "--app-control-border", bg: "--app-inset", min: UI },
+  { name: "--app-control-border sobre campo", theme, fg: "--app-control-border", bg: "--gb-field-bg", min: UI },
+  ...["--gb-ghost-top", "--gb-ghost-mid", "--gb-ghost-bottom"].map((bg): Pair => ({
+    name: `texto del botón secundario sobre ${bg}`, theme, fg: "--app-btn-secondary", bg, min: TEXT,
+  })),
+  { name: "texto activo sobre --gb-btn-mid", theme, fg: "--gb-on-primary", bg: "--gb-btn-mid", min: TEXT },
+  { name: "texto activo sobre --gb-btn-bottom", theme, fg: "--gb-on-primary", bg: "--gb-btn-bottom", min: TEXT },
+  ...["--gb-danger-top", "--gb-danger-mid", "--gb-danger-bottom"].map((bg): Pair => ({
+    name: `texto del botón de peligro sobre ${bg}`, theme, fg: "--gb-danger-text", bg, min: TEXT,
+  })),
+  { name: "manija de scroll sobre su pista", theme, fg: "--gb-scroll-thumb", bg: "--gb-scroll-track", min: UI },
+  { name: "manija de scroll en hover sobre su pista", theme, fg: "--gb-scroll-thumb-hover", bg: "--gb-scroll-track", min: UI },
+  { name: "verde de marca (finalizados, activo) sobre surface", theme, fg: "--color-brand-green", bg: "--app-surface", min: UI },
+  ...(["prep", "route"] as const).flatMap((action) =>
+    ["top", "mid", "bottom"].map((stop): Pair => ({
+      name: `texto de la acción ${action} sobre --gb-${action}-${stop}`, theme, fg: `--gb-${action}-text`, bg: `--gb-${action}-${stop}`, min: TEXT,
+    })),
+  ),
+  { name: "perilla encendida sobre su pista", theme, fg: "--gb-on-primary", bg: "--gb-btn-mid", min: UI },
+  { name: "perilla apagada sobre su pista", theme, fg: "--app-control-border", bg: "--app-inset", min: UI },
+  { name: "texto de acento sobre el velo de hover", theme, fg: "--app-accent-text", bg: "--gb-hover-veil", over: "--app-surface", min: TEXT },
+]);
+
 const strict = Boolean(process.env.CONTRAST_STRICT);
 
 describe("fórmula de contraste", () => {
@@ -241,9 +281,9 @@ describe("fórmula de contraste", () => {
   });
 });
 
-for (const theme of ["light", "dark", "gambeta-light", "gambeta-dark"] as const) {
+for (const theme of ["light", "dark", "gambeta-light", "gambeta-dark", "panel-light", "panel-dark"] as const) {
   describe(`contraste WCAG, tema ${theme}`, () => {
-    for (const pair of [...PAIRS, ...GAMBETA_PAIRS].filter((p) => p.theme === theme)) {
+    for (const pair of [...PAIRS, ...GAMBETA_PAIRS, ...PANEL_PAIRS].filter((p) => p.theme === theme)) {
       const todo = pair.known && !strict ? { todo: pair.known } : {};
       it(`${pair.name} >= ${pair.min}:1`, todo, () => {
         const measured = measure(pair);

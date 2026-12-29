@@ -144,7 +144,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
             className={cn(
               "px-4 py-2 rounded-full text-xs font-bold transition-ui",
               filter === f.value
-                ? "bg-brand-orange text-white shadow-[0_3px_8px_rgba(124,58,237,0.3)]"
+                ? "bg-brand-orange text-white shadow-[0_3px_8px_color-mix(in_srgb,var(--color-brand-orange)_30%,transparent)]"
                 : "neumorphic text-gray-600 neumorphic-hover",
             )}
           >
@@ -166,7 +166,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
           {pedidos.map((pedido) => (
             <li key={pedido.id} className="neumorphic rounded-2xl p-4 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-sm font-mono text-gray-700">{formatOrderId(pedido.id)}</span>
+                <span className="font-bold text-sm font-headline tabular-nums tracking-wide text-gray-700">{formatOrderId(pedido.id)}</span>
                 <Badge tone={STATUS_TONE[pedido.status] ?? "blue"}>{pedido.status}</Badge>
               </div>
               <p className="text-sm font-medium text-gray-700 truncate">{clientLabel(pedido.client_name).text}</p>
@@ -213,7 +213,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
                     key={pedido.id}
                     className="border-b border-gray-100 hover:bg-white/30 transition-colors"
                   >
-                    <td className="px-3 2xl:px-5 py-2.5 font-bold text-sm font-mono text-gray-700">
+                    <td className="px-3 2xl:px-5 py-2.5 font-bold text-sm font-headline tabular-nums tracking-wide text-gray-700">
                       {formatOrderId(pedido.id)}
                     </td>
                     <td className="px-3 2xl:px-5 py-2.5 text-sm text-gray-500 whitespace-nowrap">

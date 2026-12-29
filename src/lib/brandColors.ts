@@ -1,3 +1,3 @@
-// Leaflet pasa el color de los trazos como atributo SVG y no resuelve var(--*): este es el único hex de marca fuera de los estilos.
-// Debe coincidir con --color-brand-orange (el violeta de marca) en src/styles/tokens.css.
-export const BRAND_VIOLET = "#7c3aed";
+// Leaflet pasa el color de los trazos como atributo SVG y no resuelve var(--*): acá y en ZoneLayers va en hex.
+// Debe coincidir con --gb-btn-mid (el bordó de marca) en src/styles/gambeta.css.
+export const BRAND_STROKE = "#9a223a";

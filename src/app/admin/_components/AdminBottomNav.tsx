@@ -42,7 +42,7 @@ export function AdminBottomNav({ access, pathname, reclamosAbiertos, reclamosVen
     <nav
       aria-label="Navegación rápida"
       inert={inert}
-      className="md:hidden fixed inset-x-0 bottom-0 z-30 flex items-stretch gap-1 border-t border-gray-200/60 bg-background px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
+      className="md:hidden fixed inset-x-0 bottom-0 z-30 flex items-stretch gap-1 gb-bottom-nav px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
     >
       {items.map(({ href, label, icon: Icon, prefixes, badge }) => {
         const active = !!pathname && prefixes.some((p) => within(pathname, p));
@@ -52,7 +52,7 @@ export function AdminBottomNav({ access, pathname, reclamosAbiertos, reclamosVen
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={cn(itemClass, active ? "neumorphic-inset text-brand-orange" : "text-gray-500 hover:text-gray-800")}
+            className={cn(itemClass, !active && "text-gray-600")}
           >
             <Icon size={20} aria-hidden />
             <span>{label}</span>
@@ -75,7 +75,7 @@ export function AdminBottomNav({ access, pathname, reclamosAbiertos, reclamosVen
         onClick={onOpenMenu}
         aria-expanded={menuOpen}
         aria-controls="admin-sidebar"
-        className={cn(itemClass, "text-gray-500 hover:text-gray-800")}
+        className={cn(itemClass, "text-gray-600")}
       >
         <Menu size={20} aria-hidden />
         <span>Más</span>
