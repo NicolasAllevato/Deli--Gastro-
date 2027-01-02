@@ -27,9 +27,14 @@ export function prepareGeocodeQuery(address: string | null | undefined): string 
   return [street, ...tail].join(", ").slice(0, 200);
 }
 
-/** El resultado que se puede usar, o `null` si no hay uno cercano, inequívoco y con la altura pedida. */
-export function chooseGeocodeMatch(query: string, results: readonly GeocodeResult[], near: GeoPoint): GeocodeResult | null {
-  const close = results.filter((r) => haversineKm(r, near) <= GEOCODE_MAX_KM);
+/**
+ * El resultado que se puede usar, o `null` si no hay uno cercano, inequívoco y con la altura pedida.
+ * `reachKm` (hasta dónde se reparte) desempata la misma calle y altura en otra localidad a la que no se llega.
+ */
+export function chooseGeocodeMatch(query: string, results: readonly GeocodeResult[], near: GeoPoint, reachKm?: number | null): GeocodeResult | null {
+  const plausible = results.filter((r) => haversineKm(r, near) <= GEOCODE_MAX_KM);
+  const reachable = reachKm ? plausible.filter((r) => haversineKm(r, near) <= reachKm) : [];
+  const close = reachable.length > 0 ? reachable : plausible;
   const first = close[0];
   if (!first) return null;
   if (close.some((r) => haversineKm(r, first) > GEOCODE_MAX_SPREAD_KM)) return null;

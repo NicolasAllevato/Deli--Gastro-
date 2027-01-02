@@ -65,9 +65,14 @@ function seed(sqlite: ReturnType<typeof createTestDb>): void {
 
 /** Dónde queda cada dirección de prueba (el geocoder real no se usa): cerca, a 6,5 km, a 12 km y sin ubicar. */
 function geocode(address: string): { label: string; lat: number; lng: number }[] {
-  const [street, number] = [address.match(/\d{1,2} de [a-z]+|[A-Za-zÁÉÍÓÚáéíóúñ]+/i)?.[0] ?? "Calle", address.replace(/\d{1,2} de /, "").match(/\d{2,5}/)?.[0] ?? ""];
+  // Como el buscador real: un piso o depto suelto («, 8 A») o una calle inexistente no dan ningún resultado.
+  if (/(?:,\s*|\d{3,5}\s+)(?:\d{1,2}\s*°?\s*[a-z]?|pb)\s*(?:,|$)/i.test(address) || /inexistente/i.test(address)) return [];
+  const repeated = /repetida|piedras/i.test(address) && !/barracas/i.test(address);
+  const [street, number] = [address.match(/\d{1,2} de [a-z]+|[A-Za-zÁÉÍÓÚáéíóúñ]+/i)?.[0] ?? "Calle", address.replace(/\d{1,2} de /, "").split(",")[0]!.match(/\d{2,5}/g)?.at(-1) ?? ""];
   const km = /lejana/i.test(address) ? 6.5 : /remota/i.test(address) ? 12 : 0.4;
-  return number ? [{ label: `${number}, ${street}, Palermo, CABA`, lat: LOCAL.lat + km * KM, lng: LOCAL.lng }] : [];
+  const near = { label: `${number}, ${street}, Palermo, CABA`, lat: LOCAL.lat + km * KM, lng: LOCAL.lng };
+  const otherTown = { label: `${number}, ${street}, Lanús, Buenos Aires`, lat: LOCAL.lat - 14 * KM, lng: LOCAL.lng };
+  return number ? [near, ...(repeated ? [otherTown] : [])] : [];
 }
 
 export interface WorldOptions {

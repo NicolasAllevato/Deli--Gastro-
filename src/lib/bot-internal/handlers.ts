@@ -96,6 +96,7 @@ const STATUS_BY_CODE: Record<ActionErrorCode, number> = {
   claim_lost: 409,
   total_changed: 409,
   promo_unavailable: 409,
+  address_not_found: 422,
   out_of_zone: 422,
   min_order: 422,
   pickup_only: 422,

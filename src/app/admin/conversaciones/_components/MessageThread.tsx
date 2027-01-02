@@ -78,7 +78,7 @@ export function MessageThread({ conversationId, messages, now }: MessageThreadPr
 
   return (
     <div className="relative flex-1 min-h-0">
-      <div ref={ref} onScroll={onScroll} className="h-full max-h-[calc(100dvh-20rem)] min-h-[320px] neumorphic-inset rounded-xl p-3 space-y-2 overflow-y-auto" role="log" aria-live="polite">
+      <div ref={ref} onScroll={onScroll} className="h-full max-h-[calc(100dvh-20rem)] min-h-[320px] lg:min-h-0 neumorphic-inset rounded-xl p-3 space-y-2 overflow-y-auto" role="log" aria-live="polite">
         {messages.length === 0 && <p className="text-center text-xs text-gray-500 py-6">Sin mensajes todavía.</p>}
         {groupByDay(messages).map((g) => (
           <section key={g.day} aria-label={dayLabel(g.day, now)} className="space-y-2">

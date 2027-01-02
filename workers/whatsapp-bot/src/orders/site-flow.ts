@@ -330,6 +330,10 @@ function outOfReach(t: OrderTurn, failure: OrderFailure): string {
   return `${why} ¿Querés retirarlo en el local (${localAddressOf(t)})? ${SITE_ZONE_MARKER} el mismo pedido.`;
 }
 
+/** Lleva la marca de zona: la respuesta (otra dirección o RETIRO) se lee igual que cuando no llegamos. */
+const addressNotFound = (address: string | null): string =>
+  `No encontré la dirección «${clip(address ?? "", MAX_EXTRA)}». ¿Me la pasás con calle, altura y barrio? Por ejemplo: «Thames 1234, Palermo». Si preferís pasar a buscarlo: ${SITE_ZONE_MARKER} el mismo pedido.`;
+
 const MAX_EXTRA = 120;
 
 const MAX_EXTRA_TOTAL = 300;
@@ -391,6 +395,7 @@ async function quoteSite(t: OrderTurn, state: State, order: SiteOrder): Promise<
   if (!response.ok && isTransient(response)) response = await t.client.quote(body);
   if (!response.ok) {
     if (response.code === "out_of_zone" || response.code === "pickup_only") t.state.fixedReply = outOfReach(t, response);
+    else if (response.code === "address_not_found") t.state.fixedReply = addressNotFound(state.address);
     else if (isTransient(response) || response.code === "rejected") await handOff(t, SITE_FAILED);
     else await fail(t, response, "quote");
     return;
