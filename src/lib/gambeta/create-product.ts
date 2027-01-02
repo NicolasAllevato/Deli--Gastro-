@@ -13,6 +13,8 @@ export const createProductSchema = z
   .object({
     appProductId: z.string().trim().min(1).max(64),
     siteCategoryId: z.string().trim().min(1).max(64),
+    /** En qué cartas sale. Ausente = las de la categoría. */
+    channels: z.array(z.enum(["salon", "delivery"])).min(1).max(2).optional(),
   })
   .strict();
 
@@ -44,6 +46,7 @@ export function buildCreateBody(
   app: { name: string; priceCents: number },
   category: Pick<SiteCategory, "id" | "channel_visibility">,
   imageUrl?: string,
+  channels: readonly string[] = channelsFor(category.channel_visibility),
 ): Record<string, unknown> {
   const hint = parseAppName(app.name).hint;
   const variant = hint ? { id: "new:a", ...HINT_VARIANT[hint] } : null;
@@ -54,7 +57,7 @@ export function buildCreateBody(
     active: true,
     ...(imageUrl ? { image_url: imageUrl } : {}),
     ...(variant ? { variants: [variant] } : {}),
-    prices: channelsFor(category.channel_visibility).map((channel) => ({ ...(variant ? { variant_id: variant.id } : {}), channel, amount, active: true })),
+    prices: [...new Set(channels)].map((channel) => ({ ...(variant ? { variant_id: variant.id } : {}), channel, amount, active: true })),
   };
 }
 
@@ -104,20 +107,22 @@ export async function createProductOnSite(deps: CreateProductDeps, input: z.infe
   if ((await deps.store.listLinks()).some((l) => l.appProductId === app.id)) {
     throw new CreateProductError("Este producto ya está vinculado con el sitio.", 409);
   }
-  let category: SiteCategory | undefined;
+  let catalog: SiteCategory[];
   try {
-    category = (await deps.client.getCatalog()).find((c) => c.id === input.siteCategoryId);
+    catalog = await deps.client.getCatalog();
   } catch (err) {
     throw new CreateProductError(shortError(err), 502);
   }
+  const category = catalog.find((c) => c.id === input.siteCategoryId);
   if (!category) throw new CreateProductError("La categoría elegida no existe en el sitio.");
 
   const cleanName = cleanProductName(app.name);
   const sameName = (p: { name: string }) => p.name.trim().toLowerCase() === cleanName.toLowerCase();
-  const existing = category.products.find(sameName);
-  if (existing) {
+  const home = [category, ...catalog].find((c) => c.products.some(sameName));
+  const existing = home?.products.find(sameName);
+  if (home && existing) {
     throw new CreateProductError(
-      `En la categoría «${category.name}» ya existe «${existing.name}» en el sitio: no se creó otro para evitar duplicados. Vinculá el producto existente en lugar de crearlo.`,
+      `En la categoría «${home.name}» ya existe «${existing.name}» en el sitio: no se creó otro para evitar duplicados. Vinculá el producto existente en lugar de crearlo.`,
       409,
     );
   }
@@ -136,7 +141,7 @@ export async function createProductOnSite(deps: CreateProductDeps, input: z.infe
   }
   let created: SiteProduct | null;
   try {
-    created = await deps.client.createProduct(buildCreateBody(app, category, imageUrl));
+    created = await deps.client.createProduct(buildCreateBody(app, category, imageUrl, input.channels));
   } catch (err) {
     throw new CreateProductError(shortError(err), 502);
   }

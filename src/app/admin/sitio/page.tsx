@@ -213,7 +213,7 @@ function SitioContent() {
     (p) => p.id === vincularId || ((!onlyUnlinked || valueOf(p.id) === "") && (suggested ? suggested.has(p.id) : !typed || p.name.toLowerCase().includes(typed))),
   );
 
-  // Enlaces profundos desde Catálogo → Cartas del sitio: una sola vez por destino (StrictMode monta dos veces).
+  // Enlaces profundos a un producto o a un vínculo: una sola vez por destino (StrictMode monta dos veces).
   const deepKey = vincularId ? `v:${vincularId}` : sitioTarget && sitioFull ? `s:${sitioTarget.siteId}:${sitioTarget.variantId}` : null;
   const ready = state?.site != null;
   useEffect(() => {

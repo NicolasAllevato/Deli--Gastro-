@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { readProductoParam } from "@/lib/gambeta/producto-enlace";
 import NextImage from "next/image";
@@ -12,16 +12,29 @@ import { ManageCategoriesModal } from "./_components/ManageCategoriesModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
-import { useCanEdit } from "../_components/AdminAccess";
+import { canAccessPath } from "@/lib/auth/permissions";
+import type { SiteChannel } from "@/lib/gambeta/product-channels";
+import { AddToSiteModal } from "./_components/AddToSiteModal";
+import { SITE_CHANNEL_LABEL, SiteChannelSwitches } from "./_components/SiteChannelSwitches";
+import { useSiteChannels } from "./_components/useSiteChannels";
+import { useAdminAccess, useCanEdit } from "../_components/AdminAccess";
 import { VisibilityBulkBar, patchVisibility, type VisibilityKey } from "../_components/VisibilityBulkBar";
 import { hasComboWord } from "@/lib/promo-names";
 import { matchesSearch } from "@/lib/catalog/search";
 
+/** Filtros del sitio: solo cuando se pudo leer en qué carta está cada producto. */
+type SiteFilter = "salon" | "delivery" | "missing";
+const SITE_FILTERS: { id: SiteFilter; label: string }[] = [
+  { id: "delivery", label: "Delivery" },
+  { id: "salon", label: "Salón" },
+  { id: "missing", label: "Faltan en el sitio" },
+];
+
 type ProductFilter = "all" | "visible" | "hidden" | "no_photo" | "combos";
 const FILTERS: { id: ProductFilter; label: string }[] = [
   { id: "all", label: "Todos" },
-  { id: "visible", label: "Visibles" },
-  { id: "hidden", label: "Ocultos" },
+  { id: "visible", label: "En el portal" },
+  { id: "hidden", label: "Fuera del portal" },
   { id: "no_photo", label: "Sin foto" },
   { id: "combos", label: "Combos y promos" },
 ];
@@ -77,7 +90,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [products, setProducts]     = useState<Product[]>(initialProducts);
   const [error, setError]           = useState<string | null>(null);
-  const [filter, setFilter]         = useState<ProductFilter>("all");
+  const [filter, setFilter]         = useState<ProductFilter | SiteFilter>("all");
   const [query, setQuery]           = useState("");
   const [savingPortal, setSavingPortal] = useState<ReadonlySet<string>>(new Set());
   const [savingSite, setSavingSite] = useState<ReadonlySet<string>>(new Set());
@@ -85,14 +98,20 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
   const [bulkBusy, setBulkBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const categoryNameOf = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
-  const shown = useMemo(
-    () => products.filter((p) => matchesFilter(p, filter, categoryNameOf.get(p.category_id)) && matchesSearch(p.name, query)),
-    [products, filter, categoryNameOf, query],
-  );
-  const counts = useMemo(
-    () => Object.fromEntries(FILTERS.map((f) => [f.id, products.filter((p) => matchesFilter(p, f.id, categoryNameOf.get(p.category_id))).length])) as Record<ProductFilter, number>,
-    [products, categoryNameOf],
-  );
+  const site = useSiteChannels(canAccessPath(useAdminAccess(), "/admin/sitio"));
+  const [savingChannel, setSavingChannel] = useState<ReadonlySet<string>>(new Set());
+  const [adding, setAdding] = useState<Product | null>(null);
+  const { states } = site;
+  const filters = states ? [...FILTERS.slice(0, 1), ...SITE_FILTERS, ...FILTERS.slice(1)] : FILTERS;
+  const inFilter = useCallback((p: Product, f: ProductFilter | SiteFilter): boolean => {
+    const category = categoryNameOf.get(p.category_id);
+    const state = states?.[p.id];
+    if (f === "salon" || f === "delivery") return state?.kind === "promotion" ? p.show_in_site !== false : state?.kind === "product" && state[f];
+    if (f === "missing") return p.is_active && state?.kind === "missing" && !isComboLike(p, category);
+    return matchesFilter(p, f, category);
+  }, [states, categoryNameOf]);
+  const shown = useMemo(() => products.filter((p) => inFilter(p, filter) && matchesSearch(p.name, query)), [products, filter, inFilter, query]);
+  const counts = Object.fromEntries(filters.map((f) => [f.id, products.filter((p) => inFilter(p, f.id)).length]));
 
   const toggleSelected = (id: string) =>
     setSelected((prev) => {
@@ -128,6 +147,61 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
     })();
   };
 
+  // Con las dos cartas apagadas el servidor también apaga «Mostrar en el sitio web»: la lista lo refleja.
+  const syncShowInSite = (saved: Awaited<ReturnType<typeof site.save>>["states"]) =>
+    setProducts((prev) => prev.map((p) => {
+      const state = saved[p.id];
+      return state?.kind === "product" ? { ...p, show_in_site: state.salon || state.delivery } : p;
+    }));
+
+  const toggleChannel = (product: Product, channel: SiteChannel, on: boolean) => {
+    setError(null);
+    setNotice(null);
+    setSavingChannel((prev) => new Set(prev).add(product.id));
+    void site.save([product.id], channel, on)
+      .then((result) => {
+        if (result.errors.length > 0) throw new Error(result.errors[0]!.message);
+        syncShowInSite(result.states);
+        setNotice(on ? `Listo. «${product.name}» ya se ve en ${SITE_CHANNEL_LABEL[channel]}.` : `Sacaste «${product.name}» de ${SITE_CHANNEL_LABEL[channel]}.`);
+      })
+      .catch((e: unknown) => setError(`No se guardó: «${product.name}» sigue como antes. ${e instanceof Error ? e.message : ""}`))
+      .finally(() => setSavingChannel((prev) => new Set([...prev].filter((id) => id !== product.id))));
+  };
+
+  const applyChannelBulk = (channel: SiteChannel, on: boolean) => {
+    const picked = shown.filter((p) => selected.has(p.id));
+    const ids = picked.filter((p) => states?.[p.id]?.kind === "product").map((p) => p.id);
+    const where = SITE_CHANNEL_LABEL[channel];
+    const left = picked.length - ids.length;
+    setError(null);
+    setNotice(null);
+    if (ids.length === 0) {
+      setError("Los elegidos son promos o todavía no están en el sitio: agregalos de a uno con «Agregar al sitio».");
+      return;
+    }
+    if (!confirm(`¿${on ? "Poner" : "Sacar"} ${ids.length} producto(s) ${on ? "en" : "de"} ${where}?${left > 0 ? ` Hay ${left} que no cambian (promos o sin agregar al sitio).` : ""}`)) return;
+    setBulkBusy(true);
+    void (async () => {
+      let done = 0;
+      const failed: string[] = [];
+      try {
+        for (let i = 0; i < ids.length; i += 100) {
+          const result = await site.save(ids.slice(i, i + 100), channel, on);
+          syncShowInSite(result.states);
+          done += Object.keys(result.states).length;
+          failed.push(...result.errors.map((e) => e.name));
+        }
+        setSelected(new Set());
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : "No se pudo completar la acción.");
+      } finally {
+        if (failed.length > 0) setError(`No se pudo cambiar: ${failed.join(", ")}.`);
+        if (done > 0) setNotice(`${done} producto(s) ${on ? "en" : "fuera de"} ${where}.`);
+        setBulkBusy(false);
+      }
+    })();
+  };
+
   // Ejecuta una acción contra la API y muestra el error si falla.
   const run = async (action: () => Promise<void>) => {
     setError(null);
@@ -138,7 +212,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
     }
   };
 
-  // `?producto=<id>` (desde Cartas del sitio): el formulario nace abierto en ese producto, solo al montar.
+  // `?producto=<id>` (enlace directo): el formulario nace abierto en ese producto, solo al montar.
   const requested = readProductoParam(useSearchParams());
   const [linkedProduct] = useState(() => initialProducts.find((p) => p.id === requested) ?? null);
   const [isProductFormOpen,  setIsProductFormOpen]  = useState(linkedProduct !== null);
@@ -265,6 +339,13 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
         </p>
       )}
 
+      {site.error && (
+        <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">
+          No pudimos leer en qué carta está cada producto. {site.error}{" "}
+          <button type="button" onClick={() => void site.reload()} className="underline">Volver a intentar</button>
+        </p>
+      )}
+
       {notice && (
         <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100">{notice}</p>
       )}
@@ -284,7 +365,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
         </div>
 
         <div role="group" aria-label="Filtrar productos" className="flex gap-1.5 flex-wrap">
-          {FILTERS.map((f) => (
+          {filters.map((f) => (
             <button
               key={f.id}
               type="button"
@@ -308,6 +389,7 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
             onSelectAll={() => setSelected(new Set(shown.map((p) => p.id)))}
             onClear={() => setSelected(new Set())}
             onApply={applyBulk}
+            onApplyChannel={states ? applyChannelBulk : undefined}
           />
         )}
       </div>
@@ -364,6 +446,27 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                     <p className="text-gray-500 text-xs font-medium line-clamp-2">{product.description}</p>
                   </div>
 
+                  {states && !(states[product.id]?.kind === "promotion" || (states[product.id]?.kind !== "product" && isComboLike(product, category?.name))) ? (
+                    <SiteChannelSwitches
+                      name={product.name}
+                      state={states[product.id]}
+                      disabled={!canEdit || savingChannel.has(product.id)}
+                      saving={savingChannel.has(product.id)}
+                      onToggle={(channel, on) => toggleChannel(product, channel, on)}
+                      onAdd={() => setAdding(product)}
+                    />
+                  ) : (
+                      <div title={product.show_in_site === false ? "Oculto en el sitio de la pizzería." : undefined}>
+                      <Switch
+                        checked={product.show_in_site !== false}
+                        onChange={(next) => toggleVisibility(product.id, "show_in_site", next)}
+                        disabled={savingSite.has(product.id) || !canEdit}
+                        label="Sitio web"
+                        aria-label={`Mostrar en el sitio web: ${product.name}`}
+                      />
+                      </div>
+                  )}
+
                   <div title={product.show_in_portal === false ? "Oculto: el cliente no lo ve." : product.is_active ? undefined : "Inactivo: no se ve aunque esté prendido."}>
                   <Switch
                     checked={product.show_in_portal !== false}
@@ -371,16 +474,6 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
                     disabled={savingPortal.has(product.id) || !canEdit}
                     label="Portal"
                     aria-label={`Mostrar en el portal: ${product.name}`}
-                  />
-                  </div>
-
-                  <div title={product.show_in_site === false ? "Oculto en el sitio de la pizzería." : undefined}>
-                  <Switch
-                    checked={product.show_in_site !== false}
-                    onChange={(next) => toggleVisibility(product.id, "show_in_site", next)}
-                    disabled={savingSite.has(product.id) || !canEdit}
-                    label="Sitio web"
-                    aria-label={`Mostrar en el sitio web: ${product.name}`}
                   />
                   </div>
 
@@ -446,9 +539,28 @@ export default function ProductosClient({ initialCategories, initialProducts }: 
             onClose={closeProductForm}
             onSubmit={handleProductSubmit}
             onCreateCategory={() => openCategoryForm()}
+            siteOnCard={editingProduct !== null && states?.[editingProduct.id]?.kind === "product"}
           />
         )}
       </div>
+
+      {adding && (
+        <AddToSiteModal
+          product={adding}
+          categoryName={categoryNameOf.get(adding.category_id)}
+          sections={site.sections}
+          onClose={() => setAdding(null)}
+          onAdd={async (sectionId, channels) => {
+            if (adding.show_in_site === false) {
+              const saved = toProduct(await api<Product>("/api/products", "PATCH", { id: adding.id, show_in_site: true }));
+              setProducts((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
+            }
+            await site.create(adding.id, sectionId, channels);
+            setNotice(`Listo. «${adding.name}» ya está en ${channels.map((c) => SITE_CHANNEL_LABEL[c]).join(" y ")}.`);
+            setAdding(null);
+          }}
+        />
+      )}
 
       {isManagingCats && (
         <ManageCategoriesModal

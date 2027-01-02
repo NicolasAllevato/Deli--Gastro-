@@ -47,7 +47,6 @@ export const NAV_SECTIONS: ReadonlyArray<NavSection> = [
     tabs: [
       { id: "catalogo.productos", href: "/admin/productos", label: "Productos" },
       { id: "catalogo.puntos", href: "/admin/puntos", label: "Puntos" },
-      { id: "catalogo.cartas_sitio", href: "/admin/catalogo-sitio", label: "Cartas del sitio" },
     ],
   },
   {
