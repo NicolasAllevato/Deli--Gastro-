@@ -95,6 +95,8 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // «Cartas del sitio» se unificó en Productos.
+      { source: "/admin/catalogo-sitio", destination: "/admin/productos", permanent: false },
       // Corte a Cloudflare (2026-11-04): dely.opsyn.app (Vercel) manda todo a opsyndely.la-gambeta.com,
       // salvo /api (webhooks y crons no siguen redirects). La APK 1.1 ya apunta al dominio nuevo.
       {

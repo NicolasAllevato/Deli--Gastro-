@@ -1,5 +1,5 @@
 /**
- * Enlace «abrir este producto del sitio» entre Catálogo → Cartas del sitio y Configuración → Sitio web.
+ * Enlace «abrir este producto del sitio» para Catálogo → Productos y Configuración → Sitio web.
  * Módulo PURO (sin red ni base): arma la URL y lee el parámetro `?producto=<id del sitio>`.
  */
 

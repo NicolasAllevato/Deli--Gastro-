@@ -52,7 +52,6 @@ const TAB_LIST = [
   { id: "pedidos.repartidores", section: "pedidos", label: "Repartidores", href: "/admin/repartidores" },
   { id: "catalogo.productos", section: "catalogo", label: "Productos", href: "/admin/productos" },
   { id: "catalogo.puntos", section: "catalogo", label: "Puntos", href: "/admin/puntos" },
-  { id: "catalogo.cartas_sitio", section: "catalogo", label: "Cartas del sitio", href: "/admin/catalogo-sitio" },
   { id: "comunicacion.conversaciones", section: "comunicacion", label: "Conversaciones", href: "/admin/conversaciones" },
   { id: "comunicacion.reclamos", section: "comunicacion", label: "Reclamos", href: "/admin/reclamos" },
   { id: "comunicacion.agente", section: "comunicacion", label: "Agente IA", href: "/admin/agente" },
@@ -481,8 +480,6 @@ const API_RULES: readonly ApiRule[] = [
   { prefix: "/api/admin/carta", tabs: ["configuracion.carta"] },
   // Importar/exportar el catálogo escribe productos: solo Catálogo › Productos (como antes de los permisos por pestaña).
   { prefix: "/api/admin/catalog", tabs: ["catalogo.productos"] },
-  // Solo lectura de las cartas del sitio (Catálogo → Cartas del sitio); la sincronización sigue en /api/admin/sitio (dueño).
-  { prefix: "/api/admin/catalogo-sitio", tabs: ["catalogo.cartas_sitio"] },
   { prefix: "/api/admin/conocimiento", tabs: ["comunicacion.conocimiento"] },
   { prefix: "/api/admin/conversaciones", tabs: ["comunicacion.conversaciones"] },
   { prefix: "/api/admin/courier-shifts", tabs: ["pedidos.repartidores", "pedidos.tablero"] },

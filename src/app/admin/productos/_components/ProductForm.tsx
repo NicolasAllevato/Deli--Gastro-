@@ -16,12 +16,14 @@ interface Props {
   onClose: () => void;
   onSubmit: (product: Product) => void;
   onCreateCategory: () => void;
+  /** Salón y Delivery se manejan en la tarjeta: acá no se repite el interruptor del sitio. */
+  siteOnCard?: boolean;
 }
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_SIZE_BYTES = 5 * 1024 * 1024;
 
-export function ProductForm({ editingProduct, categories, onClose, onSubmit, onCreateCategory }: Props) {
+export function ProductForm({ editingProduct, categories, onClose, onSubmit, onCreateCategory, siteOnCard = false }: Props) {
   // Si el producto viene de Fudo, nombre, categoría, precio y disponibilidad son de solo lectura (los manda Fudo).
   const fromFudo = editingProduct?.fudo_id != null;
   const [isActive, setIsActive] = useState(editingProduct ? editingProduct.is_active : true);
@@ -251,15 +253,17 @@ export function ProductForm({ editingProduct, categories, onClose, onSubmit, onC
           />
         </div>
 
-        <div className="neumorphic-inset rounded-xl px-4 py-3.5">
-          <Switch
-            checked={showInSite}
-            onChange={setShowInSite}
-            label="Mostrar en el sitio web"
-            hint="Si está apagado, el sitio de la pizzería lo oculta aunque esté disponible en Fudo. El precio y la disponibilidad siguen saliendo de Fudo."
-            aria-label="Mostrar en el sitio web"
-          />
-        </div>
+        {!siteOnCard && (
+          <div className="neumorphic-inset rounded-xl px-4 py-3.5">
+            <Switch
+              checked={showInSite}
+              onChange={setShowInSite}
+              label="Mostrar en el sitio web"
+              hint="Si está apagado, el sitio de la pizzería lo oculta aunque esté disponible en Fudo. El precio y la disponibilidad siguen saliendo de Fudo."
+              aria-label="Mostrar en el sitio web"
+            />
+          </div>
+        )}
 
         <div className="neumorphic-inset rounded-xl px-4 py-3.5">
           <Switch
