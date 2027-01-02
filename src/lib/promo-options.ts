@@ -22,6 +22,9 @@ export const customOptionId = (rowId: number): number => CUSTOM_ID_BASE + rowId;
 export const isCustomId = (id: number): boolean => id >= CUSTOM_ID_BASE;
 export const rowIdOf = (publicId: number): number => publicId - CUSTOM_ID_BASE;
 
+/** Un grupo con un solo producto no se elige: viene incluido (la pizza que ya nombra la promo). Cuenta los cargados, no los activos. */
+export const isIncludedGroup = (itemCount: number): boolean => itemCount === 1;
+
 export interface PromoGroupRow {
   id: number;
   product_fudo_id: number;
@@ -50,7 +53,7 @@ const byPosition = <T extends { position: number; id: number }>(a: T, b: T): num
 
 /**
  * Catálogo con los grupos propios de cada promo por encima del de Fudo. Una promo con grupos propios REEMPLAZA a los de
- * Fudo. `skip` = productos que nunca se reemplazan (la docena). Un producto elegible que ya no existe queda inactivo.
+ * Fudo; si todos son de un solo producto (lo incluido, `fixed`), no hay elección propia y se suman a los de Fudo. `skip` = productos que nunca se reemplazan (la docena). Un producto elegible que ya no existe queda inactivo.
  */
 export function overlayPromoGroups(
   native: ModifierCatalog,
@@ -67,9 +70,11 @@ export function overlayPromoGroups(
 
   for (const [promoFudoId, promoGroups] of customByPromo) {
     const nativeGroupIds = new Set(native.groupsByProduct.get(promoFudoId) ?? []);
-    groupsByProduct.set(promoFudoId, promoGroups.map((g) => customGroupId(g.id)));
+    const isFixed = (g: PromoGroupRow): boolean => isIncludedGroup(input.items.filter((i) => i.group_id === g.id).length);
+    const ownIds = promoGroups.map((g) => customGroupId(g.id));
+    groupsByProduct.set(promoFudoId, promoGroups.every(isFixed) ? [...ownIds, ...nativeGroupIds] : ownIds);
     for (const g of promoGroups) {
-      const row: ModifierGroupRow = { fudo_id: customGroupId(g.id), name: g.name, min_qty: g.quantity, max_qty: g.quantity, custom: true };
+      const row: ModifierGroupRow = { fudo_id: customGroupId(g.id), name: g.name, min_qty: g.quantity, max_qty: g.quantity, custom: true, ...(isFixed(g) ? { fixed: true } : {}) };
       groups.set(row.fudo_id, row);
       for (const item of input.items.filter((i) => i.group_id === g.id).sort(byPosition)) {
         const product = input.eligible.get(item.product_fudo_id);

@@ -106,14 +106,15 @@ async function productGroupsD1(db: SqlDatabase): Promise<Map<string, number[]>> 
   } catch {
     return new Map();
   }
-  // Los grupos propios de la promo (admin) REEMPLAZAN a los de Fudo. Sin la tabla (migración 0053) rige lo de Fudo; con otro error el menú
+  // Un grupo de un solo producto viene incluido: lo agrega la app al cotizar, no se pregunta ni reemplaza nada.
+  // Los demás grupos propios de la promo (admin) REEMPLAZAN a los de Fudo. Sin la tabla (migración 0053) rige lo de Fudo; con otro error el menú
   // muestra lo de Fudo, pero cotizar lo rechaza (la app no deja pedir una promo si no pudo leer sus grupos propios).
   try {
     const { results } = await db
       .prepare(
         `SELECT p.id AS id, g.id AS gid
          FROM products p JOIN promo_option_groups g ON g.product_fudo_id = p.fudo_id
-         WHERE p.is_active = 1 AND COALESCE(p.show_in_portal, 1) = 1 ORDER BY p.id, g.position, g.id LIMIT ?`,
+         WHERE (SELECT COUNT(*) FROM promo_option_items i WHERE i.group_id = g.id) <> 1 AND p.is_active = 1 AND COALESCE(p.show_in_portal, 1) = 1 ORDER BY p.id, g.position, g.id LIMIT ?`,
       )
       .bind(MENU_LIMIT * 4)
       .all<{ id: string; gid: number }>();
@@ -157,6 +158,7 @@ async function promoOptionGroupsD1(db: SqlDatabase): Promise<Record<string, Opti
                 (SELECT p.name FROM products p WHERE p.fudo_id = i.product_fudo_id AND p.is_active = 1 LIMIT 1) AS pname,
                 (SELECT o.name FROM fudo_modifier_options o WHERE o.product_fudo_id = i.product_fudo_id AND o.is_active = 1 ORDER BY o.fudo_id LIMIT 1) AS oname
          FROM promo_option_groups g LEFT JOIN promo_option_items i ON i.group_id = g.id
+         WHERE (SELECT COUNT(*) FROM promo_option_items n WHERE n.group_id = g.id) <> 1
          ORDER BY g.position, g.id, i.position, i.id LIMIT ?`,
       )
       .bind(PROMO_GROUP_ROWS)

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Search, Trash2, X } from "lucide-react";
-import { MAX_GROUPS_PER_PROMO, MAX_GROUP_QUANTITY, MAX_ITEMS_PER_GROUP, MAX_OPTIONS_PER_UNIT, optionsPerUnitMessage } from "@/lib/promo-options";
+import { MAX_GROUPS_PER_PROMO, MAX_GROUP_QUANTITY, MAX_ITEMS_PER_GROUP, MAX_OPTIONS_PER_UNIT, isIncludedGroup, optionsPerUnitMessage } from "@/lib/promo-options";
 
 export interface DraftItem { fudo_id: number; name: string; active: boolean }
 export interface DraftGroup { key: string; id?: number; name: string; quantity: number; items: DraftItem[] }
@@ -76,7 +76,7 @@ export function PromoOpcionesEditor({ groups, catalog, onChange }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <p className={`text-xs font-bold ${total > MAX_OPTIONS_PER_UNIT ? "text-red-600" : "text-gray-500"}`} role={total > MAX_OPTIONS_PER_UNIT ? "alert" : undefined}>
-        {total > MAX_OPTIONS_PER_UNIT ? optionsPerUnitMessage(total) : `El cliente elige ${total} de ${MAX_OPTIONS_PER_UNIT} productos como máximo por cada unidad de la promo.`}
+        {total > MAX_OPTIONS_PER_UNIT ? optionsPerUnitMessage(total) : `La promo lleva ${total} de ${MAX_OPTIONS_PER_UNIT} productos como máximo por cada unidad.`}
       </p>
       {groups.map((group, index) => {
         const taken = new Set(group.items.map((i) => i.fudo_id));
@@ -106,7 +106,11 @@ export function PromoOpcionesEditor({ groups, catalog, onChange }: Props) {
                 <button type="button" aria-label={`Eliminar el grupo ${group.name || index + 1}`} onClick={() => onChange(groups.filter((_, i) => i !== index))} className={`${iconButton} hover:text-red-500`}><Trash2 size={16} aria-hidden /></button>
               </div>
             </div>
-            <p className="text-2xs text-gray-500">El cliente elige exactamente {group.quantity || "N"} por cada unidad de la promo, sin recargo.</p>
+            <p className="text-2xs text-gray-500">
+              {isIncludedGroup(group.items.length)
+                ? `Viene incluido: ${group.quantity || "N"} por cada unidad de la promo, ya marcado. El cliente no lo elige.`
+                : `El cliente elige exactamente ${group.quantity || "N"} por cada unidad de la promo, sin recargo.`}
+            </p>
 
             {group.items.length > 0 && (
               <ul aria-label={`Productos de ${group.name || `grupo ${index + 1}`}`} className="flex flex-col gap-1.5">
