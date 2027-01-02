@@ -7,7 +7,7 @@ test.describe("opciones de una promo definidas en el admin", () => {
   test.beforeAll(async ({ browser }) => resetDemo(browser));
   test.afterAll(async ({ browser }) => resetDemo(browser));
 
-  test("el admin define pizza y bebida con productos de Fudo y el cliente las elige al pedir", async ({ browser }) => {
+  test("la pizza (un solo producto) viene incluida y el cliente elige la bebida al pedir", async ({ browser }) => {
     test.setTimeout(8 * COLD_ROUTE_TIMEOUT_MS);
     const { page: admin } = await loginAs(browser, "admin");
     await admin.goto("/admin/promos", { timeout: COLD_ROUTE_TIMEOUT_MS });
@@ -20,11 +20,14 @@ test.describe("opciones de una promo definidas en el admin", () => {
     await seccion.getByLabel("Nombre").first().fill("Pizza");
     await seccion.getByLabel("Buscar producto para Pizza").fill("margarita");
     await seccion.getByRole("button", { name: "Agregar Pizza Margarita" }).click();
+    await expect(seccion.getByText(/^Viene incluido: 1/)).toBeVisible();
 
     await seccion.getByRole("button", { name: "Agregar grupo" }).click();
     await seccion.getByLabel("Nombre").nth(1).fill("Bebida");
     await seccion.getByLabel("Buscar producto para Bebida").fill("limonada");
     await seccion.getByRole("button", { name: "Agregar Limonada con Menta" }).click();
+    await seccion.getByLabel("Buscar producto para Bebida").fill("cerveza");
+    await seccion.getByRole("button", { name: "Agregar Cerveza Artesanal IPA" }).click();
 
     // Un producto que no es de Fudo no se puede inventar: sin resultados en la búsqueda.
     await seccion.getByLabel("Buscar producto para Bebida").fill("producto inventado");
@@ -40,15 +43,15 @@ test.describe("opciones de una promo definidas en el admin", () => {
     await cliente.getByRole("button", { name: `Agregar ${PROMO} al carrito` }).first().click();
 
     const dialogo = cliente.getByRole("dialog");
-    await expect(dialogo.getByText("Elegidos 0 de 1").first()).toBeVisible();
+    await expect(dialogo.getByText("Incluye: 1 Pizza Margarita")).toBeVisible();
+    await expect(dialogo.getByText("Elegidos 0 de 1")).toHaveCount(1);
     await expect(dialogo.getByRole("button", { name: /^Agregar ·/ })).toBeDisabled();
-    await dialogo.getByRole("button", { name: "Agregar Pizza Margarita" }).click();
     await dialogo.getByRole("button", { name: "Agregar Limonada con Menta" }).click();
-    await expect(dialogo.getByText("Elegidos 1 de 1")).toHaveCount(2);
+    await expect(dialogo.getByText("Elegidos 1 de 1")).toHaveCount(1);
     await dialogo.getByRole("button", { name: "Agregar", exact: true }).click();
 
     await cliente.goto("/cliente/carrito", { timeout: COLD_ROUTE_TIMEOUT_MS });
-    await expect(cliente.getByText("1 Pizza Margarita, 1 Limonada con Menta")).toBeVisible();
+    await expect(cliente.getByText("1 Limonada con Menta")).toBeVisible();
     await cliente.getByRole("button", { name: "Av. Corrientes 1234, CABA" }).click();
     await cliente.locator("label", { hasText: /^Efectivo$/ }).click();
     const confirmar = cliente.getByRole("button", { name: /^Confirmar pedido/ });

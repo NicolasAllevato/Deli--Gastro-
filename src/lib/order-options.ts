@@ -18,6 +18,8 @@ export interface ModifierGroupRow {
   max_qty: number | null;
   /** Grupo definido en el admin para la promo (cantidad exacta, $0). Si queda sin productos activos, la promo no se puede pedir. */
   custom?: boolean;
+  /** Grupo propio con un solo producto: no hay nada que elegir. El servidor lo agrega solo y nadie lo pregunta. */
+  fixed?: boolean;
 }
 
 export interface ModifierOptionRow {
@@ -112,20 +114,31 @@ export interface ValidateArgs {
  */
 export function validateLineOptions(args: ValidateArgs, catalog: ModifierCatalog): OptionsOutcome {
   const { productName, productFudoId, isDocena, docenaUnits } = args;
-  const chosen = normalizeOptions(args.options);
-  const groupIds = productFudoId === null ? [] : [...(catalog.groupsByProduct.get(productFudoId) ?? [])];
+  const allGroupIds = productFudoId === null ? [] : [...(catalog.groupsByProduct.get(productFudoId) ?? [])];
+  const isFixed = (groupId: number | undefined): boolean => groupId !== undefined && catalog.groups.get(groupId)?.fixed === true;
+  const fixedIds = allGroupIds.filter(isFixed);
+  const groupIds = allGroupIds.filter((g) => !isFixed(g));
+  // Lo incluido lo pone el servidor: si el cliente también lo mandó, no se cuenta dos veces.
+  const chosen = normalizeOptions(args.options).filter((o) => !fixedIds.includes(catalog.options.get(o.option_id)?.group_fudo_id ?? Number.NaN));
   const activeIn = (groupId: number): ModifierOptionRow[] =>
     [...catalog.options.values()].filter((o) => o.group_fudo_id === groupId && isActive(o.is_active)).sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 
   if (chosen.length > 0 && groupIds.length === 0) return { ok: false, message: `«${productName}» no lleva opciones a elegir.` };
 
   const resolved: ResolvedOption[] = [];
-  for (const c of chosen) {
+  const included: LineOptionInput[] = [];
+  for (const groupId of fixedIds) {
+    const group = catalog.groups.get(groupId)!;
+    const only = activeIn(groupId)[0];
+    if (!only) return { ok: false, message: `«${productName}» no se puede pedir por ahora: «${group.name}» no tiene productos disponibles.` };
+    included.push({ option_id: only.fudo_id, qty: group.min_qty ?? 1 });
+  }
+  for (const c of [...included, ...chosen]) {
     if (!Number.isInteger(c.option_id) || !Number.isInteger(c.qty) || c.qty < 1) {
       return { ok: false, message: `Las cantidades de las opciones de «${productName}» tienen que ser enteros mayores a 0.` };
     }
     const row = catalog.options.get(c.option_id);
-    if (!row || !isActive(row.is_active) || !groupIds.includes(row.group_fudo_id)) {
+    if (!row || !isActive(row.is_active) || !allGroupIds.includes(row.group_fudo_id)) {
       const valid = groupIds.flatMap((g) => activeIn(g).map((o) => o.name));
       return { ok: false, message: `Una opción elegida no corresponde a «${productName}». Opciones válidas: ${list(valid)}.` };
     }

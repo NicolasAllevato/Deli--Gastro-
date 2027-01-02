@@ -262,3 +262,67 @@ describe("funciones puras", () => {
     assert.deepEqual(next.groupsByProduct.get(1), [CUSTOM_ID_BASE + 1]);
   });
 });
+
+describe("lo incluido en la promo (grupo de un solo producto)", () => {
+  const G_PIZZA = 13;
+  const I_PIZZA = 25;
+  const withPizza = (quantity = 1, onlyIncluded = false) => (st: DemoDb["store"]) => {
+    if (onlyIncluded) {
+      st.promo_option_groups.splice(0);
+      st.promo_option_items.splice(0);
+    }
+    st.promo_option_groups.push({ id: G_PIZZA, product_fudo_id: PROMO_FUDO, name: "Pizza", quantity, position: -1 });
+    st.promo_option_items.push({ id: I_PIZZA, group_id: G_PIZZA, product_fudo_id: 400, position: 0 });
+  };
+  const PIZZA = { name: "Pizza muzzarella", qty: 1 };
+
+  it("se agrega sola, primera y a $0, aunque el pedido no la mande", async () => {
+    const r = await quote(newDemo(withPizza()), [{ product_id: PROMO, qty: 1, options: valid }]);
+    assert.ok(!isActionError(r), JSON.stringify(r));
+    assert.equal(r.subtotal, 39000);
+    assert.deepEqual(r.lines[0]!.options?.[0], PIZZA);
+    assert.equal(r.lines[0]!.options?.length, 4);
+  });
+
+  it("si el pedido también la manda (incluso de más) no se duplica", async () => {
+    const r = await quote(newDemo(withPizza()), [{ product_id: PROMO, qty: 1, options: [...valid, { option_id: opt(I_PIZZA), qty: 2 }] }]);
+    assert.ok(!isActionError(r), JSON.stringify(r));
+    assert.deepEqual(r.lines[0]!.options?.filter((o) => o.name === PIZZA.name), [PIZZA]);
+  });
+
+  it("respeta la cantidad de la promo (2 pizzas) y sigue exigiendo el resto", async () => {
+    const demo = newDemo(withPizza(2));
+    const ok = await quote(demo, [{ product_id: PROMO, qty: 1, options: valid }]);
+    assert.ok(!isActionError(ok));
+    assert.equal(ok.lines[0]!.options?.[0]?.qty, 2);
+    const missing = await quote(demo, [{ product_id: PROMO, qty: 1 }]);
+    assert.ok(isActionError(missing));
+    assert.match(missing.error, /Empanadas/);
+  });
+
+  it("solo lo incluido: las bebidas de Fudo se siguen pidiendo", async () => {
+    const demo = newDemo(withPizza(1, true));
+    const missing = await quote(demo, [{ product_id: PROMO, qty: 1 }]);
+    assert.ok(isActionError(missing));
+    assert.match(missing.error, /bebidas promo/);
+    const ok = await quote(demo, [{ product_id: PROMO, qty: 1, options: [{ option_id: 10, qty: 2 }] }]);
+    assert.ok(!isActionError(ok), JSON.stringify(ok));
+    assert.deepEqual(ok.lines[0]!.options, [PIZZA, { name: "Pepsi", qty: 2 }]);
+  });
+
+  it("si la pizza no está activa, la promo no se puede pedir", async () => {
+    const demo = newDemo((st) => { withPizza()(st); st.products.find((p) => p.id === MUZZA)!.is_active = false; });
+    const r = await quote(demo, [{ product_id: PROMO, qty: 1, options: valid }]);
+    assert.ok(isActionError(r));
+    assert.match(r.error, /«Pizza» no tiene productos disponibles/);
+  });
+
+  it("el portal la muestra como incluida y el sitio no la ofrece para elegir", async () => {
+    const { choicesFromCatalog } = await import("../src/lib/gambeta/promo-choices.ts");
+    const catalog = await loadModifierCatalog(newDemo(withPizza()).db, [PROMO_FUDO]);
+    const po = buildProductOptions(catalog, PROMO_FUDO, { isDocena: false, units: 12 })!;
+    assert.deepEqual(po.included, ["1 Pizza muzzarella"]);
+    assert.deepEqual(po.groups.map((g) => g.name), ["Empanadas", "Bebida"]);
+    assert.deepEqual(choicesFromCatalog(catalog, PROMO_FUDO)?.map((g) => g.name), ["Empanadas", "Bebidas"]);
+  });
+});

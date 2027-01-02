@@ -57,6 +57,7 @@ export function OptionsPicker({ productName, options, onClose, onConfirm }: Prop
       }
     >
       <div className="space-y-5">
+        {options.included && <p className="text-sm text-gray-600">Incluye: <strong className="text-gray-800">{options.included.join(" + ")}</strong></p>}
         {options.groups.map((group, groupIndex) => {
           const chosen = groupCount(group, selection);
           const hint =

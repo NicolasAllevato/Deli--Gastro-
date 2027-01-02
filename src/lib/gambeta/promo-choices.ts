@@ -28,7 +28,8 @@ export function choicesFromCatalog(catalog: ModifierCatalog, productFudoId: numb
   const out: SiteChoice[] = [];
   for (const groupId of catalog.groupsByProduct.get(productFudoId) ?? []) {
     const group = catalog.groups.get(groupId);
-    if (!group) continue;
+    // Lo incluido no se elige: el sitio ya lo muestra como componente fijo de la promo.
+    if (!group || group.fixed) continue;
     const quantity = group.custom ? group.min_qty : group.min_qty !== null && group.min_qty === group.max_qty ? group.min_qty : null;
     if (quantity === null || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_CHOICE_QUANTITY) continue;
     const options = [...catalog.options.values()]

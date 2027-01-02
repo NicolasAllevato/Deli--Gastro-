@@ -27,6 +27,8 @@ export interface ProductOptions {
   requiredTotal: number | null;
   /** Motivo por el que la promo no se puede pedir ahora (un grupo propio sin productos activos). El portal no deja agregarla. */
   unavailable?: string;
+  /** Lo que ya viene en la promo sin elegir nada («1 Grande de muzzarella»): solo se muestra. */
+  included?: string[];
 }
 
 /** Cantidad elegida por id de opción. */
@@ -44,6 +46,7 @@ export function buildProductOptions(
 ): ProductOptions | null {
   if (productFudoId === null) return null;
   const groups: PortalOptionGroup[] = [];
+  const included: string[] = [];
   let unavailable: string | undefined;
   for (const groupId of catalog.groupsByProduct.get(productFudoId) ?? []) {
     const group = catalog.groups.get(groupId);
@@ -54,6 +57,10 @@ export function buildProductOptions(
       .map((o) => ({ id: o.fudo_id, name: cleanOptionName(o.name), priceCents: o.price_cents }));
     if (options.length === 0) {
       if (group.custom) unavailable = `No se puede pedir por ahora: «${cleanOptionName(group.name)}» no tiene productos disponibles.`;
+      continue;
+    }
+    if (group.fixed) {
+      included.push(`${group.min_qty ?? 1} ${options[0]!.name}`);
       continue;
     }
     if (group.custom) {
@@ -67,7 +74,7 @@ export function buildProductOptions(
     );
   }
   if (groups.length === 0 && !unavailable) return null;
-  return { groups, requiredTotal: docena.isDocena ? docena.units : null, ...(unavailable ? { unavailable } : {}) };
+  return { groups, requiredTotal: docena.isDocena ? docena.units : null, ...(unavailable ? { unavailable } : {}), ...(included.length > 0 ? { included } : {}) };
 }
 
 export const groupCount = (group: PortalOptionGroup, selection: Selection): number =>

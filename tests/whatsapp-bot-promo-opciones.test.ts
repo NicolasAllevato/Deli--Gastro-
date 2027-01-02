@@ -26,14 +26,20 @@ function world() {
 }
 
 describe("bot: grupos propios de la promo", () => {
-  it("el producto apunta a sus grupos propios y no a los de Fudo", async () => {
+  it("apunta a sus grupos propios y no a los de Fudo; lo incluido (un solo producto) no se pregunta", async () => {
     const menu = await d1BotRepo(world()).menu();
-    assert.deepEqual(menu.find((p) => p.id === "promo-1")?.groups, [CUSTOM_ID_BASE + 5, CUSTOM_ID_BASE + 6]);
+    assert.deepEqual(menu.find((p) => p.id === "promo-1")?.groups, [CUSTOM_ID_BASE + 6]);
+  });
+
+  it("con solo lo incluido siguen las bebidas de Fudo", async () => {
+    const db = world();
+    db.raw.exec("DELETE FROM promo_option_items WHERE group_id = 6; DELETE FROM promo_option_groups WHERE id = 6;");
+    assert.deepEqual((await d1BotRepo(db).menu()).find((p) => p.id === "promo-1")?.groups, [9]);
   });
 
   it("optionGroups: nombres de Fudo, cantidad exacta, solo activos; un grupo sin activos queda vacío", async () => {
     const groups = await d1BotRepo(world()).optionGroups!();
-    assert.deepEqual(groups[String(CUSTOM_ID_BASE + 5)], { name: "Pizza", min: 1, max: 1, options: [{ id: CUSTOM_ID_BASE + 1, name: "Pizza muzzarella" }] });
+    assert.equal(groups[String(CUSTOM_ID_BASE + 5)], undefined);
     // 777 no existe en Fudo: no se ofrece; 300 es un producto activo.
     assert.deepEqual(groups[String(CUSTOM_ID_BASE + 6)]?.options, [{ id: CUSTOM_ID_BASE + 2, name: "Pepsi 500" }]);
     assert.equal(groups["9"]?.name, "bebidas promo");

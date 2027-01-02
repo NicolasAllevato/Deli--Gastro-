@@ -1,5 +1,6 @@
 "use client";
 
+import { isIncludedGroup } from "@/lib/promo-options";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ChevronDown, Save } from "lucide-react";
 import { PromoOpcionesEditor, type CatalogEntry, type DraftGroup } from "./PromoOpcionesEditor";
@@ -72,10 +73,10 @@ function PromoCard({ promo, catalog, onSaved }: { promo: ApiPromo; catalog: read
         <div id={panelId} className="flex flex-col gap-3">
           {promo.fudo_groups.length > 0 && promo.groups.length === 0 && draft.length === 0 && (
             <p className="text-xs text-gray-500">
-              Fudo ya le da a esta promo: {promo.fudo_groups.map((g) => g.name).join(", ")}. Si definís grupos acá, reemplazan a esos.
+              Fudo ya le da a esta promo: {promo.fudo_groups.map((g) => g.name).join(", ")}. Si definís grupos para elegir acá, reemplazan a esos.
             </p>
           )}
-          {draft.length > 0 && promo.fudo_groups.length > 0 && <p className="text-xs text-gray-500">Estos grupos reemplazan a los de Fudo ({promo.fudo_groups.map((g) => g.name).join(", ")}).</p>}
+          {draft.some((g) => !isIncludedGroup(g.items.length)) && promo.fudo_groups.length > 0 && <p className="text-xs text-gray-500">Estos grupos reemplazan a los de Fudo ({promo.fudo_groups.map((g) => g.name).join(", ")}).</p>}
           <PromoOpcionesEditor groups={draft} catalog={catalog} onChange={(next) => { setNotice(null); setDraft(next); }} />
           {error && <p role="alert" className="text-xs font-bold text-red-600 px-3 py-2 rounded-lg bg-red-50 border border-red-100">{error}</p>}
           {notice && <p role="status" className="text-xs font-bold text-green-700 px-3 py-2 rounded-lg bg-green-50 border border-green-100">{notice}</p>}
