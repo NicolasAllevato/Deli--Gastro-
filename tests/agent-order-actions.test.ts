@@ -150,7 +150,7 @@ describe("quoteOrder", () => {
       items: [{ product_id: productId(demo, "Hamburguesa Clásica"), qty: 1 }],
       address: "Calle inexistente 99999",
     });
-    assert.deepEqual(out, { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?" });
+    assert.deepEqual(out, { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?", code: "address_not_found" });
   });
 
   it("un resultado sin la altura pedida no se usa: no se cotiza con un punto dudoso", async () => {
@@ -159,7 +159,7 @@ describe("quoteOrder", () => {
       items: [{ product_id: productId(demo, "Hamburguesa Clásica"), qty: 1 }],
       address: "Av. Corrientes 1234",
     });
-    assert.deepEqual(out, { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?" });
+    assert.deepEqual(out, { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?", code: "address_not_found" });
   });
 
   it("si el geocodificador falla se trata como dirección no encontrada", async () => {
@@ -168,7 +168,7 @@ describe("quoteOrder", () => {
       depsFor(demo, "m1", { geocode: async () => { throw new Error("red caída"); } }),
       { items: [{ product_id: productId(demo, "Hamburguesa Clásica"), qty: 1 }], address: "Av. Corrientes 1234" },
     );
-    assert.deepEqual(out, { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?" });
+    assert.deepEqual(out, { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?", code: "address_not_found" });
   });
 
   it("local en pausa o cerrado: no cotiza", async () => {

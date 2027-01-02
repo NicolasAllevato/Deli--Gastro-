@@ -12,6 +12,7 @@ import { methodRejection, type CheckoutMethod } from "@/lib/payments/methods";
 import { cancelPendingIntent, latestPendingIntent, startOnlinePayment } from "@/lib/payments/intents";
 import { SAMPLE_ADDRESSES } from "@/lib/restaurant";
 import { ensureClientForConversation } from "@/lib/whatsapp/clients";
+import { deliveryReachKm } from "@/lib/delivery-area";
 import { loadDeliverySettings } from "@/lib/zones-server";
 import { updateConversationState } from "./conversation-state.ts";
 import { cleanOrderName } from "../customer-name.ts";
@@ -65,6 +66,7 @@ export type ActionErrorCode =
   | "expired"
   | "not_confirmed"
   | "claim_lost"
+  | "address_not_found"
   | "out_of_zone"
   | "min_order"
   | "product_unavailable"
@@ -277,7 +279,7 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
   let deliveryAddress = "";
   if (!pickup) {
     if (!input.address?.trim()) return { error: "Falta la dirección de entrega." };
-    const local = (await loadDeliverySettings(db)).quoteOptions.local;
+    const { zones, quoteOptions: { local } } = await loadDeliverySettings(db);
     // El geocoder no entiende "piso 3 dto B": se busca solo calle y altura, y el piso/depto se guarda aparte.
     const { street, extra } = splitAddressExtra(input.address);
     const found = deps.geocode
@@ -287,8 +289,8 @@ export async function quoteOrder(deps: OrderActionDeps, input: QuoteInput): Prom
         : await geocodeAddress(street, local).catch(() => []);
     // Mismas reglas que el portal: cerca del local, inequívoco y con la altura pedida. Un punto dudoso
     // cobraría una zona y un envío equivocados, así que ante la duda se pide una dirección más precisa.
-    place = chooseGeocodeMatch(street, found, local);
-    if (!place) return { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?" };
+    place = chooseGeocodeMatch(street, found, local, deliveryReachKm(zones));
+    if (!place) return { error: "No encontré esa dirección 😕 ¿Me pasás calle, altura y barrio?", code: "address_not_found" };
     // La dirección del pedido lleva el piso/depto para el repartidor.
     deliveryAddress = (extra ? `${place.label} — ${extra}` : place.label).slice(0, 200);
   }

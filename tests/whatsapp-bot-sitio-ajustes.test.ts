@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createWorld } from "./helpers/site-world.ts";
 import { fixtureCatalog } from "./helpers/site-fixture.ts";
 import { QUOTE_MARKER, renderQuoteSummary } from "../workers/whatsapp-bot/src/orders/flow.ts";
-import { SITE_FAILED, tidySiteAddress } from "../workers/whatsapp-bot/src/orders/site-flow.ts";
+import { tidySiteAddress } from "../workers/whatsapp-bot/src/orders/site-flow.ts";
 import { parseReply } from "../workers/whatsapp-bot/src/orders/site-reply.ts";
 import type { Doubt } from "../workers/whatsapp-bot/src/orders/site-resolve.ts";
 import { savedAddressQuestion } from "../workers/whatsapp-bot/src/bot/prompts.ts";
@@ -51,9 +51,8 @@ describe("dirección escrita con muletillas", () => {
   it("«Calle 50 1234» se toma como dirección y va a cotizar", async () => {
     const c = chat();
     await c.say(order([FAINA], { address: "Thames" }));
-    // El geocoder de prueba toma el 50 como altura y la cotización falla después: solo importa que no se vuelva a pedir.
     const reply = await c.say("Calle 50 1234");
-    assert.ok(reply.startsWith(QUOTE_MARKER) || reply === SITE_FAILED, reply);
+    assert.ok(reply.startsWith(QUOTE_MARKER), reply);
   });
   for (const text of ["llego en 30 minutos", "estoy en la esquina", "estoy en Thames 1234", "agregá 1 coca", "pago con 5000", "es para las 21", "con 2 cocas", "me cobran envio si pido 2 pizzas?", "dale, agregá 2 cocas", "si, 2 cocas"]) {
     it(`no es dirección: «${text}»`, async () => {

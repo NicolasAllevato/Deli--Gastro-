@@ -3,6 +3,7 @@
  * Lo que ve el cliente (resumen, link de pago, errores) sale de estas plantillas y de los datos del servidor,
  * nunca de texto libre del modelo. Las compuertas viven acá, no en el prompt.
  */
+import { splitAddressExtra } from "../../../../src/lib/address-extra.ts";
 import { describeScheduleInline } from "../../../../src/lib/agent/hours.ts";
 import { DEFAULT_LOCAL_ADDRESS } from "../../../../src/lib/fulfillment.ts";
 import { NO_METHODS_MESSAGE } from "../../../../src/lib/payments/methods.ts";
@@ -429,7 +430,7 @@ export function shortAddress(resolved: string, typed?: string): string {
     }
   }
   // Sin la coma o el punto que el cliente pegó al escribir «depto A,»: si no, el resumen sale con «,,».
-  const extra = (written.match(EXTRA_RE) ?? []).map((e) => e.trim().replace(/[,;.\s]+$/, "")).join(" ");
+  const extra = (written.match(EXTRA_RE) ?? []).map((e) => e.trim().replace(/[,;.\s]+$/, "")).join(" ") || splitAddressExtra(written).extra;
   if (!street) return oneLine(written || stripLinks(resolved), 120);
   const pieces = [street, extra, barrio && !CITY_LIKE.test(barrio) ? barrio : ""].filter(Boolean);
   return oneLine(pieces.join(", "), 120);
@@ -643,7 +644,7 @@ export const disabledReply = (appUrl: string): string =>
 const EXPLAIN_CODES = new Set(["min_order", "total_changed"]);
 const REQUOTE_CODES = new Set(["no_draft", "expired", "not_confirmed", "claim_lost"]);
 /** Códigos con los que el servidor rechaza una operación con un motivo ya redactado en español. */
-const REASON_CODES = new Set(["rejected", "http_409", "schedule_invalid"]);
+const REASON_CODES = new Set(["rejected", "http_409", "schedule_invalid", "address_not_found"]);
 
 export interface ErrorContext {
   appUrl: string;

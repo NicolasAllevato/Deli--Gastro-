@@ -39,6 +39,12 @@ const HAS_REGION = /buenos aires|\bcaba\b|capital federal|\bgba\b|provincia|\bbs
 const circleRadii = (zones: readonly DeliveryZone[], only?: (z: DeliveryZone) => boolean): number[] =>
   zones.filter((z) => z.is_active && z.shape.type === "circle" && (only?.(z) ?? true)).map((z) => (z.shape.type === "circle" ? z.shape.radius_km : 0));
 
+/** Radio (km) de la zona activa más lejana; `null` si alguna zona activa no es un círculo o no hay zonas. */
+export function deliveryReachKm(zones: readonly DeliveryZone[]): number | null {
+  const active = zones.filter((z) => z.is_active);
+  return active.every((z) => z.shape.type === "circle") ? maxOrNull(circleRadii(active)) : null;
+}
+
 const maxOrNull = (values: number[]): number | null => (values.length > 0 ? Math.max(...values) : null);
 
 /**
